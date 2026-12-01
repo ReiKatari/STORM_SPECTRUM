@@ -1,0 +1,11 @@
+*.[oa]
+*.dll
+*.so
+*.dylib
+*~
+fuse/*.h
+fuse/roms/*.h
+fuse/lib/compressed/*.h
+libspectrum/*.h
+version.c
+.vscode/pro-deployer.json

@@ -1,0 +1,336 @@
+#ifdef ANDROID
+
+#include <jni.h>
+#include <android/native_window_jni.h>
+#include "storm_spectrum_core.h"
+#include "storm_postprocess.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace storm {
+bool android_audio_start(StormSpectrumContext* ctx);
+void android_audio_stop();
+void android_audio_pause(bool paused);
+
+bool gles_init(const std::string& shader_source);
+void gles_resize(int w, int h);
+void gles_set_rotation(int deg);
+void gles_render(const uint32_t* rgba, int w, int h, int vp_x, int vp_y, int vp_w, int vp_h,
+                 int display_mode, float ghosting, float cc_strength, bool is_grayscale, bool integer_scaling);
+void gles_destroy();
+std::string gles_get_version_string();
+
+bool librashader_is_available();
+std::string librashader_status();
+void librashader_set_preset(const std::string& path);
+
+bool vk_probe_info(std::string& out_device_name, std::string& out_device_api_ver, std::string& out_instance_api_ver);
+bool vk_probe_support(std::string& device_name);
+bool vk_init(ANativeWindow* window, const std::string& custom_driver_path);
+void vk_resize(int w, int h);
+void vk_render(const uint32_t* rgba, int w, int h, int vp_x, int vp_y, int vp_w, int vp_h, bool linear_filter, int rotation_deg);
+void vk_destroy();
+std::string vk_device_name();
+}
+
+static jstring safe_new_string_utf(JNIEnv* env, const char* src) {
+    if (!src) return env->NewStringUTF("");
+    std::string clean;
+    for (const unsigned char* s = reinterpret_cast<const unsigned char*>(src); *s; ++s) {
+        clean.push_back((*s < 0x80u || (*s & 0xC0u) == 0x80u || (*s & 0xE0u) == 0xC0u || (*s & 0xF0u) == 0xE0u || (*s & 0xF8u) == 0xF0u)
+                        ? static_cast<char>(*s) : '?');
+    }
+    return env->NewStringUTF(clean.c_str());
+}
+
+static std::string jstr_to_std(JNIEnv* env, jstring jstr) {
+    if (!jstr) return {};
+    const char* c = env->GetStringUTFChars(jstr, nullptr);
+    std::string res = c ? c : "";
+    if (c) env->ReleaseStringUTFChars(jstr, c);
+    return res;
+}
+
+extern "C" {
+
+JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_version(JNIEnv* env, jclass) {
+    return safe_new_string_utf(env, storm_spectrum_version());
+}
+
+JNIEXPORT jlong JNICALL Java_ru_stormgames_spectrum_NativeCore_create(JNIEnv*, jclass) {
+    return reinterpret_cast<jlong>(storm_spectrum_create());
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_destroy(JNIEnv*, jclass, jlong ptr) {
+    storm::android_audio_stop();
+    storm_spectrum_destroy(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_reset(JNIEnv*, jclass, jlong ptr, jboolean hard) {
+    storm_spectrum_reset(reinterpret_cast<StormSpectrumContext*>(ptr), hard ? 1 : 0);
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_selectSystem(JNIEnv*, jclass, jlong ptr, jint sys, jint submodel) {
+    return storm_spectrum_select_system(reinterpret_cast<StormSpectrumContext*>(ptr), sys, submodel) != 0;
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setConfig(
+    JNIEnv* env, jclass, jlong ptr,
+    jint sys, jint submodel, jint jitMode, jint turboMhz, jint joyType,
+    jint borderMode, jint paletteMode, jint videoFilter,
+    jint ayEnabled, jint ayStereo, jint turbosound, jint covox,
+    jint hpMode, jint interpMode, jfloat beeperVol, jfloat ayVol, jfloat masterVol,
+    jint drc, jint tapeFastLoad, jint runAhead, jint rewindEnabled, jstring biosDir) {
+
+    StormSpectrumConfig cfg{};
+    storm_spectrum_get_default_config(&cfg);
+    cfg.system = sys;
+    cfg.submodel = submodel;
+    cfg.jit_mode = jitMode;
+    cfg.cpu_turbo_mhz = turboMhz;
+    cfg.joystick_type = joyType;
+    cfg.border_mode = borderMode;
+    cfg.palette_mode = paletteMode;
+    cfg.video_filter = videoFilter;
+    cfg.ay_enabled = ayEnabled;
+    cfg.ay_stereo_mode = ayStereo;
+    cfg.turbosound_enabled = turbosound;
+    cfg.covox_enabled = covox;
+    cfg.audio_highpass_mode = hpMode;
+    cfg.audio_interp_mode = interpMode;
+    cfg.beeper_volume = beeperVol;
+    cfg.ay_volume = ayVol;
+    cfg.master_volume = masterVol;
+    cfg.dynamic_rate_control = drc;
+    cfg.tape_fast_load = tapeFastLoad;
+    cfg.run_ahead_frames = runAhead;
+    cfg.rewind_enabled = rewindEnabled;
+    std::string bdir = jstr_to_std(env, biosDir);
+    std::snprintf(cfg.bios_dir, sizeof(cfg.bios_dir), "%s", bdir.c_str());
+    storm_spectrum_set_config(reinterpret_cast<StormSpectrumContext*>(ptr), &cfg);
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_loadFile(JNIEnv* env, jclass, jlong ptr, jstring path) {
+    std::string p = jstr_to_std(env, path);
+    return storm_spectrum_load_file(reinterpret_cast<StormSpectrumContext*>(ptr), p.c_str()) != 0;
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_loadBuffer(JNIEnv* env, jclass, jlong ptr, jbyteArray data, jstring name) {
+    if (!data) return JNI_FALSE;
+    jsize len = env->GetArrayLength(data);
+    std::vector<jbyte> buf(static_cast<size_t>(len));
+    env->GetByteArrayRegion(data, 0, len, buf.data());
+    std::string nm = jstr_to_std(env, name);
+    return storm_spectrum_load_buffer(reinterpret_cast<StormSpectrumContext*>(ptr), buf.data(), static_cast<size_t>(len), nm.c_str()) != 0;
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_unload(JNIEnv*, jclass, jlong ptr) {
+    storm_spectrum_unload(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
+JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_getMediaInfo(JNIEnv* env, jclass, jlong ptr) {
+    StormSpectrumMediaInfo info{};
+    if (!storm_spectrum_get_media_info(reinterpret_cast<StormSpectrumContext*>(ptr), &info)) return env->NewStringUTF("");
+    char buf[512];
+    std::snprintf(buf, sizeof(buf), "%d\t%d\t%s\t%s\t%s\t%u\t%s\t%u",
+                  info.system, info.submodel, info.title, info.format, info.engine_name,
+                  info.crc32, info.md5, info.media_size);
+    return safe_new_string_utf(env, buf);
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_runFrame(JNIEnv*, jclass, jlong ptr) {
+    return storm_spectrum_run_frame(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setJoystick(JNIEnv*, jclass, jlong ptr, jint port, jint mask) {
+    storm_spectrum_set_joystick(reinterpret_cast<StormSpectrumContext*>(ptr), port, static_cast<uint32_t>(mask));
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setKey(JNIEnv*, jclass, jlong ptr, jint vkey, jboolean pressed) {
+    storm_spectrum_set_key(reinterpret_cast<StormSpectrumContext*>(ptr), vkey, pressed ? 1 : 0);
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_releaseAllKeys(JNIEnv*, jclass, jlong ptr) {
+    storm_spectrum_release_all_keys(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_typeText(JNIEnv* env, jclass, jlong ptr, jstring text) {
+    std::string s = jstr_to_std(env, text);
+    storm_spectrum_type_text(reinterpret_cast<StormSpectrumContext*>(ptr), s.c_str());
+}
+
+JNIEXPORT jintArray JNICALL Java_ru_stormgames_spectrum_NativeCore_getVideoSize(JNIEnv* env, jclass, jlong ptr) {
+    int w = 320, h = 240; float fps = 50.0f;
+    storm_spectrum_get_video_info(reinterpret_cast<StormSpectrumContext*>(ptr), &w, &h, &fps);
+    jint vals[2] = { w, h };
+    jintArray arr = env->NewIntArray(2);
+    env->SetIntArrayRegion(arr, 0, 2, vals);
+    return arr;
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_copyFrame(JNIEnv* env, jclass, jlong ptr, jintArray dst, jint stride) {
+    if (!dst) return JNI_FALSE;
+    jint* elems = env->GetIntArrayElements(dst, nullptr);
+    if (!elems) return JNI_FALSE;
+    int ok = storm_spectrum_copy_frame(reinterpret_cast<StormSpectrumContext*>(ptr),
+                                       reinterpret_cast<uint32_t*>(elems), stride, STORM_PIXEL_FORMAT_RGBA8888);
+    env->ReleaseIntArrayElements(dst, elems, 0);
+    return ok != 0;
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_saveState(JNIEnv* env, jclass, jlong ptr, jstring path) {
+    std::string p = jstr_to_std(env, path);
+    return storm_spectrum_save_state_file(reinterpret_cast<StormSpectrumContext*>(ptr), p.c_str()) != 0;
+}
+
+JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_loadState(JNIEnv* env, jclass, jlong ptr, jstring path) {
+    std::string p = jstr_to_std(env, path);
+    return storm_spectrum_load_state_file(reinterpret_cast<StormSpectrumContext*>(ptr), p.c_str());
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_rewindStep(JNIEnv*, jclass, jlong ptr) {
+    return storm_spectrum_rewind_step(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
+}
+
+JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_rewindAvailable(JNIEnv*, jclass, jlong ptr) {
+    return storm_spectrum_rewind_available_frames(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_tapePlay(JNIEnv*, jclass, jlong ptr) {
+    return storm_spectrum_tape_play(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_tapeStop(JNIEnv*, jclass, jlong ptr) {
+    return storm_spectrum_tape_stop(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_tapeRewind(JNIEnv*, jclass, jlong ptr) {
+    return storm_spectrum_tape_rewind(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
+}
+
+JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_getCompilerStats(JNIEnv* env, jclass, jlong ptr) {
+    StormCompilerStats st{};
+    if (!storm_spectrum_get_compiler_stats(reinterpret_cast<StormSpectrumContext*>(ptr), &st)) return env->NewStringUTF("");
+    char buf[256];
+    std::snprintf(buf, sizeof(buf), "%d\t%d\t%llu\t%llu\t%llu\t%llu\t%u\t%.2f",
+                  st.mode, st.native_jit_active,
+                  static_cast<unsigned long long>(st.compiled_blocks),
+                  static_cast<unsigned long long>(st.native_jit_blocks),
+                  static_cast<unsigned long long>(st.cache_hits),
+                  static_cast<unsigned long long>(st.smc_invalidations),
+                  st.code_cache_used_bytes, st.estimated_mhz);
+    return safe_new_string_utf(env, buf);
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setCompilerMode(JNIEnv*, jclass, jlong ptr, jint mode) {
+    storm_spectrum_set_compiler_mode(reinterpret_cast<StormSpectrumContext*>(ptr), mode);
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_cheatsClear(JNIEnv*, jclass, jlong ptr) {
+    storm_spectrum_cheats_clear(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
+JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_cheatAdd(JNIEnv* env, jclass, jlong ptr, jstring name, jstring code, jboolean enabled) {
+    std::string nm = jstr_to_std(env, name);
+    std::string cd = jstr_to_std(env, code);
+    return storm_spectrum_cheat_add(reinterpret_cast<StormSpectrumContext*>(ptr), nm.c_str(), cd.c_str(), enabled ? 1 : 0);
+}
+
+JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_memSearchReset(JNIEnv*, jclass, jlong ptr, jint region, jint sz) {
+    return storm_spectrum_mem_search_reset(reinterpret_cast<StormSpectrumContext*>(ptr), region, sz);
+}
+
+JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_memSearchFilter(JNIEnv*, jclass, jlong ptr, jint op, jint target) {
+    return storm_spectrum_mem_search_filter(reinterpret_cast<StormSpectrumContext*>(ptr), op, static_cast<uint32_t>(target));
+}
+
+JNIEXPORT jintArray JNICALL Java_ru_stormgames_spectrum_NativeCore_memSearchResults(JNIEnv* env, jclass, jlong ptr, jint maxCount) {
+    int cap = std::clamp(maxCount, 1, 256);
+    std::vector<uint32_t> addrs(static_cast<size_t>(cap));
+    std::vector<uint32_t> vals(static_cast<size_t>(cap));
+    int n = storm_spectrum_mem_search_get_results(reinterpret_cast<StormSpectrumContext*>(ptr), addrs.data(), vals.data(), cap);
+    jintArray out = env->NewIntArray(n * 2);
+    std::vector<jint> packed(static_cast<size_t>(n) * 2u);
+    for (int i = 0; i < n; ++i) {
+        packed[i * 2] = static_cast<jint>(addrs[i]);
+        packed[i * 2 + 1] = static_cast<jint>(vals[i]);
+    }
+    if (n > 0) env->SetIntArrayRegion(out, 0, n * 2, packed.data());
+    return out;
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_audioStart(JNIEnv*, jclass, jlong ptr) {
+    return storm::android_audio_start(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_audioStop(JNIEnv*, jclass) {
+    storm::android_audio_stop();
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_audioPause(JNIEnv*, jclass, jboolean paused) {
+    storm::android_audio_pause(paused != 0);
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_glesInit(JNIEnv* env, jclass, jstring shaderSrc) {
+    return storm::gles_init(jstr_to_std(env, shaderSrc));
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesResize(JNIEnv*, jclass, jint w, jint h) {
+    storm::gles_resize(w, h);
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(ptr);
+    const uint32_t* rgba = nullptr;
+    int w = 0, h = 0;
+    if (storm_spectrum_get_raw_frame_rgba(ctx, &rgba, &w, &h) && rgba && w > 0 && h > 0) {
+        storm::gles_render(rgba, w, h, vpx, vpy, vpw, vph, 0, 0.0f, 0.0f, false, !linear);
+    }
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesDestroy(JNIEnv*, jclass) {
+    storm::gles_destroy();
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setLibrashaderPreset(JNIEnv* env, jclass, jstring path) {
+    storm::librashader_set_preset(jstr_to_std(env, path));
+}
+
+JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_vkProbeInfo(JNIEnv* env, jclass) {
+    std::string dev, dver, iver;
+    bool ok = storm::vk_probe_info(dev, dver, iver);
+    std::string combined = (ok ? "1\t" : "0\t") + dev + "\t" + dver + "\t" + iver;
+    return safe_new_string_utf(env, combined.c_str());
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_vkInit(JNIEnv* env, jclass, jobject surface, jstring driverPath) {
+    ANativeWindow* win = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+    if (!win) return JNI_FALSE;
+    bool ok = storm::vk_init(win, jstr_to_std(env, driverPath));
+    ANativeWindow_release(win);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkResize(JNIEnv*, jclass, jint w, jint h) {
+    storm::vk_resize(w, h);
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(ptr);
+    const uint32_t* rgba = nullptr;
+    int w = 0, h = 0;
+    if (storm_spectrum_get_raw_frame_rgba(ctx, &rgba, &w, &h) && rgba && w > 0 && h > 0) {
+        storm::vk_render(rgba, w, h, vpx, vpy, vpw, vph, linear != 0, 0);
+    }
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkDestroy(JNIEnv*, jclass) {
+    storm::vk_destroy();
+}
+
+} // extern "C"
+
+#endif

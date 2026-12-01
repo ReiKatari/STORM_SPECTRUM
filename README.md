@@ -1,0 +1,59 @@
+<div align="center">
+
+<img src="logo.png" alt="STORM SPECTRUM Logo" width="160"/>
+
+# STORM SPECTRUM
+
+### Unified Sinclair & ZX-Family Multi-System Emulator (`Android` & `Windows x64`)
+
+[![Platform](https://img.shields.io/badge/Platforms-Android%20%7C%20Windows%20x64-00E5FF?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
+[![Catalog](https://img.shields.io/badge/Catalog-STORM%20GAMES%20WORLD-8B5CF6?style=for-the-badge)](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
+[![License](https://img.shields.io/badge/License-GPLv2%2B%20%2F%20MPL--2.0-10B981?style=for-the-badge)](LICENSE)
+
+</div>
+
+---
+
+**STORM SPECTRUM** is a unified, cross-platform emulator by **STORM TEAM** bringing together the entire Sinclair and Soviet/European ZX-compatible home computer lineage inside one native C++ engine (`storm_spectrum_core`) powered by **STORM-Compiler (`x64` & `ARM64` Native JIT)**, **30+ custom procedural 3D hardware shells**, interactive **virtual & physical matrix keyboards**, **Arm Mali PanVK + Adreno Vulkan drivers**, dual-mirror auto-updating, and full **STORM GAMES WORLD** integration.
+
+---
+
+## Supported Systems & Submodels (`10 Systems`)
+
+| # | System | Models / Variants | Integrated Engine |
+|---|---|---|---|
+| 1 | **Sinclair ZX Spectrum** | `16K`, `48K`, `48K+ NTSC`, `128K`, `+2`, `+2A`, `+3`, `+3e`, `SE`, `TC2048`, `TC2068`, `TS2068` | Unified `Fuse` + `libspectrum` |
+| 2 | **Sinclair ZX Spectrum Next** | `Issue 2`, `Issue 4` (`Z80N 28 MHz`, `NEXTREG`, Layer 2) | **STORM-Compiler Z80N Engine** |
+| 3 | **Pentagon 128** | `Pentagon 128K`, `Pentagon 512K`, `Pentagon 1024K` (`TR-DOS`) | Unified `Fuse` |
+| 4 | **Scorpion ZS-256** | `Scorpion ZS-256`, `ZS-256 Turbo+` (`TR-DOS` / ProfROM) | Unified `Fuse` |
+| 5 | **ATM Turbo** | `ATM Turbo 1`, `ATM Turbo 2`, `ATM Turbo 2+` | **STORM-Compiler ATM Engine** |
+| 6 | **Sinclair ZX80** | `1K`, `16K`, `64K` RAM Pack | Unified `EightyOne` |
+| 7 | **Sinclair ZX81** | `1K`, `16K`, `64K`, `Timex TS1500`, `WRX Hi-Res` | Unified `EightyOne` |
+| 8 | **Sinclair QL** | `128K`, `640K`, `4MB` (`68008`, `Minerva 1.98a1` + `TK2`, `.mdv`) | Unified `sQLux` |
+| 9 | **MGT SAM Coupe** | `256K`, `512K` + `1..4MB` External (`SAA 1099` + `SID`) | Unified `SimCoupe` |
+| 10 | **Jupiter Ace** | `3K`, `19K`, `51K` (`Forth` ROM) | Unified `EightyOne` |
+
+---
+
+## Key Features
+
+- **Unified Native Core & Upgraded STORM-Compiler:** Modes `0..3` (Interpreter to Turbo Native JIT) with native `x64` (`VirtualAlloc`) and `ARM64` (`mmap`/`mprotect` W^X) code emission, `4KB` fast-page lookup, `64B` self-modifying-code bitmap, immutable ROM range slots, and `DJNZ`/`LDIR`/`LDDR` superinstruction fusion.
+- **Zero-Setup Instant Boot:** `58` system firmware ROMs built directly into the binary with live override support from your `BIOS/` folder.
+- **Hardware-Authentic 3D Skins & Matrix Keyboards:** `30+` procedural 3D hardware shells per platform alongside a toggleable interactive matrix keyboard, `Tape Deck` control bar, and seamless Windows physical keyboard passthrough.
+- **Arm Mali PanVK + Adreno Vulkan Driver Manager (`Android`):** Ported 1:1 from STORM DS with Mali (`0x13B5` / Valhall / Bifrost / `malisx2` / PanVK compatibility) and 15 community driver repositories, paired with GLES 3.2, Vulkan, and Google Oboe audio.
+- **STORM GAMES WORLD Catalog & Dual-Mirror Updates:** Browse games, Russian translations, and updates across all 10 SGW platform feeds, and update seamlessly from **GitHub** (`ReiKatari/STORM_SPECTRUM`) or **STORM GAMES WORLD**.
+- **Full Localization & Customization:** `11` UI languages (`en`, `ru`, `uk`, `de`, `es`, `fr`, `it`, `ja`, `ko`, `pt-BR`, `zh-CN`), `9` themes (`MIDNIGHT` default), `13` accent colors, and `10` typography presets.
+
+---
+
+## Downloads & Build Artifacts
+
+Grab signed releases for **Android** (`STORM_SPECTRUM_<version>.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_<version>_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_<version>_Setup.exe`) from:
+- [GitHub Releases](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
+- [STORM GAMES WORLD](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
+
+---
+
+## Third-Party Credits & License
+
+Built upon **Fuse + libspectrum**, **EightyOne**, **SimCoupe** (**SAASound** + **reSID**), **sQLux**, **rcheevos**, **Google Oboe**, **librashader**, **Avalonia UI**, and **SkiaSharp**. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and [LICENSE](LICENSE).

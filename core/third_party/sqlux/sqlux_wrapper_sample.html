@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+</head>
+
+<body>
+  <label style="margin-right: 10px;">Upload flp/win image</label><input type="file" id="myfile" onchange="load_file()">
+  <label style="margin-right: 10px;">Save changes</label><button onclick="sync()">Save</button>
+  <label style="margin-right: 10px;margin-left: 10px;">Clear local storage</label><button onclick="clear_storage()">Clear</button>
+  <br>
+  <script type='text/javascript'>
+      var Module = {};
+      fetch('sqlux.wasm')
+        .then(response =>
+          response.arrayBuffer()
+        ).then(buffer => {
+          Module.canvas = document.getElementById("canvas");
+          Module.canvas.oncontextmenu = function() {
+            return false;
+          }
+          Module.wasmBinary = buffer;
+          var script = document.createElement('script');
+          script.src = "sqlux.js";
+          script.onload = function () {
+            console.log("Emscripten boilerplate loaded.")
+          }
+          document.body.appendChild(script);
+        });
+  </script>
+  <canvas id="canvas" style="width: 1024px;height: 768px;" width="1024" height="768" oncontextmenu = "function(e) { e.preventDefault(); e.stopPropagation(); }"></canvas>
+  <script type="text/javascript">
+    let reader = new FileReader();
+
+    function load_file() {
+      let files = document.getElementById('myfile').files;
+      let file = files[0];
+      reader.addEventListener('loadend', update_win1);
+      reader.readAsArrayBuffer(file);
+    }
+
+    function update_win1(e) {
+      let result = reader.result;
+      const uint8_view = new Uint8Array(result);
+      console.log("Writing new image...");
+      FS.writeFile('/local/win1.win', uint8_view)
+      FS.syncfs(false, function (err) { console.log("New image written and synced."); });
+    }
+
+    function sync() {
+      FS.syncfs(false, function (err) { console.log("Sync done."); });
+    }
+
+    function clear_storage() {
+      FS.unlink('/local/win1.win');
+      FS.syncfs(false, function (err) { console.log("Cleared local storage."); });
+    }
+  </script>
+</body>
+
+</html>

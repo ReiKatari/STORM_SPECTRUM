@@ -1,0 +1,434 @@
+package ru.stormgames.spectrum
+
+import android.view.Surface
+import java.security.MessageDigest
+import java.util.zip.CRC32
+
+data class MediaInfo(
+    val system: Int,
+    val submodel: Int,
+    val title: String,
+    val format: String,
+    val engineName: String,
+    val crc32: Long,
+    val md5: String,
+    val mediaSize: Long,
+)
+
+data class CompilerStats(
+    val mode: Int,
+    val nativeJitActive: Boolean,
+    val compiledBlocks: Long,
+    val nativeJitBlocks: Long,
+    val cacheHits: Long,
+    val smcInvalidations: Long,
+    val codeCacheUsedBytes: Long,
+    val estimatedMhz: Float,
+) {
+    fun modeLabel(): String = when (mode) {
+        NativeCore.JIT_INTERPRETER -> "Interpreter"
+        NativeCore.JIT_CACHED_BLOCK -> "Cached Block"
+        NativeCore.JIT_THREADED_SUPER -> "Threaded Super"
+        else -> "STORM-Compiler"
+    }
+}
+
+data class VkProbeInfo(
+    val supported: Boolean,
+    val deviceName: String,
+    val deviceApiVersion: String,
+    val instanceApiVersion: String,
+)
+
+object NativeCore {
+    init {
+        System.loadLibrary("storm_spectrum_core")
+    }
+
+    // 10 Target Systems (matches storm_spectrum_core.h)
+    const val SYS_ZX_SPECTRUM = 0
+    const val SYS_ZX_SPECTRUM_NEXT = 1
+    const val SYS_PENTAGON = 2
+    const val SYS_SCORPION = 3
+    const val SYS_ATM_TURBO = 4
+    const val SYS_ZX80 = 5
+    const val SYS_ZX81 = 6
+    const val SYS_SINCLAIR_QL = 7
+    const val SYS_SAM_COUPE = 8
+    const val SYS_JUPITER_ACE = 9
+    const val SYS_COUNT = 10
+
+    // Hardware Submodels (matches storm_spectrum_core.h)
+    const val MODEL_AUTO = 0
+
+    // Sinclair ZX Spectrum (10..21)
+    const val MODEL_SPEC_16K = 10
+    const val MODEL_SPEC_48K = 11
+    const val MODEL_SPEC_48K_NTSC = 12
+    const val MODEL_SPEC_128K = 13
+    const val MODEL_SPEC_PLUS2 = 14
+    const val MODEL_SPEC_PLUS2A = 15
+    const val MODEL_SPEC_PLUS3 = 16
+    const val MODEL_SPEC_PLUS3E = 17
+    const val MODEL_SPEC_SE = 18
+    const val MODEL_SPEC_TC2048 = 19
+    const val MODEL_SPEC_TC2068 = 20
+    const val MODEL_SPEC_TS2068 = 21
+
+    // ZX Spectrum Next (30..31)
+    const val MODEL_NEXT_ISSUE2 = 30
+    const val MODEL_NEXT_ISSUE4 = 31
+
+    // Pentagon (40..42)
+    const val MODEL_PENTAGON_128 = 40
+    const val MODEL_PENTAGON_512 = 41
+    const val MODEL_PENTAGON_1024 = 42
+
+    // Scorpion (50..51)
+    const val MODEL_SCORPION_ZS256 = 50
+    const val MODEL_SCORPION_TURBO = 51
+
+    // ATM Turbo (60..62)
+    const val MODEL_ATM_TURBO_1 = 60
+    const val MODEL_ATM_TURBO_2 = 61
+    const val MODEL_ATM_TURBO_2PLUS = 62
+
+    // ZX80 (70..72)
+    const val MODEL_ZX80_1K = 70
+    const val MODEL_ZX80_16K = 71
+    const val MODEL_ZX80_64K = 72
+
+    // ZX81 (80..84)
+    const val MODEL_ZX81_1K = 80
+    const val MODEL_ZX81_16K = 81
+    const val MODEL_ZX81_64K = 82
+    const val MODEL_ZX81_TS1500 = 83
+    const val MODEL_ZX81_WRX = 84
+
+    // Sinclair QL (90..92)
+    const val MODEL_QL_128K = 90
+    const val MODEL_QL_640K = 91
+    const val MODEL_QL_4MB = 92
+
+    // MGT SAM Coupe (100..101)
+    const val MODEL_SAM_256K = 100
+    const val MODEL_SAM_512K = 101
+
+    // Jupiter Ace (110..112)
+    const val MODEL_ACE_3K = 110
+    const val MODEL_ACE_19K = 111
+    const val MODEL_ACE_51K = 112
+
+    // STORM-Compiler Execution Modes
+    const val JIT_INTERPRETER = 0
+    const val JIT_CACHED_BLOCK = 1
+    const val JIT_THREADED_SUPER = 2
+    const val JIT_STORM_COMPILER = 3
+
+    // Joystick bitmask
+    const val JOY_UP = 1 shl 0
+    const val JOY_DOWN = 1 shl 1
+    const val JOY_LEFT = 1 shl 2
+    const val JOY_RIGHT = 1 shl 3
+    const val JOY_FIRE1 = 1 shl 4
+    const val JOY_FIRE2 = 1 shl 5
+    const val JOY_FIRE3 = 1 shl 6
+
+    // Joystick emulation protocols
+    const val JOY_TYPE_KEMPSTON = 0
+    const val JOY_TYPE_SINCLAIR_1 = 1
+    const val JOY_TYPE_SINCLAIR_2 = 2
+    const val JOY_TYPE_CURSOR = 3
+    const val JOY_TYPE_FULLER = 4
+    const val JOY_TYPE_MD_3BTN = 5
+
+    // Unified Key Codes (matches storm_spectrum_core.h)
+    const val VKEY_NONE = 0
+    const val VKEY_0 = 1
+    const val VKEY_1 = 2
+    const val VKEY_2 = 3
+    const val VKEY_3 = 4
+    const val VKEY_4 = 5
+    const val VKEY_5 = 6
+    const val VKEY_6 = 7
+    const val VKEY_7 = 8
+    const val VKEY_8 = 9
+    const val VKEY_9 = 10
+    const val VKEY_A = 11
+    const val VKEY_B = 12
+    const val VKEY_C = 13
+    const val VKEY_D = 14
+    const val VKEY_E = 15
+    const val VKEY_F = 16
+    const val VKEY_G = 17
+    const val VKEY_H = 18
+    const val VKEY_I = 19
+    const val VKEY_J = 20
+    const val VKEY_K = 21
+    const val VKEY_L = 22
+    const val VKEY_M = 23
+    const val VKEY_N = 24
+    const val VKEY_O = 25
+    const val VKEY_P = 26
+    const val VKEY_Q = 27
+    const val VKEY_R = 28
+    const val VKEY_S = 29
+    const val VKEY_T = 30
+    const val VKEY_U = 31
+    const val VKEY_V = 32
+    const val VKEY_W = 33
+    const val VKEY_X = 34
+    const val VKEY_Y = 35
+    const val VKEY_Z = 36
+    const val VKEY_ENTER = 37
+    const val VKEY_SPACE = 38
+    const val VKEY_CAPS_SHIFT = 39
+    const val VKEY_SYMBOL_SHIFT = 40
+    const val VKEY_BACKSPACE = 41
+    const val VKEY_BREAK = 42
+    const val VKEY_UP = 43
+    const val VKEY_DOWN = 44
+    const val VKEY_LEFT = 45
+    const val VKEY_RIGHT = 46
+    const val VKEY_CTRL = 47
+    const val VKEY_ALT = 48
+    const val VKEY_TAB = 49
+    const val VKEY_ESC = 50
+    const val VKEY_F1 = 51
+    const val VKEY_F2 = 52
+    const val VKEY_F3 = 53
+    const val VKEY_F4 = 54
+    const val VKEY_F5 = 55
+    const val VKEY_COMMA = 56
+    const val VKEY_PERIOD = 57
+    const val VKEY_SLASH = 58
+    const val VKEY_SEMICOLON = 59
+    const val VKEY_QUOTE = 60
+    const val VKEY_MINUS = 61
+    const val VKEY_EQUAL = 62
+    const val VKEY_LBRACKET = 63
+    const val VKEY_RBRACKET = 64
+    const val VKEY_BACKSLASH = 65
+    const val VKEY_EDIT = 66
+    const val VKEY_EXTEND = 67
+    const val VKEY_GRAPH = 68
+
+    // Palette & CRT profiles
+    const val PALETTE_RGB_ACCURATE = 0
+    const val PALETTE_PAL_COMPOSITE = 1
+    const val PALETTE_ULAPLUS = 2
+    const val PALETTE_MONO_WHITE = 3
+    const val PALETTE_MONO_GREEN = 4
+    const val PALETTE_MONO_AMBER = 5
+
+    // Video filter modes
+    const val FILTER_NEAREST = 0
+    const val FILTER_BILINEAR = 1
+    const val FILTER_LCD_GRID = 2
+    const val FILTER_RGB_SUBPIXEL = 3
+    const val FILTER_XBRZ_LITE = 4
+    const val FILTER_CRT_SCANLINES = 5
+    const val FILTER_SHARP_BILINEAR = 6
+    const val FILTER_FSR1 = 7
+    const val FILTER_FSR3 = 8
+
+    // Audio AY Stereo modes
+    const val AY_STEREO_ABC = 0
+    const val AY_STEREO_ACB = 1
+    const val AY_STEREO_MONO = 2
+
+    // Audio highpass & interp
+    const val HIGHPASS_OFF = 0
+    const val HIGHPASS_ACCURATE = 1
+    const val HIGHPASS_REMOVE_DC = 2
+
+    const val INTERP_NEAREST = 0
+    const val INTERP_LINEAR = 1
+    const val INTERP_HERMITE = 2
+
+    // Memory regions
+    const val MEM_MAIN_RAM = 0
+    const val MEM_ROM = 1
+    const val MEM_VRAM = 2
+    const val MEM_EXT_RAM = 3
+    const val MEM_SYSTEM_BUS = 4
+
+    // RAM Cheat Finder operators
+    const val SEARCH_EQ = 0
+    const val SEARCH_NEQ = 1
+    const val SEARCH_GT = 2
+    const val SEARCH_LT = 3
+    const val SEARCH_CHANGED = 4
+    const val SEARCH_UNCHANGED = 5
+    const val SEARCH_INCREASED = 6
+    const val SEARCH_DECREASED = 7
+
+    // Optimization profiles
+    const val OPT_LITE = 0
+    const val OPT_BALANCED = 1
+    const val OPT_PERFORMANCE = 2
+    const val OPT_HIGH_ACCURACY = 3
+
+    // Exact JNI declarations matching core/jni/storm_spectrum_jni.cpp 1:1
+    @JvmStatic external fun version(): String
+    @JvmStatic external fun create(): Long
+    @JvmStatic external fun destroy(ptr: Long)
+    @JvmStatic external fun reset(ptr: Long, hard: Boolean)
+    @JvmStatic external fun selectSystem(ptr: Long, sys: Int, submodel: Int): Boolean
+    @JvmStatic external fun setConfig(
+        ptr: Long,
+        sys: Int,
+        submodel: Int,
+        jitMode: Int,
+        turboMhz: Int,
+        joyType: Int,
+        borderMode: Int,
+        paletteMode: Int,
+        videoFilter: Int,
+        ayEnabled: Int,
+        ayStereo: Int,
+        turbosound: Int,
+        covox: Int,
+        hpMode: Int,
+        interpMode: Int,
+        beeperVol: Float,
+        ayVol: Float,
+        masterVol: Float,
+        drc: Int,
+        tapeFastLoad: Int,
+        runAhead: Int,
+        rewindEnabled: Int,
+        biosDir: String,
+    )
+    @JvmStatic external fun loadFile(ptr: Long, path: String): Boolean
+    @JvmStatic external fun loadBuffer(ptr: Long, data: ByteArray, name: String): Boolean
+    @JvmStatic external fun unload(ptr: Long)
+    @JvmStatic external fun getMediaInfo(ptr: Long): String
+    @JvmStatic external fun runFrame(ptr: Long): Boolean
+    @JvmStatic external fun setJoystick(ptr: Long, port: Int, mask: Int)
+    @JvmStatic external fun setKey(ptr: Long, vkey: Int, pressed: Boolean)
+    @JvmStatic external fun releaseAllKeys(ptr: Long)
+    @JvmStatic external fun typeText(ptr: Long, text: String)
+    @JvmStatic external fun getVideoSize(ptr: Long): IntArray
+    @JvmStatic external fun copyFrame(ptr: Long, dst: IntArray, stride: Int): Boolean
+    @JvmStatic external fun saveState(ptr: Long, path: String): Boolean
+    @JvmStatic external fun loadState(ptr: Long, path: String): Int
+    @JvmStatic external fun rewindStep(ptr: Long): Boolean
+    @JvmStatic external fun rewindAvailable(ptr: Long): Int
+    @JvmStatic external fun tapePlay(ptr: Long): Boolean
+    @JvmStatic external fun tapeStop(ptr: Long): Boolean
+    @JvmStatic external fun tapeRewind(ptr: Long): Boolean
+    @JvmStatic external fun getCompilerStats(ptr: Long): String
+    @JvmStatic external fun setCompilerMode(ptr: Long, mode: Int)
+    @JvmStatic external fun cheatsClear(ptr: Long)
+    @JvmStatic external fun cheatAdd(ptr: Long, name: String, code: String, enabled: Boolean): Int
+    @JvmStatic external fun memSearchReset(ptr: Long, region: Int, sz: Int): Int
+    @JvmStatic external fun memSearchFilter(ptr: Long, op: Int, target: Int): Int
+    @JvmStatic external fun memSearchResults(ptr: Long, maxCount: Int): IntArray
+    @JvmStatic external fun audioStart(ptr: Long): Boolean
+    @JvmStatic external fun audioStop()
+    @JvmStatic external fun audioPause(paused: Boolean)
+    @JvmStatic external fun glesInit(shaderSrc: String): Boolean
+    @JvmStatic external fun glesResize(w: Int, h: Int)
+    @JvmStatic external fun glesRender(ptr: Long, vpx: Int, vpy: Int, vpw: Int, vph: Int, linear: Boolean)
+    @JvmStatic external fun glesDestroy()
+    @JvmStatic external fun setLibrashaderPreset(path: String)
+    @JvmStatic external fun vkProbeInfo(): String
+    @JvmStatic external fun vkInit(surface: Surface, driverPath: String): Boolean
+    @JvmStatic external fun vkResize(w: Int, h: Int)
+    @JvmStatic external fun vkRender(ptr: Long, vpx: Int, vpy: Int, vpw: Int, vph: Int, linear: Boolean)
+    @JvmStatic external fun vkDestroy()
+
+    // Pure Kotlin parsing and inspection helpers
+    fun parseMediaInfo(raw: String?): MediaInfo? {
+        if (raw.isNullOrBlank()) return null
+        val parts = raw.split('\t')
+        if (parts.size < 8) return null
+        return MediaInfo(
+            system = parts[0].toIntOrNull() ?: SYS_ZX_SPECTRUM,
+            submodel = parts[1].toIntOrNull() ?: MODEL_SPEC_128K,
+            title = parts[2],
+            format = parts[3],
+            engineName = parts[4],
+            crc32 = parts[5].toLongOrNull() ?: 0L,
+            md5 = parts[6],
+            mediaSize = parts[7].toLongOrNull() ?: 0L,
+        )
+    }
+
+    fun parseCompilerStats(raw: String?): CompilerStats? {
+        if (raw.isNullOrBlank()) return null
+        val parts = raw.split('\t')
+        if (parts.size < 8) return null
+        return CompilerStats(
+            mode = parts[0].toIntOrNull() ?: JIT_STORM_COMPILER,
+            nativeJitActive = (parts[1].toIntOrNull() ?: 0) != 0,
+            compiledBlocks = parts[2].toLongOrNull() ?: 0L,
+            nativeJitBlocks = parts[3].toLongOrNull() ?: 0L,
+            cacheHits = parts[4].toLongOrNull() ?: 0L,
+            smcInvalidations = parts[5].toLongOrNull() ?: 0L,
+            codeCacheUsedBytes = parts[6].toLongOrNull() ?: 0L,
+            estimatedMhz = parts[7].toFloatOrNull() ?: 0f,
+        )
+    }
+
+    fun parseVkProbeInfo(raw: String?): VkProbeInfo {
+        if (raw.isNullOrBlank()) return VkProbeInfo(false, "", "", "")
+        val parts = raw.split('\t')
+        val supported = parts.getOrNull(0)?.trim() == "1"
+        return VkProbeInfo(
+            supported = supported,
+            deviceName = parts.getOrNull(1)?.trim().orEmpty(),
+            deviceApiVersion = parts.getOrNull(2)?.trim().orEmpty(),
+            instanceApiVersion = parts.getOrNull(3)?.trim().orEmpty(),
+        )
+    }
+
+    fun detectSystemFromMedia(extLower: String, bytes: ByteArray, defaultSystem: Int = SYS_ZX_SPECTRUM): Int {
+        return when (extLower) {
+            "nex", "snx" -> SYS_ZX_SPECTRUM_NEXT
+            "o", "80" -> SYS_ZX80
+            "p", "81", "p81", "t81" -> SYS_ZX81
+            "ace" -> SYS_JUPITER_ACE
+            "mdv", "win", "flp" -> SYS_SINCLAIR_QL
+            "mgt", "sad", "sbt" -> SYS_SAM_COUPE
+            "trd", "scl" -> {
+                if (defaultSystem == SYS_PENTAGON || defaultSystem == SYS_SCORPION || defaultSystem == SYS_ATM_TURBO) {
+                    defaultSystem
+                } else {
+                    SYS_PENTAGON
+                }
+            }
+            else -> {
+                if (bytes.size >= 4 &&
+                    bytes[0] == 'N'.code.toByte() &&
+                    bytes[1] == 'e'.code.toByte() &&
+                    bytes[2] == 'x'.code.toByte() &&
+                    bytes[3] == 't'.code.toByte()
+                ) {
+                    SYS_ZX_SPECTRUM_NEXT
+                } else if (bytes.size >= 4 &&
+                    bytes[0] == 'E'.code.toByte() &&
+                    bytes[1] == 'O'.code.toByte() &&
+                    bytes[2] == '8'.code.toByte() &&
+                    bytes[3] == '1'.code.toByte()
+                ) {
+                    SYS_ZX81
+                } else {
+                    if (defaultSystem in 0 until SYS_COUNT) defaultSystem else SYS_ZX_SPECTRUM
+                }
+            }
+        }
+    }
+
+    fun computeMd5Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("MD5").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun computeCrc32(bytes: ByteArray): Long {
+        val crc = CRC32()
+        crc.update(bytes)
+        return crc.value
+    }
+}

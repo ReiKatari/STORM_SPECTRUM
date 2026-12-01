@@ -1,0 +1,10 @@
+#pragma once
+
+#define SIMCOUPE_MAJOR_VERSION 1
+#define SIMCOUPE_MINOR_VERSION 2
+#define SIMCOUPE_PATCH_VERSION 17
+
+#define HAVE_LIBZ 1
+#define HAVE_LIBBZ2 1
+#define HAVE_STD_FILESYSTEM 1
+#define RESOURCE_DIR ""

@@ -1,0 +1,539 @@
+// Copyright (c) 2026 STORM TEAM. All rights reserved.
+// Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
+
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using StormSpectrum.Core.Configuration;
+using StormSpectrum.Core.Models;
+using StormSpectrum.Core.Native;
+using StormSpectrum.Core.Paths;
+using StormSpectrum.Core.Systems;
+
+namespace StormSpectrum.Core.Library;
+
+public enum SpectrumPlatformFilter
+{
+    All = 0,
+    ZxSpectrum = 1,
+    ZxSpectrumNext = 2,
+    Pentagon = 3,
+    Scorpion = 4,
+    AtmTurbo = 5,
+    Zx80 = 6,
+    Zx81 = 7,
+    SinclairQl = 8,
+    SamCoupe = 9,
+    JupiterAce = 10,
+    Favorites = 11,
+}
+
+public enum SpectrumSortMode
+{
+    Title = 0,
+    RecentlyPlayed = 1,
+    MostPlayed = 2,
+    FileSize = 3,
+    System = 4,
+}
+
+/// <summary>
+/// Scans user media folders for all 10 ZX Spectrum / Sinclair / Soviet clone formats + .zip
+/// using storm_spectrum_inspect_file, tracks Favorites and Recently Played, and caches cover art.
+/// </summary>
+public sealed partial class RomLibraryService
+{
+    [GeneratedRegex(@"\[(US|USA|EU|EUR|JP|JPN|RU|RUS|WW)\]", RegexOptions.IgnoreCase)]
+    private static partial Regex RegionTagRegex();
+
+    private readonly List<SpectrumRomRecord> _roms = [];
+    private readonly object _syncLock = new();
+    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(14) };
+    private volatile bool _showLibretroCovers;
+    private volatile bool _showRaCovers;
+    private string _raUsername = string.Empty;
+    private string _raToken = string.Empty;
+
+    public event Action? LibraryChanged;
+    public event Action<SpectrumRomRecord>? CoverArtUpdated;
+
+    public IReadOnlyList<SpectrumRomRecord> AllRoms
+    {
+        get
+        {
+            lock (_syncLock) return _roms.ToList();
+        }
+    }
+
+    public RomLibraryService()
+    {
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.0.0 (Windows)");
+        try
+        {
+            var initial = SpectrumSettingsStore.Load();
+            ConfigureCoverSources(initial.ShowLibretroCovers, initial.ShowRaCovers, initial.RetroAchievementsUsername, initial.RetroAchievementsToken);
+        }
+        catch { }
+        LoadCache();
+    }
+
+    public void ConfigureCoverSources(bool showLibretroCovers, bool showRaCovers, string? raUsername = null, string? raToken = null)
+    {
+        _showLibretroCovers = showLibretroCovers;
+        _showRaCovers = showRaCovers;
+        if (raUsername != null) _raUsername = raUsername;
+        if (raToken != null) _raToken = raToken;
+    }
+
+    public Task RescanAsync(IEnumerable<string>? userFolders = null, CancellationToken ct = default)
+        => ScanDirectoriesAsync(userFolders, ct);
+
+    private void LoadCache()
+    {
+        try
+        {
+            string path = StormSpectrumPaths.LibraryCachePath;
+            if (!File.Exists(path)) return;
+            string json = File.ReadAllText(path);
+            var list = JsonSerializer.Deserialize(json, SpectrumJsonContext.Default.ListSpectrumRomRecord);
+            if (list != null)
+            {
+                lock (_syncLock)
+                {
+                    _roms.Clear();
+                    _roms.AddRange(list.Where(r => !string.IsNullOrWhiteSpace(r.FilePath) && File.Exists(r.FilePath)));
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void SaveCache()
+    {
+        try
+        {
+            Directory.CreateDirectory(StormSpectrumPaths.CacheDirectory);
+            lock (_syncLock)
+            {
+                string json = JsonSerializer.Serialize(_roms, SpectrumJsonContext.Default.ListSpectrumRomRecord);
+                File.WriteAllText(StormSpectrumPaths.LibraryCachePath, json);
+            }
+        }
+        catch { }
+    }
+
+    public static bool IsSupportedMediaExtension(string filePath)
+    {
+        string ext = Path.GetExtension(filePath);
+        return !string.IsNullOrWhiteSpace(ext) && SpectrumSystems.AllSupportedMediaExtensions.Contains(ext);
+    }
+
+    public async Task ScanDirectoriesAsync(IEnumerable<string>? userFolders, CancellationToken ct = default)
+    {
+        var dirs = new List<string>();
+        foreach (var d in StormSpectrumPaths.DiscoverRomDirectories())
+        {
+            if (!dirs.Contains(d, StringComparer.OrdinalIgnoreCase)) dirs.Add(d);
+        }
+        if (userFolders != null)
+        {
+            foreach (var d in userFolders)
+            {
+                if (!string.IsNullOrWhiteSpace(d) && !dirs.Contains(d, StringComparer.OrdinalIgnoreCase))
+                {
+                    dirs.Add(d);
+                }
+            }
+        }
+
+        var discovered = new List<SpectrumRomRecord>();
+        await Task.Run(() =>
+        {
+            foreach (string dir in dirs)
+            {
+                if (ct.IsCancellationRequested) break;
+                if (!Directory.Exists(dir)) continue;
+
+                try
+                {
+                    var files = Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
+                        .Where(IsSupportedMediaExtension);
+
+                    foreach (string file in files)
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        var rec = InspectMediaFile(file);
+                        if (rec != null) discovered.Add(rec);
+                    }
+                }
+                catch { }
+            }
+        }, ct).ConfigureAwait(false);
+
+        lock (_syncLock)
+        {
+            var existingMap = _roms.ToDictionary(r => r.FilePath, StringComparer.OrdinalIgnoreCase);
+            foreach (var rec in discovered)
+            {
+                if (existingMap.TryGetValue(rec.FilePath, out var prev))
+                {
+                    rec.IsFavorite = prev.IsFavorite;
+                    rec.PlayCount = prev.PlayCount;
+                    rec.LastPlayedUtc = prev.LastPlayedUtc;
+                    if (string.IsNullOrWhiteSpace(rec.CoverLocalPath)) rec.CoverLocalPath = prev.CoverLocalPath;
+                    if (string.IsNullOrWhiteSpace(rec.RaHash)) rec.RaHash = prev.RaHash;
+                }
+            }
+            _roms.Clear();
+            _roms.AddRange(discovered);
+        }
+
+        SaveCache();
+        LibraryChanged?.Invoke();
+    }
+
+    public static bool TryExtractMediaFromZip(string zipPath, out byte[] bytes, out string innerEntryName)
+    {
+        bytes = [];
+        innerEntryName = string.Empty;
+        const long maxBytes = 64L * 1024 * 1024;
+        if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath)) return false;
+
+        try
+        {
+            using var archive = ZipFile.OpenRead(zipPath);
+            ZipArchiveEntry? match = null;
+            foreach (var entry in archive.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name) || entry.Length <= 0 || entry.Length > maxBytes) continue;
+                string ext = Path.GetExtension(entry.Name);
+                if (!string.Equals(ext, ".zip", StringComparison.OrdinalIgnoreCase) &&
+                    SpectrumSystems.AllSupportedMediaExtensions.Contains(ext))
+                {
+                    match = entry;
+                    break;
+                }
+            }
+            if (match == null) return false;
+            using var stream = match.Open();
+            using var ms = new MemoryStream((int)Math.Min(match.Length, maxBytes));
+            stream.CopyTo(ms);
+            bytes = ms.ToArray();
+            innerEntryName = match.Name;
+            return bytes.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public unsafe SpectrumRomRecord? InspectMediaFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return null;
+        try
+        {
+            var fi = new FileInfo(filePath);
+            if (fi.Length <= 0) return null;
+
+            var sys = DetectSystemFromPath(filePath);
+            string ext = Path.GetExtension(filePath).TrimStart('.').ToLowerInvariant();
+            string title = Path.GetFileNameWithoutExtension(filePath);
+            string md5 = string.Empty;
+            uint crc = 0;
+            int tapeBlocks = 0;
+            bool hasDisk = ext is "trd" or "scl" or "fdi" or "udi" or "dsk" or "mgt" or "sad" or "sbt" or "mdv" or "win" or "img" or "flp";
+
+            if (NativeCore.IsAvailable)
+            {
+                StormSpectrumMediaInfo info = default;
+                if (NativeCore.storm_spectrum_inspect_file(filePath, &info) != 0)
+                {
+                    if (info.system >= 0 && info.system < (int)StormSpectrumSystem.Count)
+                        sys = (StormSpectrumSystem)info.system;
+                    string nativeTitle = info.GetTitle();
+                    if (!string.IsNullOrWhiteSpace(nativeTitle)) title = nativeTitle;
+                    string nativeFmt = info.GetFormat();
+                    if (!string.IsNullOrWhiteSpace(nativeFmt)) ext = nativeFmt;
+                    crc = info.crc32;
+                    md5 = info.GetMd5();
+                    tapeBlocks = info.tape_block_count;
+                    if (info.has_disk != 0) hasDisk = true;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(md5) && fi.Length < 16 * 1024 * 1024)
+            {
+                using var fs = File.OpenRead(filePath);
+                byte[] hash = MD5.HashData(fs);
+                md5 = Convert.ToHexString(hash).ToLowerInvariant();
+            }
+
+            string region = DetectRegionFromName(fi.Name);
+            return new SpectrumRomRecord
+            {
+                FilePath = filePath,
+                FileName = fi.Name,
+                Title = title,
+                System = sys,
+                Submodel = SpectrumSystems.GetDefaultSubmodel(sys),
+                Format = ext.ToUpperInvariant(),
+                EngineName = SpectrumSystems.Get(sys).EngineName,
+                Crc32 = crc,
+                Md5 = md5,
+                RaHash = md5,
+                FileSizeBytes = fi.Length,
+                TapeBlockCount = tapeBlocks,
+                HasDisk = hasDisk,
+                Region = region,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public SpectrumRomRecord? AddOrUpdateMedia(string filePath)
+    {
+        var rec = InspectMediaFile(filePath);
+        if (rec == null) return null;
+        lock (_syncLock)
+        {
+            int idx = _roms.FindIndex(r => string.Equals(r.FilePath, rec.FilePath, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                rec.IsFavorite = _roms[idx].IsFavorite;
+                rec.PlayCount = _roms[idx].PlayCount;
+                rec.LastPlayedUtc = _roms[idx].LastPlayedUtc;
+                if (string.IsNullOrWhiteSpace(rec.CoverLocalPath)) rec.CoverLocalPath = _roms[idx].CoverLocalPath;
+                _roms[idx] = rec;
+            }
+            else
+            {
+                _roms.Add(rec);
+            }
+        }
+        SaveCache();
+        LibraryChanged?.Invoke();
+        return rec;
+    }
+
+    public void RemoveMedia(string filePath)
+    {
+        lock (_syncLock)
+        {
+            _roms.RemoveAll(r => string.Equals(r.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+        }
+        SaveCache();
+        LibraryChanged?.Invoke();
+    }
+
+    public void SyncFavoritesAndRecents(SpectrumAppSettings settings)
+    {
+        lock (_syncLock)
+        {
+            var favSet = new HashSet<string>(settings.FavoriteRoms, StringComparer.OrdinalIgnoreCase);
+            foreach (var r in _roms) r.IsFavorite = favSet.Contains(r.FilePath);
+        }
+    }
+
+    public void ToggleFavorite(SpectrumRomRecord rom, SpectrumAppSettings settings)
+    {
+        rom.IsFavorite = !rom.IsFavorite;
+        if (rom.IsFavorite)
+        {
+            if (!settings.FavoriteRoms.Contains(rom.FilePath, StringComparer.OrdinalIgnoreCase))
+                settings.FavoriteRoms.Add(rom.FilePath);
+        }
+        else
+        {
+            settings.FavoriteRoms.RemoveAll(p => string.Equals(p, rom.FilePath, StringComparison.OrdinalIgnoreCase));
+        }
+        SaveCache();
+        LibraryChanged?.Invoke();
+    }
+
+    public void RecordLaunch(SpectrumRomRecord rom, SpectrumAppSettings settings)
+    {
+        rom.PlayCount++;
+        rom.LastPlayedUtc = DateTime.UtcNow;
+        settings.RecentRoms.RemoveAll(p => string.Equals(p, rom.FilePath, StringComparison.OrdinalIgnoreCase));
+        settings.RecentRoms.Insert(0, rom.FilePath);
+        if (settings.RecentRoms.Count > 50) settings.RecentRoms.RemoveRange(50, settings.RecentRoms.Count - 50);
+        SaveCache();
+        LibraryChanged?.Invoke();
+    }
+
+    public IReadOnlyList<SpectrumRomRecord> QueryRoms(
+        SpectrumPlatformFilter filter,
+        SpectrumSortMode sort,
+        string? searchQuery,
+        string? modFilter = null)
+    {
+        List<SpectrumRomRecord> snapshot;
+        lock (_syncLock) snapshot = _roms.ToList();
+
+        IEnumerable<SpectrumRomRecord> q = filter switch
+        {
+            SpectrumPlatformFilter.ZxSpectrum => snapshot.Where(r => r.System == StormSpectrumSystem.ZxSpectrum),
+            SpectrumPlatformFilter.ZxSpectrumNext => snapshot.Where(r => r.System == StormSpectrumSystem.ZxSpectrumNext),
+            SpectrumPlatformFilter.Pentagon => snapshot.Where(r => r.System == StormSpectrumSystem.Pentagon),
+            SpectrumPlatformFilter.Scorpion => snapshot.Where(r => r.System == StormSpectrumSystem.Scorpion),
+            SpectrumPlatformFilter.AtmTurbo => snapshot.Where(r => r.System == StormSpectrumSystem.AtmTurbo),
+            SpectrumPlatformFilter.Zx80 => snapshot.Where(r => r.System == StormSpectrumSystem.Zx80),
+            SpectrumPlatformFilter.Zx81 => snapshot.Where(r => r.System == StormSpectrumSystem.Zx81),
+            SpectrumPlatformFilter.SinclairQl => snapshot.Where(r => r.System == StormSpectrumSystem.SinclairQl),
+            SpectrumPlatformFilter.SamCoupe => snapshot.Where(r => r.System == StormSpectrumSystem.SamCoupe),
+            SpectrumPlatformFilter.JupiterAce => snapshot.Where(r => r.System == StormSpectrumSystem.JupiterAce),
+            SpectrumPlatformFilter.Favorites => snapshot.Where(r => r.IsFavorite),
+            _ => snapshot
+        };
+
+        if (!string.IsNullOrWhiteSpace(modFilter))
+        {
+            q = q.Where(r => RomModTagExtractor.MatchesFilter(r, modFilter));
+        }
+
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            string s = searchQuery.Trim();
+            q = q.Where(r =>
+                r.GetDisplayTitle().Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                r.FileName.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                r.SystemDisplayName.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                r.Format.Contains(s, StringComparison.OrdinalIgnoreCase));
+        }
+
+        q = sort switch
+        {
+            SpectrumSortMode.RecentlyPlayed => q.OrderByDescending(r => r.LastPlayedUtc ?? DateTime.MinValue).ThenBy(r => r.GetDisplayTitle(), StringComparer.OrdinalIgnoreCase),
+            SpectrumSortMode.MostPlayed => q.OrderByDescending(r => r.PlayCount).ThenBy(r => r.GetDisplayTitle(), StringComparer.OrdinalIgnoreCase),
+            SpectrumSortMode.FileSize => q.OrderByDescending(r => r.FileSizeBytes).ThenBy(r => r.GetDisplayTitle(), StringComparer.OrdinalIgnoreCase),
+            SpectrumSortMode.System => q.OrderBy(r => (int)r.System).ThenBy(r => r.GetDisplayTitle(), StringComparer.OrdinalIgnoreCase),
+            _ => q.OrderBy(r => r.GetDisplayTitle(), StringComparer.OrdinalIgnoreCase),
+        };
+
+        return q.ToList();
+    }
+
+    public async Task EnsureCoverArtAsync(SpectrumRomRecord rom, CancellationToken ct = default)
+    {
+        if (!_showLibretroCovers && !_showRaCovers) return;
+        if (!string.IsNullOrWhiteSpace(rom.CoverLocalPath) && File.Exists(rom.CoverLocalPath)) return;
+
+        try
+        {
+            Directory.CreateDirectory(StormSpectrumPaths.CoversDirectory);
+            string key = !string.IsNullOrWhiteSpace(rom.Md5) ? rom.Md5 : StormSpectrumPaths.SanitizeFileKey(rom.FileName);
+            string dstPath = Path.Combine(StormSpectrumPaths.CoversDirectory, $"{key}.png");
+            if (File.Exists(dstPath))
+            {
+                rom.CoverLocalPath = dstPath;
+                CoverArtUpdated?.Invoke(rom);
+                return;
+            }
+
+            if (_showRaCovers && !string.IsNullOrWhiteSpace(_raUsername) && !string.IsNullOrWhiteSpace(_raToken) && !string.IsNullOrWhiteSpace(rom.RaHash))
+            {
+                var idResp = await _httpClient.GetStringAsync($"https://retroachievements.org/dorequest.php?r=gameid&m={Uri.EscapeDataString(rom.RaHash)}", ct).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(idResp);
+                if (doc.RootElement.TryGetProperty("GameID", out var gidEl) && gidEl.TryGetInt32(out int gid) && gid > 0)
+                {
+                    string patchJson = await _httpClient.GetStringAsync($"https://retroachievements.org/dorequest.php?r=patch&u={Uri.EscapeDataString(_raUsername)}&t={Uri.EscapeDataString(_raToken)}&g={gid}", ct).ConfigureAwait(false);
+                    using var pDoc = JsonDocument.Parse(patchJson);
+                    if (pDoc.RootElement.TryGetProperty("PatchData", out var pd) && pd.TryGetProperty("ImageBoxArt", out var baEl))
+                    {
+                        string? rel = baEl.GetString();
+                        if (!string.IsNullOrWhiteSpace(rel))
+                        {
+                            byte[] imgBytes = await _httpClient.GetByteArrayAsync($"https://media.retroachievements.org{rel}", ct).ConfigureAwait(false);
+                            if (imgBytes.Length > 256)
+                            {
+                                await File.WriteAllBytesAsync(dstPath, imgBytes, ct).ConfigureAwait(false);
+                                rom.CoverLocalPath = dstPath;
+                                SaveCache();
+                                CoverArtUpdated?.Invoke(rom);
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
+    }
+
+    public Task PreloadAllMissingCoversAsync(CancellationToken ct = default)
+    {
+        if (!_showLibretroCovers && !_showRaCovers) return Task.CompletedTask;
+        return Task.Run(async () =>
+        {
+            foreach (var r in AllRoms)
+            {
+                if (ct.IsCancellationRequested) break;
+                if (string.IsNullOrWhiteSpace(r.CoverLocalPath))
+                {
+                    await EnsureCoverArtAsync(r, ct).ConfigureAwait(false);
+                }
+            }
+        }, ct);
+    }
+
+    public void ClearCoverCache()
+    {
+        try
+        {
+            if (Directory.Exists(StormSpectrumPaths.CoversDirectory))
+            {
+                foreach (string f in Directory.EnumerateFiles(StormSpectrumPaths.CoversDirectory))
+                {
+                    try { File.Delete(f); } catch { }
+                }
+            }
+            lock (_syncLock)
+            {
+                foreach (var r in _roms) r.CoverLocalPath = string.Empty;
+            }
+            SaveCache();
+            LibraryChanged?.Invoke();
+        }
+        catch { }
+    }
+
+    private static StormSpectrumSystem DetectSystemFromPath(string filePath)
+    {
+        string ext = Path.GetExtension(filePath).ToLowerInvariant();
+        return ext switch
+        {
+            ".nex" or ".snx" => StormSpectrumSystem.ZxSpectrumNext,
+            ".o" or ".80" => StormSpectrumSystem.Zx80,
+            ".p" or ".81" or ".p81" or ".t81" => StormSpectrumSystem.Zx81,
+            ".ace" => StormSpectrumSystem.JupiterAce,
+            ".mdv" or ".win" or ".flp" or ".img" => StormSpectrumSystem.SinclairQl,
+            ".mgt" or ".sad" or ".sbt" => StormSpectrumSystem.SamCoupe,
+            ".trd" or ".scl" => StormSpectrumSystem.Pentagon,
+            _ => StormSpectrumSystem.ZxSpectrum
+        };
+    }
+
+    private static string DetectRegionFromName(string fileName)
+    {
+        var m = RegionTagRegex().Match(fileName);
+        if (m.Success)
+        {
+            return m.Groups[1].Value.ToUpperInvariant() switch
+            {
+                "US" or "USA" => "USA",
+                "EU" or "EUR" => "Europe",
+                "JP" or "JPN" => "Japan",
+                "RU" or "RUS" => "Russia",
+                _ => "World"
+            };
+        }
+        if (fileName.Contains("rus", StringComparison.OrdinalIgnoreCase) || fileName.Any(c => c is >= '\u0400' and <= '\u04FF'))
+            return "Russia";
+        return "World";
+    }
+}

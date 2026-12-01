@@ -1,0 +1,1040 @@
+package com.stormspectrum.emulator.ui.emulator
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.opengl.GLSurfaceView
+import android.os.Build
+import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.data.RaGameSession
+import com.stormspectrum.emulator.data.RetroAchievementsClient
+import com.stormspectrum.emulator.data.RomRepository
+import com.stormspectrum.emulator.data.ShaderRepository
+import com.stormspectrum.emulator.data.SpectrumPrefs
+import com.stormspectrum.emulator.model.CheatItem
+import com.stormspectrum.emulator.model.PhysicalAction
+import com.stormspectrum.emulator.model.RomEntry
+import com.stormspectrum.emulator.model.SpectrumSystem
+import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
+import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
+import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
+import com.stormspectrum.emulator.ui.emulator.overlay.OverlayPickerDialog
+import com.stormspectrum.emulator.ui.emulator.overlay.VirtualGamepadOverlay
+import com.stormspectrum.emulator.ui.emulator.overlay.VirtualKeyboardOverlay
+import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinOverlayView
+import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinPickerDialog
+import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
+import com.stormspectrum.emulator.ui.emulator.skin.computeGameViewportRect
+import com.stormspectrum.emulator.ui.ra.RaStartupSessionBanner
+import com.stormspectrum.emulator.ui.ra.RaUnlockToastCard
+import com.stormspectrum.emulator.ui.ra.RaUnlockToastData
+import com.stormspectrum.emulator.ui.settings.SettingsActivity
+import com.stormspectrum.emulator.ui.splash.Console3DBootScreen
+import com.stormspectrum.emulator.ui.theme.AppOrientationManager
+import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
+import com.stormspectrum.emulator.ui.theme.Theme
+import com.stormspectrum.emulator.ui.theme.WatermelonMono
+import com.stormspectrum.emulator.vulkandriver.VulkanDriverManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import ru.stormgames.spectrum.CompilerStats
+import ru.stormgames.spectrum.NativeCore
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.LockSupport
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
+
+class EmulatorActivity : AppCompatActivity() {
+    companion object {
+        const val EXTRA_ROM_JSON = "extra_rom_json"
+        private const val FRAME_DURATION_NS = 20_000_000L // 50.00 Hz Sinclair PAL frame pacing
+
+        fun createIntent(context: Context, rom: RomEntry): Intent {
+            val ser = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+            return Intent(context, EmulatorActivity::class.java).apply {
+                putExtra(EXTRA_ROM_JSON, ser.encodeToString(rom))
+            }
+        }
+    }
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private var corePtr: Long = 0L
+    private lateinit var romEntry: RomEntry
+    private var activeSystem: SpectrumSystem = SpectrumSystem.ZX_SPECTRUM
+    private var activeSubmodel: Int = NativeCore.MODEL_SPEC_128K
+    private var shaderSource: String = ""
+
+    private var glView: GLSurfaceView? = null
+    private var vkView: SurfaceView? = null
+    private val useVulkanState = mutableStateOf(false)
+    private val pausedState = mutableStateOf(false)
+    private val fastForwardState = mutableStateOf(false)
+    private val keyboardVisibleState = mutableStateOf(false)
+    private val showTapeDeckState = mutableStateOf(false)
+    private val showSkinsDialogState = mutableStateOf(false)
+    private val showOverlayDialogState = mutableStateOf(false)
+    private val showBootSplashState = mutableStateOf(false)
+    private val compilerStatsState = mutableStateOf(CompilerStats(3, false, 0L, 0L, 0L, 0L, 0L, 3.5f))
+    private val videoWidthState = mutableIntStateOf(320)
+    private val videoHeightState = mutableIntStateOf(240)
+    private val fpsState = mutableIntStateOf(50)
+
+    private val raSessionState = mutableStateOf<RaGameSession?>(null)
+    private val raUnlockToastState = mutableStateOf<RaUnlockToastData?>(null)
+    private val showStartupRaBannerState = mutableStateOf(false)
+
+    private val coreLock = Any()
+    private val runningFlag = AtomicBoolean(false)
+    private val vulkanReady = AtomicBoolean(false)
+    private var vulkanThread: Thread? = null
+    private var vkSurfaceRef: Surface? = null
+    private var vkSurfaceWidth = 1
+    private var vkSurfaceHeight = 1
+
+    @Volatile private var touchJoyMask = 0
+    @Volatile private var gamepadJoyMask = 0
+    @Volatile private var dpadJoyMask = 0
+    @Volatile private var glVpX = 0
+    @Volatile private var glVpY = 0
+    @Volatile private var vkVpY = 0
+    @Volatile private var glVpW = 1
+    @Volatile private var glVpH = 1
+    @Volatile private var glSurfaceW = 1
+    @Volatile private var glSurfaceH = 1
+
+    private var sessionStartMs = 0L
+    private var vibrator: Vibrator? = null
+    private var telemetryJob: Job? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        supportActionBar?.hide()
+        SpectrumPrefs.init(this)
+        if (AppOrientationManager.isLocked()) {
+            AppOrientationManager.applyToActivity(this)
+        }
+        AppThemeManager.applyEdgeToEdgeTheme(this)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        AppThemeManager.applyImmersiveFullscreen(this)
+
+        val rawJson = intent.getStringExtra(EXTRA_ROM_JSON)
+        val parsed = rawJson?.let { runCatching { json.decodeFromString<RomEntry>(it) }.getOrNull() }
+        if (parsed == null) {
+            Toast.makeText(this, getString(R.string.toast_open_rom_fail), Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        romEntry = parsed
+        activeSystem = romEntry.spectrumSystem
+        activeSubmodel = if (romEntry.submodelOverride != NativeCore.MODEL_AUTO) {
+            romEntry.submodelOverride
+        } else {
+            val cfg = SpectrumPrefs.coreConfigState.value
+            if (cfg.activeSystem == activeSystem.sysId) cfg.activeSubmodel else activeSystem.defaultSubmodel
+        }
+        videoWidthState.intValue = activeSystem.defaultWidth
+        videoHeightState.intValue = activeSystem.defaultHeight
+
+        ShaderRepository.ensureExtracted(this)
+        shaderSource = runCatching {
+            assets.open("storm_spectrum_crt.glsl").bufferedReader().use { it.readText() }
+        }.getOrDefault("")
+
+        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+
+        val initCfg = SpectrumPrefs.coreConfigState.value
+        showBootSplashState.value = initCfg.showBootSplash
+        val wantVulkan = initCfg.graphicsBackend == 1
+        useVulkanState.value = wantVulkan
+
+        corePtr = NativeCore.create()
+        if (corePtr == 0L) {
+            Toast.makeText(this, getString(R.string.toast_core_init_fail), Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        applyNativeConfig()
+        val overlayInit = SpectrumPrefs.getOverlayProfile(activeSystem)
+        NativeCore.setLibrashaderPreset(overlayInit.retroArchShaderPath)
+
+        glView = createGlSurfaceView()
+        vkView = createVulkanSurfaceView()
+
+        loadActiveMedia()
+
+        setContent {
+            val overlayProfile = SpectrumPrefs.overlayStates[activeSystem] ?: SpectrumPrefs.defaultOverlayFor(activeSystem)
+            val themeOverride = remember(overlayProfile.uiThemeKey) {
+                overlayProfile.uiThemeKey.takeIf { it.isNotBlank() }?.let { Theme.fromPreference(it) }
+            }
+            StormWatermelonTheme(themeOverride = themeOverride) {
+                BackHandler(enabled = !pausedState.value) {
+                    togglePause(true)
+                }
+
+                val skinKey = SpectrumPrefs.skinStates[activeSystem] ?: SpectrumPrefs.defaultSkinFor(activeSystem)
+                val skinDim = SpectrumPrefs.skinDimmingStates[activeSystem] ?: 100
+                val skinId = remember(skinKey, activeSystem) { SpectrumSkinId.fromKey(skinKey, activeSystem) }
+                val coreCfg = SpectrumPrefs.coreConfigState.value
+                val isVulkan by useVulkanState
+                val isPaused by pausedState
+                val isFastForward by fastForwardState
+                val isKbdVisible by keyboardVisibleState
+
+                val configScreen = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                    overlayProfile.landscapeScreen
+                } else {
+                    overlayProfile.portraitScreen
+                }
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black),
+                ) {
+                    val density = LocalDensity.current
+                    val wPx = with(density) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
+                    val hPx = with(density) { maxHeight.toPx() }.toInt().coerceAtLeast(1)
+                    val vW by videoWidthState
+                    val vH by videoHeightState
+
+                    val vp = remember(wPx, hPx, activeSystem, skinId, coreCfg.aspectMode, vW, vH, configScreen) {
+                        computeGameViewportRect(
+                            containerW = wPx,
+                            containerH = hPx,
+                            system = activeSystem,
+                            skinId = skinId,
+                            aspectMode = coreCfg.aspectMode,
+                            nativeW = vW,
+                            nativeH = vH,
+                            customScreen = configScreen,
+                        )
+                    }
+
+                    SideEffect {
+                        glVpX = vp.left.toInt()
+                        glVpW = vp.width.toInt().coerceAtLeast(1)
+                        glVpH = vp.height.toInt().coerceAtLeast(1)
+                        vkVpY = vp.top.toInt()
+                        glVpY = (hPx - vp.bottom.toInt()).coerceAtLeast(0)
+                    }
+
+                    // Render surface
+                    if (isVulkan) {
+                        AndroidView(factory = { vkView!! }, modifier = Modifier.fillMaxSize())
+                    } else {
+                        AndroidView(factory = { glView!! }, modifier = Modifier.fillMaxSize())
+                    }
+
+                    // 3D Console Bezel Skin
+                    if (skinId != SpectrumSkinId.NONE && !(configScreen.screenPreset == 2 && configScreen.hideSkinInFullscreen)) {
+                        ConsoleSkinOverlayView(
+                            skinId = skinId,
+                            screenRect = vp,
+                            dimmingPercent = skinDim,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    // Touch Gamepad Overlay
+                    VirtualGamepadOverlay(
+                        system = activeSystem,
+                        profile = overlayProfile,
+                        fastForwardActive = isFastForward,
+                        keyboardVisible = isKbdVisible,
+                        onJoystickMaskChanged = { mask ->
+                            touchJoyMask = mask
+                            pushCombinedJoystick()
+                        },
+                        onKeyEvent = { vkey, pressed ->
+                            if (corePtr != 0L) NativeCore.setKey(corePtr, vkey, pressed)
+                        },
+                        onToggleKeyboard = {
+                            keyboardVisibleState.value = !keyboardVisibleState.value
+                        },
+                        onOpenTapeDeck = {
+                            togglePause(true)
+                            showTapeDeckState.value = true
+                        },
+                        onMenuClick = { togglePause(!pausedState.value) },
+                        onRewindClick = {
+                            synchronized(coreLock) {
+                                if (corePtr != 0L) NativeCore.rewindStep(corePtr)
+                            }
+                        },
+                        onFastForwardToggle = {
+                            fastForwardState.value = !fastForwardState.value
+                        },
+                        onQuickSaveClick = { saveToSlot(SpectrumPrefs.getActiveQuickSlot()) },
+                        onQuickLoadClick = { loadFromSlot(SpectrumPrefs.getActiveQuickSlot()) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    // Interactive Spectrum/QL/ZX81/SAM/Ace Matrix Keyboard
+                    AnimatedVisibility(
+                        visible = isKbdVisible && !isPaused,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        VirtualKeyboardOverlay(
+                            system = activeSystem,
+                            onSetKey = { vkey, pressed ->
+                                if (corePtr != 0L) NativeCore.setKey(corePtr, vkey, pressed)
+                            },
+                            onTypeText = { text ->
+                                if (corePtr != 0L) NativeCore.typeText(corePtr, text)
+                            },
+                            onClose = { keyboardVisibleState.value = false },
+                        )
+                    }
+
+                    // Subtle telemetry badge (FPS + backend)
+                    Text(
+                        text = "${fpsState.intValue} FPS | ${if (isVulkan) "Vulkan" else "GLES"}",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontFamily = WatermelonMono,
+                        fontSize = 10.sp,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .stormTopSystemBarPadding()
+                            .stormHorizontalSafePadding()
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.4f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+
+                    // RA Banners
+                    raSessionState.value?.let { sess ->
+                        AnimatedVisibility(
+                            visible = showStartupRaBannerState.value,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .stormTopSystemBarPadding()
+                                .padding(top = 14.dp),
+                        ) {
+                            RaStartupSessionBanner(sess, SpectrumPrefs.isRaHardcore())
+                        }
+                    }
+                    raUnlockToastState.value?.let { toast ->
+                        RaUnlockToastCard(
+                            data = toast,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .stormTopSystemBarPadding()
+                                .padding(top = 14.dp),
+                        )
+                    }
+
+                    // Pause Menu
+                    if (isPaused) {
+                        PauseMenuOverlay(
+                            rom = romEntry,
+                            system = activeSystem,
+                            submodel = activeSubmodel,
+                            fastForward = isFastForward,
+                            keyboardVisible = isKbdVisible,
+                            compilerStats = compilerStatsState.value,
+                            raSession = raSessionState.value,
+                            raHardcore = SpectrumPrefs.isRaHardcore(),
+                            onResume = { togglePause(false) },
+                            onReset = { hard ->
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.reset(corePtr, hard)
+                                }
+                            },
+                            onSaveSlot = { slot -> saveToSlot(slot) },
+                            onLoadSlot = { slot -> loadFromSlot(slot) },
+                            onRewindStep = {
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.rewindStep(corePtr)
+                                }
+                            },
+                            onToggleFastForward = { fastForwardState.value = !fastForwardState.value },
+                            onToggleKeyboard = { keyboardVisibleState.value = !keyboardVisibleState.value },
+                            onOpenTapeDeck = { showTapeDeckState.value = true },
+                            onCaptureScreenshot = { captureScreenshot() },
+                            onOpenConsoleSkins = { showSkinsDialogState.value = true },
+                            onOpenOverlayManager = { showOverlayDialogState.value = true },
+                            onOpenLayoutEditor = {
+                                startActivity(LayoutEditorActivity.createIntent(this@EmulatorActivity, activeSystem))
+                            },
+                            onOpenSettings = {
+                                startActivity(Intent(this@EmulatorActivity, SettingsActivity::class.java))
+                            },
+                            onSelectSystemAndModel = { sys, sub ->
+                                activeSystem = sys
+                                activeSubmodel = sub
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) {
+                                        NativeCore.selectSystem(corePtr, sys.sysId, sub)
+                                        applyNativeConfig()
+                                    }
+                                }
+                            },
+                            onSetCompilerMode = { mode ->
+                                SpectrumPrefs.updateCoreConfig { it.copy(jitMode = mode) }
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.setCompilerMode(corePtr, mode)
+                                }
+                                refreshTelemetryNow()
+                            },
+                            onApplyConfig = { applyNativeConfig() },
+                            onCheatsUpdated = { list -> applyCheatsToCore(list) },
+                            onRamResetSearch = { reg, sz ->
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.memSearchReset(corePtr, reg, sz) else 0
+                                }
+                            },
+                            onRamFilterSearch = { op, target ->
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.memSearchFilter(corePtr, op, target) else 0
+                                }
+                            },
+                            onRamFetchResults = {
+                                val raw = synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.memSearchResults(corePtr, 60) else IntArray(0)
+                                }
+                                val out = ArrayList<RamSearchHit>(raw.size / 2)
+                                var i = 0
+                                while (i + 1 < raw.size) {
+                                    out.add(RamSearchHit(raw[i], raw[i + 1]))
+                                    i += 2
+                                }
+                                out
+                            },
+                            onExitGame = { finish() },
+                        )
+                    }
+
+                    if (showTapeDeckState.value) {
+                        TapeDeckDialog(
+                            mediaFileName = romEntry.fileName,
+                            onTapePlay = {
+                                synchronized(coreLock) { if (corePtr != 0L) NativeCore.tapePlay(corePtr) }
+                            },
+                            onTapeStop = {
+                                synchronized(coreLock) { if (corePtr != 0L) NativeCore.tapeStop(corePtr) }
+                            },
+                            onTapeRewind = {
+                                synchronized(coreLock) { if (corePtr != 0L) NativeCore.tapeRewind(corePtr) }
+                            },
+                            onTypeLoadMacro = {
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) {
+                                        NativeCore.typeText(corePtr, "LOAD \"\"\r")
+                                    }
+                                }
+                            },
+                            onConfigChanged = { applyNativeConfig() },
+                            onDismiss = { showTapeDeckState.value = false },
+                        )
+                    }
+
+                    if (showSkinsDialogState.value) {
+                        ConsoleSkinPickerDialog(
+                            initialSystem = activeSystem,
+                            onDismiss = { showSkinsDialogState.value = false },
+                        )
+                    }
+
+                    if (showOverlayDialogState.value) {
+                        OverlayPickerDialog(
+                            initialSystem = activeSystem,
+                            onShaderChanged = { sys, path ->
+                                if (sys == activeSystem) {
+                                    NativeCore.setLibrashaderPreset(path)
+                                }
+                            },
+                            onDismiss = { showOverlayDialogState.value = false },
+                        )
+                    }
+
+                    if (showBootSplashState.value) {
+                        Console3DBootScreen(
+                            statusText = activeSystem.findSubmodel(activeSubmodel).label,
+                            onFinished = { showBootSplashState.value = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        telemetryJob = ioScope.launch {
+            while (isActive) {
+                delay(750L)
+                refreshTelemetryNow()
+            }
+        }
+    }
+
+    private fun loadActiveMedia() {
+        ioScope.launch {
+            val loadedFile = RomRepository.materializeRomToCache(this@EmulatorActivity, romEntry)
+            if (loadedFile == null) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@EmulatorActivity, getString(R.string.toast_open_rom_fail), Toast.LENGTH_LONG).show()
+                    finish()
+                }
+                return@launch
+            }
+            val ok = synchronized(coreLock) {
+                if (corePtr == 0L) return@synchronized false
+                NativeCore.selectSystem(corePtr, activeSystem.sysId, activeSubmodel)
+                val res = NativeCore.loadFile(corePtr, loadedFile.absolutePath)
+                if (res) {
+                    val cfg = SpectrumPrefs.coreConfigState.value
+                    if (cfg.tapeAutoPlay && romEntry.isTapeMedia) {
+                        NativeCore.tapePlay(corePtr)
+                    }
+                    val dims = NativeCore.getVideoSize(corePtr)
+                    if (dims.size >= 2 && dims[0] > 0 && dims[1] > 0) {
+                        videoWidthState.intValue = dims[0]
+                        videoHeightState.intValue = dims[1]
+                    }
+                    val romKey = RomRepository.getRomStorageKey(romEntry)
+                    applyCheatsToCore(SpectrumPrefs.getCheatsForRom(romKey))
+                    NativeCore.audioStart(corePtr)
+                }
+                res
+            }
+            if (!ok) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@EmulatorActivity, getString(R.string.toast_open_rom_fail), Toast.LENGTH_LONG).show()
+                    finish()
+                }
+                return@launch
+            }
+            sessionStartMs = System.currentTimeMillis()
+            RomRepository.updateRomInCache(romEntry.uriString) {
+                it.copy(lastPlayedEpochMs = sessionStartMs)
+            }
+            if (RetroAchievementsClient.isLoggedIn() && romEntry.md5.isNotBlank()) {
+                val sess = RetroAchievementsClient.lookupGameSession(romEntry.md5)
+                if (sess != null) {
+                    RetroAchievementsClient.startSession(sess.gameId, romEntry.md5, SpectrumPrefs.isRaHardcore())
+                    raSessionState.value = sess
+                    showStartupRaBannerState.value = true
+                    delay(3500L)
+                    showStartupRaBannerState.value = false
+                }
+            }
+        }
+    }
+
+    private fun applyNativeConfig() {
+        val cfg = SpectrumPrefs.coreConfigState.value
+        val vol = if (cfg.audioMuted) 0f else cfg.masterVolume
+        synchronized(coreLock) {
+            if (corePtr == 0L) return
+            NativeCore.setConfig(
+                corePtr,
+                activeSystem.sysId,
+                activeSubmodel,
+                cfg.jitMode,
+                cfg.cpuTurboMhz,
+                cfg.joystickType,
+                cfg.borderMode,
+                cfg.paletteMode,
+                cfg.videoFilter,
+                if (cfg.ayEnabled) 1 else 0,
+                cfg.ayStereoMode,
+                if (cfg.turbosoundEnabled) 1 else 0,
+                if (cfg.covoxEnabled) 1 else 0,
+                cfg.audioHighpassMode,
+                cfg.audioInterpMode,
+                cfg.beeperVolume,
+                cfg.ayVolume,
+                vol,
+                if (cfg.dynamicRateControl) 1 else 0,
+                if (cfg.tapeFastLoad) 1 else 0,
+                cfg.runAheadFrames,
+                if (cfg.rewindEnabled) 1 else 0,
+                cfg.biosDir,
+            )
+        }
+    }
+
+    private fun applyCheatsToCore(cheats: List<CheatItem>) {
+        val hardcore = SpectrumPrefs.isRaHardcore()
+        synchronized(coreLock) {
+            if (corePtr == 0L) return
+            NativeCore.cheatsClear(corePtr)
+            if (!hardcore) {
+                cheats.filter { it.enabled }.forEach { ch ->
+                    NativeCore.cheatAdd(corePtr, ch.name, ch.code, true)
+                }
+            }
+        }
+    }
+
+    private fun refreshTelemetryNow() {
+        val raw = synchronized(coreLock) {
+            if (corePtr != 0L) NativeCore.getCompilerStats(corePtr) else ""
+        }
+        if (raw.isNotBlank()) {
+            NativeCore.parseCompilerStats(raw)?.let { compilerStatsState.value = it }
+        }
+    }
+
+    private fun togglePause(pause: Boolean) {
+        pausedState.value = pause
+        NativeCore.audioPause(pause)
+    }
+
+    private fun saveToSlot(slot: Int) {
+        val f = RomRepository.getStateFile(this, romEntry, slot)
+        f.parentFile?.mkdirs()
+        val ok = synchronized(coreLock) {
+            corePtr != 0L && NativeCore.saveState(corePtr, f.absolutePath)
+        }
+        if (ok) {
+            saveSlotThumbnail(slot)
+        }
+        Toast.makeText(
+            this,
+            if (ok) getString(R.string.toast_state_saved, slot) else getString(R.string.toast_state_save_fail),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    private fun loadFromSlot(slot: Int) {
+        if (SpectrumPrefs.isRaHardcore()) {
+            Toast.makeText(this, getString(R.string.ra_hardcore_load_blocked), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val f = RomRepository.getStateFile(this, romEntry, slot)
+        if (!f.isFile) {
+            Toast.makeText(this, getString(R.string.toast_state_missing, slot), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val res = synchronized(coreLock) {
+            if (corePtr != 0L) NativeCore.loadState(corePtr, f.absolutePath) else -1
+        }
+        Toast.makeText(
+            this,
+            if (res == 0) getString(R.string.toast_state_loaded, slot) else getString(R.string.toast_state_load_fail),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    private fun saveSlotThumbnail(slot: Int) {
+        val dims = synchronized(coreLock) {
+            if (corePtr != 0L) NativeCore.getVideoSize(corePtr) else intArrayOf(0, 0)
+        }
+        val w = dims.getOrNull(0) ?: 0
+        val h = dims.getOrNull(1) ?: 0
+        if (w <= 0 || h <= 0) return
+        val pixels = IntArray(w * h)
+        val ok = synchronized(coreLock) {
+            corePtr != 0L && NativeCore.copyFrame(corePtr, pixels, w)
+        }
+        if (!ok) return
+        val thumbFile = RomRepository.getStateThumbFile(this, romEntry, slot)
+        ioScope.launch {
+            runCatching {
+                val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+                FileOutputStream(thumbFile).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 85, out) }
+                bmp.recycle()
+            }
+        }
+    }
+
+    private fun captureScreenshot() {
+        val dims = synchronized(coreLock) {
+            if (corePtr != 0L) NativeCore.getVideoSize(corePtr) else intArrayOf(0, 0)
+        }
+        val w = dims.getOrNull(0) ?: 0
+        val h = dims.getOrNull(1) ?: 0
+        if (w <= 0 || h <= 0) return
+        val pixels = IntArray(w * h)
+        val ok = synchronized(coreLock) {
+            corePtr != 0L && NativeCore.copyFrame(corePtr, pixels, w)
+        }
+        if (!ok) return
+        ioScope.launch {
+            val dir = RomRepository.getScreenshotDir(this@EmulatorActivity).apply { mkdirs() }
+            val safeName = romEntry.cleanTitleBeforeYear.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val file = java.io.File(dir, "${safeName}_${System.currentTimeMillis()}.png")
+            val saved = runCatching {
+                val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+                FileOutputStream(file).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 95, out) }
+                bmp.recycle()
+                true
+            }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    this@EmulatorActivity,
+                    if (saved) getString(R.string.toast_screenshot_saved, file.name) else getString(R.string.toast_screenshot_fail),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    private fun stepEmulationFrame() {
+        val ff = fastForwardState.value
+        val steps = if (ff) SpectrumPrefs.coreConfigState.value.fastForwardMultiplier.toInt().coerceIn(2, 6) else 1
+        synchronized(coreLock) {
+            if (corePtr == 0L) return
+            for (i in 0 until steps) {
+                NativeCore.runFrame(corePtr)
+            }
+            val dims = NativeCore.getVideoSize(corePtr)
+            if (dims.size >= 2 && dims[0] > 0 && dims[1] > 0) {
+                if (dims[0] != videoWidthState.intValue) videoWidthState.intValue = dims[0]
+                if (dims[1] != videoHeightState.intValue) videoHeightState.intValue = dims[1]
+            }
+        }
+    }
+
+    private fun createGlSurfaceView(): GLSurfaceView = GLSurfaceView(this).apply {
+        setEGLContextClientVersion(3)
+        preserveEGLContextOnPause = true
+        setRenderer(object : GLSurfaceView.Renderer {
+            private var framesCount = 0
+            private var lastFpsMs = System.currentTimeMillis()
+            private var nextFrameNs = System.nanoTime()
+
+            override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+                NativeCore.glesInit(shaderSource)
+                nextFrameNs = System.nanoTime()
+            }
+
+            override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+                glSurfaceW = width.coerceAtLeast(1)
+                glSurfaceH = height.coerceAtLeast(1)
+                NativeCore.glesResize(glSurfaceW, glSurfaceH)
+            }
+
+            override fun onDrawFrame(gl: GL10?) {
+                if (!pausedState.value && !showBootSplashState.value) {
+                    stepEmulationFrame()
+                }
+                val linear = SpectrumPrefs.coreConfigState.value.videoFilter != NativeCore.FILTER_NEAREST
+                synchronized(coreLock) {
+                    if (corePtr != 0L) {
+                        NativeCore.glesRender(corePtr, glVpX, glVpY, glVpW, glVpH, linear)
+                    }
+                }
+                framesCount++
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastFpsMs >= 1000L) {
+                    fpsState.intValue = framesCount
+                    framesCount = 0
+                    lastFpsMs = nowMs
+                }
+                nextFrameNs += FRAME_DURATION_NS
+                val wait = nextFrameNs - System.nanoTime()
+                if (wait > 0 && !fastForwardState.value) {
+                    LockSupport.parkNanos(wait)
+                } else if (wait < -FRAME_DURATION_NS * 3) {
+                    nextFrameNs = System.nanoTime()
+                }
+            }
+        })
+        renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    }
+
+    private fun createVulkanSurfaceView(): SurfaceView = SurfaceView(this).apply {
+        holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                vkSurfaceRef = holder.surface
+                startVulkanRenderLoop(holder.surface)
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                vkSurfaceWidth = width.coerceAtLeast(1)
+                vkSurfaceHeight = height.coerceAtLeast(1)
+                if (vulkanReady.get()) {
+                    NativeCore.vkResize(vkSurfaceWidth, vkSurfaceHeight)
+                }
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                stopVulkanRenderLoop()
+                vkSurfaceRef = null
+            }
+        })
+    }
+
+    private fun startVulkanRenderLoop(surface: Surface) {
+        stopVulkanRenderLoop()
+        runningFlag.set(true)
+        val rawDriver = SpectrumPrefs.coreConfigState.value.customVulkanDriverPath.trim()
+        val resolvedDriver = if (rawDriver.isNotBlank() && java.io.File(rawDriver).isFile) rawDriver else ""
+        val ok = NativeCore.vkInit(surface, resolvedDriver)
+        if (!ok) {
+            runningFlag.set(false)
+            runOnUiThread {
+                useVulkanState.value = false
+                Toast.makeText(this, getString(R.string.toast_vulkan_fallback_gles), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        vulkanReady.set(true)
+        NativeCore.vkResize(vkSurfaceWidth.coerceAtLeast(1), vkSurfaceHeight.coerceAtLeast(1))
+        vulkanThread = Thread({
+            var framesCount = 0
+            var lastFpsMs = System.currentTimeMillis()
+            var nextFrameNs = System.nanoTime()
+            while (runningFlag.get() && vulkanReady.get()) {
+                if (!pausedState.value && !showBootSplashState.value) {
+                    stepEmulationFrame()
+                }
+                val linear = SpectrumPrefs.coreConfigState.value.videoFilter != NativeCore.FILTER_NEAREST
+                synchronized(coreLock) {
+                    if (corePtr != 0L) {
+                        NativeCore.vkRender(corePtr, glVpX, vkVpY, glVpW, glVpH, linear)
+                    }
+                }
+                framesCount++
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastFpsMs >= 1000L) {
+                    fpsState.intValue = framesCount
+                    framesCount = 0
+                    lastFpsMs = nowMs
+                }
+                nextFrameNs += FRAME_DURATION_NS
+                val wait = nextFrameNs - System.nanoTime()
+                if (wait > 0 && !fastForwardState.value) {
+                    LockSupport.parkNanos(wait)
+                } else if (wait < -FRAME_DURATION_NS * 3) {
+                    nextFrameNs = System.nanoTime()
+                }
+            }
+        }, "StormSpectrumVulkanLoop").apply { start() }
+    }
+
+    private fun stopVulkanRenderLoop() {
+        runningFlag.set(false)
+        runCatching { vulkanThread?.join(500) }
+        vulkanThread = null
+        if (vulkanReady.getAndSet(false)) {
+            NativeCore.vkDestroy()
+        }
+    }
+
+    private fun pushCombinedJoystick() {
+        if (corePtr != 0L) {
+            NativeCore.setJoystick(corePtr, 0, touchJoyMask or gamepadJoyMask or dpadJoyMask)
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
+            if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_BUTTON_MODE) {
+                if (down && event.repeatCount == 0) togglePause(!pausedState.value)
+                return true
+            }
+            for (action in PhysicalAction.entries) {
+                if (SpectrumPrefs.getKeyCodeForAction(action) == code) {
+                    if (action.coreJoyMask != 0) {
+                        gamepadJoyMask = if (down) (gamepadJoyMask or action.coreJoyMask) else (gamepadJoyMask and action.coreJoyMask.inv())
+                        pushCombinedJoystick()
+                        return true
+                    } else if (down && event.repeatCount == 0) {
+                        when (action) {
+                            PhysicalAction.ENTER -> if (corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_ENTER, true)
+                            PhysicalAction.SPACE -> if (corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_SPACE, true)
+                            PhysicalAction.KEYBOARD -> keyboardVisibleState.value = !keyboardVisibleState.value
+                            PhysicalAction.TAPE_TOGGLE -> {
+                                togglePause(true)
+                                showTapeDeckState.value = true
+                            }
+                            PhysicalAction.FAST_FORWARD -> fastForwardState.value = !fastForwardState.value
+                            PhysicalAction.REWIND -> synchronized(coreLock) { if (corePtr != 0L) NativeCore.rewindStep(corePtr) }
+                            PhysicalAction.QUICK_SAVE -> saveToSlot(SpectrumPrefs.getActiveQuickSlot())
+                            PhysicalAction.QUICK_LOAD -> loadFromSlot(SpectrumPrefs.getActiveQuickSlot())
+                            else -> Unit
+                        }
+                        return true
+                    } else if (!down) {
+                        if (action == PhysicalAction.ENTER && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_ENTER, false)
+                        if (action == PhysicalAction.SPACE && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_SPACE, false)
+                        return true
+                    }
+                }
+            }
+            val directVkey = mapAndroidKeyToVkey(code)
+            if (directVkey != 0 && corePtr != 0L && !pausedState.value) {
+                NativeCore.setKey(corePtr, directVkey, down)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            event.action == MotionEvent.ACTION_MOVE
+        ) {
+            val x = event.getAxisValue(MotionEvent.AXIS_X)
+            val y = event.getAxisValue(MotionEvent.AXIS_Y)
+            val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            var mask = 0
+            if (x < -0.35f || hx < -0.5f) mask = mask or NativeCore.JOY_LEFT
+            if (x > 0.35f || hx > 0.5f) mask = mask or NativeCore.JOY_RIGHT
+            if (y < -0.35f || hy < -0.5f) mask = mask or NativeCore.JOY_UP
+            if (y > 0.35f || hy > 0.5f) mask = mask or NativeCore.JOY_DOWN
+            if (abs(x) < 0.2f && abs(hx) < 0.2f && abs(y) < 0.2f && abs(hy) < 0.2f) mask = 0
+            dpadJoyMask = mask
+            pushCombinedJoystick()
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    private fun mapAndroidKeyToVkey(code: Int): Int = when (code) {
+        KeyEvent.KEYCODE_0 -> NativeCore.VKEY_0
+        KeyEvent.KEYCODE_1 -> NativeCore.VKEY_1
+        KeyEvent.KEYCODE_2 -> NativeCore.VKEY_2
+        KeyEvent.KEYCODE_3 -> NativeCore.VKEY_3
+        KeyEvent.KEYCODE_4 -> NativeCore.VKEY_4
+        KeyEvent.KEYCODE_5 -> NativeCore.VKEY_5
+        KeyEvent.KEYCODE_6 -> NativeCore.VKEY_6
+        KeyEvent.KEYCODE_7 -> NativeCore.VKEY_7
+        KeyEvent.KEYCODE_8 -> NativeCore.VKEY_8
+        KeyEvent.KEYCODE_9 -> NativeCore.VKEY_9
+        KeyEvent.KEYCODE_A -> NativeCore.VKEY_A
+        KeyEvent.KEYCODE_B -> NativeCore.VKEY_B
+        KeyEvent.KEYCODE_C -> NativeCore.VKEY_C
+        KeyEvent.KEYCODE_D -> NativeCore.VKEY_D
+        KeyEvent.KEYCODE_E -> NativeCore.VKEY_E
+        KeyEvent.KEYCODE_F -> NativeCore.VKEY_F
+        KeyEvent.KEYCODE_G -> NativeCore.VKEY_G
+        KeyEvent.KEYCODE_H -> NativeCore.VKEY_H
+        KeyEvent.KEYCODE_I -> NativeCore.VKEY_I
+        KeyEvent.KEYCODE_J -> NativeCore.VKEY_J
+        KeyEvent.KEYCODE_K -> NativeCore.VKEY_K
+        KeyEvent.KEYCODE_L -> NativeCore.VKEY_L
+        KeyEvent.KEYCODE_M -> NativeCore.VKEY_M
+        KeyEvent.KEYCODE_N -> NativeCore.VKEY_N
+        KeyEvent.KEYCODE_O -> NativeCore.VKEY_O
+        KeyEvent.KEYCODE_P -> NativeCore.VKEY_P
+        KeyEvent.KEYCODE_Q -> NativeCore.VKEY_Q
+        KeyEvent.KEYCODE_R -> NativeCore.VKEY_R
+        KeyEvent.KEYCODE_S -> NativeCore.VKEY_S
+        KeyEvent.KEYCODE_T -> NativeCore.VKEY_T
+        KeyEvent.KEYCODE_U -> NativeCore.VKEY_U
+        KeyEvent.KEYCODE_V -> NativeCore.VKEY_V
+        KeyEvent.KEYCODE_W -> NativeCore.VKEY_W
+        KeyEvent.KEYCODE_X -> NativeCore.VKEY_X
+        KeyEvent.KEYCODE_Y -> NativeCore.VKEY_Y
+        KeyEvent.KEYCODE_Z -> NativeCore.VKEY_Z
+        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> NativeCore.VKEY_CAPS_SHIFT
+        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> NativeCore.VKEY_SYMBOL_SHIFT
+        KeyEvent.KEYCODE_ENTER -> NativeCore.VKEY_ENTER
+        KeyEvent.KEYCODE_SPACE -> NativeCore.VKEY_SPACE
+        KeyEvent.KEYCODE_DEL -> NativeCore.VKEY_BACKSPACE
+        KeyEvent.KEYCODE_ESCAPE -> NativeCore.VKEY_BREAK
+        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> NativeCore.VKEY_CTRL
+        KeyEvent.KEYCODE_TAB -> NativeCore.VKEY_TAB
+        else -> 0
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppThemeManager.applyImmersiveFullscreen(this)
+        glView?.onResume()
+        if (!pausedState.value) {
+            NativeCore.audioPause(false)
+        }
+        applyNativeConfig()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        glView?.onPause()
+        NativeCore.audioPause(true)
+        if (sessionStartMs > 0L) {
+            val deltaSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L)
+            sessionStartMs = System.currentTimeMillis()
+            if (deltaSec > 0L) {
+                RomRepository.updateRomInCache(romEntry.uriString) {
+                    it.copy(totalPlaySeconds = it.totalPlaySeconds + deltaSec)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        telemetryJob?.cancel()
+        stopVulkanRenderLoop()
+        NativeCore.audioStop()
+        NativeCore.glesDestroy()
+        synchronized(coreLock) {
+            if (corePtr != 0L) {
+                NativeCore.unload(corePtr)
+                NativeCore.destroy(corePtr)
+                corePtr = 0L
+            }
+        }
+        ioScope.cancel()
+        super.onDestroy()
+    }
+}

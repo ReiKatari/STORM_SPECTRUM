@@ -1,0 +1,22 @@
+GNU General Public License / Multi-Component Notice
+=================================================
+
+STORM SPECTRUM
+Copyright (c) 2026 STORM TEAM (https://stormgamesworld.ru / https://github.com/ReiKatari/STORM_SPECTRUM)
+
+Original STORM SPECTRUM UI, STORM-Compiler (Z80/Z80N dynamic translator & native x64/ARM64 JIT),
+procedural 3D console skin renderer, Vulkan/GLES3/Oboe runtime, and multi-system frontend:
+Licensed under the GNU General Public License v2.0 or later (GPL-2.0-or-later) / Mozilla Public License 2.0 compatible.
+
+Integrated Emulation Cores & Third-Party Components (see THIRD_PARTY_LICENSES.md):
+- Fuse (Free Unix Spectrum Emulator) & libspectrum: GPL-2.0-or-later
+- EightyOne (ZX80 / ZX81 / Jupiter Ace): GPL-2.0-or-later
+- SimCoupe (MGT SAM Coupe): GPL-2.0-or-later
+- sQLux (Sinclair QL 68008): UQLX / Zlib / MIT / BSD components
+- reSID & SAASound: GPL-2.0-or-later / BSD-3-Clause
+- rcheevos (RetroAchievements): MIT License
+- Google Oboe: Apache License 2.0
+- librashader: MIT / MPL-2.0 License
+- Avalonia UI & SkiaSharp: MIT License
+- fmt: MIT License
+- zlib / minizip & bzip2: Zlib / bzip2 License
