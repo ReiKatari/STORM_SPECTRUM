@@ -28,10 +28,10 @@ public class StormSpectrumMainWindow : Window
     {
         var cfg = StormSpectrumUiState.Instance.Settings;
         Title = $"STORM SPECTRUM {SpectrumLoc.AppVersion}";
-        MinWidth = 1020;
-        MinHeight = 640;
-        Width = Math.Clamp(cfg.WindowWidth > 0 ? cfg.WindowWidth : 1440, MinWidth, 3840);
-        Height = Math.Clamp(cfg.WindowHeight > 0 ? cfg.WindowHeight : 860, MinHeight, 2160);
+        MinWidth = 760;
+        MinHeight = 520;
+        Width = Math.Clamp(cfg.WindowWidth > 0 ? cfg.WindowWidth : 1360, MinWidth, 3840);
+        Height = Math.Clamp(cfg.WindowHeight > 0 ? cfg.WindowHeight : 840, MinHeight, 2160);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         WindowDecorations = WindowDecorations.BorderOnly;
@@ -64,7 +64,9 @@ public class StormSpectrumMainWindow : Window
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty)
+            {
                 UpdateWindowStateChrome();
+            }
         };
 
         AddHandler(KeyDownEvent, OnWindowTunnelKeyDown, RoutingStrategies.Tunnel);
@@ -103,8 +105,8 @@ public class StormSpectrumMainWindow : Window
             }
             else
             {
-                double maxW = Math.Max(MinWidth, _lastWorkWidth);
-                double maxH = Math.Max(MinHeight, _lastWorkHeight);
+                double maxW = Math.Max(MinWidth, _lastWorkWidth * 0.94);
+                double maxH = Math.Max(MinHeight, _lastWorkHeight * 0.92);
                 if (Width > maxW) Width = maxW;
                 if (Height > maxH) Height = maxH;
             }
@@ -117,7 +119,9 @@ public class StormSpectrumMainWindow : Window
     {
         var cfg = StormSpectrumUiState.Instance.Settings;
         if (WindowState != WindowState.FullScreen)
+        {
             cfg.WindowMaximized = WindowState == WindowState.Maximized;
+        }
         if (WindowState == WindowState.Normal && Bounds.Width >= MinWidth && Bounds.Height >= MinHeight)
         {
             cfg.WindowWidth = Math.Round(Bounds.Width);
@@ -125,7 +129,8 @@ public class StormSpectrumMainWindow : Window
         }
         StormSpectrumUiState.Instance.SaveSettings();
 
-        if (AuroraTrayManager.Instance.IsExitRequestedFromTray)
+        bool minimizingToTray = StormSpectrumUiState.Instance.CloseToTrayEnabled && !AuroraTrayManager.Instance.IsExitRequestedFromTray;
+        if (!minimizingToTray)
         {
             StormSpectrumUiState.Instance.StopEmulation();
             StormSpectrumUiState.Instance.Emulator.Dispose();
@@ -170,6 +175,34 @@ public class StormSpectrumMainWindow : Window
         {
             ToggleFullscreen();
             e.Handled = true;
+            return;
+        }
+
+        if ((e.KeyModifiers & KeyModifiers.Control) != 0)
+        {
+            if (e.Key is Key.OemPlus or Key.Add)
+            {
+                double next = Math.Clamp(Math.Round((_scaledHost.Scale + 0.10) * 20.0) / 20.0, 0.75, 1.50);
+                StormSpectrumUiState.Instance.Settings.UiScaleFactor = next;
+                StormSpectrumUiState.Instance.SaveSettings();
+                ApplyUiScale();
+                e.Handled = true;
+            }
+            else if (e.Key is Key.OemMinus or Key.Subtract)
+            {
+                double next = Math.Clamp(Math.Round((_scaledHost.Scale - 0.10) * 20.0) / 20.0, 0.75, 1.50);
+                StormSpectrumUiState.Instance.Settings.UiScaleFactor = next;
+                StormSpectrumUiState.Instance.SaveSettings();
+                ApplyUiScale();
+                e.Handled = true;
+            }
+            else if (e.Key is Key.D0 or Key.NumPad0)
+            {
+                StormSpectrumUiState.Instance.Settings.UiScaleFactor = 0.0;
+                StormSpectrumUiState.Instance.SaveSettings();
+                ApplyUiScale();
+                e.Handled = true;
+            }
         }
     }
 
@@ -179,6 +212,8 @@ public class StormSpectrumMainWindow : Window
         Background = theme.BackgroundBrush;
         nint hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
         if (hwnd != IntPtr.Zero)
+        {
             AuroraWin32Interop.ApplyDwmDarkMode(hwnd, theme.IsDark, enableMica: true);
+        }
     }
 }

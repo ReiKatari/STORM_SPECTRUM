@@ -43,7 +43,6 @@ public sealed class AuroraThemeManager
 
     private void RegisterCanonicalThemes()
     {
-        // 1. MIDNIGHT (Default - Dark Amethyst & Neon Violet)
         _themes[ThemeMidnight] = new AuroraThemeDefinition(
             Id: ThemeMidnight,
             DisplayName: "STORM MIDNIGHT",
@@ -53,13 +52,12 @@ public sealed class AuroraThemeManager
             BorderColor: Color.Parse("#2E2850"),
             DefaultAccentColor: Color.Parse("#8B5CF6"),
             DefaultAccentSecondaryColor: Color.Parse("#A78BFA"),
-            TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextPrimaryColor: Color.Parse("#F8FAFC"),
+            TextSecondaryColor: Color.Parse("#94A3B8"),
             GlowColor: Color.Parse("#8B5CF6"),
             IsDark: true
         );
 
-        // 2. NIGHT (Pure Black OLED & Electric Cyan)
         _themes[ThemeNight] = new AuroraThemeDefinition(
             Id: ThemeNight,
             DisplayName: "STORM NIGHT",
@@ -70,12 +68,11 @@ public sealed class AuroraThemeManager
             DefaultAccentColor: Color.Parse("#00F0FF"),
             DefaultAccentSecondaryColor: Color.Parse("#38BDF8"),
             TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextSecondaryColor: Color.Parse("#94A3B8"),
             GlowColor: Color.Parse("#00F0FF"),
             IsDark: true
         );
 
-        // 3. DARK (Slate Cyber & Cyan)
         _themes[ThemeDark] = new AuroraThemeDefinition(
             Id: ThemeDark,
             DisplayName: "STORM DARK",
@@ -85,13 +82,12 @@ public sealed class AuroraThemeManager
             BorderColor: Color.Parse("#2C3446"),
             DefaultAccentColor: Color.Parse("#00D2FF"),
             DefaultAccentSecondaryColor: Color.Parse("#38BDF8"),
-            TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextPrimaryColor: Color.Parse("#F1F5F9"),
+            TextSecondaryColor: Color.Parse("#94A3B8"),
             GlowColor: Color.Parse("#00D2FF"),
             IsDark: true
         );
 
-        // 4. DAY (High-Contrast Light & Ocean Blue)
         _themes[ThemeDay] = new AuroraThemeDefinition(
             Id: ThemeDay,
             DisplayName: "STORM DAY",
@@ -107,7 +103,6 @@ public sealed class AuroraThemeManager
             IsDark: false
         );
 
-        // 5. FANTASY (Royal Gold & Deep Midnight Blue)
         _themes[ThemeFantasy] = new AuroraThemeDefinition(
             Id: ThemeFantasy,
             DisplayName: "STORM FANTASY",
@@ -117,13 +112,12 @@ public sealed class AuroraThemeManager
             BorderColor: Color.Parse("#2A3563"),
             DefaultAccentColor: Color.Parse("#D4AF37"),
             DefaultAccentSecondaryColor: Color.Parse("#F59E0B"),
-            TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextPrimaryColor: Color.Parse("#FFFBEB"),
+            TextSecondaryColor: Color.Parse("#CBD5E1"),
             GlowColor: Color.Parse("#D4AF37"),
             IsDark: true
         );
 
-        // 6. CYBERPUNK (Neon Night City - Yellow & Hot Pink)
         _themes[ThemeCyberpunk] = new AuroraThemeDefinition(
             Id: ThemeCyberpunk,
             DisplayName: "STORM CYBERPUNK",
@@ -134,12 +128,11 @@ public sealed class AuroraThemeManager
             DefaultAccentColor: Color.Parse("#FCEE09"),
             DefaultAccentSecondaryColor: Color.Parse("#FF007F"),
             TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextSecondaryColor: Color.Parse("#A3A0B5"),
             GlowColor: Color.Parse("#FCEE09"),
             IsDark: true
         );
 
-        // 7. WARHAMMER 40K (Imperial Gothic Gold & Dark Titanium)
         _themes[ThemeWarhammer40K] = new AuroraThemeDefinition(
             Id: ThemeWarhammer40K,
             DisplayName: "STORM WARHAMMER 40K",
@@ -149,13 +142,12 @@ public sealed class AuroraThemeManager
             BorderColor: Color.Parse("#322B22"),
             DefaultAccentColor: Color.Parse("#CA8A04"),
             DefaultAccentSecondaryColor: Color.Parse("#D4AF37"),
-            TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextPrimaryColor: Color.Parse("#FDF6E2"),
+            TextSecondaryColor: Color.Parse("#A8A29E"),
             GlowColor: Color.Parse("#CA8A04"),
             IsDark: true
         );
 
-        // 8. ELEMENTAL (Matrix Emerald & Forest Cyber)
         _themes[ThemeElemental] = new AuroraThemeDefinition(
             Id: ThemeElemental,
             DisplayName: "STORM ELEMENTAL",
@@ -165,13 +157,12 @@ public sealed class AuroraThemeManager
             BorderColor: Color.Parse("#203D4E"),
             DefaultAccentColor: Color.Parse("#10B981"),
             DefaultAccentSecondaryColor: Color.Parse("#34D399"),
-            TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextPrimaryColor: Color.Parse("#ECFDF5"),
+            TextSecondaryColor: Color.Parse("#94A3B8"),
             GlowColor: Color.Parse("#10B981"),
             IsDark: true
         );
 
-        // 9. STORM (Aurora Plasma - Deep Void & Electric Magenta-Violet)
         _themes[ThemeStorm] = new AuroraThemeDefinition(
             Id: ThemeStorm,
             DisplayName: "STORM AURORA",
@@ -181,8 +172,8 @@ public sealed class AuroraThemeManager
             BorderColor: Color.Parse("#282254"),
             DefaultAccentColor: Color.Parse("#A855F7"),
             DefaultAccentSecondaryColor: Color.Parse("#EC4899"),
-            TextPrimaryColor: Color.Parse("#FFFFFF"),
-            TextSecondaryColor: Color.Parse("#F1F5F9"),
+            TextPrimaryColor: Color.Parse("#FAF5FF"),
+            TextSecondaryColor: Color.Parse("#A8A29E"),
             GlowColor: Color.Parse("#A855F7"),
             IsDark: true
         );
@@ -192,9 +183,21 @@ public sealed class AuroraThemeManager
 
     public void ApplyTheme(string themeId, AuroraAccentKind? accentOverride = null, AuroraTypographyPreset? typography = null)
     {
-        if (_themes.TryGetValue(themeId, out var foundTheme))
+        if (!string.IsNullOrWhiteSpace(themeId))
         {
-            CurrentTheme = foundTheme;
+            string normalized = themeId.Trim();
+            if (normalized.StartsWith("STORM ", StringComparison.OrdinalIgnoreCase))
+            {
+                normalized = normalized[6..].Trim();
+            }
+            if (string.Equals(normalized, "AURORA", StringComparison.OrdinalIgnoreCase))
+            {
+                normalized = ThemeStorm;
+            }
+            if (_themes.TryGetValue(normalized, out var foundTheme))
+            {
+                CurrentTheme = foundTheme;
+            }
         }
 
         if (accentOverride.HasValue)
@@ -261,27 +264,27 @@ public sealed class AuroraThemeManager
 
         app.RequestedThemeVariant = theme.IsDark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
 
-        // Core Brushes
         res["StormBgBrush"] = theme.BackgroundBrush;
         res["StormHeaderBrush"] = theme.HeaderBrush;
         res["StormGlassBrush"] = theme.GlassBrush;
         res["StormCardBrush"] = theme.CardBrush;
         res["StormBorderBrush"] = theme.BorderBrush;
 
-        // Accent Brushes
         res["StormAccentBrush"] = new SolidColorBrush(accentPrimary);
         res["StormAccentSecondaryBrush"] = new SolidColorBrush(accentSecondary);
         res["StormAccentGlowColor"] = accentPrimary;
         res["StormAccentGlowBrush"] = new SolidColorBrush(Color.FromArgb(90, accentPrimary.R, accentPrimary.G, accentPrimary.B));
 
-        // Typography Colors (Enforcing Law 10: 0% black text in dark themes)
-        var primaryText = theme.IsDark ? Color.Parse("#FFFFFF") : Color.Parse("#0F172A");
-        var secondaryText = theme.IsDark ? Color.Parse("#F1F5F9") : Color.Parse("#334155");
+        var primaryText = theme.IsDark
+            ? (theme.TextPrimaryColor.R < 180 && theme.TextPrimaryColor.G < 180 && theme.TextPrimaryColor.B < 180 ? Color.Parse("#F8FAFC") : theme.TextPrimaryColor)
+            : Color.Parse("#0F172A");
+        var secondaryText = theme.IsDark
+            ? (theme.TextSecondaryColor.R < 120 && theme.TextSecondaryColor.G < 120 && theme.TextSecondaryColor.B < 120 ? Color.Parse("#94A3B8") : theme.TextSecondaryColor)
+            : Color.Parse("#334155");
 
         res["StormTextPrimaryBrush"] = new SolidColorBrush(primaryText);
         res["StormTextSecondaryBrush"] = new SolidColorBrush(secondaryText);
 
-        // FluentTheme Control Resource Overrides for 100% Contrast in STORM DAY & Dark Themes
         var controlBorderColor = theme.IsDark ? theme.BorderColor : Color.Parse("#CBD5E1");
         var inputBgColor = theme.IsDark ? Color.FromArgb(245, theme.HeaderColor.R, theme.HeaderColor.G, theme.HeaderColor.B) : Color.Parse("#FFFFFF");
         var inputHoverColor = theme.IsDark ? theme.CardColor : Color.Parse("#F1F5F9");
@@ -322,7 +325,6 @@ public sealed class AuroraThemeManager
         res["SystemControlForegroundBaseMediumBrush"] = new SolidColorBrush(secondaryText);
         res["SystemControlBackgroundChromeMediumLowBrush"] = new SolidColorBrush(popupBgColor);
 
-        // Gradients
         var heroGradient = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
@@ -348,7 +350,6 @@ public sealed class AuroraThemeManager
         };
         res["StormPlasmaBrush"] = plasmaGradient;
 
-        // Font Family and Metadata
         res["StormFontFamily"] = ResolveFontFamily(CurrentTypography);
         res["StormThemeId"] = theme.Id;
         res["StormIsDarkTheme"] = theme.IsDark;

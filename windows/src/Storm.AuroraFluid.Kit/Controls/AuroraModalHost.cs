@@ -62,6 +62,7 @@ public class AuroraModalHost : ContentControl
         Focusable = true;
         IsVisible = false;
         IsHitTestVisible = false;
+        ZIndex = 1000;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -129,7 +130,6 @@ public class AuroraModalHost : ContentControl
         base.OnPointerPressed(e);
         if (!IsOpen || !CloseOnClickOutside) return;
 
-        // Check if clicked outside modal content
         var hitControl = e.Source as Visual;
         if (hitControl == this || (Content is Visual contentVisual && hitControl != null && !IsDescendantOf(hitControl, contentVisual)))
         {
@@ -170,7 +170,6 @@ public class AuroraModalHost : ContentControl
         var bounds = Bounds;
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
 
-        // 1. Semi-Transparent Ambient Glass Backdrop
         var isDark = AuroraThemeManager.Instance.CurrentTheme.IsDark;
         var backdropBrush = new SolidColorBrush(Color.FromArgb(isDark ? (byte)170 : (byte)85, 0, 0, 0));
         context.DrawRectangle(backdropBrush, null, new Rect(0, 0, bounds.Width, bounds.Height));

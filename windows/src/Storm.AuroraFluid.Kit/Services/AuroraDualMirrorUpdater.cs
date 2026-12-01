@@ -107,6 +107,9 @@ public sealed class StormMirrorRepositoryBlock
 {
     [JsonPropertyName("releases")]
     public List<StormMirrorReleaseItem>? Releases { get; set; }
+
+    [JsonPropertyName("release")]
+    public StormMirrorReleaseItem? Release { get; set; }
 }
 
 public sealed class StormMirrorReleasesResponse
@@ -116,6 +119,9 @@ public sealed class StormMirrorReleasesResponse
 
     [JsonPropertyName("releases")]
     public List<StormMirrorReleaseItem>? Releases { get; set; }
+
+    [JsonPropertyName("release")]
+    public StormMirrorReleaseItem? Release { get; set; }
 
     [JsonPropertyName("repository")]
     public JsonElement? Repository { get; set; }
@@ -214,7 +220,7 @@ public sealed class AuroraDualMirrorUpdater
             DefaultRequestVersion = HttpVersion.Version11,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("STORM_SPECTRUM-AuroraFluid-Updater/1.0.0 (Windows; Android; Linux)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("STORM_SPECTRUM-AuroraFluid-Updater/1.1.0 (Windows; Android; Linux)");
         return client;
     }
 
@@ -602,12 +608,21 @@ public sealed class AuroraDualMirrorUpdater
                 if (data == null) continue;
 
                 List<StormMirrorReleaseItem>? list = data.Releases;
-                if ((list == null || list.Count == 0) &&
-                    data.Repository is JsonElement repoEl &&
-                    repoEl.ValueKind == JsonValueKind.Object &&
-                    repoEl.TryGetProperty("releases", out var relsProp))
+                if ((list == null || list.Count == 0) && data.Release != null)
                 {
-                    list = JsonSerializer.Deserialize(relsProp.GetRawText(), AuroraUpdateJsonContext.Default.ListStormMirrorReleaseItem);
+                    list = [data.Release];
+                }
+                if ((list == null || list.Count == 0) && data.Repository is JsonElement repoEl && repoEl.ValueKind == JsonValueKind.Object)
+                {
+                    if (repoEl.TryGetProperty("releases", out var relsProp))
+                    {
+                        list = JsonSerializer.Deserialize(relsProp.GetRawText(), AuroraUpdateJsonContext.Default.ListStormMirrorReleaseItem);
+                    }
+                    else if (repoEl.TryGetProperty("release", out var singleRelProp))
+                    {
+                        var singleItem = JsonSerializer.Deserialize(singleRelProp.GetRawText(), AuroraUpdateJsonContext.Default.StormMirrorReleaseItem);
+                        if (singleItem != null) list = [singleItem];
+                    }
                 }
                 if (list != null && list.Count > 0)
                 {

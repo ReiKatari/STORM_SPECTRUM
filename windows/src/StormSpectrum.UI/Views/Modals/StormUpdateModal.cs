@@ -2,10 +2,12 @@
 // Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -19,12 +21,7 @@ using StormSpectrum.UI.Common;
 
 namespace StormSpectrum.UI.Views.Modals;
 
-/// <summary>
-/// 1:1 STORM DS / STORM ecosystem dual-mirror update modal for STORM SPECTRUM 1.0.0.
-/// Supports GitHub Releases + stormgamesworld.ru (and storm-games.world fallback),
-/// 11-language release notes extraction, 4-chunk download progress, and SHA-256 verification.
-/// </summary>
-public sealed partial class StormUpdateModal : AuroraGlassCard
+public sealed class StormUpdateModal : AuroraGlassCard
 {
     public enum UpdateModalMode
     {
@@ -34,20 +31,26 @@ public sealed partial class StormUpdateModal : AuroraGlassCard
         Error,
     }
 
-    [GeneratedRegex(@"<!--\s*lang\s*:\s*([a-zA-Z_-]+)\s*-->", RegexOptions.IgnoreCase)]
-    private static partial Regex CommentLangStartRegex();
-
-    [GeneratedRegex(@"<!--\s*/lang\s*-->", RegexOptions.IgnoreCase)]
-    private static partial Regex CommentLangEndRegex();
+    private static readonly Regex s_htmlTagRegex = new("</?(?:details|summary|b|i|br\\s*/?)>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex s_commentLangStartRegex = new(@"<!--\s*lang\s*:\s*([a-zA-Z_-]+)\s*-->", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex s_commentLangEndRegex = new(@"<!--\s*/lang\s*-->", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex s_htmlCommentLineRegex = new(@"^\s*<!--.*-->\s*$", RegexOptions.Compiled);
 
     private readonly StackPanel _rootStack;
     private readonly TextBlock _titleText;
+    private readonly Border _iconBox;
+    private readonly AuroraVectorIcon _headerIcon;
     private readonly StackPanel _bodyHost;
     private readonly Action? _onRetryCallback;
+
     private CancellationTokenSource? _downloadCts;
     private bool _isDownloading;
     private ProgressBar? _progressBar;
-    private TextBlock? _progressStatsText;
+    private TextBlock? _progressLeftText;
+    private TextBlock? _progressSpeedText;
+    private TextBlock? _progressPercentText;
+    private Border? _progressCard;
+    private StackPanel? _actionsPanel;
     private AuroraUpdateMirrorOption? _selectedOption;
 
     public event Action? CloseRequested;
@@ -69,22 +72,30 @@ public sealed partial class StormUpdateModal : AuroraGlassCard
         _rootStack = new StackPanel { Spacing = 0 };
 
         var headerGrid = new Grid { Margin = new Thickness(18, 14, 18, 14), ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-        var iconBox = new Border
+        _iconBox = new Border
         {
             Width = 40,
             Height = 40,
             CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.FromArgb(36, theme.DefaultAccentColor.R, theme.DefaultAccentColor.G, theme.DefaultAccentColor.B)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(115, theme.DefaultAccentColor.R, theme.DefaultAccentColor.G, theme.DefaultAccentColor.B)),
-            BorderThickness = new Thickness(1),
-            Child = new AuroraVectorIcon { Kind = AuroraIconKind.UpdateRocket, Size = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            BorderThickness = new Thickness(1)
         };
-        headerGrid.Children.Add(iconBox);
+        _headerIcon = new AuroraVectorIcon
+        {
+            Kind = AuroraIconKind.UpdateRocket,
+            Size = 20,
+            CustomColorOverride = new SolidColorBrush(theme.DefaultAccentColor),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _iconBox.Child = _headerIcon;
+        headerGrid.Children.Add(_iconBox);
 
         var titleCol = new StackPanel { Spacing = 2, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         _titleText = new TextBlock { Text = "STORM SPECTRUM", FontSize = 17, FontWeight = FontWeight.Bold, Foreground = theme.TextPrimaryBrush };
         titleCol.Children.Add(_titleText);
-        titleCol.Children.Add(new TextBlock { Text = $"STORM SPECTRUM {GetCleanCurrentVersion()}", FontSize = 11, Foreground = theme.TextSecondaryBrush });
+        titleCol.Children.Add(new TextBlock { Text = "STORM SPECTRUM", FontSize = 11, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"), Foreground = theme.TextSecondaryBrush });
         headerGrid.Children.Add(titleCol);
         Grid.SetColumn(titleCol, 1);
 
@@ -109,209 +120,858 @@ public sealed partial class StormUpdateModal : AuroraGlassCard
         _bodyHost = new StackPanel { Margin = new Thickness(18, 14, 18, 16), Spacing = 12 };
         _rootStack.Children.Add(_bodyHost);
         Content = _rootStack;
+        DetachedFromVisualTree += (_, _) => CancelInFlightDownload();
 
         RenderState(mode, result);
     }
 
     public void UpdateState(UpdateModalMode mode, AuroraUpdateCheckResult? result = null) => RenderState(mode, result);
 
+    public void CancelInFlightDownload()
+    {
+        try
+        {
+            _downloadCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
     public void RequestSafeClose()
     {
-        if (_isDownloading) { _downloadCts?.Cancel(); return; }
+        if (_isDownloading)
+        {
+            CancelInFlightDownload();
+            return;
+        }
         CloseRequested?.Invoke();
     }
 
     private static string GetCleanCurrentVersion()
     {
-        var ver = Assembly.GetEntryAssembly()?.GetName().Version;
+        var ver = Assembly.GetEntryAssembly()?.GetName().Version
+                  ?? typeof(StormUpdateModal).Assembly.GetName().Version;
         if (ver != null && (ver.Major > 0 || ver.Minor > 0 || ver.Build > 0))
+        {
             return $"{Math.Max(0, ver.Major)}.{Math.Max(0, ver.Minor)}.{Math.Max(0, ver.Build)}";
-        return SpectrumLoc.AppVersion;
+        }
+        return SpectrumLoc.AppVersion.Trim().TrimStart('v', 'V');
+    }
+
+    private static string NormalizeLocaleCode(string raw)
+    {
+        string clean = raw.Trim().ToLowerInvariant().Replace('_', '-');
+        if (clean == "in" || clean.StartsWith("in-", StringComparison.Ordinal)) return "id" + clean[2..];
+        if (clean == "iw" || clean.StartsWith("iw-", StringComparison.Ordinal)) return "he" + clean[2..];
+        return clean;
+    }
+
+    private static string? MatchLanguageHeading(string rawHeading)
+    {
+        string trimmed = rawHeading.Trim();
+        if (trimmed.StartsWith("###", StringComparison.Ordinal)) trimmed = trimmed[3..];
+        else if (trimmed.StartsWith("##", StringComparison.Ordinal)) trimmed = trimmed[2..];
+        else if (trimmed.StartsWith('#')) trimmed = trimmed[1..];
+        trimmed = trimmed.Trim().Trim('[', ']', '(', ')').ToLowerInvariant().Replace('_', '-');
+
+        if (trimmed == "ru" || trimmed.Contains("русский") || trimmed.Contains("russian")) return "ru";
+        if (trimmed == "en" || trimmed.Contains("english") || trimmed.Contains("английск")) return "en";
+        if (trimmed == "de" || trimmed.Contains("deutsch") || trimmed.Contains("german")) return "de";
+        if (trimmed == "es" || trimmed.Contains("español") || trimmed.Contains("espanol") || trimmed.Contains("spanish")) return "es";
+        if (trimmed == "fr" || trimmed.Contains("français") || trimmed.Contains("francais") || trimmed.Contains("french")) return "fr";
+        if (trimmed == "id" || trimmed.Contains("bahasa indonesia") || trimmed.Contains("indonesian")) return "id";
+        if (trimmed == "it" || trimmed.Contains("italiano") || trimmed.Contains("italian")) return "it";
+        if (trimmed == "ja" || trimmed.Contains("日本語") || trimmed.Contains("japanese")) return "ja";
+        if (trimmed == "ko" || trimmed.Contains("한국어") || trimmed.Contains("korean")) return "ko";
+        if (trimmed == "hi" || trimmed.Contains("हिन्दी") || trimmed.Contains("हिंदी") || trimmed.Contains("hindi")) return "hi";
+        if (trimmed == "pt-br" || trimmed == "pt" || trimmed.Contains("português") || trimmed.Contains("portugues") || trimmed.Contains("portuguese"))
+            return trimmed.Contains("br") ? "pt-br" : "pt";
+        if (trimmed == "zh-hans" || trimmed == "zh-cn" || trimmed == "zh" || trimmed.Contains("简体中文") || trimmed.Contains("中文") || trimmed.Contains("chinese"))
+            return (trimmed.Contains("hans") || trimmed.Contains("cn") || trimmed.Contains("简体")) ? "zh-hans" : "zh";
+        return null;
+    }
+
+    public static string SelectLocalizedReleaseNotes(string raw, string? activeLangOverride = null)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        string normalized = raw.Replace("\r\n", "\n");
+        string[] lines = normalized.Split('\n');
+
+        var markerSections = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        string? activeMarker = null;
+        foreach (string line in lines)
+        {
+            var startMatch = s_commentLangStartRegex.Match(line);
+            if (startMatch.Success)
+            {
+                activeMarker = NormalizeLocaleCode(startMatch.Groups[1].Value);
+                if (!markerSections.TryGetValue(activeMarker, out var list))
+                {
+                    list = [];
+                    markerSections[activeMarker] = list;
+                }
+                string stripped = s_commentLangEndRegex.Replace(s_commentLangStartRegex.Replace(line, string.Empty), string.Empty).TrimEnd();
+                if (!string.IsNullOrWhiteSpace(stripped)) list.Add(stripped);
+                if (s_commentLangEndRegex.IsMatch(line)) activeMarker = null;
+                continue;
+            }
+            if (s_commentLangEndRegex.IsMatch(line))
+            {
+                activeMarker = null;
+                continue;
+            }
+            if (activeMarker != null && !s_htmlCommentLineRegex.IsMatch(line))
+            {
+                markerSections[activeMarker].Add(line);
+            }
+        }
+
+        var headingSections = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (markerSections.Count < 2)
+        {
+            string? activeHeading = null;
+            foreach (string line in lines)
+            {
+                string trimmed = line.Trim();
+                if (trimmed.StartsWith("## ", StringComparison.Ordinal) || trimmed.StartsWith("### ", StringComparison.Ordinal))
+                {
+                    string? detected = MatchLanguageHeading(trimmed);
+                    if (detected != null)
+                    {
+                        activeHeading = detected;
+                        if (!headingSections.ContainsKey(detected)) headingSections[detected] = [];
+                        continue;
+                    }
+                }
+                if (activeHeading != null && !s_htmlCommentLineRegex.IsMatch(line))
+                {
+                    headingSections[activeHeading].Add(line);
+                }
+            }
+        }
+
+        Dictionary<string, List<string>>? chosenMap = markerSections.Count >= 2
+            ? markerSections
+            : headingSections.Count >= 2 ? headingSections : null;
+
+        if (chosenMap == null)
+        {
+            return string.Join("\n", lines.Where(l => !s_htmlCommentLineRegex.IsMatch(l))).Trim();
+        }
+
+        string effectiveLang = !string.IsNullOrWhiteSpace(activeLangOverride)
+            ? NormalizeLocaleCode(activeLangOverride)
+            : NormalizeLocaleCode(SpectrumLoc.CurrentLanguage);
+        string cultureName = NormalizeLocaleCode(CultureInfo.CurrentUICulture.Name);
+
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(cultureName) && cultureName.StartsWith(effectiveLang, StringComparison.OrdinalIgnoreCase))
+            candidates.Add(cultureName);
+        if (effectiveLang == "zh")
+        {
+            candidates.Add("zh-hans");
+            candidates.Add("zh-cn");
+        }
+        if (!string.IsNullOrWhiteSpace(effectiveLang)) candidates.Add(effectiveLang);
+        if (effectiveLang == "pt") candidates.Add("pt-br");
+        candidates.Add("en");
+        candidates.Add("ru");
+
+        List<string>? picked = null;
+        foreach (string key in candidates)
+        {
+            if (chosenMap.TryGetValue(key, out var list) && list.Any(l => !string.IsNullOrWhiteSpace(l)))
+            {
+                picked = list;
+                break;
+            }
+        }
+        picked ??= chosenMap.Values.FirstOrDefault(list => list.Any(l => !string.IsNullOrWhiteSpace(l)));
+        if (picked == null) return normalized.Trim();
+
+        return string.Join("\n", picked.Where(l => !s_htmlCommentLineRegex.IsMatch(l))).Trim();
     }
 
     private void RenderState(UpdateModalMode mode, AuroraUpdateCheckResult? result)
     {
         _bodyHost.Children.Clear();
         var theme = AuroraThemeManager.Instance.CurrentTheme;
+        var accent = theme.DefaultAccentColor;
 
         if (mode == UpdateModalMode.Checking)
         {
-            _titleText.Text = SpectrumLoc.T("UpdateCheckTitle");
-            _bodyHost.Children.Add(new TextBlock { Text = "GitHub Releases + STORM GAMES WORLD...", FontSize = 12.5, Foreground = theme.TextSecondaryBrush });
-            _bodyHost.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 6 });
+            _titleText.Text = SpectrumLoc.T("UpdateCheckingTitle");
+            _headerIcon.Kind = AuroraIconKind.UpdateRocket;
+            SetHeaderTint(accent);
+            _bodyHost.Children.Add(new TextBlock { Text = SpectrumLoc.T("UpdateCheckingSubtitle"), FontSize = 13, Foreground = theme.TextSecondaryBrush, TextWrapping = TextWrapping.Wrap });
+            _bodyHost.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 6, Foreground = new SolidColorBrush(accent), Background = new SolidColorBrush(theme.HeaderColor) });
             return;
         }
 
-        if (mode == UpdateModalMode.UpToDate)
+        if (mode == UpdateModalMode.UpdateAvailable && result != null)
         {
-            _titleText.Text = SpectrumLoc.T("UpdateUpToDate");
+            _titleText.Text = SpectrumLoc.T("UpdateAvailableTitle");
+            _headerIcon.Kind = AuroraIconKind.UpdateRocket;
+            SetHeaderTint(accent);
+
+            string cleanCur = GetCleanCurrentVersion();
+            var prefSource = StormSpectrumUiState.Instance.Settings.DefaultUpdateSource;
+            bool preferGh = string.Equals(prefSource, "github", StringComparison.OrdinalIgnoreCase);
+
+            var stormOpt = result.StormOption;
+            var ghOpt = result.GitHubOption;
+            _selectedOption = preferGh ? (ghOpt ?? stormOpt) : (stormOpt ?? ghOpt);
+            _selectedOption ??= new AuroraUpdateMirrorOption(
+                SourceKey: result.SourceMirror.Contains("GitHub", StringComparison.OrdinalIgnoreCase) ? "github" : "storm",
+                SourceLabel: string.IsNullOrWhiteSpace(result.SourceMirror) ? "STORM GAMES WORLD" : result.SourceMirror,
+                LatestVersion: result.LatestVersion,
+                DownloadUrl: result.DownloadUrl,
+                Changelog: result.Changelog,
+                ExpectedSha256: result.ExpectedSha256,
+                ReleasePageUrl: result.ReleasePageUrl,
+                AssetName: result.AssetName,
+                AssetSizeBytes: result.AssetSizeBytes,
+                PublishedAtUtc: result.PublishedAtUtc);
+
+            AuroraUpdateCheckResult ActiveResult()
+            {
+                var opt = _selectedOption!;
+                return result with
+                {
+                    LatestVersion = opt.LatestVersion,
+                    DownloadUrl = opt.DownloadUrl,
+                    Changelog = string.IsNullOrWhiteSpace(opt.Changelog) ? result.Changelog : opt.Changelog,
+                    ExpectedSha256 = opt.ExpectedSha256,
+                    SourceMirror = opt.SourceLabel,
+                    ReleasePageUrl = string.IsNullOrWhiteSpace(opt.ReleasePageUrl) ? result.ReleasePageUrl : opt.ReleasePageUrl,
+                    AssetName = opt.AssetName,
+                    AssetSizeBytes = opt.AssetSizeBytes,
+                    PublishedAtUtc = opt.PublishedAtUtc ?? result.PublishedAtUtc
+                };
+            }
+
+            string cleanNew = _selectedOption.LatestVersion.ToString().Trim().TrimStart('v', 'V');
+
+            var transitionBorder = new Border
+            {
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(theme.HeaderColor),
+                BorderBrush = theme.BorderBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(12, 10)
+            };
+            var transitionGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*") };
+            transitionGrid.Children.Add(BuildVersionPill(SpectrumLoc.T("UpdateCurrentLabel"), cleanCur, false, theme));
+            var arrowBox = new Border
+            {
+                Width = 30,
+                Height = 30,
+                CornerRadius = new CornerRadius(8),
+                Margin = new Thickness(8, 0),
+                Background = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B)),
+                Child = new TextBlock { Text = "->", FontWeight = FontWeight.Bold, FontSize = 13, Foreground = new SolidColorBrush(accent), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            transitionGrid.Children.Add(arrowBox);
+            Grid.SetColumn(arrowBox, 1);
+            var newPill = BuildVersionPill(SpectrumLoc.T("UpdateNewLabel"), cleanNew, true, theme);
+            transitionGrid.Children.Add(newPill);
+            Grid.SetColumn(newPill, 2);
+            transitionBorder.Child = transitionGrid;
+            _bodyHost.Children.Add(transitionBorder);
+
+            var chipsPanel = new WrapPanel { Orientation = Orientation.Horizontal };
+            var notesStack = new StackPanel { Spacing = 6 };
+            string pageUrl = !string.IsNullOrWhiteSpace(ActiveResult().ReleasePageUrl)
+                ? ActiveResult().ReleasePageUrl
+                : "https://github.com/ReiKatari/STORM_SPECTRUM/releases";
+
+            void RefreshMetadataChips()
+            {
+                var active = ActiveResult();
+                string activeNewVer = active.LatestVersion.ToString().Trim().TrimStart('v', 'V');
+                if (newPill.Child is StackPanel nsp && nsp.Children.Count > 1 && nsp.Children[1] is TextBlock ntb)
+                    ntb.Text = activeNewVer;
+
+                pageUrl = !string.IsNullOrWhiteSpace(active.ReleasePageUrl)
+                    ? active.ReleasePageUrl
+                    : "https://github.com/ReiKatari/STORM_SPECTRUM/releases";
+                chipsPanel.Children.Clear();
+                string mirrorLabel = string.IsNullOrWhiteSpace(active.SourceMirror) ? "STORM GAMES WORLD" : active.SourceMirror;
+                chipsPanel.Children.Add(BuildMetadataChip(AuroraIconKind.WifiGlobe, mirrorLabel, theme, true));
+                if (active.AssetSizeBytes > 0)
+                {
+                    double mb = active.AssetSizeBytes / (1024.0 * 1024.0);
+                    chipsPanel.Children.Add(BuildMetadataChip(AuroraIconKind.MemoryRam, string.Format(CultureInfo.InvariantCulture, SpectrumLoc.T("UpdateSizeMbFmt"), mb), theme, false));
+                }
+                if (active.PublishedAtUtc.HasValue)
+                {
+                    chipsPanel.Children.Add(BuildMetadataChip(AuroraIconKind.RecentClock, active.PublishedAtUtc.Value.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture), theme, false));
+                }
+            }
+
+            void RefreshChangelog()
+            {
+                var active = ActiveResult();
+                string activeNewVer = active.LatestVersion.ToString().Trim().TrimStart('v', 'V');
+                notesStack.Children.Clear();
+                string rawCleaned = string.IsNullOrWhiteSpace(active.Changelog)
+                    ? $"STORM SPECTRUM {activeNewVer}"
+                    : s_htmlTagRegex.Replace(active.Changelog, string.Empty);
+                string localizedNotes = SelectLocalizedReleaseNotes(rawCleaned, SpectrumLoc.CurrentLanguage);
+                if (string.IsNullOrWhiteSpace(localizedNotes)) localizedNotes = $"STORM SPECTRUM {activeNewVer}";
+                RenderStructuredMarkdown(notesStack, localizedNotes, theme, accent);
+            }
+
+            RefreshMetadataChips();
+            _bodyHost.Children.Add(chipsPanel);
+
             _bodyHost.Children.Add(new TextBlock
             {
-                Text = $"STORM SPECTRUM {GetCleanCurrentVersion()} ({result?.SourceMirror ?? "Mirror"})",
-                FontSize = 13,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = theme.TextPrimaryBrush
+                Text = SpectrumLoc.T("UpdateWhatsNewLabel").ToUpperInvariant(),
+                FontSize = 11,
+                FontWeight = FontWeight.Bold,
+                FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"),
+                Foreground = theme.TextSecondaryBrush
             });
-            _bodyHost.Children.Add(CreateCloseRow(theme));
+
+            var notesScroll = new ScrollViewer { MinHeight = 110, MaxHeight = 220 };
+            RefreshChangelog();
+            notesScroll.Content = notesStack;
+            _bodyHost.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(theme.BackgroundColor),
+                BorderBrush = theme.BorderBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 12),
+                Child = notesScroll
+            });
+
+            _progressCard = new Border
+            {
+                IsVisible = false,
+                CornerRadius = new CornerRadius(12),
+                Background = new SolidColorBrush(theme.HeaderColor),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(100, accent.R, accent.G, accent.B)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(12, 10)
+            };
+            var progStack = new StackPanel { Spacing = 8 };
+            _progressBar = new ProgressBar
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                IsIndeterminate = true,
+                Height = 8,
+                Foreground = new SolidColorBrush(accent),
+                Background = new SolidColorBrush(theme.CardColor)
+            };
+            progStack.Children.Add(_progressBar);
+            var progStats = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+            _progressLeftText = new TextBlock { Text = SpectrumLoc.T("UpdatePreparing"), FontSize = 11.5, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"), Foreground = theme.TextSecondaryBrush };
+            _progressSpeedText = new TextBlock { Text = string.Empty, FontSize = 11.5, Margin = new Thickness(0, 0, 10, 0), FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"), Foreground = theme.TextSecondaryBrush };
+            _progressPercentText = new TextBlock { Text = string.Empty, FontSize = 11.5, FontWeight = FontWeight.Bold, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"), Foreground = new SolidColorBrush(accent) };
+            progStats.Children.Add(_progressLeftText);
+            progStats.Children.Add(_progressSpeedText);
+            Grid.SetColumn(_progressSpeedText, 1);
+            progStats.Children.Add(_progressPercentText);
+            Grid.SetColumn(_progressPercentText, 2);
+            progStack.Children.Add(progStats);
+            progStack.Children.Add(CreateSecondaryButton(SpectrumLoc.T("ActionCancel"), theme, () => _downloadCts?.Cancel()));
+            _progressCard.Child = progStack;
+            _bodyHost.Children.Add(_progressCard);
+
+            _actionsPanel = new StackPanel { Spacing = 8 };
+
+            if (stormOpt != null || ghOpt != null)
+            {
+                _actionsPanel.Children.Add(new TextBlock
+                {
+                    Text = SpectrumLoc.T("UpdateSourceLabel").ToUpperInvariant(),
+                    FontSize = 11,
+                    FontWeight = FontWeight.Bold,
+                    FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"),
+                    Foreground = theme.TextSecondaryBrush
+                });
+
+                var srcCard = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
+                Border? stormPill = null;
+                Border? ghPill = null;
+
+                void UpdateSourcePills()
+                {
+                    void StylePill(Border? pill, bool selected, bool available)
+                    {
+                        if (pill == null) return;
+                        pill.Opacity = available ? 1.0 : 0.45;
+                        pill.IsHitTestVisible = available;
+                        pill.Background = selected
+                            ? new SolidColorBrush(Color.FromArgb(44, accent.R, accent.G, accent.B))
+                            : new SolidColorBrush(theme.HeaderColor);
+                        pill.BorderBrush = selected ? new SolidColorBrush(accent) : theme.BorderBrush;
+                        if (pill.Child is TextBlock tb) tb.Foreground = selected ? new SolidColorBrush(accent) : theme.TextPrimaryBrush;
+                    }
+
+                    bool isGh = string.Equals(_selectedOption?.SourceKey, "github", StringComparison.OrdinalIgnoreCase);
+                    StylePill(ghPill, isGh && ghOpt != null, ghOpt != null);
+                    StylePill(stormPill, !isGh && stormOpt != null, stormOpt != null);
+                }
+
+                Border BuildSourcePill(string title, AuroraUpdateMirrorOption? opt)
+                {
+                    var b = new Border
+                    {
+                        Height = 36,
+                        CornerRadius = new CornerRadius(10),
+                        Padding = new Thickness(10, 6),
+                        BorderThickness = new Thickness(1),
+                        Cursor = opt != null ? new Cursor(StandardCursorType.Hand) : new Cursor(StandardCursorType.Arrow),
+                        Child = new TextBlock
+                        {
+                            Text = title,
+                            FontSize = 12.5,
+                            FontWeight = FontWeight.SemiBold,
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center
+                        }
+                    };
+                    if (opt != null)
+                    {
+                        var hoverBg = new SolidColorBrush(Color.FromArgb(60, accent.R, accent.G, accent.B));
+                        b.PointerEntered += (_, _) => { if (!ReferenceEquals(_selectedOption, opt)) b.Background = hoverBg; };
+                        b.PointerExited += (_, _) => UpdateSourcePills();
+                        b.PointerPressed += (_, _) =>
+                        {
+                            AuroraTactileFeedbackService.Instance.PlayClick();
+                            _selectedOption = opt;
+                            UpdateSourcePills();
+                            RefreshMetadataChips();
+                            RefreshChangelog();
+                        };
+                    }
+                    return b;
+                }
+
+                ghPill = BuildSourcePill("GitHub", ghOpt);
+                stormPill = BuildSourcePill("STORM GAMES WORLD", stormOpt);
+                srcCard.Children.Add(ghPill);
+                srcCard.Children.Add(stormPill);
+                Grid.SetColumn(stormPill, 1);
+                UpdateSourcePills();
+                _actionsPanel.Children.Add(srcCard);
+            }
+
+            var updBtn = new AuroraVolumetricButton { IsHero = true, Height = 40, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var updContent = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            updContent.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.UpdateRocket, Size = 16, CustomColorOverride = Brushes.White });
+            updContent.Children.Add(new TextBlock { Text = SpectrumLoc.T("UpdateDownloadInstall"), FontSize = 13.5, FontWeight = FontWeight.Bold, Foreground = Brushes.White });
+            updBtn.Content = updContent;
+            updBtn.Click += async (_, _) => await StartDownloadAsync(ActiveResult());
+            _actionsPanel.Children.Add(updBtn);
+
+            var secRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
+            var laterBtn = CreateSecondaryButton(SpectrumLoc.T("UpdateLater"), theme, () => CloseRequested?.Invoke());
+            var skipBtn = CreateSecondaryButton(SpectrumLoc.T("UpdateSkipVersion"), theme, () =>
+            {
+                StormSpectrumUiState.Instance.Settings.SkippedUpdateVersion = cleanNew;
+                StormSpectrumUiState.Instance.SaveSettings();
+                CloseRequested?.Invoke();
+            });
+            secRow.Children.Add(laterBtn);
+            secRow.Children.Add(skipBtn);
+            Grid.SetColumn(skipBtn, 1);
+            _actionsPanel.Children.Add(secRow);
+
+            var linkBtn = new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Padding = new Thickness(10, 4),
+                CornerRadius = new CornerRadius(8),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = new TextBlock
+                {
+                    Text = SpectrumLoc.T("UpdateOpenBrowser"),
+                    FontSize = 12,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = new SolidColorBrush(accent)
+                }
+            };
+            linkBtn.PointerPressed += (_, _) =>
+            {
+                try { Process.Start(new ProcessStartInfo(pageUrl) { UseShellExecute = true }); } catch { }
+            };
+            _actionsPanel.Children.Add(linkBtn);
+            _bodyHost.Children.Add(_actionsPanel);
             return;
         }
 
-        if (mode == UpdateModalMode.Error || result == null)
+        bool isError = mode == UpdateModalMode.Error;
+        _titleText.Text = isError ? SpectrumLoc.T("UpdateErrorTitle") : SpectrumLoc.T("UpdateUpToDate");
+        _headerIcon.Kind = isError ? AuroraIconKind.WarningAmber : AuroraIconKind.CheckSuccess;
+        SetHeaderTint(isError ? Color.Parse("#EF4444") : accent);
+
+        string curClean = GetCleanCurrentVersion();
+        if (!isError)
         {
-            _titleText.Text = "Update Check Error";
-            _bodyHost.Children.Add(new TextBlock
+            _bodyHost.Children.Add(new Border
             {
-                Text = result?.ErrorMessage ?? "Failed to connect to update mirrors.",
-                FontSize = 12.5,
-                Foreground = theme.TextSecondaryBrush,
-                TextWrapping = TextWrapping.Wrap
+                HorizontalAlignment = HorizontalAlignment.Left,
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(10, 5),
+                Background = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(115, accent.R, accent.G, accent.B)),
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = $"STORM SPECTRUM {curClean}",
+                    FontSize = 12,
+                    FontWeight = FontWeight.Bold,
+                    FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"),
+                    Foreground = new SolidColorBrush(accent)
+                }
             });
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-            if (_onRetryCallback != null)
-            {
-                row.Children.Add(CreateActionBtn(SpectrumLoc.T("UpdateRetry"), true, () => _onRetryCallback()));
-            }
-            row.Children.Add(CreateActionBtn(SpectrumLoc.T("ActionClose"), false, RequestSafeClose));
-            _bodyHost.Children.Add(row);
-            return;
         }
+        string msg = isError
+            ? (result?.ErrorMessage ?? SpectrumLoc.T("UpdateErrorDefault"))
+            : string.Format(CultureInfo.InvariantCulture, SpectrumLoc.T("UpdateUpToDateMsg"), curClean, result?.SourceMirror ?? "GitHub");
+        _bodyHost.Children.Add(new TextBlock { Text = msg, FontSize = 13, Foreground = theme.TextSecondaryBrush, TextWrapping = TextWrapping.Wrap });
 
-        // Update Available
-        _titleText.Text = $"{SpectrumLoc.T("UpdateAvailableTitle")} - {result.LatestVersion.ToString(3)}";
-        _selectedOption = result.StormOption ?? result.GitHubOption ?? new AuroraUpdateMirrorOption(
-            "storm", result.SourceMirror, result.LatestVersion, result.DownloadUrl, result.Changelog,
-            result.ExpectedSha256, result.ReleasePageUrl, result.AssetName, result.AssetSizeBytes, result.PublishedAtUtc);
-
-        var mirrorRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        if (result.StormOption != null)
+        var row = new Grid { ColumnDefinitions = isError && _onRetryCallback != null ? new ColumnDefinitions("*,*") : new ColumnDefinitions("*"), ColumnSpacing = 8 };
+        int okCol = 0;
+        if (isError && _onRetryCallback != null)
         {
-            mirrorRow.Children.Add(CreateActionBtn("STORM GAMES WORLD", _selectedOption.SourceKey == "storm", () => _selectedOption = result.StormOption));
+            row.Children.Add(CreateSecondaryButton(SpectrumLoc.T("UpdateRetry"), theme, () => _onRetryCallback()));
+            okCol = 1;
         }
-        if (result.GitHubOption != null)
-        {
-            mirrorRow.Children.Add(CreateActionBtn("GitHub Releases", _selectedOption.SourceKey == "github", () => _selectedOption = result.GitHubOption));
-        }
-        _bodyHost.Children.Add(mirrorRow);
-
-        string notes = SelectLocalizedReleaseNotes(_selectedOption.Changelog, SpectrumLoc.CurrentLanguage);
-        _bodyHost.Children.Add(new ScrollViewer
-        {
-            MaxHeight = 260,
-            Content = new TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(notes) ? "STORM SPECTRUM update package ready." : notes,
-                FontSize = 12,
-                Foreground = theme.TextSecondaryBrush,
-                TextWrapping = TextWrapping.Wrap
-            }
-        });
-
-        _progressBar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 7, IsVisible = false };
-        _progressStatsText = new TextBlock { FontSize = 11, Foreground = theme.TextSecondaryBrush, IsVisible = false };
-        _bodyHost.Children.Add(_progressBar);
-        _bodyHost.Children.Add(_progressStatsText);
-
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(CreateActionBtn(SpectrumLoc.T("UpdateLater"), false, RequestSafeClose));
-        actions.Children.Add(CreateActionBtn(SpectrumLoc.T("UpdateOpenBrowser"), false, () => OpenUrl(_selectedOption.ReleasePageUrl)));
-        actions.Children.Add(CreateActionBtn(SpectrumLoc.T("UpdateDownloadInstall"), true, () => _ = StartDownloadAndInstallAsync()));
-        _bodyHost.Children.Add(actions);
+        var okBtn = new AuroraVolumetricButton { IsHero = true, Height = 38, HorizontalAlignment = HorizontalAlignment.Stretch };
+        okBtn.Content = new TextBlock { Text = SpectrumLoc.T("UpdateOkBtn"), FontSize = 13, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        okBtn.Click += (_, _) => CloseRequested?.Invoke();
+        row.Children.Add(okBtn);
+        Grid.SetColumn(okBtn, okCol);
+        _bodyHost.Children.Add(row);
     }
 
-    private async Task StartDownloadAndInstallAsync()
+    private static void RenderStructuredMarkdown(StackPanel host, string markdown, AuroraThemeDefinition theme, Color accent)
     {
-        if (_isDownloading || _selectedOption == null) return;
+        var accentBrush = new SolidColorBrush(accent);
+        var monoFont = new FontFamily("Consolas, Cascadia Mono, monospace");
+        foreach (string rawLine in markdown.Replace("\r\n", "\n").Split('\n'))
+        {
+            string trimmed = s_htmlTagRegex.Replace(rawLine, string.Empty).Trim();
+            if (trimmed.StartsWith('>')) trimmed = trimmed[1..].Trim();
+            if (string.IsNullOrEmpty(trimmed)) continue;
+            if (trimmed.StartsWith("<!--", StringComparison.Ordinal) && trimmed.EndsWith("-->", StringComparison.Ordinal)) continue;
+
+            if (trimmed is "---" or "***" or "___")
+            {
+                host.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 2), Background = theme.BorderBrush });
+                continue;
+            }
+
+            if (trimmed.StartsWith("### ", StringComparison.Ordinal) || trimmed.StartsWith("## ", StringComparison.Ordinal) || trimmed.StartsWith("# ", StringComparison.Ordinal))
+            {
+                int level = trimmed.StartsWith("### ", StringComparison.Ordinal) ? 3 : trimmed.StartsWith("## ", StringComparison.Ordinal) ? 2 : 1;
+                string headingText = trimmed.TrimStart('#').Trim();
+                var hRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(0, level <= 2 ? 4 : 2, 0, 0) };
+                hRow.Children.Add(new Border
+                {
+                    Width = 3,
+                    Height = 14,
+                    CornerRadius = new CornerRadius(1.5),
+                    Background = accentBrush,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 8, 0)
+                });
+                var hTb = BuildInlineTextBlock(headingText, level <= 2 ? 13.5 : 12.5, theme.TextPrimaryBrush, theme.TextPrimaryBrush, accentBrush, monoFont, FontWeight.Bold);
+                hRow.Children.Add(hTb);
+                Grid.SetColumn(hTb, 1);
+                host.Children.Add(hRow);
+                continue;
+            }
+
+            if (trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("* ", StringComparison.Ordinal))
+            {
+                string bulletText = trimmed[2..].Trim();
+                var bRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(4, 0, 0, 0) };
+                bRow.Children.Add(new TextBlock
+                {
+                    Text = "-",
+                    FontFamily = monoFont,
+                    FontSize = 12.5,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = accentBrush,
+                    Margin = new Thickness(0, 0, 7, 0),
+                    VerticalAlignment = VerticalAlignment.Top
+                });
+                var bTb = BuildInlineTextBlock(bulletText, 12.5, theme.TextSecondaryBrush, theme.TextPrimaryBrush, accentBrush, monoFont, FontWeight.Normal);
+                bRow.Children.Add(bTb);
+                Grid.SetColumn(bTb, 1);
+                host.Children.Add(bRow);
+                continue;
+            }
+
+            if (trimmed.StartsWith('|') && trimmed.EndsWith('|'))
+            {
+                var cells = trimmed.Trim('|').Split('|').Select(c => c.Trim()).ToList();
+                bool isAlignRow = cells.Count > 0 && cells.All(c => c.Length > 0 && c.All(ch => ch is '-' or ':' or ' '));
+                if (!isAlignRow && cells.Any(c => !string.IsNullOrEmpty(c)))
+                {
+                    host.Children.Add(new Border
+                    {
+                        CornerRadius = new CornerRadius(7),
+                        Background = new SolidColorBrush(Color.FromArgb(40, theme.HeaderColor.R, theme.HeaderColor.G, theme.HeaderColor.B)),
+                        Padding = new Thickness(8, 4),
+                        Child = new TextBlock
+                        {
+                            Text = string.Join(" | ", cells),
+                            FontSize = 11,
+                            FontFamily = monoFont,
+                            Foreground = theme.TextSecondaryBrush,
+                            TextWrapping = TextWrapping.Wrap
+                        }
+                    });
+                }
+                continue;
+            }
+
+            host.Children.Add(BuildInlineTextBlock(trimmed, 12.5, theme.TextSecondaryBrush, theme.TextPrimaryBrush, accentBrush, monoFont, FontWeight.Normal));
+        }
+    }
+
+    private static TextBlock BuildInlineTextBlock(
+        string text,
+        double fontSize,
+        IBrush baseBrush,
+        IBrush boldBrush,
+        IBrush codeBrush,
+        FontFamily monoFont,
+        FontWeight defaultWeight)
+    {
+        var tb = new TextBlock
+        {
+            FontSize = fontSize,
+            Foreground = baseBrush,
+            FontWeight = defaultWeight,
+            TextWrapping = TextWrapping.Wrap,
+            LineHeight = fontSize + 5.0
+        };
+        var inlines = tb.Inlines;
+        if (inlines == null) { tb.Text = text; return tb; }
+
+        int i = 0;
+        while (i < text.Length)
+        {
+            if (i + 1 < text.Length && text[i] == '*' && text[i + 1] == '*')
+            {
+                int end = text.IndexOf("**", i + 2, StringComparison.Ordinal);
+                if (end > i + 2)
+                {
+                    inlines.Add(new Run(text.Substring(i + 2, end - (i + 2))) { Foreground = boldBrush, FontWeight = FontWeight.Bold });
+                    i = end + 2;
+                    continue;
+                }
+                inlines.Add(new Run("**") { Foreground = baseBrush });
+                i += 2;
+            }
+            else if (text[i] == '`')
+            {
+                int end = text.IndexOf('`', i + 1);
+                if (end > i + 1)
+                {
+                    inlines.Add(new Run(text.Substring(i + 1, end - (i + 1))) { Foreground = codeBrush, FontFamily = monoFont, FontWeight = FontWeight.Medium });
+                    i = end + 1;
+                    continue;
+                }
+                inlines.Add(new Run("`") { Foreground = baseBrush });
+                i += 1;
+            }
+            else
+            {
+                int nextBold = text.IndexOf("**", i, StringComparison.Ordinal);
+                int nextCode = text.IndexOf('`', i);
+                int end = text.Length;
+                if (nextBold >= 0 && nextBold < end) end = nextBold;
+                if (nextCode >= 0 && nextCode < end) end = nextCode;
+                if (end == i) end = i + 1;
+                inlines.Add(new Run(text.Substring(i, end - i)) { Foreground = baseBrush });
+                i = end;
+            }
+        }
+        return tb;
+    }
+
+    private async Task StartDownloadAsync(AuroraUpdateCheckResult result)
+    {
+        if (_isDownloading || string.IsNullOrWhiteSpace(result.DownloadUrl)) return;
         _isDownloading = true;
         _downloadCts = new CancellationTokenSource();
-        if (_progressBar != null) _progressBar.IsVisible = true;
-        if (_progressStatsText != null) _progressStatsText.IsVisible = true;
+        if (_actionsPanel != null) _actionsPanel.IsVisible = false;
+        if (_progressCard != null) _progressCard.IsVisible = true;
+
+        string cleanVer = result.LatestVersion.ToString().Trim().TrimStart('v', 'V');
+        string assetName = !string.IsNullOrWhiteSpace(result.AssetName) ? result.AssetName : $"STORM_SPECTRUM_{cleanVer}_Setup.exe";
+        string destPath = Path.Combine(Path.GetTempPath(), "STORM_SPECTRUM_Updates", assetName);
+
+        var progress = new Progress<AuroraDownloadProgress>(p =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_progressBar == null || _progressLeftText == null || _progressSpeedText == null || _progressPercentText == null) return;
+                double dlMb = p.DownloadedBytes / (1024.0 * 1024.0);
+                long total = p.TotalBytes > 0 ? p.TotalBytes : result.AssetSizeBytes;
+                if (total > 0)
+                {
+                    double totMb = total / (1024.0 * 1024.0);
+                    double pct = Math.Clamp((double)p.DownloadedBytes * 100.0 / total, 0.0, 100.0);
+                    _progressBar.IsIndeterminate = false;
+                    _progressBar.Value = pct;
+                    _progressLeftText.Text = SpectrumLoc.Format("ProgressMbOfMbFmt", dlMb, totMb);
+                    _progressPercentText.Text = $"{(int)pct}%";
+                }
+                else
+                {
+                    _progressBar.IsIndeterminate = true;
+                    _progressLeftText.Text = SpectrumLoc.T("UpdatePreparing");
+                    _progressPercentText.Text = string.Empty;
+                }
+                _progressSpeedText.Text = p.SpeedMbPerSec > 0.05
+                    ? string.Format(CultureInfo.InvariantCulture, SpectrumLoc.T("UpdateSpeedMbFmt"), p.SpeedMbPerSec)
+                    : string.Empty;
+            });
+        });
 
         try
         {
-            string fileName = string.IsNullOrWhiteSpace(_selectedOption.AssetName)
-                ? $"STORM_SPECTRUM_{_selectedOption.LatestVersion.ToString(3)}_Setup.exe"
-                : _selectedOption.AssetName;
-            string destPath = Path.Combine(Path.GetTempPath(), "STORM_SPECTRUM_Updates", fileName);
-            var progress = new Progress<AuroraDownloadProgress>(p =>
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    double pct = p.TotalBytes > 0 ? Math.Clamp(p.DownloadedBytes * 100.0 / p.TotalBytes, 0, 100) : 0;
-                    if (_progressBar != null) _progressBar.Value = pct;
-                    if (_progressStatsText != null)
-                        _progressStatsText.Text = $"{p.DownloadedBytes / 1048576.0:F1} / {Math.Max(1, p.TotalBytes) / 1048576.0:F1} MB ({p.SpeedMbPerSec:F1} MB/s)";
-                });
-            });
-
             var updater = new AuroraDualMirrorUpdater();
-            bool ok = await updater.DownloadAndVerifyAsync(
-                _selectedOption.DownloadUrl, destPath, _selectedOption.ExpectedSha256,
-                progress, _downloadCts.Token, AuroraDualMirrorUpdater.DefaultGitHubRepo);
-
-            if (ok && File.Exists(destPath) && destPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            bool ok = await updater.DownloadAndVerifyAsync(result.DownloadUrl, destPath, result.ExpectedSha256, progress, _downloadCts.Token, AuroraDualMirrorUpdater.DefaultGitHubRepo);
+            _isDownloading = false;
+            if (!ok)
             {
-                Process.Start(new ProcessStartInfo(destPath) { UseShellExecute = true });
-                CloseRequested?.Invoke();
+                UpdateState(UpdateModalMode.Error, result with { ErrorMessage = SpectrumLoc.T("UpdateErrorDownload") });
+                return;
             }
+
+            if (destPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                Process.Start(new ProcessStartInfo(destPath) { UseShellExecute = true });
+            else
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{destPath}\"") { UseShellExecute = true });
+
+            CloseRequested?.Invoke();
         }
-        catch { }
-        finally
+        catch (OperationCanceledException)
         {
             _isDownloading = false;
+            RenderState(UpdateModalMode.UpdateAvailable, result);
+        }
+        catch (Exception ex)
+        {
+            _isDownloading = false;
+            UpdateState(UpdateModalMode.Error, result with { ErrorMessage = ex.Message });
         }
     }
 
-    public static string SelectLocalizedReleaseNotes(string raw, string activeLang)
+    private void SetHeaderTint(Color c)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
-        string[] lines = raw.Replace("\r\n", "\n").Split('\n');
-        var sections = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        string? cur = null;
+        _headerIcon.CustomColorOverride = new SolidColorBrush(c);
+        _iconBox.Background = new SolidColorBrush(Color.FromArgb(36, c.R, c.G, c.B));
+        _iconBox.BorderBrush = new SolidColorBrush(Color.FromArgb(115, c.R, c.G, c.B));
+    }
 
-        foreach (string line in lines)
+    private static Border BuildMetadataChip(AuroraIconKind iconKind, string label, AuroraThemeDefinition theme, bool highlighted)
+    {
+        var accent = theme.DefaultAccentColor;
+        var row = new StackPanel
         {
-            var start = CommentLangStartRegex().Match(line);
-            if (start.Success)
-            {
-                cur = start.Groups[1].Value.Trim().ToLowerInvariant();
-                if (!sections.ContainsKey(cur)) sections[cur] = [];
-                continue;
-            }
-            if (CommentLangEndRegex().IsMatch(line)) { cur = null; continue; }
-            if (cur != null) sections[cur].Add(line);
-        }
-
-        string norm = activeLang.ToLowerInvariant();
-        if (sections.TryGetValue(norm, out var list)) return string.Join("\n", list).Trim();
-        string two = norm.Split('-')[0];
-        if (sections.TryGetValue(two, out var list2)) return string.Join("\n", list2).Trim();
-        if (sections.TryGetValue("en", out var en)) return string.Join("\n", en).Trim();
-        return raw.Trim();
-    }
-
-    private static void OpenUrl(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return;
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
-    }
-
-    private StackPanel CreateCloseRow(AuroraThemeDefinition theme)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        row.Children.Add(CreateActionBtn(SpectrumLoc.T("ActionClose"), true, RequestSafeClose));
-        return row;
-    }
-
-    private static AuroraVolumetricButton CreateActionBtn(string text, bool hero, Action onClick)
-    {
-        var b = new AuroraVolumetricButton
-        {
-            IsHero = hero,
-            Height = 34,
-            Padding = new Thickness(14, 0),
-            Content = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center }
+            Orientation = Orientation.Horizontal,
+            Spacing = 5,
+            VerticalAlignment = VerticalAlignment.Center
         };
-        b.Click += (_, _) => onClick();
-        return b;
+        row.Children.Add(new AuroraVectorIcon
+        {
+            Kind = iconKind,
+            Size = 13,
+            CustomColorOverride = highlighted ? new SolidColorBrush(accent) : theme.TextSecondaryBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        row.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 11,
+            FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"),
+            Foreground = highlighted ? theme.TextPrimaryBrush : theme.TextSecondaryBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        return new Border
+        {
+            Margin = new Thickness(0, 0, 8, 4),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(9, 4),
+            Background = highlighted ? new SolidColorBrush(Color.FromArgb(32, accent.R, accent.G, accent.B)) : new SolidColorBrush(theme.HeaderColor),
+            BorderBrush = highlighted ? new SolidColorBrush(Color.FromArgb(105, accent.R, accent.G, accent.B)) : theme.BorderBrush,
+            BorderThickness = new Thickness(1),
+            Child = row
+        };
+    }
+
+    private static Border BuildVersionPill(string label, string version, bool accent, AuroraThemeDefinition theme)
+    {
+        var accentColor = theme.DefaultAccentColor;
+        var box = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(10, 7),
+            Background = accent ? new SolidColorBrush(Color.FromArgb(36, accentColor.R, accentColor.G, accentColor.B)) : new SolidColorBrush(theme.BackgroundColor),
+            BorderBrush = accent ? new SolidColorBrush(Color.FromArgb(120, accentColor.R, accentColor.G, accentColor.B)) : theme.BorderBrush,
+            BorderThickness = new Thickness(1)
+        };
+        var col = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+        col.Children.Add(new TextBlock { Text = label, FontSize = 10.5, Foreground = theme.TextSecondaryBrush, HorizontalAlignment = HorizontalAlignment.Center });
+        col.Children.Add(new TextBlock { Text = version, FontSize = 14, FontWeight = FontWeight.Bold, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"), Foreground = accent ? new SolidColorBrush(accentColor) : theme.TextPrimaryBrush, HorizontalAlignment = HorizontalAlignment.Center });
+        box.Child = col;
+        return box;
+    }
+
+    private static Border CreateSecondaryButton(string text, AuroraThemeDefinition theme, Action onClick)
+    {
+        var accent = theme.DefaultAccentColor;
+        var baseBg = new SolidColorBrush(theme.HeaderColor);
+        var hoverBg = new SolidColorBrush(Color.FromArgb(44, accent.R, accent.G, accent.B));
+        var btn = new Border
+        {
+            Height = 36,
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(10, 0),
+            Background = baseBg,
+            BorderBrush = theme.BorderBrush,
+            BorderThickness = new Thickness(1),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 12.5,
+                FontWeight = FontWeight.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = theme.TextPrimaryBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        btn.PointerEntered += (_, _) => btn.Background = hoverBg;
+        btn.PointerExited += (_, _) => btn.Background = baseBg;
+        btn.PointerPressed += (_, _) =>
+        {
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            onClick();
+        };
+        return btn;
     }
 }

@@ -2,14 +2,13 @@ package com.stormspectrum.emulator.ui.romdetails
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,17 +17,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.OutlinedTextField
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
-import androidx.compose.material.TextFieldDefaults
-import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,11 +39,11 @@ import com.stormspectrum.emulator.data.RomRepository
 import com.stormspectrum.emulator.data.RomSaveFileManager
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.RomEntry
-import com.stormspectrum.emulator.ui.common.StormModalDialog
+import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.emulator.EmulatorActivity
 import com.stormspectrum.emulator.ui.ra.RetroAchievementsAccountDialog
-import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import com.stormspectrum.emulator.ui.theme.Manrope
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
 import com.stormspectrum.emulator.ui.theme.watermelon
@@ -55,6 +52,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import ru.stormgames.spectrum.NativeCore
 
 class RomDetailsActivity : AppCompatActivity() {
     companion object {
@@ -75,181 +73,296 @@ class RomDetailsActivity : AppCompatActivity() {
     }
 
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
     private val romState = mutableStateOf<RomEntry?>(null)
     private val boxArtPathState = mutableStateOf<String?>(null)
     private val hasCustomCoverState = mutableStateOf(false)
     private val hasSaveFileState = mutableStateOf(false)
     private val raSessionState = mutableStateOf<RaGameSession?>(null)
     private val raLoadingState = mutableStateOf(false)
-    private val showRenameDialogState = mutableStateOf(false)
-    private val showRaAccountDialogState = mutableStateOf(false)
+    private val showFullCoverState = mutableStateOf(false)
+    private val showRaLoginState = mutableStateOf(false)
+    private val pendingImportSaveUriState = mutableStateOf<Uri?>(null)
 
-    private val customCoverLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    private val patchPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val rom = romState.value ?: return@registerForActivityResult
+        if (uri != null) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            updateCurrentRom { it.copy(softPatchUri = uri.toString()) }
+            Toast.makeText(this, getString(R.string.toast_patch_linked), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val coverPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val rom = romState.value ?: return@registerForActivityResult
         if (uri != null) {
             lifecycleScope.launch {
-                val f = BoxArtRepository.saveCustomCover(this@RomDetailsActivity, rom, uri)
-                if (f != null) {
-                    boxArtPathState.value = f.absolutePath
+                val saved = BoxArtRepository.saveCustomCover(this@RomDetailsActivity, rom, uri)
+                if (saved != null) {
+                    boxArtPathState.value = saved.absolutePath
                     hasCustomCoverState.value = true
+                    Toast.makeText(this@RomDetailsActivity, getString(R.string.custom_cover_updated), Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@RomDetailsActivity, getString(R.string.custom_cover_error), Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    private val importSaveLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val rom = romState.value ?: return@registerForActivityResult
+    private val saveImportPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            lifecycleScope.launch {
-                val res = RomSaveFileManager.validateAndImportSaveFile(this@RomDetailsActivity, rom, uri)
-                hasSaveFileState.value = RomSaveFileManager.hasSaveFile(this@RomDetailsActivity, rom)
-                Toast.makeText(
-                    this@RomDetailsActivity,
-                    when (res) {
-                        RomSaveFileManager.ImportResult.SUCCESS -> getString(R.string.rom_save_imported)
-                        RomSaveFileManager.ImportResult.INVALID_FILE -> getString(R.string.rom_save_invalid)
-                        RomSaveFileManager.ImportResult.FAILED -> getString(R.string.rom_save_import_failed)
-                    },
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+            pendingImportSaveUriState.value = uri
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SpectrumPrefs.init(this)
-        AppThemeManager.init(this)
-        if (AppOrientationManager.isLocked()) {
-            AppOrientationManager.applyToActivity(this)
-        }
+        supportActionBar?.hide()
         AppThemeManager.applyEdgeToEdgeTheme(this)
-        AppThemeManager.applyImmersiveFullscreen(this)
 
-        val rom = intent.getStringExtra(EXTRA_ROM_JSON)
-            ?.let { runCatching { json.decodeFromString<RomEntry>(it) }.getOrNull() }
-        if (rom == null) {
+        val parsed = intent.getStringExtra(EXTRA_ROM_JSON)?.let { raw ->
+            runCatching { json.decodeFromString<RomEntry>(raw) }.getOrNull()
+        }
+        if (parsed == null) {
             finish()
             return
         }
-        romState.value = rom
-        val initialTab = intent.getStringExtra(EXTRA_INITIAL_TAB)
-            ?.let { runCatching { RomDetailsTab.valueOf(it) }.getOrNull() }
-            ?: RomDetailsTab.OVERVIEW
 
-        refreshDetails(rom)
+        val latest = SpectrumPrefs.getCachedRoms().firstOrNull { it.uriString == parsed.uriString } ?: parsed
+        romState.value = latest
+
+        val initialTab = intent.getStringExtra(EXTRA_INITIAL_TAB)?.let { name ->
+            runCatching { RomDetailsTab.valueOf(name) }.getOrNull()
+        } ?: RomDetailsTab.OVERVIEW
+
+        refreshArtAndSaveState(latest)
+        loadRaSession(latest)
 
         setContent {
             StormWatermelonTheme {
-                val curRom = romState.value ?: return@StormWatermelonTheme
-                BackHandler { finish() }
+                val rom = romState.value ?: return@StormWatermelonTheme
+                val installedMeta = remember(rom.uriString) {
+                    SpectrumPrefs.getSgwInstalledMeta()[rom.uriString]
+                }
+                val isRaLoggedIn = SpectrumPrefs.getRaUsername().isNotBlank() && SpectrumPrefs.getRaToken().isNotBlank()
 
                 RomDetailsScreen(
-                    rom = curRom,
+                    rom = rom,
                     boxArtPath = boxArtPathState.value,
                     hasCustomCover = hasCustomCoverState.value,
                     hasSaveFile = hasSaveFileState.value,
+                    installedMeta = installedMeta,
                     initialTab = initialTab,
+                    isRaLoggedIn = isRaLoggedIn,
                     raSession = raSessionState.value,
                     raLoading = raLoadingState.value,
-                    raLoggedIn = RetroAchievementsClient.isLoggedIn(),
-                    onPlay = { startActivity(EmulatorActivity.createIntent(this, curRom)) },
-                    onToggleFavorite = {
-                        val updated = curRom.copy(isFavorite = !curRom.isFavorite)
-                        romState.value = updated
-                        RomRepository.updateRomInCache(curRom.uriString) { updated }
+                    onNavigateBack = { finish() },
+                    onLaunchRom = { startActivity(EmulatorActivity.createIntent(this, rom)) },
+                    onToggleFavorite = { updateCurrentRom { it.copy(isFavorite = !it.isFavorite) } },
+                    onSetCustomName = { name -> updateCurrentRom { it.copy(customName = name) } },
+                    onSetSubmodelOverride = { subId -> updateCurrentRom { it.copy(submodelOverride = subId) } },
+                    onPickSoftPatch = { patchPicker.launch(arrayOf("*/*")) },
+                    onClearSoftPatch = { updateCurrentRom { it.copy(softPatchUri = "") } },
+                    onPickCustomCover = { coverPicker.launch(arrayOf("image/*")) },
+                    onRefreshAutoCover = { refreshAutoCover(rom) },
+                    onResetCustomCover = { resetCustomCover(rom) },
+                    onOpenFullScreenCover = { showFullCoverState.value = true },
+                    onSendSaveFile = { RomSaveFileManager.shareSaveFile(this, rom) },
+                    onImportSaveFile = { saveImportPicker.launch(arrayOf("*/*")) },
+                    onResetPlayStats = {
+                        updateCurrentRom { it.copy(lastPlayedEpochMs = 0L, totalPlaySeconds = 0L) }
                     },
-                    onSelectSubmodel = { sm ->
-                        val updated = curRom.copy(submodelOverride = sm)
-                        romState.value = updated
-                        RomRepository.updateRomInCache(curRom.uriString) { updated }
-                    },
-                    onPickCustomCover = { customCoverLauncher.launch("image/*") },
-                    onClearCustomCover = {
-                        val cf = BoxArtRepository.getCustomCoverFile(this, curRom)
-                        if (cf.isFile) cf.delete()
-                        SpectrumPrefs.coverCacheGenState.value++
-                        hasCustomCoverState.value = false
-                        refreshDetails(curRom)
-                    },
-                    onRenameRom = { showRenameDialogState.value = true },
-                    onExportSave = { RomSaveFileManager.shareSaveFile(this, curRom) },
-                    onImportSave = { importSaveLauncher.launch(arrayOf("*/*")) },
-                    onDeleteSlot = { slot ->
-                        RomRepository.getStateFile(this, curRom, slot).delete()
-                        RomRepository.getStateThumbFile(this, curRom, slot).delete()
-                    },
-                    onOpenRaAccount = { showRaAccountDialogState.value = true },
-                    onBack = { finish() },
+                    onOpenRaLogin = { showRaLoginState.value = true },
+                    onRetryRaLoad = { loadRaSession(rom) },
                 )
 
-                if (showRenameDialogState.value) {
-                    var nameDraft by remember(curRom) { mutableStateOf(curRom.formattedTitle(false)) }
-                    StormModalDialog(onDismissRequest = { showRenameDialogState.value = false }, showBottomBackButton = false, maxWidth = 420.dp) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = watermelon.surface,
-                            modifier = Modifier.fillMaxWidth().border(1.dp, watermelon.line, RoundedCornerShape(18.dp)),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(stringResource(R.string.rom_rename_btn), color = watermelon.text, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                OutlinedTextField(
-                                    value = nameDraft,
-                                    onValueChange = { nameDraft = it },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = TextFieldDefaults.outlinedTextFieldColors(textColor = watermelon.text, focusedBorderColor = watermelon.green, unfocusedBorderColor = watermelon.line),
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(watermelon.surface2).clickable { showRenameDialogState.value = false }.padding(vertical = 10.dp),
-                                    ) {
-                                        Text(stringResource(R.string.cancel), color = watermelon.text2, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                    }
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(watermelon.green).clickable {
-                                            val updated = curRom.copy(customName = nameDraft.trim())
-                                            romState.value = updated
-                                            RomRepository.updateRomInCache(curRom.uriString) { updated }
-                                            showRenameDialogState.value = false
-                                        }.padding(vertical = 10.dp),
-                                    ) {
-                                        Text(stringResource(R.string.btn_save), color = watermelon.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    }
+                if (showFullCoverState.value) {
+                    FullScreenCoverDialog(
+                        rom = rom,
+                        boxArtPath = boxArtPathState.value,
+                        hasCustomCover = hasCustomCoverState.value,
+                        onPickCustomCover = { coverPicker.launch(arrayOf("image/*")) },
+                        onResetCustomCover = { resetCustomCover(rom) },
+                        onDismiss = { showFullCoverState.value = false },
+                    )
+                }
+
+                if (showRaLoginState.value) {
+                    RetroAchievementsAccountDialog(
+                        onLoginChanged = { romState.value?.let { loadRaSession(it) } },
+                        onDismiss = {
+                            showRaLoginState.value = false
+                            romState.value?.let { loadRaSession(it) }
+                        },
+                    )
+                }
+
+                pendingImportSaveUriState.value?.let { importUri ->
+                    val colors = watermelon
+                    val title = rom.formattedTitle(SpectrumPrefs.coreConfigState.value.romDisplayNameMode == 1)
+                    StormDsDialogScaffold(
+                        onDismiss = { pendingImportSaveUriState.value = null },
+                        title = stringResource(R.string.rom_save_file_import_title),
+                        subtitle = title,
+                        icon = Icons.Filled.Save,
+                        maxWidth = 520.dp,
+                        maxHeightFraction = 0.85f,
+                        showBottomBackButton = true,
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = stringResource(R.string.rom_save_file_import_message, title),
+                                color = colors.text2,
+                                fontFamily = Manrope,
+                                fontSize = 13.sp,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.surface2)
+                                        .clickable { pendingImportSaveUriState.value = null }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(stringResource(R.string.cancel), color = colors.text2, fontFamily = SpaceGrotesk, fontWeight = FontWeight.SemiBold)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.red)
+                                        .clickable {
+                                            pendingImportSaveUriState.value = null
+                                            lifecycleScope.launch {
+                                                val res = RomSaveFileManager.validateAndImportSaveFile(this@RomDetailsActivity, rom, importUri)
+                                                val msgRes = when (res) {
+                                                    RomSaveFileManager.ImportResult.SUCCESS -> {
+                                                        hasSaveFileState.value = true
+                                                        R.string.rom_save_file_import_success
+                                                    }
+                                                    RomSaveFileManager.ImportResult.INVALID_FILE -> R.string.rom_save_file_import_invalid
+                                                    RomSaveFileManager.ImportResult.FAILED -> R.string.rom_save_file_import_failed
+                                                }
+                                                Toast.makeText(this@RomDetailsActivity, getString(msgRes), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(stringResource(R.string.ok), color = Color.White, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
 
-                if (showRaAccountDialogState.value) {
-                    RetroAchievementsAccountDialog(
-                        onDismiss = { showRaAccountDialogState.value = false },
-                        onLoginChanged = { refreshDetails(curRom) },
-                    )
+    override fun onResume() {
+        super.onResume()
+        supportActionBar?.hide()
+        AppThemeManager.applyImmersiveFullscreen(this)
+        romState.value?.let { cur ->
+            val refreshed = SpectrumPrefs.getCachedRoms().firstOrNull { it.uriString == cur.uriString } ?: cur
+            romState.value = refreshed
+            refreshArtAndSaveState(refreshed)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            AppThemeManager.applyImmersiveFullscreen(this)
+        }
+    }
+
+    private fun updateCurrentRom(transform: (RomEntry) -> RomEntry) {
+        val current = romState.value ?: return
+        val updatedEntry = transform(current)
+        romState.value = updatedEntry
+        RomRepository.updateRomInCache(current.uriString, transform)
+    }
+
+    private fun refreshArtAndSaveState(rom: RomEntry) {
+        val cfg = SpectrumPrefs.coreConfigState.value
+        lifecycleScope.launch(Dispatchers.IO) {
+            val custom = BoxArtRepository.hasCustomCover(this@RomDetailsActivity, rom)
+            val saveExists = RomSaveFileManager.hasSaveFile(this@RomDetailsActivity, rom)
+            val cached = BoxArtRepository.getCachedBoxArtPath(
+                this@RomDetailsActivity,
+                rom,
+                allowLibretro = cfg.showLibretroCovers,
+                allowRa = cfg.showRaCovers,
+            )
+            withContext(Dispatchers.Main) {
+                hasCustomCoverState.value = custom
+                hasSaveFileState.value = saveExists
+                boxArtPathState.value = cached
+            }
+        }
+    }
+
+    private fun refreshAutoCover(rom: RomEntry) {
+        lifecycleScope.launch {
+            val path = BoxArtRepository.fetchOrGetBoxArt(
+                this@RomDetailsActivity,
+                rom,
+                useLibretro = true,
+                useRa = SpectrumPrefs.coreConfigState.value.showRaCovers,
+                forceRefresh = true,
+            )
+            if (path != null) {
+                boxArtPathState.value = path
+                Toast.makeText(this@RomDetailsActivity, getString(R.string.toast_cover_updated), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this@RomDetailsActivity, getString(R.string.toast_cover_not_found), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun resetCustomCover(rom: RomEntry) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val removed = BoxArtRepository.clearCustomCover(this@RomDetailsActivity, rom)
+            val cfg = SpectrumPrefs.coreConfigState.value
+            val fallback = BoxArtRepository.getCachedBoxArtPath(
+                this@RomDetailsActivity,
+                rom,
+                allowLibretro = cfg.showLibretroCovers,
+                allowRa = cfg.showRaCovers,
+            )
+            withContext(Dispatchers.Main) {
+                hasCustomCoverState.value = false
+                boxArtPathState.value = fallback
+                if (removed) {
+                    Toast.makeText(this@RomDetailsActivity, getString(R.string.custom_cover_removed), Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    private fun refreshDetails(rom: RomEntry) {
-        hasCustomCoverState.value = BoxArtRepository.getCustomCoverFile(this, rom).let { it.isFile && it.length() > 0L }
-        hasSaveFileState.value = RomSaveFileManager.hasSaveFile(this, rom)
+    private fun loadRaSession(rom: RomEntry) {
+        if (SpectrumPrefs.getRaUsername().isBlank() || SpectrumPrefs.getRaToken().isBlank()) {
+            raSessionState.value = null
+            raLoadingState.value = false
+            return
+        }
+        raLoadingState.value = true
         lifecycleScope.launch {
-            val cover = BoxArtRepository.resolveCoverFile(this@RomDetailsActivity, rom)
-            withContext(Dispatchers.Main) {
-                boxArtPathState.value = cover?.absolutePath
-            }
-            if (RetroAchievementsClient.isLoggedIn() && rom.md5.isNotBlank()) {
-                raLoadingState.value = true
-                val sess = RetroAchievementsClient.lookupGameSession(rom.md5)
-                withContext(Dispatchers.Main) {
-                    raSessionState.value = sess
-                    raLoadingState.value = false
+            val hash = withContext(Dispatchers.IO) {
+                if (rom.md5.isNotBlank()) return@withContext rom.md5
+                val uri = runCatching { Uri.parse(rom.uriString) }.getOrNull() ?: return@withContext ""
+                val f = RomRepository.materializeUriToCache(this@RomDetailsActivity, uri, "ra_details")
+                val computed = f?.let { file ->
+                    runCatching { NativeCore.computeMd5Hex(file.readBytes()) }.getOrNull()
                 }
+                f?.delete()
+                computed ?: ""
             }
+            raSessionState.value = if (hash.isNotBlank()) RetroAchievementsClient.lookupGameSession(hash) else null
+            raLoadingState.value = false
         }
     }
 }

@@ -68,7 +68,7 @@ public sealed partial class RomLibraryService
 
     public RomLibraryService()
     {
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.0.0 (Windows)");
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.1.0 (Windows)");
         try
         {
             var initial = SpectrumSettingsStore.Load();

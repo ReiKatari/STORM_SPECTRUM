@@ -48,7 +48,7 @@ android {
                 keyAlias = unifiedKeyAlias
                 keyPassword = unifiedKeyPassword
             }
-            enableV1Signing = true
+            enableV1Signing = false
             enableV2Signing = true
             enableV3Signing = true
         }
@@ -59,7 +59,7 @@ android {
                 keyAlias = unifiedKeyAlias
                 keyPassword = unifiedKeyPassword
             }
-            enableV1Signing = true
+            enableV1Signing = false
             enableV2Signing = true
             enableV3Signing = true
         }
@@ -69,8 +69,8 @@ android {
         applicationId = "com.stormspectrum.emulator"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 10100
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -193,17 +193,19 @@ dependencies {
 
 tasks.register("copyNamedReleaseApk") {
     doLast {
+        val ver = android.defaultConfig.versionName ?: "1.1.0"
+        val apkName = "STORM_SPECTRUM_${ver}.apk"
         val releaseDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
         val defaultApk = File(releaseDir, "app-release.apk")
-        val targetApk = File(releaseDir, "STORM_SPECTRUM_1.0.0.apk")
+        val targetApk = File(releaseDir, apkName)
         val releasesDir = rootDir.resolve("releases").apply { mkdirs() }
-        val persistentApk = File(releasesDir, "STORM_SPECTRUM_1.0.0.apk")
+        val persistentApk = File(releasesDir, apkName)
         val filesDir = rootDir.resolve("Files")
         if (defaultApk.exists()) {
             defaultApk.copyTo(targetApk, overwrite = true)
             defaultApk.copyTo(persistentApk, overwrite = true)
             if (filesDir.isDirectory) {
-                defaultApk.copyTo(File(filesDir, "STORM_SPECTRUM_1.0.0.apk"), overwrite = true)
+                defaultApk.copyTo(File(filesDir, apkName), overwrite = true)
             }
         }
     }

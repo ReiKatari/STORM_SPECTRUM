@@ -1,5 +1,8 @@
 package com.stormspectrum.emulator.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,7 +16,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,20 +24,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
-import androidx.compose.material.Slider
-import androidx.compose.material.SliderDefaults
-import androidx.compose.material.Surface
+import androidx.compose.material.IconButton
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -44,14 +50,25 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,14 +77,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,31 +101,41 @@ import androidx.lifecycle.lifecycleScope
 import com.stormspectrum.emulator.BuildConfig
 import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.BoxArtRepository
-import com.stormspectrum.emulator.data.RetroAchievementsClient
+import com.stormspectrum.emulator.data.RetroArchShaderPreset
 import com.stormspectrum.emulator.data.RomRepository
+import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.data.StormSpectrumStorage
 import com.stormspectrum.emulator.model.AppOrientation
 import com.stormspectrum.emulator.model.PhysicalAction
+import com.stormspectrum.emulator.model.SpectrumCoreConfig
 import com.stormspectrum.emulator.model.SpectrumSystem
-import com.stormspectrum.emulator.ui.common.UnifiedBackButton
-import com.stormspectrum.emulator.ui.common.WatermelonCard
-import com.stormspectrum.emulator.ui.common.WatermelonRowSeparator
-import com.stormspectrum.emulator.ui.common.WatermelonSectionLabel
-import com.stormspectrum.emulator.ui.common.WatermelonSwitch
+import com.stormspectrum.emulator.ui.common.StormBottomBackBar
+import com.stormspectrum.emulator.ui.common.StormChoiceOption
+import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
+import com.stormspectrum.emulator.ui.common.StormDsPreferenceCard
+import com.stormspectrum.emulator.ui.common.StormDsPreferenceCategory
+import com.stormspectrum.emulator.ui.common.StormDsSeekBarPreferenceCard
+import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
+import com.stormspectrum.emulator.ui.common.StormSettingsChoiceDialog
 import com.stormspectrum.emulator.ui.common.stormBottomSystemBarPadding
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
+import com.stormspectrum.emulator.ui.emulator.overlay.ButtonThemeManager
+import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
 import com.stormspectrum.emulator.ui.emulator.overlay.OverlayPickerDialog
 import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinPickerDialog
-import com.stormspectrum.emulator.ui.ra.RetroAchievementsAccountDialog
+import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
+import com.stormspectrum.emulator.ui.ra.RetroAchievementsSettingsContent
 import com.stormspectrum.emulator.ui.theme.ACCENT_PRESETS
 import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import com.stormspectrum.emulator.ui.theme.Manrope
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
 import com.stormspectrum.emulator.ui.theme.Theme
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
+import com.stormspectrum.emulator.ui.theme.findComponentActivity
 import com.stormspectrum.emulator.ui.theme.watermelon
 import com.stormspectrum.emulator.update.DualMirrorUpdateBundle
 import com.stormspectrum.emulator.update.StormUpdateDialog
@@ -112,9 +146,10 @@ import com.stormspectrum.emulator.update.StormUpdateProgressDialog
 import com.stormspectrum.emulator.update.StormUpdateSession
 import com.stormspectrum.emulator.update.UpdateCheckResult
 import com.stormspectrum.emulator.update.UpdateDownloadState
-import com.stormspectrum.emulator.vulkandriver.GpuVendorFamily
-import com.stormspectrum.emulator.vulkandriver.SpectrumVulkanDriverSupport
+import com.stormspectrum.emulator.vulkandriver.GraphicsTelemetry
+import com.stormspectrum.emulator.vulkandriver.VulkanDriverManager
 import com.stormspectrum.emulator.vulkandriver.VulkanDriverManagerSheet
+import com.stormspectrum.emulator.vulkandriver.VulkanDriverRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,57 +157,84 @@ import ru.stormgames.spectrum.CompilerStats
 import ru.stormgames.spectrum.NativeCore
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
-private enum class SettingsSection {
-    SYSTEM_CORE,
-    VIDEO_SHADERS,
+private enum class SettingsPage {
+    HOME,
+    SYSTEM,
+    VIDEO,
     AUDIO,
     CONTROLS,
-    BIOS_STORAGE,
-    APPEARANCE,
-    ACHIEVEMENTS,
-    ABOUT_UPDATES,
+    GAMEPAD,
+    SAVE_FILES,
+    RETRO_ACHIEVEMENTS,
+    LIBRARY,
+    GENERAL,
+    ABOUT,
 }
 
-private val LANGUAGE_OPTIONS = listOf(
-    "system" to R.string.lang_system,
-    "en" to R.string.lang_en,
-    "ru" to R.string.lang_ru,
-    "uk" to R.string.lang_uk,
-    "de" to R.string.lang_de,
-    "es" to R.string.lang_es,
-    "fr" to R.string.lang_fr,
-    "it" to R.string.lang_it,
-    "ja" to R.string.lang_ja,
-    "ko" to R.string.lang_ko,
-    "pt-BR" to R.string.lang_pt_br,
-    "zh-CN" to R.string.lang_zh_cn,
+private data class SettingsSearchEntry(
+    val title: String,
+    val categoryTitle: String,
+    val page: SettingsPage,
+    val icon: ImageVector,
 )
 
 class SettingsActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_INITIAL_SECTION = "extra_initial_section"
+        const val EXTRA_IN_GAME = "extra_in_game"
     }
 
-    private val capturingActionState = mutableStateOf<PhysicalAction?>(null)
-    private val updateCheckBusyState = mutableStateOf(false)
-    private val activeUpdateBundleState = mutableStateOf<DualMirrorUpdateBundle?>(null)
-    private val updateInfoModeState = mutableStateOf<Pair<StormUpdateInfoMode, String?>?>(null)
-    private val showUpdateProgressState = mutableStateOf(false)
-    private val biosRefreshTickState = mutableIntStateOf(0)
-
-    private val romFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            SpectrumPrefs.addRomFolder(uri.toString())
-        }
-    }
+    private val awaitingActionState = mutableStateOf<PhysicalAction?>(null)
+    private var pendingShaderSystem: SpectrumSystem = SpectrumSystem.ZX_SPECTRUM
+    private val shaderRefreshTick = mutableIntStateOf(0)
+    private val biosRefreshTick = mutableIntStateOf(0)
 
     private val biosFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             importBiosFile(uri)
+        }
+    }
+
+    private val shaderImportPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            lifecycleScope.launch {
+                val docName = runCatching { DocumentFile.fromSingleUri(this@SettingsActivity, uri)?.name }.getOrNull()
+                val imported = ShaderRepository.importCustomShader(this@SettingsActivity, uri, docName)
+                if (imported != null) {
+                    SpectrumPrefs.updateOverlayProfile(pendingShaderSystem) { it.copy(retroArchShaderPath = imported.path) }
+                    shaderRefreshTick.intValue++
+                    Toast.makeText(this@SettingsActivity, getString(R.string.shader_import_success), Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@SettingsActivity, getString(R.string.shader_import_failed), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private val backupExportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.openOutputStream(uri)?.use { it.write(SpectrumPrefs.exportAllPrefsJson().toByteArray()) }
+                Toast.makeText(this, getString(R.string.export_backup), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val romFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            SpectrumPrefs.addRomFolder(uri.toString())
+            lifecycleScope.launch {
+                RomRepository.scanFolders(this@SettingsActivity)
+            }
+            Toast.makeText(this, getString(R.string.add_rom_folder), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -186,11 +248,75 @@ class SettingsActivity : AppCompatActivity() {
         AppThemeManager.applyEdgeToEdgeTheme(this)
         AppThemeManager.applyImmersiveFullscreen(this)
 
+        val launchedInGame = intent.getBooleanExtra("in_game", false) ||
+            intent.getBooleanExtra(EXTRA_IN_GAME, false)
+        val initialPage = when (intent.getStringExtra(EXTRA_INITIAL_SECTION)?.uppercase()) {
+            "SYSTEM", "SYSTEM_CORE" -> SettingsPage.SYSTEM
+            "VIDEO", "VIDEO_SHADERS" -> SettingsPage.VIDEO
+            "AUDIO" -> SettingsPage.AUDIO
+            "CONTROLS" -> SettingsPage.CONTROLS
+            "GAMEPAD" -> SettingsPage.GAMEPAD
+            "SAVE_FILES" -> SettingsPage.SAVE_FILES
+            "RETRO_ACHIEVEMENTS", "ACHIEVEMENTS" -> SettingsPage.RETRO_ACHIEVEMENTS
+            "LIBRARY", "BIOS_STORAGE" -> SettingsPage.LIBRARY
+            "GENERAL", "APPEARANCE" -> SettingsPage.GENERAL
+            "ABOUT", "ABOUT_UPDATES" -> SettingsPage.ABOUT
+            else -> SettingsPage.HOME
+        }
+
         setContent {
             StormWatermelonTheme {
-                SettingsScreen()
+                SettingsScreen(
+                    initialPage = initialPage,
+                    awaitingAction = awaitingActionState.value,
+                    shaderTick = shaderRefreshTick.intValue,
+                    biosTick = biosRefreshTick.intValue,
+                    launchedInGame = launchedInGame,
+                    onReturnToGame = {
+                        setResult(RESULT_OK, Intent().putExtra("return_direct_to_game", true))
+                        finish()
+                    },
+                    onCloseActivity = { finish() },
+                    onImportBios = { biosFilePicker.launch(arrayOf("*/*")) },
+                    onImportShader = { sys ->
+                        pendingShaderSystem = sys
+                        shaderImportPicker.launch(arrayOf("*/*"))
+                    },
+                    onOpenLayoutEditor = { sys ->
+                        startActivity(LayoutEditorActivity.createIntent(this@SettingsActivity, sys))
+                    },
+                    onStartBindKey = { action -> awaitingActionState.value = action },
+                    onCancelBindKey = { awaitingActionState.value = null },
+                    onExportBackup = { backupExportPicker.launch("storm_spectrum_backup.json") },
+                    onAddRomFolder = { romFolderPicker.launch(null) },
+                )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppThemeManager.applyImmersiveFullscreen(this)
+        StormUpdateSession.retryPendingInstallIfPermitted(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            AppThemeManager.applyImmersiveFullscreen(this)
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val target = awaitingActionState.value
+        if (target != null && event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode != KeyEvent.KEYCODE_BACK) {
+                SpectrumPrefs.setKeyCodeForAction(target, event.keyCode)
+            }
+            awaitingActionState.value = null
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun importBiosFile(uri: Uri) {
@@ -206,7 +332,7 @@ class SettingsActivity : AppCompatActivity() {
                 true
             }.getOrDefault(false)
             withContext(Dispatchers.Main) {
-                biosRefreshTickState.intValue++
+                biosRefreshTick.intValue++
                 Toast.makeText(
                     this@SettingsActivity,
                     if (ok) getString(R.string.bios_imported_fmt, name) else getString(R.string.bios_import_fail),
@@ -215,801 +341,2730 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
     }
+}
 
-    private fun checkAppUpdates() {
-        if (updateCheckBusyState.value) return
-        updateCheckBusyState.value = true
-        val cfg = SpectrumPrefs.coreConfigState.value
-        lifecycleScope.launch {
-            val res = StormUpdateMirrorClient.checkLatestUpdateDetailed(
-                preferredSource = cfg.updateSourcePref,
-                updateChannel = cfg.updateChannel,
-            )
-            updateCheckBusyState.value = false
-            when (res) {
+private class SettingsDialogFlags {
+    var showVulkanDriverSheet by mutableStateOf(false)
+    var showActiveSystemChoice by mutableStateOf(false)
+    var showSubmodelChoice by mutableStateOf(false)
+    var showJitModeChoice by mutableStateOf(false)
+    var showCpuTurboChoice by mutableStateOf(false)
+    var showJoystickChoice by mutableStateOf(false)
+    var showFastForwardChoice by mutableStateOf(false)
+    var showFrameSkipChoice by mutableStateOf(false)
+    var showRunAheadChoice by mutableStateOf(false)
+    var showRewindBufferChoice by mutableStateOf(false)
+    var showRendererChoice by mutableStateOf(false)
+    var showResolutionScaleChoice by mutableStateOf(false)
+    var showBorderModeChoice by mutableStateOf(false)
+    var showPaletteChoice by mutableStateOf(false)
+    var showAspectModeChoice by mutableStateOf(false)
+    var showVideoFilterChoice by mutableStateOf(false)
+    var showFsrQualityChoice by mutableStateOf(false)
+    var showDepth3dModeChoice by mutableStateOf(false)
+    var showDepth3dStrengthChoice by mutableStateOf(false)
+    var showAudioLatencyChoice by mutableStateOf(false)
+    var showAudioInterpChoice by mutableStateOf(false)
+    var showAudioHighpassChoice by mutableStateOf(false)
+    var showAyStereoChoice by mutableStateOf(false)
+    var showPeriodicSaveChoice by mutableStateOf(false)
+    var showCardStyleChoice by mutableStateOf(false)
+    var showDisplayNameChoice by mutableStateOf(false)
+    var showThemeChoice by mutableStateOf(false)
+    var showAccentChoice by mutableStateOf(false)
+    var showLanguageChoice by mutableStateOf(false)
+    var showOrientationChoice by mutableStateOf(false)
+    var showUpdateChannelChoice by mutableStateOf(false)
+    var showUpdateSourceChoice by mutableStateOf(false)
+    var showResetAllConfirm by mutableStateOf(false)
+    var showLicensesDialog by mutableStateOf(false)
+}
+
+@Composable
+private fun SettingsScreen(
+    initialPage: SettingsPage,
+    awaitingAction: PhysicalAction?,
+    shaderTick: Int,
+    biosTick: Int,
+    launchedInGame: Boolean,
+    onReturnToGame: () -> Unit,
+    onCloseActivity: () -> Unit,
+    onImportBios: () -> Unit,
+    onImportShader: (SpectrumSystem) -> Unit,
+    onOpenLayoutEditor: (SpectrumSystem) -> Unit,
+    onStartBindKey: (PhysicalAction) -> Unit,
+    onCancelBindKey: () -> Unit,
+    onExportBackup: () -> Unit,
+    onAddRomFolder: () -> Unit,
+) {
+    val colors = watermelon
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cfg by SpectrumPrefs.coreConfigState
+    val configuration = LocalConfiguration.current
+    val isTabletTwoCol = configuration.screenWidthDp >= 600
+
+    var currentPageName by rememberSaveable { mutableStateOf(initialPage.name) }
+    val currentPage = runCatching { SettingsPage.valueOf(currentPageName) }.getOrDefault(SettingsPage.HOME)
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    var shaderTabSystem by remember { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
+    var skinDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
+    var overlayDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
+    val dlg = remember { SettingsDialogFlags() }
+    var foundUpdate by remember { mutableStateOf<DualMirrorUpdateBundle?>(null) }
+    var activeProgressVersion by remember { mutableStateOf<String?>(null) }
+    var updateInfoDialog by remember { mutableStateOf<Pair<StormUpdateInfoMode, String?>?>(null) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    val sessionDownloadState by StormUpdateSession.state.collectAsState()
+    val sessionBackgrounded by StormUpdateSession.isBackgrounded.collectAsState()
+    val cleanAppVer = remember {
+        val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
+        if (raw == "1.0.0" || raw.isBlank()) "1.1.0" else raw
+    }
+
+    val runManualUpdateCheck: () -> Unit = {
+        updateStatus = context.getString(R.string.update_checking)
+        scope.launch {
+            when (
+                val res = StormUpdateMirrorClient.checkLatestUpdateDetailed(
+                    preferredSource = SpectrumPrefs.coreConfigState.value.updateSourcePref,
+                    updateChannel = SpectrumPrefs.coreConfigState.value.updateChannel,
+                )
+            ) {
                 is UpdateCheckResult.Available -> {
-                    activeUpdateBundleState.value = res.bundle
+                    foundUpdate = res.bundle
+                    val cleanRelVer = res.bundle.primary.version.trim().removePrefix("v").removePrefix("V")
+                    updateStatus = context.getString(R.string.update_available_fmt, cleanRelVer)
                 }
                 is UpdateCheckResult.UpToDate -> {
-                    updateInfoModeState.value = StormUpdateInfoMode.UP_TO_DATE to null
+                    updateStatus = context.getString(R.string.update_latest, cleanAppVer)
+                    updateInfoDialog = StormUpdateInfoMode.UP_TO_DATE to null
                 }
                 is UpdateCheckResult.Error -> {
-                    updateInfoModeState.value = StormUpdateInfoMode.ERROR to res.message
+                    updateStatus = context.getString(R.string.update_error_title)
+                    updateInfoDialog = StormUpdateInfoMode.ERROR to res.message
                 }
             }
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val target = capturingActionState.value
-        if (target != null && event.action == KeyEvent.ACTION_DOWN) {
-            if (event.keyCode != KeyEvent.KEYCODE_BACK) {
-                SpectrumPrefs.setKeyCodeForAction(target, event.keyCode)
-            }
-            capturingActionState.value = null
-            return true
+    var gfxTelemetry by remember {
+        mutableStateOf(
+            GraphicsTelemetry(
+                vulkanSupported = false,
+                gpuName = "",
+                vulkanDeviceApi = "",
+                vulkanInstanceApi = "",
+                glesVersion = "3.0",
+            ),
+        )
+    }
+    var compilerProbeStats by remember { mutableStateOf<CompilerStats?>(null) }
+    var shaderPresets by remember { mutableStateOf<List<RetroArchShaderPreset>>(emptyList()) }
+
+    LaunchedEffect(cfg.activeSystem, cfg.activeSubmodel, cfg.jitMode) {
+        val (tel, probe) = withContext(Dispatchers.IO) {
+            val t = VulkanDriverRepository.readGraphicsTelemetry(context)
+            val p = runCatching {
+                val ptr = NativeCore.create()
+                if (ptr != 0L) {
+                    NativeCore.selectSystem(ptr, cfg.activeSystem, cfg.activeSubmodel)
+                    NativeCore.setCompilerMode(ptr, cfg.jitMode)
+                    val raw = NativeCore.getCompilerStats(ptr)
+                    NativeCore.destroy(ptr)
+                    NativeCore.parseCompilerStats(raw)
+                } else {
+                    null
+                }
+            }.getOrNull()
+            t to p
         }
-        return super.dispatchKeyEvent(event)
+        gfxTelemetry = tel
+        compilerProbeStats = probe
     }
 
-    @Composable
-    private fun SettingsScreen() {
-        val colors = watermelon
-        val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        val cfg by SpectrumPrefs.coreConfigState
-        val romFolders by SpectrumPrefs.romFoldersState
-        val cleanVersion = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
-
-        var section by remember { mutableStateOf(SettingsSection.SYSTEM_CORE) }
-        var showVulkanSheet by remember { mutableStateOf(false) }
-        var showSkinsDialog by remember { mutableStateOf(false) }
-        var showOverlayDialog by remember { mutableStateOf(false) }
-        var showRaDialog by remember { mutableStateOf(false) }
-        var gpuProfile by remember { mutableStateOf<com.stormspectrum.emulator.vulkandriver.GpuDeviceProfile?>(null) }
-        var compilerProbeStats by remember { mutableStateOf<CompilerStats?>(null) }
-
-        LaunchedEffect(Unit) {
-            withContext(Dispatchers.IO) {
-                val prof = SpectrumVulkanDriverSupport.detectGpuProfile(context)
-                val probe = runCatching {
-                    val ptr = NativeCore.create()
-                    if (ptr != 0L) {
-                        NativeCore.selectSystem(ptr, cfg.activeSystem, cfg.activeSubmodel)
-                        NativeCore.setCompilerMode(ptr, cfg.jitMode)
-                        val raw = NativeCore.getCompilerStats(ptr)
-                        NativeCore.destroy(ptr)
-                        NativeCore.parseCompilerStats(raw)
-                    } else null
-                }.getOrNull()
-                withContext(Dispatchers.Main) {
-                    gpuProfile = prof
-                    compilerProbeStats = probe
-                }
-            }
+    LaunchedEffect(shaderTick) {
+        shaderPresets = withContext(Dispatchers.IO) {
+            ShaderRepository.listPresets(context)
         }
+    }
 
-        BackHandler { finish() }
+    val vkSupported = gfxTelemetry.vulkanSupported
+    val vkGpuName = gfxTelemetry.gpuName
+    val librashaderReady = shaderPresets.isNotEmpty()
+    val displayRefreshHz = remember { readDisplayRefreshHz(context) }
 
-        val dlState by StormUpdateSession.state.collectAsState()
-        val activeBundle = activeUpdateBundleState.value
-        val infoPair = updateInfoModeState.value
+    val handleBack: () -> Unit = {
+        if (awaitingAction != null) {
+            onCancelBindKey()
+        } else if (searchOpen) {
+            searchOpen = false
+            searchQuery = ""
+        } else if (currentPage == SettingsPage.GAMEPAD) {
+            currentPageName = SettingsPage.CONTROLS.name
+        } else if (currentPage == SettingsPage.HOME) {
+            onCloseActivity()
+        } else {
+            currentPageName = SettingsPage.HOME.name
+        }
+    }
 
-        Box(
+    BackHandler(onBack = handleBack)
+
+    val activeSys = SpectrumSystem.fromSysId(cfg.activeSystem)
+    val submodelLabel = if (cfg.activeSubmodel == NativeCore.MODEL_AUTO) {
+        stringResource(R.string.submodel_auto)
+    } else {
+        activeSys.findSubmodel(cfg.activeSubmodel).label
+    }
+    val jitLabel = stringResource(
+        when (cfg.jitMode) {
+            NativeCore.JIT_INTERPRETER -> R.string.jit_interpreter
+            NativeCore.JIT_CACHED_BLOCK -> R.string.jit_bytecode
+            NativeCore.JIT_THREADED_SUPER -> R.string.jit_storm_turbo
+            else -> R.string.jit_storm_compiler
+        },
+    )
+    val cpuTurboLabel = if (cfg.cpuTurboMhz <= 0) stringResource(R.string.cpu_turbo_native) else "${cfg.cpuTurboMhz} MHz"
+
+    val rendererShort = if (cfg.graphicsBackend == 1 && vkSupported) "Vulkan" else "OpenGL ES"
+    val audioLatencyMs = when (cfg.audioLatency.coerceIn(0, 3)) {
+        0 -> 16
+        1 -> 32
+        2 -> 48
+        else -> 64
+    }
+    val audioInterpShort = stringResource(
+        when (cfg.audioInterpMode) {
+            NativeCore.INTERP_NEAREST -> R.string.aud_interp_nearest
+            NativeCore.INTERP_HERMITE -> R.string.aud_interp_hermite
+            else -> R.string.aud_interp_linear
+        },
+    )
+    val periodicIntervalMin = (cfg.autoSaveIntervalSec / 60).coerceAtLeast(1)
+    val periodicSub = if (cfg.autoSaveIntervalSec <= 0) {
+        stringResource(R.string.off_label)
+    } else if (cfg.autoSaveIntervalSec < 60) {
+        "${cfg.autoSaveIntervalSec}s"
+    } else {
+        stringResource(R.string.save_periodic_min_fmt, periodicIntervalMin)
+    }
+    val folderCount = SpectrumPrefs.romFoldersState.value.size
+    val cardStyleLabel = when (AppThemeManager.cardStyleState.value) {
+        "3d_boxart" -> stringResource(R.string.card_style_3d)
+        "flat_minimal" -> stringResource(R.string.card_style_minimal)
+        else -> stringResource(R.string.card_style_glass)
+    }
+    val activeThemeName = themeOptionLabel(AppThemeManager.themeState.value)
+    val langTagLabel = when (cfg.appLanguage) {
+        "system", "" -> stringResource(R.string.lang_system)
+        else -> cfg.appLanguage
+    }
+    val channelLabel = stringResource(if (cfg.updateChannel == "beta") R.string.update_channel_beta else R.string.update_channel_stable)
+    val raUser = SpectrumPrefs.getRaUsername()
+
+    val systemLiveSub = "${activeSys.label} · $submodelLabel · $cpuTurboLabel"
+    val videoLiveSub = "$rendererShort · ${stringResource(R.string.vid_scale_native_fmt, cfg.resolutionScale)}"
+    val audioStateLabel = if (cfg.audioMuted) stringResource(R.string.off_label) else stringResource(R.string.aud_latency_ms_fmt, audioLatencyMs)
+    val audioLiveSub = "$audioStateLabel · $audioInterpShort"
+    val controlsLiveSub = "${stringResource(R.string.ctrl_gamepad)} · ${stringResource(R.string.skin_title)}"
+    val saveFilesLiveSub = "${if (cfg.autoSaveOnExit) stringResource(R.string.save_auto_exit_title) else stringResource(R.string.off_label)} · $periodicSub"
+    val libraryLiveSub = "${stringResource(R.string.rom_folders_count_fmt, folderCount)} · $cardStyleLabel"
+    val generalLiveSub = "$activeThemeName · $langTagLabel"
+    val aboutLiveSub = "STORM SPECTRUM $cleanAppVer · $channelLabel"
+    val raLiveSub = if (raUser.isNotBlank() && SpectrumPrefs.getRaToken().isNotBlank()) {
+        stringResource(R.string.ra_connected_as, "$raUser (${stringResource(R.string.unit_pts_fmt, SpectrumPrefs.getRaPoints())})")
+    } else {
+        stringResource(R.string.ra_not_connected)
+    }
+
+    val pageTitle = when (currentPage) {
+        SettingsPage.HOME -> stringResource(R.string.settings)
+        SettingsPage.SYSTEM -> stringResource(R.string.set_system_title)
+        SettingsPage.VIDEO -> stringResource(R.string.set_video_title)
+        SettingsPage.AUDIO -> stringResource(R.string.set_audio_title)
+        SettingsPage.CONTROLS -> stringResource(R.string.set_controls_title)
+        SettingsPage.GAMEPAD -> stringResource(R.string.ctrl_gamepad)
+        SettingsPage.SAVE_FILES -> stringResource(R.string.set_save_files)
+        SettingsPage.RETRO_ACHIEVEMENTS -> stringResource(R.string.set_ra_title)
+        SettingsPage.LIBRARY -> stringResource(R.string.set_library_title)
+        SettingsPage.GENERAL -> stringResource(R.string.set_general_title)
+        SettingsPage.ABOUT -> stringResource(R.string.set_about_title)
+    }
+    val pageSubtitle = when (currentPage) {
+        SettingsPage.HOME -> stringResource(R.string.settings_sub_home)
+        SettingsPage.SYSTEM -> stringResource(R.string.settings_sub_system)
+        SettingsPage.VIDEO -> stringResource(R.string.settings_sub_video)
+        SettingsPage.AUDIO -> stringResource(R.string.settings_sub_audio)
+        SettingsPage.CONTROLS -> stringResource(R.string.settings_sub_controls)
+        SettingsPage.GAMEPAD -> stringResource(R.string.settings_sub_gamepad)
+        SettingsPage.SAVE_FILES -> stringResource(R.string.settings_sub_save_files)
+        SettingsPage.RETRO_ACHIEVEMENTS -> stringResource(R.string.settings_sub_ra)
+        SettingsPage.LIBRARY -> stringResource(R.string.settings_sub_library)
+        SettingsPage.GENERAL -> stringResource(R.string.settings_sub_general)
+        SettingsPage.ABOUT -> stringResource(R.string.settings_sub_about)
+    }
+    val pageIcon = when (currentPage) {
+        SettingsPage.HOME -> Icons.Filled.Settings
+        SettingsPage.SYSTEM -> Icons.Filled.Memory
+        SettingsPage.VIDEO -> Icons.Filled.Tv
+        SettingsPage.AUDIO -> Icons.Filled.GraphicEq
+        SettingsPage.CONTROLS, SettingsPage.GAMEPAD -> Icons.Filled.Gamepad
+        SettingsPage.SAVE_FILES -> Icons.Filled.Save
+        SettingsPage.RETRO_ACHIEVEMENTS -> Icons.Filled.EmojiEvents
+        SettingsPage.LIBRARY -> Icons.Filled.Folder
+        SettingsPage.GENERAL -> Icons.Filled.Palette
+        SettingsPage.ABOUT -> Icons.Filled.Info
+    }
+
+    val searchIndex = listOf(
+        SettingsSearchEntry(stringResource(R.string.opt_profile_title), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
+        SettingsSearchEntry(stringResource(R.string.opt_system_model), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
+        SettingsSearchEntry(stringResource(R.string.opt_compiler_mode), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Speed),
+        SettingsSearchEntry(stringResource(R.string.opt_cpu_turbo), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Speed),
+        SettingsSearchEntry(stringResource(R.string.opt_joystick_type), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Gamepad),
+        SettingsSearchEntry(stringResource(R.string.sys_frame_skip), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
+        SettingsSearchEntry(stringResource(R.string.sys_run_ahead), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
+        SettingsSearchEntry(stringResource(R.string.opt_rewind_enabled), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
+        SettingsSearchEntry(stringResource(R.string.tape_fast_load), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Album),
+        SettingsSearchEntry(stringResource(R.string.bios_manager_section), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
+        SettingsSearchEntry(stringResource(R.string.vid_renderer_title), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Tv),
+        SettingsSearchEntry(stringResource(R.string.vk_mgr_title), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Tv),
+        SettingsSearchEntry(stringResource(R.string.vid_scale), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.AspectRatio),
+        SettingsSearchEntry(stringResource(R.string.opt_border_mode), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.AspectRatio),
+        SettingsSearchEntry(stringResource(R.string.opt_palette_mode), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Palette),
+        SettingsSearchEntry(stringResource(R.string.vid_aspect), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.AspectRatio),
+        SettingsSearchEntry(stringResource(R.string.vid_builtin_filter), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Tune),
+        SettingsSearchEntry(stringResource(R.string.vid_shaders), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Tune),
+        SettingsSearchEntry(stringResource(R.string.vid_depth3d_mode_title), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.GridView),
+        SettingsSearchEntry(stringResource(R.string.aud_enable), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
+        SettingsSearchEntry(stringResource(R.string.aud_master), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
+        SettingsSearchEntry(stringResource(R.string.aud_latency_title), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
+        SettingsSearchEntry(stringResource(R.string.audio_ay_enabled), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
+        SettingsSearchEntry(stringResource(R.string.opt_ay_stereo), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
+        SettingsSearchEntry(stringResource(R.string.audio_turbosound), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
+        SettingsSearchEntry(stringResource(R.string.audio_covox), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
+        SettingsSearchEntry(stringResource(R.string.ctrl_gamepad), stringResource(R.string.set_controls_title), SettingsPage.GAMEPAD, Icons.Filled.Gamepad),
+        SettingsSearchEntry(stringResource(R.string.skin_title), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.Devices),
+        SettingsSearchEntry(stringResource(R.string.save_auto_exit_title), stringResource(R.string.set_save_files), SettingsPage.SAVE_FILES, Icons.Filled.Save),
+        SettingsSearchEntry(stringResource(R.string.set_ra_title), stringResource(R.string.cat_features_tools), SettingsPage.RETRO_ACHIEVEMENTS, Icons.Filled.EmojiEvents),
+        SettingsSearchEntry(stringResource(R.string.rom_folders_section), stringResource(R.string.set_library_title), SettingsPage.LIBRARY, Icons.Filled.Folder),
+        SettingsSearchEntry(stringResource(R.string.card_style_title), stringResource(R.string.set_library_title), SettingsPage.LIBRARY, Icons.Filled.Palette),
+        SettingsSearchEntry(stringResource(R.string.theme_section), stringResource(R.string.set_general_title), SettingsPage.GENERAL, Icons.Filled.Palette),
+        SettingsSearchEntry(stringResource(R.string.accent_section), stringResource(R.string.set_general_title), SettingsPage.GENERAL, Icons.Filled.Palette),
+        SettingsSearchEntry(stringResource(R.string.language_section), stringResource(R.string.set_general_title), SettingsPage.GENERAL, Icons.Filled.Language),
+        SettingsSearchEntry(stringResource(R.string.orientation_section), stringResource(R.string.set_general_title), SettingsPage.GENERAL, Icons.Filled.AspectRatio),
+        SettingsSearchEntry(stringResource(R.string.update_check_now), stringResource(R.string.set_about_title), SettingsPage.ABOUT, Icons.Filled.Refresh),
+        SettingsSearchEntry(stringResource(R.string.about_third_party_licenses), stringResource(R.string.set_about_title), SettingsPage.ABOUT, Icons.Filled.Info),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg),
+    ) {
+        // STORM DS Identical Header (64.dp, 24.dp icon, Return to Game pill, Search on HOME)
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(colors.bg),
+                .fillMaxWidth()
+                .background(colors.bg)
+                .stormTopSystemBarPadding(),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .stormTopSystemBarPadding()
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
                     .stormHorizontalSafePadding()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Header
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.green, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(10.dp))
+                Icon(
+                    imageVector = pageIcon,
+                    contentDescription = null,
+                    tint = colors.green,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = pageTitle,
+                        color = colors.text,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = pageSubtitle,
+                        color = colors.text2,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (launchedInGame) {
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.greenDim)
+                            .border(1.dp, colors.green, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onReturnToGame)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = colors.green, modifier = Modifier.size(16.dp))
                         Text(
-                            text = stringResource(R.string.settings_title),
-                            color = colors.text,
+                            text = stringResource(R.string.settings_return_to_game),
+                            color = colors.green,
                             fontFamily = SpaceGrotesk,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
+                            maxLines = 1,
                         )
                     }
-                    Text(
-                        text = "STORM SPECTRUM $cleanVersion",
-                        color = colors.text2,
-                        fontFamily = WatermelonMono,
-                        fontSize = 11.sp,
+                }
+                if (currentPage == SettingsPage.HOME) {
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(
+                        onClick = { searchOpen = true },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.settings_search_title),
+                            tint = colors.text2,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+        }
+
+        // Scrollable vertical body (1:1 STORM DS standalone preference cards)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .stormHorizontalSafePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp),
+        ) {
+            when (currentPage) {
+                SettingsPage.HOME -> {
+                    val renderCategory: @Composable (
+                        title: String,
+                        items: List<Triple<ImageVector, String, Pair<String, () -> Unit>>>,
+                    ) -> Unit = { catTitle, items ->
+                        StormDsPreferenceCategory(catTitle)
+                        if (isTabletTwoCol) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                            ) {
+                                items.chunked(2).forEach { pair ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        pair.forEach { (icon, title, subAndClick) ->
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                StormDsPreferenceCard(
+                                                    title = title,
+                                                    summary = subAndClick.first,
+                                                    icon = icon,
+                                                    horizontalPadding = 0.dp,
+                                                    onClick = subAndClick.second,
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            items.forEach { (icon, title, subAndClick) ->
+                                StormDsPreferenceCard(
+                                    title = title,
+                                    summary = subAndClick.first,
+                                    icon = icon,
+                                    onClick = subAndClick.second,
+                                )
+                            }
+                        }
+                    }
+
+                    renderCategory(
+                        stringResource(R.string.cat_emulation_hardware),
+                        listOf(
+                            Triple(Icons.Filled.Memory, stringResource(R.string.set_system_title), systemLiveSub to { currentPageName = SettingsPage.SYSTEM.name }),
+                            Triple(Icons.Filled.Videocam, stringResource(R.string.set_video_title), videoLiveSub to { currentPageName = SettingsPage.VIDEO.name }),
+                            Triple(Icons.Filled.GraphicEq, stringResource(R.string.set_audio_title), audioLiveSub to { currentPageName = SettingsPage.AUDIO.name }),
+                            Triple(Icons.Filled.Gamepad, stringResource(R.string.set_controls_title), controlsLiveSub to { currentPageName = SettingsPage.CONTROLS.name }),
+                        ),
+                    )
+                    renderCategory(
+                        stringResource(R.string.cat_features_tools),
+                        listOf(
+                            Triple(Icons.Filled.EmojiEvents, stringResource(R.string.set_ra_title), raLiveSub to { currentPageName = SettingsPage.RETRO_ACHIEVEMENTS.name }),
+                        ),
+                    )
+                    renderCategory(
+                        stringResource(R.string.cat_library_saves),
+                        listOf(
+                            Triple(Icons.Filled.Folder, stringResource(R.string.set_library_title), libraryLiveSub to { currentPageName = SettingsPage.LIBRARY.name }),
+                            Triple(Icons.Filled.Save, stringResource(R.string.set_save_files), saveFilesLiveSub to { currentPageName = SettingsPage.SAVE_FILES.name }),
+                        ),
+                    )
+                    renderCategory(
+                        stringResource(R.string.cat_interface_info),
+                        listOf(
+                            Triple(Icons.Filled.Palette, stringResource(R.string.set_general_title), generalLiveSub to { currentPageName = SettingsPage.GENERAL.name }),
+                            Triple(Icons.Filled.Info, stringResource(R.string.set_about_title), aboutLiveSub to { currentPageName = SettingsPage.ABOUT.name }),
+                        ),
                     )
                 }
 
-                // Section Chips
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 12.dp),
-                ) {
-                    listOf(
-                        SettingsSection.SYSTEM_CORE to (R.string.sec_system to Icons.Filled.Memory),
-                        SettingsSection.VIDEO_SHADERS to (R.string.sec_video to Icons.Filled.Tv),
-                        SettingsSection.AUDIO to (R.string.sec_audio to Icons.Filled.GraphicEq),
-                        SettingsSection.CONTROLS to (R.string.sec_controls to Icons.Filled.Gamepad),
-                        SettingsSection.BIOS_STORAGE to (R.string.sec_storage to Icons.Filled.Folder),
-                        SettingsSection.APPEARANCE to (R.string.sec_appearance to Icons.Filled.Palette),
-                        SettingsSection.ACHIEVEMENTS to (R.string.sec_ra to Icons.Filled.EmojiEvents),
-                        SettingsSection.ABOUT_UPDATES to (R.string.sec_about to Icons.Filled.Info),
-                    ).forEach { (sec, pair) ->
-                        val active = section == sec
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) colors.green else colors.surface)
-                                .border(1.dp, if (active) colors.green else colors.line, RoundedCornerShape(10.dp))
-                                .clickable { section = sec }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            Icon(pair.second, contentDescription = null, tint = if (active) colors.onAccent else colors.text2, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(pair.first),
-                                color = if (active) colors.onAccent else colors.text,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-                }
-
-                // Scrollable Body
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 96.dp),
-                ) {
-                    when (section) {
-                        SettingsSection.SYSTEM_CORE -> {
-                            val activeSys = SpectrumSystem.fromSysId(cfg.activeSystem)
-                            WatermelonSectionLabel(stringResource(R.string.opt_system_model))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                        SpectrumSystem.entries.forEach { sys ->
-                                            ChoiceChip(sys.label, activeSys == sys) {
-                                                SpectrumPrefs.updateCoreConfig {
-                                                    it.copy(activeSystem = sys.sysId, activeSubmodel = sys.defaultSubmodel)
+                SettingsPage.SYSTEM -> {
+                    StormDsPreferenceCategory(stringResource(R.string.opt_profile_title))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(13.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val recLabel = if (SpectrumPrefs.isLowEndDevice) stringResource(R.string.opt_lite) else stringResource(R.string.opt_balanced)
+                        Text(
+                            text = stringResource(R.string.opt_device_info_fmt, SpectrumPrefs.detectedPrimaryAbi, SpectrumPrefs.detectedTotalRamMb, recLabel),
+                            color = colors.green,
+                            fontFamily = WatermelonMono,
+                            fontSize = 11.sp,
+                        )
+                        val activeOpt = SpectrumPrefs.getEffectiveOptimizationProfile()
+                        val optChoices = listOf(
+                            NativeCore.OPT_LITE to stringResource(R.string.opt_lite),
+                            NativeCore.OPT_BALANCED to stringResource(R.string.opt_balanced),
+                            NativeCore.OPT_PERFORMANCE to stringResource(R.string.opt_performance),
+                            NativeCore.OPT_HIGH_ACCURACY to stringResource(R.string.opt_accuracy),
+                        )
+                        optChoices.chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                pair.forEach { (id, label) ->
+                                    GridSelectChip(label, activeOpt == id, Modifier.weight(1f)) {
+                                        if (id == NativeCore.OPT_PERFORMANCE) {
+                                            applyMaxPerformanceProfile()
+                                        } else {
+                                            SpectrumPrefs.updateCoreConfig { c ->
+                                                when (id) {
+                                                    NativeCore.OPT_LITE -> c.copy(
+                                                        optimizationProfile = id,
+                                                        rewindBufferMb = 4,
+                                                        rewindInterval = 2,
+                                                        runAheadFrames = 0,
+                                                        audioInterpMode = NativeCore.INTERP_NEAREST,
+                                                    )
+                                                    NativeCore.OPT_HIGH_ACCURACY -> c.copy(
+                                                        optimizationProfile = id,
+                                                        rewindBufferMb = 32,
+                                                        rewindInterval = 1,
+                                                        audioInterpMode = NativeCore.INTERP_HERMITE,
+                                                    )
+                                                    else -> c.copy(
+                                                        optimizationProfile = NativeCore.OPT_BALANCED,
+                                                        rewindBufferMb = 16,
+                                                        rewindInterval = 1,
+                                                        audioInterpMode = NativeCore.INTERP_LINEAR,
+                                                    )
                                                 }
                                             }
                                         }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                        activeSys.submodels.forEach { sm ->
-                                            ChoiceChip(sm.label, cfg.activeSubmodel == sm.id) {
-                                                SpectrumPrefs.updateCoreConfig { it.copy(activeSubmodel = sm.id) }
+                                }
+                            }
+                        }
+                    }
+
+                    StormDsPreferenceCategory(stringResource(R.string.set_system_title))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.opt_system_model),
+                        summary = activeSys.fullName,
+                        icon = Icons.Filled.Devices,
+                        onClick = { dlg.showActiveSystemChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.rom_details_hardware_override),
+                        summary = submodelLabel,
+                        icon = Icons.Filled.Memory,
+                        onClick = { dlg.showSubmodelChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.opt_compiler_mode),
+                        summary = jitLabel,
+                        icon = Icons.Filled.Speed,
+                        onClick = { dlg.showJitModeChoice = true },
+                    )
+                    compilerProbeStats?.let { stats ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(colors.surface2)
+                                .border(1.dp, colors.line, RoundedCornerShape(13.dp))
+                                .padding(horizontal = 15.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "${stats.modeLabel()} | JIT: ${if (stats.nativeJitActive) "ACTIVE" else "READY"} | Blocks: ${stats.compiledBlocks} | Est: ${stats.estimatedMhz} MHz",
+                                color = colors.green,
+                                fontFamily = WatermelonMono,
+                                fontSize = 10.5.sp,
+                            )
+                        }
+                    }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.opt_cpu_turbo),
+                        summary = cpuTurboLabel,
+                        icon = Icons.Filled.Speed,
+                        onClick = { dlg.showCpuTurboChoice = true },
+                    )
+                    val joyNames = listOf("Kempston", "Sinclair 1 (Interface II)", "Sinclair 2", "Cursor (Protek)", "Fuller", "Mega Drive 3-Button")
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.opt_joystick_type),
+                        summary = joyNames.getOrElse(cfg.joystickType.coerceIn(0, 5)) { joyNames.first() },
+                        icon = Icons.Filled.Gamepad,
+                        onClick = { dlg.showJoystickChoice = true },
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.sys_cat_tape))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.sys_frame_skip),
+                        summary = if (cfg.frameskip == 0) stringResource(R.string.off_label) else "${cfg.frameskip}",
+                        icon = Icons.Filled.Tune,
+                        onClick = { dlg.showFrameSkipChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.sys_run_ahead),
+                        summary = if (cfg.runAheadFrames == 0) stringResource(R.string.off_label) else stringResource(R.string.unit_frames_short, cfg.runAheadFrames),
+                        icon = Icons.Filled.Speed,
+                        onClick = { dlg.showRunAheadChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.sys_ff_speed),
+                        summary = "${cfg.fastForwardMultiplier.toInt()}x",
+                        icon = Icons.Filled.Speed,
+                        onClick = { dlg.showFastForwardChoice = true },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.opt_rewind_enabled),
+                        summary = stringResource(R.string.sys_rewind_sub, cfg.rewindBufferMb),
+                        checked = cfg.rewindEnabled,
+                        icon = Icons.Filled.Restore,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(rewindEnabled = c) } },
+                    )
+                    if (cfg.rewindEnabled) {
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.sys_rewind_buffer_title),
+                            summary = "${cfg.rewindBufferMb} MB",
+                            icon = Icons.Filled.Memory,
+                            onClick = { dlg.showRewindBufferChoice = true },
+                        )
+                    }
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.tape_fast_load),
+                        summary = stringResource(R.string.tape_fast_load_sub),
+                        checked = cfg.tapeFastLoad,
+                        icon = Icons.Filled.Album,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(tapeFastLoad = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.tape_auto_play),
+                        summary = stringResource(R.string.tape_auto_play_sub),
+                        checked = cfg.tapeAutoPlay,
+                        icon = Icons.Filled.PlayArrow,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(tapeAutoPlay = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.opt_boot_splash),
+                        checked = cfg.showBootSplash,
+                        icon = Icons.Filled.Tv,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showBootSplash = c) } },
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.bios_manager_section))
+                    val biosFiles = remember(biosTick, cfg.biosDir) {
+                        val dir = if (cfg.biosDir.isNotBlank()) File(cfg.biosDir) else StormSpectrumStorage.getBiosDir(context)
+                        dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name.lowercase() }.orEmpty()
+                    }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.bios_import_btn),
+                        summary = if (biosFiles.isEmpty()) stringResource(R.string.bios_builtin_open_roms) else biosFiles.joinToString(", ") { it.name },
+                        icon = Icons.Filled.Folder,
+                        onClick = onImportBios,
+                    )
+                }
+
+                SettingsPage.VIDEO -> {
+                    SettingsVideoPageContent(
+                        cfg = cfg,
+                        activeSys = activeSys,
+                        gfxTelemetry = gfxTelemetry,
+                        vkSupported = vkSupported,
+                        vkGpuName = vkGpuName,
+                        displayRefreshHz = displayRefreshHz,
+                        librashaderReady = librashaderReady,
+                        shaderPresets = shaderPresets,
+                        shaderTabSystem = shaderTabSystem,
+                        onShaderTabSystemChange = { shaderTabSystem = it },
+                        onOpenSkinDialog = { skinDialogSystem = it },
+                        onImportShader = onImportShader,
+                        dlg = dlg,
+                    )
+                }
+
+                SettingsPage.AUDIO -> {
+                    StormDsPreferenceCategory(stringResource(R.string.aud_cat_output))
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.aud_enable),
+                        checked = !cfg.audioMuted,
+                        icon = Icons.Filled.GraphicEq,
+                        onCheckedChange = { enabled -> SpectrumPrefs.updateCoreConfig { it.copy(audioMuted = !enabled) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.aud_mute_ff),
+                        checked = cfg.muteOnFastForward,
+                        icon = Icons.Filled.Speed,
+                        onCheckedChange = { m -> SpectrumPrefs.updateCoreConfig { it.copy(muteOnFastForward = m) } },
+                    )
+                    StormDsSeekBarPreferenceCard(
+                        title = stringResource(R.string.audio_master_vol),
+                        valueText = "${(cfg.masterVolume * 100).roundToInt()}%",
+                        value = cfg.masterVolume * 100f,
+                        valueRange = 0f..150f,
+                        formatValue = { "${it.roundToInt()}%" },
+                        icon = Icons.Filled.GraphicEq,
+                        onValueChangeFinished = { v ->
+                            SpectrumPrefs.updateCoreConfig { it.copy(masterVolume = (v / 100f).coerceIn(0f, 1.5f)) }
+                        },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.aud_latency_title),
+                        summary = stringResource(R.string.aud_latency_ms_fmt, audioLatencyMs),
+                        icon = Icons.Filled.GraphicEq,
+                        onClick = { dlg.showAudioLatencyChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.aud_interp_title),
+                        summary = audioInterpShort,
+                        icon = Icons.Filled.Tune,
+                        onClick = { dlg.showAudioInterpChoice = true },
+                    )
+                    val hpLabel = stringResource(
+                        when (cfg.audioHighpassMode) {
+                            NativeCore.HIGHPASS_ACCURATE -> R.string.aud_hp_accurate
+                            NativeCore.HIGHPASS_REMOVE_DC -> R.string.aud_hp_dc
+                            else -> R.string.off_label
+                        },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.aud_highpass),
+                        summary = hpLabel,
+                        icon = Icons.Filled.GraphicEq,
+                        onClick = { dlg.showAudioHighpassChoice = true },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.audio_drc),
+                        checked = cfg.dynamicRateControl,
+                        icon = Icons.Filled.Tune,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(dynamicRateControl = c) } },
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.aud_cat_chips))
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.audio_ay_enabled),
+                        checked = cfg.ayEnabled,
+                        icon = Icons.Filled.GraphicEq,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(ayEnabled = c) } },
+                    )
+                    if (cfg.ayEnabled) {
+                        val ayStereoLabel = when (cfg.ayStereoMode) {
+                            NativeCore.AY_STEREO_ACB -> "ACB Stereo"
+                            NativeCore.AY_STEREO_MONO -> stringResource(R.string.ay_stereo_mono)
+                            else -> "ABC Stereo"
+                        }
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.opt_ay_stereo),
+                            summary = ayStereoLabel,
+                            icon = Icons.Filled.Tune,
+                            onClick = { dlg.showAyStereoChoice = true },
+                        )
+                    }
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.audio_turbosound),
+                        checked = cfg.turbosoundEnabled,
+                        icon = Icons.Filled.GraphicEq,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(turbosoundEnabled = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.audio_covox),
+                        checked = cfg.covoxEnabled,
+                        icon = Icons.Filled.GraphicEq,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(covoxEnabled = c) } },
+                    )
+                    StormDsSeekBarPreferenceCard(
+                        title = stringResource(R.string.audio_beeper_vol),
+                        valueText = "${(cfg.beeperVolume * 100).roundToInt()}%",
+                        value = cfg.beeperVolume * 100f,
+                        valueRange = 0f..150f,
+                        formatValue = { "${it.roundToInt()}%" },
+                        icon = Icons.Filled.GraphicEq,
+                        onValueChangeFinished = { v ->
+                            SpectrumPrefs.updateCoreConfig { it.copy(beeperVolume = (v / 100f).coerceIn(0f, 1.5f)) }
+                        },
+                    )
+                    StormDsSeekBarPreferenceCard(
+                        title = stringResource(R.string.audio_ay_vol),
+                        valueText = "${(cfg.ayVolume * 100).roundToInt()}%",
+                        value = cfg.ayVolume * 100f,
+                        valueRange = 0f..150f,
+                        formatValue = { "${it.roundToInt()}%" },
+                        icon = Icons.Filled.GraphicEq,
+                        onValueChangeFinished = { v ->
+                            SpectrumPrefs.updateCoreConfig { it.copy(ayVolume = (v / 100f).coerceIn(0f, 1.5f)) }
+                        },
+                    )
+                }
+
+                SettingsPage.CONTROLS -> {
+                    StormDsPreferenceCategory(stringResource(R.string.ctrl_gamepad))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.ctrl_gamepad),
+                        summary = stringResource(R.string.ctrl_gamepad_sub),
+                        icon = Icons.Filled.Gamepad,
+                        onClick = { currentPageName = SettingsPage.GAMEPAD.name },
+                    )
+
+                    SpectrumSystem.entries.forEach { sys ->
+                        val ov = SpectrumPrefs.getOverlayProfile(sys)
+                        StormDsPreferenceCategory(sys.fullName)
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.ctrl_screen_fmt, sys.label),
+                            summary = if (ov.portraitScreen.useCustom || ov.landscapeScreen.useCustom) stringResource(R.string.preset_custom) else stringResource(R.string.auto),
+                            icon = Icons.Filled.AspectRatio,
+                            onClick = { onOpenLayoutEditor(sys) },
+                        )
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.ctrl_skin_fmt, sys.label),
+                            summary = "${SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(sys), sys).localizedLabel()} (${SpectrumPrefs.getSkinDimming(sys)}%)",
+                            icon = Icons.Filled.Devices,
+                            onClick = { skinDialogSystem = sys },
+                        )
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.ctrl_overlay_fmt, sys.label),
+                            summary = ButtonThemeManager.resolve(ov.buttonStyle).localizedLabel(),
+                            icon = Icons.Filled.Gamepad,
+                            onClick = { overlayDialogSystem = sys },
+                        )
+                        StormDsSwitchPreferenceCard(
+                            title = stringResource(R.string.overlay_analog_stick),
+                            checked = ov.useAnalogStick,
+                            icon = Icons.Filled.Gamepad,
+                            onCheckedChange = { c -> SpectrumPrefs.updateOverlayProfile(sys) { it.copy(useAnalogStick = c) } },
+                        )
+                    }
+                }
+
+                SettingsPage.GAMEPAD -> {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        PhysicalInputSetupContent(
+                            awaitingAction = awaitingAction,
+                            onStartBind = onStartBindKey,
+                            onCancelBind = onCancelBindKey,
+                        )
+                    }
+                }
+
+                SettingsPage.SAVE_FILES -> {
+                    StormDsPreferenceCategory(stringResource(R.string.set_save_files))
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.save_auto_exit_title),
+                        summary = stringResource(R.string.save_auto_exit_sub),
+                        checked = cfg.autoSaveOnExit,
+                        icon = Icons.Filled.Save,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoSaveOnExit = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.save_auto_load_title),
+                        summary = stringResource(R.string.save_auto_load_sub),
+                        checked = cfg.autoLoadOnStart,
+                        icon = Icons.Filled.Save,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoLoadOnStart = c) } },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.save_periodic_title),
+                        summary = periodicSub,
+                        icon = Icons.Filled.Save,
+                        onClick = { dlg.showPeriodicSaveChoice = true },
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.save_sram_info_title))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.save_sram_info_title),
+                        summary = stringResource(R.string.save_sram_info_sub),
+                        icon = Icons.Filled.Info,
+                    )
+                }
+
+                SettingsPage.RETRO_ACHIEVEMENTS -> {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        RetroAchievementsSettingsContent()
+                    }
+                }
+
+                SettingsPage.LIBRARY -> {
+                    val romFolders = SpectrumPrefs.romFoldersState.value
+                    StormDsPreferenceCategory(stringResource(R.string.rom_folders_section))
+                    if (romFolders.isEmpty()) {
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.rom_folders_section),
+                            summary = stringResource(R.string.rom_folders_empty),
+                            icon = Icons.Filled.Folder,
+                        )
+                    } else {
+                        val internalStorageLabel = stringResource(R.string.set_storage_internal)
+                        val sdStorageLabel = stringResource(R.string.set_storage_sd)
+                        romFolders.forEach { uriStr ->
+                            val (folderTitle, folderSubtitle) = remember(uriStr, internalStorageLabel, sdStorageLabel) {
+                                formatSafFolderLabel(uriStr, internalStorageLabel, sdStorageLabel)
+                            }
+                            StormDsPreferenceCard(
+                                title = folderTitle,
+                                summary = folderSubtitle,
+                                icon = Icons.Filled.Folder,
+                                trailing = {
+                                    IconButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.contentResolver.releasePersistableUriPermission(
+                                                    Uri.parse(uriStr),
+                                                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                                )
                                             }
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.opt_compiler_mode))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                        listOf(
-                                            NativeCore.JIT_INTERPRETER to R.string.jit_interpreter,
-                                            NativeCore.JIT_CACHED_BLOCK to R.string.jit_bytecode,
-                                            NativeCore.JIT_THREADED_SUPER to R.string.jit_storm_turbo,
-                                            NativeCore.JIT_STORM_COMPILER to R.string.jit_storm_compiler,
-                                        ).forEach { (id, res) ->
-                                            ChoiceChip(stringResource(res), cfg.jitMode == id) {
-                                                SpectrumPrefs.updateCoreConfig { it.copy(jitMode = id) }
-                                            }
-                                        }
-                                    }
-                                    compilerProbeStats?.let { st ->
-                                        Text(
-                                            text = "ABI: ${SpectrumPrefs.detectedPrimaryAbi} | Mode: ${st.modeLabel()} | Est: ~${"%.1f".format(st.estimatedMhz)} MHz | Native JIT: ${st.nativeJitActive}",
-                                            color = colors.green,
-                                            fontFamily = WatermelonMono,
-                                            fontSize = 10.sp,
-                                        )
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.opt_cpu_turbo))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp).horizontalScroll(rememberScrollState())) {
-                                    listOf(0, 7, 14, 28, 56).forEach { mhz ->
-                                        ChoiceChip(if (mhz == 0) stringResource(R.string.cpu_turbo_native) else "$mhz MHz", cfg.cpuTurboMhz == mhz) {
-                                            SpectrumPrefs.updateCoreConfig { it.copy(cpuTurboMhz = mhz) }
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.opt_joystick_type))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp).horizontalScroll(rememberScrollState())) {
-                                    listOf(
-                                        NativeCore.JOY_TYPE_KEMPSTON to "Kempston",
-                                        NativeCore.JOY_TYPE_SINCLAIR_1 to "Sinclair I",
-                                        NativeCore.JOY_TYPE_SINCLAIR_2 to "Sinclair II",
-                                        NativeCore.JOY_TYPE_CURSOR to "Cursor",
-                                        NativeCore.JOY_TYPE_FULLER to "Fuller",
-                                        NativeCore.JOY_TYPE_MD_3BTN to "Gamepad 3-Btn",
-                                    ).forEach { (id, label) ->
-                                        ChoiceChip(label, cfg.joystickType == id) {
-                                            SpectrumPrefs.updateCoreConfig { it.copy(joystickType = id) }
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonCard {
-                                SettingsSwitchRow(stringResource(R.string.tape_fast_load), cfg.tapeFastLoad) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(tapeFastLoad = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.tape_auto_play), cfg.tapeAutoPlay) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(tapeAutoPlay = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.opt_rewind_enabled), cfg.rewindEnabled) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(rewindEnabled = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.opt_boot_splash), cfg.showBootSplash) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(showBootSplash = v) }
-                                }
-                            }
-                        }
-
-                        SettingsSection.VIDEO_SHADERS -> {
-                            WatermelonSectionLabel(stringResource(R.string.video_backend_section))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        ChoiceChip("OpenGL ES 3.0", cfg.graphicsBackend == 0, Modifier.weight(1f)) {
-                                            SpectrumPrefs.updateCoreConfig { it.copy(graphicsBackend = 0) }
-                                        }
-                                        ChoiceChip("Vulkan", cfg.graphicsBackend == 1, Modifier.weight(1f)) {
-                                            SpectrumPrefs.updateCoreConfig { it.copy(graphicsBackend = 1) }
-                                        }
-                                    }
-                                    gpuProfile?.let { gp ->
-                                        Text(
-                                            text = "${gp.gpuDescription} | ${gp.driverInfo}",
-                                            color = colors.text2,
-                                            fontFamily = WatermelonMono,
-                                            fontSize = 10.sp,
-                                        )
-                                        gp.panvkCompatibilityHint?.let { hint ->
-                                            Text(
-                                                text = hint,
-                                                color = if (gp.vendorFamily == GpuVendorFamily.ARM_MALI) colors.green else colors.amber,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsNavRow(
-                                title = stringResource(R.string.vk_driver_manager_title),
-                                subtitle = cfg.customVulkanDriverPath.substringAfterLast('/').ifBlank { stringResource(R.string.vk_system_driver) },
-                                icon = Icons.Filled.Speed,
-                                onClick = { showVulkanSheet = true },
-                            )
-
-                            WatermelonSectionLabel(stringResource(R.string.opt_border_mode))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
-                                    listOf(0 to R.string.border_none, 1 to R.string.border_normal, 2 to R.string.border_full).forEach { (b, res) ->
-                                        ChoiceChip(stringResource(res), cfg.borderMode == b, Modifier.weight(1f)) {
-                                            SpectrumPrefs.updateCoreConfig { it.copy(borderMode = b) }
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.opt_palette_mode))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp).horizontalScroll(rememberScrollState())) {
-                                    listOf(
-                                        NativeCore.PALETTE_RGB_ACCURATE to "RGB",
-                                        NativeCore.PALETTE_PAL_COMPOSITE to "PAL",
-                                        NativeCore.PALETTE_ULAPLUS to "ULA+",
-                                        NativeCore.PALETTE_MONO_WHITE to "Mono",
-                                        NativeCore.PALETTE_MONO_GREEN to "P1 Green",
-                                        NativeCore.PALETTE_MONO_AMBER to "Amber",
-                                    ).forEach { (id, label) ->
-                                        ChoiceChip(label, cfg.paletteMode == id) {
-                                            SpectrumPrefs.updateCoreConfig { it.copy(paletteMode = id) }
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsNavRow(
-                                title = stringResource(R.string.pause_skins),
-                                subtitle = stringResource(R.string.settings_skins_sub),
-                                icon = Icons.Filled.Devices,
-                                onClick = { showSkinsDialog = true },
-                            )
-                            SettingsNavRow(
-                                title = stringResource(R.string.pause_overlay_shaders),
-                                subtitle = stringResource(R.string.settings_overlay_sub),
-                                icon = Icons.Filled.Tv,
-                                onClick = { showOverlayDialog = true },
-                            )
-                        }
-
-                        SettingsSection.AUDIO -> {
-                            WatermelonSectionLabel(stringResource(R.string.audio_hardware_section))
-                            WatermelonCard {
-                                SettingsSwitchRow(stringResource(R.string.audio_ay_enabled), cfg.ayEnabled) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(ayEnabled = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.audio_turbosound), cfg.turbosoundEnabled) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(turbosoundEnabled = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.audio_covox), cfg.covoxEnabled) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(covoxEnabled = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.audio_drc), cfg.dynamicRateControl) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(dynamicRateControl = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.audio_mute), cfg.audioMuted) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(audioMuted = v) }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.opt_ay_stereo))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
-                                    listOf(
-                                        NativeCore.AY_STEREO_ABC to "ABC",
-                                        NativeCore.AY_STEREO_ACB to "ACB",
-                                        NativeCore.AY_STEREO_MONO to stringResource(R.string.ay_stereo_mono),
-                                    ).forEach { (id, label) ->
-                                        ChoiceChip(label, cfg.ayStereoMode == id, Modifier.weight(1f)) {
-                                            SpectrumPrefs.updateCoreConfig { it.copy(ayStereoMode = id) }
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    VolumeSliderLine(stringResource(R.string.audio_master_vol), cfg.masterVolume) { v ->
-                                        SpectrumPrefs.updateCoreConfig { it.copy(masterVolume = v) }
-                                    }
-                                    VolumeSliderLine(stringResource(R.string.audio_ay_vol), cfg.ayVolume) { v ->
-                                        SpectrumPrefs.updateCoreConfig { it.copy(ayVolume = v) }
-                                    }
-                                    VolumeSliderLine(stringResource(R.string.audio_beeper_vol), cfg.beeperVolume) { v ->
-                                        SpectrumPrefs.updateCoreConfig { it.copy(beeperVolume = v) }
-                                    }
-                                }
-                            }
-                        }
-
-                        SettingsSection.CONTROLS -> {
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    PhysicalInputSetupContent(
-                                        capturingAction = capturingActionState.value,
-                                        onStartCapture = { capturingActionState.value = it },
-                                    )
-                                }
-                            }
-                        }
-
-                        SettingsSection.BIOS_STORAGE -> {
-                            val rootDir = remember { StormSpectrumStorage.getPreferredRootDir(context) }
-                            val biosDir = remember { StormSpectrumStorage.getBiosDir(context) }
-                            val biosRefresh by biosRefreshTickState
-                            val biosFiles = remember(biosRefresh) {
-                                biosDir.listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.storage_root_section))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(rootDir.absolutePath, color = colors.green, fontFamily = WatermelonMono, fontSize = 11.sp)
-                                    Text(
-                                        text = StormSpectrumStorage.SUBFOLDERS.joinToString(", "),
-                                        color = colors.text2,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.bios_manager_section))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(biosDir.absolutePath, color = colors.text2, fontFamily = WatermelonMono, fontSize = 10.sp)
-                                    Text(
-                                        text = if (biosFiles.isEmpty()) {
-                                            stringResource(R.string.bios_builtin_open_roms)
-                                        } else {
-                                            biosFiles.joinToString(", ") { it.name }
+                                            SpectrumPrefs.removeRomFolder(uriStr)
                                         },
-                                        color = colors.text,
-                                        fontSize = 11.sp,
-                                    )
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(colors.greenDim)
-                                            .border(1.dp, colors.green, RoundedCornerShape(10.dp))
-                                            .clickable { biosFilePicker.launch(arrayOf("*/*")) }
-                                            .padding(vertical = 9.dp),
                                     ) {
-                                        Text(stringResource(R.string.bios_import_btn), color = colors.green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.rom_folders_section))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    romFolders.forEach { folderUri ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(colors.surface2)
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        ) {
-                                            Text(folderUri, color = colors.text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                            Icon(
-                                                Icons.Filled.Delete,
-                                                contentDescription = null,
-                                                tint = colors.red,
-                                                modifier = Modifier.size(18.dp).clickable { SpectrumPrefs.removeRomFolder(folderUri) },
-                                            )
-                                        }
-                                    }
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(colors.green)
-                                            .clickable { romFolderPicker.launch(null) }
-                                            .padding(vertical = 10.dp),
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Filled.CreateNewFolder, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(stringResource(R.string.add_rom_folder), color = colors.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsNavRow(
-                                title = stringResource(R.string.clear_cover_cache),
-                                subtitle = stringResource(R.string.clear_cover_cache_sub),
-                                icon = Icons.Filled.DeleteSweep,
-                                onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        BoxArtRepository.clearAllCache(context)
-                                        File(context.cacheDir, "active_roms").deleteRecursively()
-                                        withContext(Dispatchers.Main) {
-                                            Toast.makeText(context, getString(R.string.cache_cleared), Toast.LENGTH_SHORT).show()
-                                        }
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = stringResource(R.string.remove_rom_folder),
+                                            tint = colors.red,
+                                            modifier = Modifier.size(20.dp),
+                                        )
                                     }
                                 },
                             )
                         }
-
-                        SettingsSection.APPEARANCE -> {
-                            WatermelonSectionLabel(stringResource(R.string.theme_section))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp).horizontalScroll(rememberScrollState())) {
-                                    Theme.entries.forEach { t ->
-                                        val selected = AppThemeManager.themeState.value == t
-                                        ChoiceChip(t.displayName, selected) {
-                                            AppThemeManager.updateTheme(context, t)
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.accent_section))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp).horizontalScroll(rememberScrollState())) {
-                                    ACCENT_PRESETS.forEach { preset ->
-                                        val selected = AppThemeManager.accentColorState.value == preset.key
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (selected) colors.greenDim else colors.surface2)
-                                                .border(1.5.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
-                                                .clickable { AppThemeManager.updateAccent(context, preset.key) }
-                                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                                        ) {
-                                            Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(preset.previewColor))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(preset.localizedLabel(), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.language_section))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                        LANGUAGE_OPTIONS.forEach { (tag, res) ->
-                                            ChoiceChip(stringResource(res), cfg.appLanguage == tag) {
-                                                SpectrumPrefs.updateCoreConfig { it.copy(appLanguage = tag) }
-                                                SpectrumPrefs.applyAppLanguage(tag)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            WatermelonSectionLabel(stringResource(R.string.orientation_section))
-                            WatermelonCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
-                                    AppOrientation.entries.forEach { ori ->
-                                        val oriLabel = when (ori) {
-                                            AppOrientation.AUTO -> "Auto"
-                                            AppOrientation.PORTRAIT -> "Portrait"
-                                            AppOrientation.LANDSCAPE -> "Landscape"
-                                        }
-                                        ChoiceChip(oriLabel, cfg.appOrientation == ori.prefValue, Modifier.weight(1f)) {
-                                            SpectrumPrefs.setAppOrientation(ori)
-                                            AppOrientationManager.applyAll(ori)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        SettingsSection.ACHIEVEMENTS -> {
-                            SettingsNavRow(
-                                title = stringResource(R.string.ra_account_title),
-                                subtitle = if (RetroAchievementsClient.isLoggedIn()) SpectrumPrefs.getRaUsername() else stringResource(R.string.ra_not_connected),
-                                icon = Icons.Filled.EmojiEvents,
-                                onClick = { showRaDialog = true },
-                            )
-                        }
-
-                        SettingsSection.ABOUT_UPDATES -> {
-                            WatermelonSectionLabel(stringResource(R.string.about_app_section))
-                            WatermelonCard {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("STORM SPECTRUM $cleanVersion", color = colors.text, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Text(stringResource(R.string.about_tagline), color = colors.text2, fontSize = 12.sp)
-                                    Text("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) - ${SpectrumPrefs.detectedPrimaryAbi}", color = colors.text2, fontFamily = WatermelonMono, fontSize = 10.sp)
-                                }
-                            }
-
-                            WatermelonCard {
-                                SettingsSwitchRow(stringResource(R.string.update_auto_check), cfg.autoCheckUpdates) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(autoCheckUpdates = v) }
-                                }
-                                WatermelonRowSeparator()
-                                SettingsSwitchRow(stringResource(R.string.update_auto_games), cfg.autoCheckGameUpdates) { v ->
-                                    SpectrumPrefs.updateCoreConfig { it.copy(autoCheckGameUpdates = v) }
-                                }
-                            }
-
-                            SettingsNavRow(
-                                title = stringResource(R.string.update_check_now),
-                                subtitle = if (updateCheckBusyState.value) stringResource(R.string.update_checking) else stringResource(R.string.update_dual_mirror_desc),
-                                icon = Icons.Filled.SystemUpdate,
-                                onClick = { checkAppUpdates() },
-                            )
-                        }
                     }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.add_rom_folder),
+                        summary = stringResource(R.string.rom_folders_count_fmt, romFolders.size),
+                        icon = Icons.Filled.CreateNewFolder,
+                        onClick = onAddRomFolder,
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.sec_covers))
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.toggle_libretro_covers),
+                        summary = stringResource(R.string.toggle_libretro_covers_sub),
+                        checked = cfg.showLibretroCovers,
+                        icon = Icons.Filled.CloudDownload,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showLibretroCovers = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.toggle_ra_covers),
+                        summary = stringResource(R.string.toggle_ra_covers_sub),
+                        checked = cfg.showRaCovers,
+                        icon = Icons.Filled.EmojiEvents,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showRaCovers = c) } },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.clear_cover_cache),
+                        summary = stringResource(R.string.clear_cover_cache_sub),
+                        icon = Icons.Filled.DeleteSweep,
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                BoxArtRepository.clearAllCache(context)
+                                File(context.cacheDir, "active_roms").deleteRecursively()
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, context.getString(R.string.cache_cleared), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.sec_library_cards))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.card_style_title),
+                        summary = cardStyleLabel,
+                        icon = Icons.Filled.Palette,
+                        onClick = { dlg.showCardStyleChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.display_name_mode),
+                        summary = stringResource(if (cfg.romDisplayNameMode == 1) R.string.display_name_header else R.string.display_name_file),
+                        icon = Icons.Filled.Folder,
+                        onClick = { dlg.showDisplayNameChoice = true },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.toggle_platform_badge),
+                        checked = cfg.showPlatformBadge,
+                        icon = Icons.Filled.Tune,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showPlatformBadge = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.toggle_region_badge),
+                        checked = cfg.showRegionBadge,
+                        icon = Icons.Filled.Language,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showRegionBadge = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.toggle_hw_badges),
+                        checked = cfg.showHardwareBadges,
+                        icon = Icons.Filled.Memory,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showHardwareBadges = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.toggle_ra_badge),
+                        checked = cfg.showRaBadge,
+                        icon = Icons.Filled.EmojiEvents,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showRaBadge = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.toggle_mod_badge),
+                        checked = cfg.showModBadge,
+                        icon = Icons.Filled.Tune,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showModBadge = c) } },
+                    )
+                }
+
+                SettingsPage.GENERAL -> {
+                    val langDisplayOptions = listOf(
+                        Triple("system", "\uD83C\uDF10", stringResource(R.string.lang_system)),
+                        Triple("en", "\uD83C\uDDFA\uD83C\uDDF8", "English"),
+                        Triple("ru", "\uD83C\uDDF7\uD83C\uDDFA", "\u0420\u0443\u0441\u0441\u043a\u0438\u0439"),
+                        Triple("de", "\uD83C\uDDE9\uD83C\uDDEA", "Deutsch"),
+                        Triple("fr", "\uD83C\uDDEB\uD83C\uDDF7", "Fran\u00e7ais"),
+                        Triple("es", "\uD83C\uDDEA\uD83C\uDDF8", "Espa\u00f1ol"),
+                        Triple("it", "\uD83C\uDDEE\uD83C\uDDF9", "Italiano"),
+                        Triple("pt-BR", "\uD83C\uDDE7\uD83C\uDDF7", "Portugu\u00eas (BR)"),
+                        Triple("ja", "\uD83C\uDDEF\uD83C\uDDF5", "\u65e5\u672c\u8a9e"),
+                        Triple("zh-Hans", "\uD83C\uDDE8\uD83C\uDDF3", "\u7b80\u4f53\u4e2d\u6587"),
+                        Triple("ko", "\uD83C\uDDF0\uD83C\uDDF7", "\ud55c\uad6d\uc5b4"),
+                        Triple("hi", "\uD83C\uDDEE\uD83C\uDDF3", "\u0939\u093f\u0928\u094d\u0926\u0940"),
+                    )
+                    val activeLangTriple = langDisplayOptions.firstOrNull { it.first == cfg.appLanguage }
+                        ?: langDisplayOptions.first()
+                    val currentOrientation = AppOrientation.fromPrefValue(cfg.appOrientation)
+                    val orientationLabel = stringResource(
+                        when (currentOrientation) {
+                            AppOrientation.PORTRAIT -> R.string.app_orientation_portrait
+                            AppOrientation.LANDSCAPE -> R.string.app_orientation_landscape
+                            AppOrientation.AUTO -> R.string.app_orientation_auto
+                        },
+                    )
+
+                    val activeAccent = ACCENT_PRESETS.firstOrNull { it.key == AppThemeManager.accentColorState.value }
+                        ?: ACCENT_PRESETS.first()
+                    StormDsPreferenceCategory(stringResource(R.string.gen_cat_appearance))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.theme_section),
+                        summary = themeOptionLabel(AppThemeManager.themeState.value),
+                        icon = Icons.Filled.Palette,
+                        onClick = { dlg.showThemeChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.accent_section),
+                        summary = activeAccent.localizedLabel(),
+                        icon = Icons.Filled.Palette,
+                        onClick = { dlg.showAccentChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.orientation_section),
+                        summary = orientationLabel,
+                        icon = Icons.Filled.AspectRatio,
+                        onClick = { dlg.showOrientationChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.language_section),
+                        summary = "${activeLangTriple.second} ${activeLangTriple.third}",
+                        icon = Icons.Filled.Language,
+                        onClick = { dlg.showLanguageChoice = true },
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.gen_cat_pause))
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.pause_extended_menu),
+                        summary = stringResource(R.string.general_extended_pause_sub),
+                        checked = cfg.extendedPauseMenu,
+                        icon = Icons.Filled.Tune,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(extendedPauseMenu = c) } },
+                    )
+
+                    StormDsPreferenceCategory(stringResource(R.string.gen_cat_backup))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.export_backup),
+                        summary = stringResource(R.string.export_backup_sub),
+                        icon = Icons.Filled.Restore,
+                        onClick = onExportBackup,
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.reset_all_settings),
+                        summary = stringResource(R.string.reset_all_settings_sub),
+                        icon = Icons.Filled.RestartAlt,
+                        iconTint = colors.red,
+                        onClick = { dlg.showResetAllConfirm = true },
+                    )
+                }
+
+                SettingsPage.ABOUT -> {
+                    val cleanCoreVer = runCatching { NativeCore.version() }
+                        .getOrDefault(cleanAppVer)
+                        .trim()
+                        .removePrefix("v")
+                        .removePrefix("V")
+
+                    // 1. ABOUT section
+                    StormDsPreferenceCategory(stringResource(R.string.set_about_title))
+                    StormDsPreferenceCard(
+                        title = "STORM SPECTRUM",
+                        summary = stringResource(R.string.about_tagline),
+                        icon = Icons.Filled.SportsEsports,
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.about_version_title),
+                        summary = "$cleanAppVer (${BuildConfig.VERSION_CODE}) | Core $cleanCoreVer",
+                        icon = Icons.Filled.Info,
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.about_device_info_title),
+                        summary = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) | ${SpectrumPrefs.detectedPrimaryAbi} | ${SpectrumPrefs.detectedTotalRamMb} MB",
+                        icon = Icons.Filled.Memory,
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.about_copy_diagnostics),
+                        summary = stringResource(R.string.about_copy_diagnostics_sub),
+                        icon = Icons.Filled.ContentCopy,
+                        onClick = {
+                            val diag = buildString {
+                                appendLine("App: STORM SPECTRUM $cleanAppVer (${BuildConfig.VERSION_CODE})")
+                                appendLine("Core: $cleanCoreVer")
+                                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
+                                appendLine("ABI: ${SpectrumPrefs.detectedPrimaryAbi}, RAM: ${SpectrumPrefs.detectedTotalRamMb} MB")
+                                appendLine("GPU: ${vkGpuName.ifBlank { "Unknown" }}")
+                                appendLine("GLES: ${gfxTelemetry.glesVersion}, Vulkan: ${if (vkSupported) gfxTelemetry.vulkanDeviceApi.ifBlank { gfxTelemetry.vulkanInstanceApi } else "N/A"}")
+                                appendLine("Renderer: ${if (cfg.graphicsBackend == 1) "Vulkan" else "OpenGL ES"}, Shaders: $librashaderReady")
+                            }.trim()
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("STORM SPECTRUM Diagnostics", diag))
+                            Toast.makeText(context, context.getString(R.string.about_diagnostics_copied), Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.about_github_title),
+                        summary = "github.com/ReiKatari/STORM_SPECTRUM",
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ReiKatari/STORM_SPECTRUM")))
+                            }
+                        },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.about_sgw_title),
+                        summary = stringResource(R.string.about_sgw_sub),
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://stormgamesworld.ru")))
+                            }
+                        },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.about_privacy_policy),
+                        summary = stringResource(R.string.about_privacy_policy_sub),
+                        icon = Icons.Filled.Lock,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/ReiKatari/STORM_SPECTRUM/blob/main/PRIVACY_POLICY.md"),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+
+                    // 2. UPDATES section
+                    StormDsPreferenceCategory(stringResource(R.string.pref_cat_updates))
+                    val updateSourceLabel = when (cfg.updateSourcePref) {
+                        "storm" -> "STORM GAMES WORLD"
+                        "github" -> stringResource(R.string.update_source_github)
+                        else -> stringResource(R.string.update_source_auto)
+                    }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.update_check_now),
+                        summary = updateStatus ?: stringResource(R.string.check_updates_summary),
+                        icon = Icons.Filled.Refresh,
+                        onClick = { runManualUpdateCheck() },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.update_auto_check),
+                        summary = stringResource(R.string.auto_check_updates_summary),
+                        checked = cfg.autoCheckUpdates,
+                        icon = Icons.Filled.SystemUpdate,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoCheckUpdates = c) } },
+                    )
+                    if (cfg.autoCheckUpdates) {
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.update_channel_title),
+                            summary = stringResource(if (cfg.updateChannel == "beta") R.string.update_channel_beta else R.string.update_channel_stable),
+                            icon = Icons.Filled.SystemUpdate,
+                            onClick = { dlg.showUpdateChannelChoice = true },
+                        )
+                    }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.update_source_default),
+                        summary = updateSourceLabel,
+                        icon = Icons.Filled.CloudDownload,
+                        onClick = { dlg.showUpdateSourceChoice = true },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.update_auto_games),
+                        summary = stringResource(R.string.auto_check_game_updates_sub),
+                        checked = cfg.autoCheckGameUpdates,
+                        icon = Icons.Filled.CloudDownload,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoCheckGameUpdates = c) } },
+                    )
+
+                    // 3. CREDITS section
+                    StormDsPreferenceCategory(stringResource(R.string.about_cat_credits))
+                    val creditsList = listOf(
+                        "STORM-Compiler Z80/Z80N" to "Custom C++20 JIT/interpreter engine for ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80/81",
+                        "Sinclair QL / SAM Coupe / Jupiter Ace" to "Integrated Motorola 68008, Z80B, and Forth computer system cores",
+                        "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate chiptune and DAC audio synthesis",
+                        "rcheevos" to "MIT - RetroAchievements runtime and memory evaluation",
+                        "Oboe" to "Apache-2.0 - Low-latency Android C++ audio engine",
+                        "librashader" to "MPL-2.0/GPL-3.0 - RetroArch .slangp shader runtime",
+                        "Coil" to "Apache-2.0 - Asynchronous box art image loading",
+                        "Jetpack Compose" to "Apache-2.0 - Declarative Material UI toolkit",
+                    )
+                    creditsList.forEach { (libName, desc) ->
+                        StormDsPreferenceCard(
+                            title = libName,
+                            summary = desc,
+                            onClick = { dlg.showLicensesDialog = true },
+                        )
+                    }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.about_third_party_licenses),
+                        summary = stringResource(R.string.about_third_party_licenses_sub),
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        onClick = { dlg.showLicensesDialog = true },
+                    )
                 }
             }
+        }
 
-            UnifiedBackButton(
-                onClick = { finish() },
+        // STORM DS Identical Bottom-Centered Circular Back Button Footer (NO divider above it)
+        StormBottomBackBar(
+            onBack = handleBack,
+            backgroundColor = colors.bg,
+            showDivider = false,
+            applyNavigationBarPadding = true,
+        )
+    }
+
+    if (searchOpen) {
+        SettingsSearchModalDialog(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            entries = searchIndex,
+            onSelectEntry = { entry ->
+                currentPageName = entry.page.name
+                searchOpen = false
+                searchQuery = ""
+            },
+            onDismiss = {
+                searchOpen = false
+                searchQuery = ""
+            },
+        )
+    }
+
+    skinDialogSystem?.let { sys ->
+        ConsoleSkinPickerDialog(initialSystem = sys, onDismiss = { skinDialogSystem = null })
+    }
+
+    overlayDialogSystem?.let { sys ->
+        OverlayPickerDialog(initialSystem = sys, onDismiss = { overlayDialogSystem = null })
+    }
+    SettingsSystemVideoDialogs(
+        cfg = cfg,
+        activeSys = activeSys,
+        vkSupported = vkSupported,
+        dlg = dlg,
+    )
+    SettingsAudioGeneralDialogs(
+        cfg = cfg,
+        cleanAppVer = cleanAppVer,
+        dlg = dlg,
+    )
+
+    val hostActivity = remember(context) { context.findComponentActivity() }
+    val showProgModal = activeProgressVersion != null &&
+        !sessionBackgrounded &&
+        sessionDownloadState !is UpdateDownloadState.Idle
+
+    if (showProgModal) {
+        StormUpdateProgressDialog(
+            version = activeProgressVersion ?: foundUpdate?.primary?.version.orEmpty(),
+            downloadState = sessionDownloadState,
+            onMoveToBackground = { StormUpdateSession.moveToBackground() },
+            onCancelDownload = {
+                StormUpdateSession.cancelDownload()
+                activeProgressVersion = null
+            },
+            onInstallApk = { apk ->
+                val act = hostActivity
+                if (act != null) {
+                    StormUpdateMirrorClient.installApkWithPermissionCheck(act, apk)
+                } else {
+                    StormUpdateMirrorClient.installApk(context, apk)
+                }
+            },
+        )
+    } else {
+        foundUpdate?.let { res ->
+            StormUpdateDialog(
+                release = res.primary,
+                stormRelease = res.stormRelease,
+                githubRelease = res.githubRelease,
+                preferredSource = cfg.updateSourcePref,
+                downloadState = sessionDownloadState,
+                onStartDownload = { selectedRel ->
+                    activeProgressVersion = selectedRel.version
+                    foundUpdate = null
+                    StormUpdateSession.startDownload(context, res, selectedRel)
+                },
+                onInstallApk = { apk ->
+                    val act = hostActivity
+                    if (act != null) {
+                        StormUpdateMirrorClient.installApkWithPermissionCheck(act, apk)
+                    } else {
+                        StormUpdateMirrorClient.installApk(context, apk)
+                    }
+                },
+                onSkipVersion = {
+                    SpectrumPrefs.setSkippedUpdateVersion(res.primary.version)
+                    foundUpdate = null
+                },
+                onDismiss = { foundUpdate = null },
+            )
+        }
+    }
+
+    updateInfoDialog?.let { (infoMode, infoMsg) ->
+        StormUpdateInfoDialog(
+            mode = infoMode,
+            message = infoMsg,
+            onRetry = if (infoMode == StormUpdateInfoMode.ERROR) runManualUpdateCheck else null,
+            onDismiss = { updateInfoDialog = null },
+        )
+    }
+}
+
+@Composable
+private fun SettingsVideoPageContent(
+    cfg: SpectrumCoreConfig,
+    activeSys: SpectrumSystem,
+    gfxTelemetry: GraphicsTelemetry,
+    vkSupported: Boolean,
+    vkGpuName: String,
+    displayRefreshHz: Float,
+    librashaderReady: Boolean,
+    shaderPresets: List<RetroArchShaderPreset>,
+    shaderTabSystem: SpectrumSystem,
+    onShaderTabSystemChange: (SpectrumSystem) -> Unit,
+    onOpenSkinDialog: (SpectrumSystem) -> Unit,
+    onImportShader: (SpectrumSystem) -> Unit,
+    dlg: SettingsDialogFlags,
+) {
+    val colors = watermelon
+    StormDsPreferenceCategory(stringResource(R.string.vid_renderer_section))
+    val activeRendererSummary = if (cfg.graphicsBackend == 1) {
+        if (vkSupported) "Vulkan (Hardware)" else "Vulkan (Fallback OpenGL ES)"
+    } else {
+        "OpenGL ES 3.2"
+    }
+    StormDsPreferenceCard(
+        title = stringResource(R.string.vid_renderer_title),
+        summary = activeRendererSummary,
+        icon = Icons.Filled.Tv,
+        onClick = { dlg.showRendererChoice = true },
+    )
+
+    val vkVer = gfxTelemetry.vulkanDeviceApi.ifBlank { gfxTelemetry.vulkanInstanceApi }.ifBlank { "1.1" }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(colors.surface2)
+            .border(1.dp, colors.line, RoundedCornerShape(13.dp))
+            .padding(horizontal = 15.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.vid_gpu_info_title),
+            color = colors.text2,
+            fontFamily = WatermelonMono,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        if (vkGpuName.isNotBlank()) {
+            Text(
+                text = vkGpuName,
+                color = colors.text,
+                fontFamily = SpaceGrotesk,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Text(
+            text = stringResource(R.string.vid_min_gles_fmt, gfxTelemetry.glesVersion),
+            color = colors.green,
+            fontFamily = WatermelonMono,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = if (vkSupported) {
+                stringResource(R.string.vid_min_vk_fmt, vkVer)
+            } else {
+                stringResource(R.string.vid_vk_not_supported)
+            },
+            color = if (vkSupported) Color(0xFF22C55E) else colors.text2,
+            fontFamily = WatermelonMono,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+
+    StormDsPreferenceCard(
+        title = stringResource(R.string.vid_scale),
+        summary = stringResource(R.string.vid_scale_native_fmt, cfg.resolutionScale),
+        icon = Icons.Filled.AspectRatio,
+        onClick = { dlg.showResolutionScaleChoice = true },
+    )
+
+    val borderRes = when (cfg.borderMode.coerceIn(0, 2)) {
+        0 -> R.string.border_none
+        2 -> R.string.border_full
+        else -> R.string.border_normal
+    }
+    StormDsPreferenceCard(
+        title = stringResource(R.string.opt_border_mode),
+        summary = stringResource(borderRes),
+        icon = Icons.Filled.AspectRatio,
+        onClick = { dlg.showBorderModeChoice = true },
+    )
+
+    val paletteNames = listOf("RGB Accurate", "PAL Composite", "ULAplus (256)", "Mono White", "Mono Green", "Mono Amber")
+    StormDsPreferenceCard(
+        title = stringResource(R.string.opt_palette_mode),
+        summary = paletteNames.getOrElse(cfg.paletteMode.coerceIn(0, 5)) { paletteNames.first() },
+        icon = Icons.Filled.Palette,
+        onClick = { dlg.showPaletteChoice = true },
+    )
+
+    val aspectLabel = stringResource(
+        when (cfg.aspectMode) {
+            1 -> R.string.vid_aspect_int
+            2 -> R.string.vid_aspect_full
+            else -> R.string.vid_aspect_orig
+        },
+    )
+    StormDsPreferenceCard(
+        title = stringResource(R.string.vid_aspect),
+        summary = aspectLabel,
+        icon = Icons.Filled.AspectRatio,
+        onClick = { dlg.showAspectModeChoice = true },
+    )
+
+    StormDsPreferenceCard(
+        title = stringResource(R.string.skin_title),
+        summary = SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(activeSys), activeSys).localizedLabel(),
+        icon = Icons.Filled.Devices,
+        onClick = { onOpenSkinDialog(activeSys) },
+    )
+
+    // AMD FSR 1/3 & Frame Generation
+    val activeTabSlangp = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath
+    val anySlangpPath = activeTabSlangp.ifBlank {
+        SpectrumSystem.entries
+            .map { SpectrumPrefs.getOverlayProfile(it).retroArchShaderPath }
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+    }
+    val clearAllSlangp: () -> Unit = {
+        SpectrumSystem.entries.forEach { sys ->
+            SpectrumPrefs.updateOverlayProfile(sys) { it.copy(retroArchShaderPath = "") }
+        }
+        runCatching { NativeCore.setLibrashaderPreset("") }
+    }
+    val interlock = computeVideoInterlockState(
+        cfg = cfg,
+        activeSlangpPath = anySlangpPath,
+        effectiveFilter = cfg.videoFilter,
+        isVulkan = cfg.graphicsBackend == 1,
+        displayRefreshHz = displayRefreshHz,
+        fsrQualityMode = cfg.fsrQualityMode,
+        fsrSharpness = cfg.fsrSharpness,
+    )
+
+    StormDsPreferenceCategory(stringResource(R.string.vid_fsr_section))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        VideoInterlockBanner(
+            state = interlock,
+            onClearSlangp = clearAllSlangp,
+            onSwitchToBalanced = { applyBalancedProfile() },
+        )
+        if (interlock.builtinFiltersLocked) {
+            InterlockInlineHint(
+                message = stringResource(R.string.video_interlock_locked_by_slangp),
+                actionLabel = stringResource(R.string.video_interlock_clear_slangp),
+                isWarning = true,
+                onAction = clearAllSlangp,
+            )
+        }
+    }
+
+    val builtinFilters = listOf(
+        NativeCore.FILTER_CRT_SCANLINES to R.string.filter_crt_scanlines,
+        NativeCore.FILTER_RGB_SUBPIXEL to R.string.filter_rgb_subpixel,
+        NativeCore.FILTER_LCD_GRID to R.string.filter_lcd_grid,
+        NativeCore.FILTER_SHARP_BILINEAR to R.string.filter_sharp_bilinear,
+        NativeCore.FILTER_XBRZ_LITE to R.string.filter_xbrz_lite,
+        NativeCore.FILTER_NEAREST to R.string.filter_nearest,
+        NativeCore.FILTER_BILINEAR to R.string.filter_bilinear,
+        NativeCore.FILTER_FSR1 to R.string.filter_fsr1,
+        NativeCore.FILTER_FSR3 to R.string.filter_fsr3,
+    )
+    val activeFilterRes = builtinFilters.firstOrNull { it.first == cfg.videoFilter }?.second
+        ?: builtinFilters.first().second
+    StormDsPreferenceCard(
+        title = stringResource(R.string.vid_builtin_filter),
+        summary = stringResource(activeFilterRes),
+        icon = Icons.Filled.Tune,
+        enabled = !interlock.builtinFiltersLocked,
+        onClick = { dlg.showVideoFilterChoice = true },
+    )
+
+    val fsrQualities = listOf(
+        0 to R.string.vid_fsr_q_quality,
+        1 to R.string.vid_fsr_q_balanced,
+        2 to R.string.vid_fsr_q_performance,
+        3 to R.string.vid_fsr_q_ultra,
+    )
+    val activeFsrQualityLabel = stringResource(
+        fsrQualities.getOrElse(cfg.fsrQualityMode.coerceIn(0, 3)) { fsrQualities.first() }.second,
+    )
+    StormDsPreferenceCard(
+        title = stringResource(R.string.vid_fsr_quality),
+        summary = if (interlock.fsrParamsLocked && !interlock.isFsrFilter) {
+            "$activeFsrQualityLabel (${stringResource(R.string.fsr_interlock_requires_fsr)})"
+        } else {
+            activeFsrQualityLabel
+        },
+        icon = Icons.Filled.GridView,
+        enabled = !interlock.fsrParamsLocked,
+        onClick = { dlg.showFsrQualityChoice = true },
+    )
+
+    StormDsSeekBarPreferenceCard(
+        title = stringResource(R.string.vid_fsr_sharpness),
+        valueText = "${cfg.fsrSharpness.coerceIn(0, 100)}%",
+        value = cfg.fsrSharpness.toFloat(),
+        valueRange = 0f..100f,
+        formatValue = { "${it.roundToInt().coerceIn(0, 100)}%" },
+        icon = Icons.Filled.Tune,
+        enabled = !interlock.fsrParamsLocked,
+        onValueChangeFinished = { v ->
+            SpectrumPrefs.updateCoreConfig { it.copy(fsrSharpness = v.roundToInt().coerceIn(0, 100)) }
+        },
+    )
+
+    val frameGenEnabled = !interlock.frameGenLocked
+    StormDsSwitchPreferenceCard(
+        title = stringResource(R.string.vid_frame_gen_title),
+        summary = stringResource(
+            if (interlock.frameGenLocked) R.string.video_interlock_frame_gen_locked_max_perf
+            else R.string.vid_frame_gen_sub,
+        ),
+        checked = cfg.frameGenEnabled && frameGenEnabled,
+        icon = Icons.Filled.Speed,
+        enabled = frameGenEnabled,
+        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(frameGenEnabled = c) } },
+    )
+    if (interlock.showVulkanLowHzWarning) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            InterlockInlineHint(
+                message = stringResource(R.string.video_interlock_frame_gen_vulkan_hz_warn),
+                isWarning = true,
+            )
+        }
+    }
+
+    // 3D Depth
+    val depthModeResList = listOf(
+        R.string.vid_depth3d_mode_off,
+        R.string.vid_depth3d_mode_gyro,
+        R.string.vid_depth3d_mode_anaglyph,
+        R.string.vid_depth3d_mode_sbs,
+    )
+    StormDsPreferenceCategory(stringResource(R.string.vid_depth3d_section))
+    StormDsPreferenceCard(
+        title = stringResource(R.string.vid_depth3d_mode_title),
+        summary = stringResource(depthModeResList[cfg.depth3dMode.coerceIn(0, 3)]),
+        icon = Icons.Filled.GridView,
+        onClick = { dlg.showDepth3dModeChoice = true },
+    )
+    if (cfg.depth3dMode != 0) {
+        StormDsPreferenceCard(
+            title = stringResource(R.string.vid_depth3d_strength_title),
+            summary = "${cfg.depth3dStrength}%",
+            icon = Icons.Filled.GridView,
+            onClick = { dlg.showDepth3dStrengthChoice = true },
+        )
+    }
+
+    // Vulkan Driver Manager category
+    if (vkSupported || cfg.graphicsBackend == 1) {
+        StormDsPreferenceCategory(stringResource(R.string.vid_vulkan_driver_cat))
+        val installedDrivers = SpectrumPrefs.installedVulkanDriversState.value
+        val activeDriverObj = cfg.customVulkanDriverPath.takeIf { it.isNotBlank() }?.let { path ->
+            installedDrivers.firstOrNull { it.soPath == path }
+        }
+        val activeDriverSub = if (cfg.customVulkanDriverPath.isBlank()) {
+            stringResource(R.string.vid_driver_active_system)
+        } else {
+            val name = activeDriverObj?.displayName ?: File(cfg.customVulkanDriverPath).name
+            stringResource(R.string.vid_driver_active_custom_fmt, name)
+        }
+        StormDsPreferenceCard(
+            title = stringResource(R.string.vk_mgr_title),
+            summary = activeDriverSub,
+            icon = Icons.Filled.Tv,
+            onClick = { dlg.showVulkanDriverSheet = true },
+            trailing = if (cfg.customVulkanDriverPath.isNotBlank()) {
+                {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.red.copy(alpha = 0.2f))
+                            .clickable { VulkanDriverManager.setSystemDriver() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.reset), color = colors.red, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else {
+                null
+            },
+        )
+    }
+
+    // RetroArch Shaders
+    StormDsPreferenceCategory(stringResource(R.string.vid_shaders))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(colors.surface2)
+            .border(1.dp, colors.line, RoundedCornerShape(13.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(if (librashaderReady) R.string.set_librashader_active else R.string.set_librashader_fallback),
+                color = if (librashaderReady) Color(0xFF22C55E) else colors.text2,
+                fontFamily = WatermelonMono,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .stormBottomSystemBarPadding()
-                    .padding(bottom = 14.dp),
-            )
-        }
-
-        if (showVulkanSheet) {
-            VulkanDriverManagerSheet(onDismiss = { showVulkanSheet = false })
-        }
-        if (showSkinsDialog) {
-            ConsoleSkinPickerDialog(
-                initialSystem = SpectrumSystem.fromSysId(cfg.activeSystem),
-                onDismiss = { showSkinsDialog = false },
-            )
-        }
-        if (showOverlayDialog) {
-            OverlayPickerDialog(
-                initialSystem = SpectrumSystem.fromSysId(cfg.activeSystem),
-                onDismiss = { showOverlayDialog = false },
-            )
-        }
-        if (showRaDialog) {
-            RetroAchievementsAccountDialog(onDismiss = { showRaDialog = false })
-        }
-        if (activeBundle != null) {
-            val primaryRel = activeBundle.stormRelease ?: activeBundle.githubRelease
-            if (primaryRel != null) {
-                StormUpdateDialog(
-                    release = primaryRel,
-                    stormRelease = activeBundle.stormRelease,
-                    githubRelease = activeBundle.githubRelease,
-                    preferredSource = cfg.updateSourcePref,
-                    downloadState = dlState,
-                    onStartDownload = { sel ->
-                        StormUpdateSession.startDownload(this@SettingsActivity, activeBundle, sel)
-                        activeUpdateBundleState.value = null
-                        showUpdateProgressState.value = true
-                    },
-                    onInstallApk = { apk ->
-                        StormUpdateMirrorClient.installApkWithPermissionCheck(this@SettingsActivity, apk)
-                    },
-                    onSkipVersion = {
-                        SpectrumPrefs.setSkippedUpdateVersion(primaryRel.version)
-                        activeUpdateBundleState.value = null
-                    },
-                    onDismiss = { activeUpdateBundleState.value = null },
-                )
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.greenDim)
+                    .border(1.dp, colors.green, RoundedCornerShape(8.dp))
+                    .clickable { onImportShader(shaderTabSystem) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(stringResource(R.string.shader_import_btn), color = colors.green, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             }
         }
-        if (showUpdateProgressState.value && dlState !is UpdateDownloadState.Idle) {
-            StormUpdateProgressDialog(
-                version = activeBundle?.primary?.version ?: "",
-                downloadState = dlState,
-                onMoveToBackground = {
-                    StormUpdateSession.moveToBackground()
-                    showUpdateProgressState.value = false
-                },
-                onCancelDownload = {
-                    StormUpdateSession.cancelDownload()
-                    showUpdateProgressState.value = false
-                },
-                onInstallApk = { apk -> StormUpdateMirrorClient.installApkWithPermissionCheck(this@SettingsActivity, apk) },
-            )
+
+        SpectrumSystem.entries.chunked(2).forEach { rowSystems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                rowSystems.forEach { sys ->
+                    GridSelectChip(sys.label, sys == shaderTabSystem, Modifier.weight(1f)) {
+                        onShaderTabSystemChange(sys)
+                    }
+                }
+                if (rowSystems.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
-        if (infoPair != null) {
-            StormUpdateInfoDialog(
-                mode = infoPair.first,
-                message = infoPair.second,
-                onRetry = {
-                    updateInfoModeState.value = null
-                    checkAppUpdates()
-                },
-                onDismiss = { updateInfoModeState.value = null },
-            )
+
+        val activeShaderPath = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath
+        val shaderTabInterlock = computeVideoInterlockState(
+            cfg = cfg,
+            activeSlangpPath = activeShaderPath,
+            effectiveFilter = cfg.videoFilter,
+            isVulkan = cfg.graphicsBackend == 1,
+            displayRefreshHz = displayRefreshHz,
+            fsrQualityMode = cfg.fsrQualityMode,
+            fsrSharpness = cfg.fsrSharpness,
+        )
+        VideoInterlockBanner(
+            state = shaderTabInterlock,
+            compact = true,
+            onClearSlangp = {
+                SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = "") }
+                runCatching { NativeCore.setLibrashaderPreset("") }
+            },
+            onSwitchToBalanced = { applyBalancedProfile() },
+        )
+        shaderPresets.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                pair.forEach { preset ->
+                    val presetLabel = if (preset.displayNameRes != 0) stringResource(preset.displayNameRes) else preset.displayName
+                    GridSelectChip(presetLabel, activeShaderPath == preset.path, Modifier.weight(1f)) {
+                        SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = preset.path) }
+                        runCatching { NativeCore.setLibrashaderPreset(preset.path) }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
 
 @Composable
-private fun ChoiceChip(
+private fun SettingsSystemVideoDialogs(
+    cfg: SpectrumCoreConfig,
+    activeSys: SpectrumSystem,
+    vkSupported: Boolean,
+    dlg: SettingsDialogFlags,
+) {
+    if (dlg.showVulkanDriverSheet) {
+        VulkanDriverManagerSheet(onDismiss = { dlg.showVulkanDriverSheet = false })
+    }
+
+    if (dlg.showActiveSystemChoice) {
+        val systems = SpectrumSystem.entries
+        val selIdx = systems.indexOfFirst { it.sysId == cfg.activeSystem }.coerceAtLeast(0)
+        val opts = systems.map { sys -> StormChoiceOption(title = sys.fullName, subtitle = sys.label) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.opt_system_model),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Devices,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = systems.getOrElse(idx) { SpectrumSystem.ZX_SPECTRUM }
+                SpectrumPrefs.updateCoreConfig {
+                    it.copy(activeSystem = chosen.sysId, activeSubmodel = chosen.defaultSubmodel)
+                }
+            },
+            onDismiss = { dlg.showActiveSystemChoice = false },
+        )
+    }
+
+    if (dlg.showSubmodelChoice) {
+        val subChoices = listOf(NativeCore.MODEL_AUTO to stringResource(R.string.submodel_auto)) +
+            activeSys.submodels.map { it.id to it.label }
+        val selIdx = subChoices.indexOfFirst { it.first == cfg.activeSubmodel }.coerceAtLeast(0)
+        val opts = subChoices.map { (_, label) -> StormChoiceOption(title = label) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.rom_details_hardware_override),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Memory,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = subChoices.getOrElse(idx) { subChoices.first() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(activeSubmodel = chosen) }
+            },
+            onDismiss = { dlg.showSubmodelChoice = false },
+        )
+    }
+
+    if (dlg.showJitModeChoice) {
+        val jitChoices = listOf(
+            NativeCore.JIT_INTERPRETER to stringResource(R.string.jit_interpreter),
+            NativeCore.JIT_CACHED_BLOCK to stringResource(R.string.jit_bytecode),
+            NativeCore.JIT_THREADED_SUPER to stringResource(R.string.jit_storm_turbo),
+            NativeCore.JIT_STORM_COMPILER to stringResource(R.string.jit_storm_compiler),
+        )
+        val selIdx = jitChoices.indexOfFirst { it.first == cfg.jitMode }.coerceAtLeast(0)
+        val opts = jitChoices.map { (_, label) -> StormChoiceOption(title = label) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.opt_compiler_mode),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Speed,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = jitChoices.getOrElse(idx) { jitChoices.last() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(jitMode = chosen) }
+            },
+            onDismiss = { dlg.showJitModeChoice = false },
+        )
+    }
+
+    if (dlg.showCpuTurboChoice) {
+        val speeds = listOf(0, 7, 14, 28, 56)
+        val selIdx = speeds.indexOf(cfg.cpuTurboMhz).coerceAtLeast(0)
+        val nativeStr = stringResource(R.string.cpu_turbo_native)
+        val opts = speeds.map { mhz ->
+            StormChoiceOption(title = if (mhz == 0) nativeStr else "$mhz MHz")
+        }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.opt_cpu_turbo),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Speed,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val mhz = speeds.getOrElse(idx) { 0 }
+                SpectrumPrefs.updateCoreConfig { it.copy(cpuTurboMhz = mhz) }
+            },
+            onDismiss = { dlg.showCpuTurboChoice = false },
+        )
+    }
+
+    if (dlg.showJoystickChoice) {
+        val joys = listOf(
+            NativeCore.JOY_TYPE_KEMPSTON to "Kempston",
+            NativeCore.JOY_TYPE_SINCLAIR_1 to "Sinclair 1 (Interface II)",
+            NativeCore.JOY_TYPE_SINCLAIR_2 to "Sinclair 2",
+            NativeCore.JOY_TYPE_CURSOR to "Cursor (Protek)",
+            NativeCore.JOY_TYPE_FULLER to "Fuller",
+            NativeCore.JOY_TYPE_MD_3BTN to "Mega Drive 3-Button",
+        )
+        val selIdx = joys.indexOfFirst { it.first == cfg.joystickType }.coerceAtLeast(0)
+        val opts = joys.map { (_, label) -> StormChoiceOption(title = label) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.opt_joystick_type),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Gamepad,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = joys.getOrElse(idx) { joys.first() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(joystickType = chosen) }
+            },
+            onDismiss = { dlg.showJoystickChoice = false },
+        )
+    }
+
+    if (dlg.showFastForwardChoice) {
+        val speeds = listOf(2, 3, 4, 6, 8)
+        val selIdx = speeds.indexOf(cfg.fastForwardMultiplier.toInt()).coerceAtLeast(0)
+        val opts = speeds.map { StormChoiceOption(title = "${it}x") }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.sys_ff_speed),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Speed,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val speed = speeds.getOrElse(idx) { 2 }.toFloat()
+                SpectrumPrefs.updateCoreConfig { it.copy(fastForwardMultiplier = speed) }
+            },
+            onDismiss = { dlg.showFastForwardChoice = false },
+        )
+    }
+
+    if (dlg.showFrameSkipChoice) {
+        val opts = (0..4).map { fs ->
+            StormChoiceOption(title = if (fs == 0) stringResource(R.string.off_label) else "$fs")
+        }
+        val selIdx = cfg.frameskip.coerceIn(0, 4)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.sys_frame_skip),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Tune,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(frameskip = idx) } },
+            onDismiss = { dlg.showFrameSkipChoice = false },
+        )
+    }
+
+    if (dlg.showRunAheadChoice) {
+        val opts = (0..4).map { ra ->
+            StormChoiceOption(title = if (ra == 0) stringResource(R.string.off_label) else stringResource(R.string.unit_frames_short, ra))
+        }
+        val selIdx = cfg.runAheadFrames.coerceIn(0, 4)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.sys_run_ahead),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Speed,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(runAheadFrames = idx) } },
+            onDismiss = { dlg.showRunAheadChoice = false },
+        )
+    }
+
+    if (dlg.showRewindBufferChoice) {
+        val sizes = listOf(4, 8, 16, 32, 64)
+        val selIdx = sizes.indexOf(cfg.rewindBufferMb).coerceAtLeast(2)
+        val opts = sizes.map { StormChoiceOption(title = "$it MB") }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.sys_rewind_buffer_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Memory,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val mb = sizes.getOrElse(idx) { 16 }
+                SpectrumPrefs.updateCoreConfig { it.copy(rewindBufferMb = mb) }
+            },
+            onDismiss = { dlg.showRewindBufferChoice = false },
+        )
+    }
+
+    if (dlg.showRendererChoice) {
+        val selIdx = if (cfg.graphicsBackend == 1) 1 else 0
+        val opts = listOf(
+            StormChoiceOption(title = "OpenGL ES 3.2"),
+            StormChoiceOption(
+                title = "Vulkan",
+                subtitle = if (!vkSupported) stringResource(R.string.vid_vk_not_supported) else null,
+                enabled = vkSupported,
+            ),
+        )
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.vid_renderer_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Tv,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(graphicsBackend = idx) } },
+            onDismiss = { dlg.showRendererChoice = false },
+        )
+    }
+
+    if (dlg.showResolutionScaleChoice) {
+        val scales = listOf(1, 2, 3, 4)
+        val selIdx = (cfg.resolutionScale - 1).coerceIn(0, 3)
+        val opts = scales.map { s -> StormChoiceOption(title = stringResource(R.string.vid_scale_native_fmt, s)) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.vid_scale),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.AspectRatio,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(resolutionScale = scales[idx]) } },
+            onDismiss = { dlg.showResolutionScaleChoice = false },
+        )
+    }
+
+    if (dlg.showBorderModeChoice) {
+        val opts = listOf(
+            StormChoiceOption(title = stringResource(R.string.border_none)),
+            StormChoiceOption(title = stringResource(R.string.border_normal)),
+            StormChoiceOption(title = stringResource(R.string.border_full)),
+        )
+        val selIdx = cfg.borderMode.coerceIn(0, 2)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.opt_border_mode),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.AspectRatio,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(borderMode = idx) } },
+            onDismiss = { dlg.showBorderModeChoice = false },
+        )
+    }
+
+    if (dlg.showPaletteChoice) {
+        val pals = listOf(
+            NativeCore.PALETTE_RGB_ACCURATE to "RGB Accurate",
+            NativeCore.PALETTE_PAL_COMPOSITE to "PAL Composite",
+            NativeCore.PALETTE_ULAPLUS to "ULAplus (256)",
+            NativeCore.PALETTE_MONO_WHITE to "Mono White",
+            NativeCore.PALETTE_MONO_GREEN to "Mono Green",
+            NativeCore.PALETTE_MONO_AMBER to "Mono Amber",
+        )
+        val selIdx = pals.indexOfFirst { it.first == cfg.paletteMode }.coerceAtLeast(0)
+        val opts = pals.map { (_, name) -> StormChoiceOption(title = name) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.opt_palette_mode),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Palette,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = pals.getOrElse(idx) { pals.first() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(paletteMode = chosen) }
+            },
+            onDismiss = { dlg.showPaletteChoice = false },
+        )
+    }
+
+    if (dlg.showAspectModeChoice) {
+        val opts = listOf(
+            StormChoiceOption(title = stringResource(R.string.vid_aspect_orig)),
+            StormChoiceOption(title = stringResource(R.string.vid_aspect_int)),
+            StormChoiceOption(title = stringResource(R.string.vid_aspect_full)),
+        )
+        val selIdx = cfg.aspectMode.coerceIn(0, 2)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.vid_aspect),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.AspectRatio,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(aspectMode = idx) } },
+            onDismiss = { dlg.showAspectModeChoice = false },
+        )
+    }
+
+    if (dlg.showVideoFilterChoice) {
+        val hasSlangp = SpectrumSystem.entries.any {
+            SpectrumPrefs.getOverlayProfile(it).retroArchShaderPath.isNotBlank()
+        }
+        val isMaxPerf = SpectrumPrefs.getEffectiveOptimizationProfile() == NativeCore.OPT_PERFORMANCE ||
+            cfg.optimizationProfile == NativeCore.OPT_PERFORMANCE
+        val lockedTag = stringResource(R.string.video_interlock_locked_by_max_perf_tag)
+        val builtinFilters = listOf(
+            NativeCore.FILTER_CRT_SCANLINES to R.string.filter_crt_scanlines,
+            NativeCore.FILTER_RGB_SUBPIXEL to R.string.filter_rgb_subpixel,
+            NativeCore.FILTER_LCD_GRID to R.string.filter_lcd_grid,
+            NativeCore.FILTER_SHARP_BILINEAR to R.string.filter_sharp_bilinear,
+            NativeCore.FILTER_XBRZ_LITE to R.string.filter_xbrz_lite,
+            NativeCore.FILTER_NEAREST to R.string.filter_nearest,
+            NativeCore.FILTER_BILINEAR to R.string.filter_bilinear,
+            NativeCore.FILTER_FSR1 to R.string.filter_fsr1,
+            NativeCore.FILTER_FSR3 to R.string.filter_fsr3,
+        )
+        val selIdx = builtinFilters.indexOfFirst { it.first == cfg.videoFilter }.coerceAtLeast(0)
+        val opts = builtinFilters.map { (id, resId) ->
+            val lockedByPerf = isMaxPerf && id == NativeCore.FILTER_FSR3
+            val enabled = !hasSlangp && !lockedByPerf
+            val baseTitle = stringResource(resId)
+            StormChoiceOption(
+                title = baseTitle,
+                subtitle = if (lockedByPerf) lockedTag else null,
+                enabled = enabled,
+            )
+        }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.vid_builtin_filter),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Tune,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val filterId = builtinFilters[idx].first
+                val isFsr = filterId == NativeCore.FILTER_FSR1 || filterId == NativeCore.FILTER_FSR3
+                SpectrumPrefs.updateCoreConfig { it.copy(videoFilter = filterId, fsrEnabled = isFsr) }
+            },
+            onDismiss = { dlg.showVideoFilterChoice = false },
+        )
+    }
+
+    if (dlg.showFsrQualityChoice) {
+        val fsrQualities = listOf(
+            0 to R.string.vid_fsr_q_quality,
+            1 to R.string.vid_fsr_q_balanced,
+            2 to R.string.vid_fsr_q_performance,
+            3 to R.string.vid_fsr_q_ultra,
+        )
+        val selIdx = cfg.fsrQualityMode.coerceIn(0, 3)
+        val opts = fsrQualities.map { (_, resId) -> StormChoiceOption(title = stringResource(resId)) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.vid_fsr_quality),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.GridView,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val q = fsrQualities.getOrElse(idx) { fsrQualities.first() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(fsrQualityMode = q) }
+            },
+            onDismiss = { dlg.showFsrQualityChoice = false },
+        )
+    }
+
+    if (dlg.showDepth3dModeChoice) {
+        val opts = listOf(
+            StormChoiceOption(title = stringResource(R.string.vid_depth3d_mode_off)),
+            StormChoiceOption(title = stringResource(R.string.vid_depth3d_mode_gyro)),
+            StormChoiceOption(title = stringResource(R.string.vid_depth3d_mode_anaglyph)),
+            StormChoiceOption(title = stringResource(R.string.vid_depth3d_mode_sbs)),
+        )
+        val selIdx = cfg.depth3dMode.coerceIn(0, 3)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.vid_depth3d_mode_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.GridView,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(depth3dMode = idx) } },
+            onDismiss = { dlg.showDepth3dModeChoice = false },
+        )
+    }
+
+    if (dlg.showDepth3dStrengthChoice) {
+        val values = listOf(25, 50, 75, 100)
+        val selIdx = values.indexOf(cfg.depth3dStrength).let { if (it >= 0) it else 1 }
+        val opts = values.map { StormChoiceOption(title = "$it%") }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.vid_depth3d_strength_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.GridView,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(depth3dStrength = values[idx]) } },
+            onDismiss = { dlg.showDepth3dStrengthChoice = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingsAudioGeneralDialogs(
+    cfg: SpectrumCoreConfig,
+    cleanAppVer: String,
+    dlg: SettingsDialogFlags,
+) {
+    val context = LocalContext.current
+    val colors = watermelon
+    if (dlg.showAudioLatencyChoice) {
+        val latencies = listOf(0 to 16, 1 to 32, 2 to 48, 3 to 64)
+        val selIdx = cfg.audioLatency.coerceIn(0, 3)
+        val opts = latencies.map { (_, ms) -> StormChoiceOption(title = stringResource(R.string.aud_latency_ms_fmt, ms)) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.aud_latency_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.GraphicEq,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(audioLatency = idx) } },
+            onDismiss = { dlg.showAudioLatencyChoice = false },
+        )
+    }
+
+    if (dlg.showAudioInterpChoice) {
+        val interps = listOf(
+            NativeCore.INTERP_NEAREST to R.string.aud_interp_nearest,
+            NativeCore.INTERP_LINEAR to R.string.aud_interp_linear,
+            NativeCore.INTERP_HERMITE to R.string.aud_interp_hermite,
+        )
+        val selIdx = interps.indexOfFirst { it.first == cfg.audioInterpMode }.coerceAtLeast(0)
+        val opts = interps.map { (_, resId) -> StormChoiceOption(title = stringResource(resId)) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.aud_interp_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Tune,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(audioInterpMode = interps[idx].first) } },
+            onDismiss = { dlg.showAudioInterpChoice = false },
+        )
+    }
+
+    if (dlg.showAudioHighpassChoice) {
+        val hps = listOf(
+            NativeCore.HIGHPASS_OFF to R.string.off_label,
+            NativeCore.HIGHPASS_ACCURATE to R.string.aud_hp_accurate,
+            NativeCore.HIGHPASS_REMOVE_DC to R.string.aud_hp_dc,
+        )
+        val selIdx = hps.indexOfFirst { it.first == cfg.audioHighpassMode }.coerceAtLeast(0)
+        val opts = hps.map { (_, resId) -> StormChoiceOption(title = stringResource(resId)) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.aud_highpass),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.GraphicEq,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(audioHighpassMode = hps[idx].first) } },
+            onDismiss = { dlg.showAudioHighpassChoice = false },
+        )
+    }
+
+    if (dlg.showAyStereoChoice) {
+        val stereos = listOf(
+            NativeCore.AY_STEREO_ABC to "ABC Stereo",
+            NativeCore.AY_STEREO_ACB to "ACB Stereo",
+            NativeCore.AY_STEREO_MONO to stringResource(R.string.ay_stereo_mono),
+        )
+        val selIdx = stereos.indexOfFirst { it.first == cfg.ayStereoMode }.coerceAtLeast(0)
+        val opts = stereos.map { (_, label) -> StormChoiceOption(title = label) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.opt_ay_stereo),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Tune,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(ayStereoMode = stereos[idx].first) } },
+            onDismiss = { dlg.showAyStereoChoice = false },
+        )
+    }
+
+    if (dlg.showPeriodicSaveChoice) {
+        val intervalsSec = listOf(0, 60, 120, 300, 600)
+        val selIdx = intervalsSec.indexOf(cfg.autoSaveIntervalSec).let { if (it >= 0) it else 1 }
+        val opts = intervalsSec.map { sec ->
+            StormChoiceOption(
+                title = if (sec == 0) stringResource(R.string.off_label) else stringResource(R.string.save_periodic_min_fmt, sec / 60),
+            )
+        }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.save_periodic_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Save,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(autoSaveIntervalSec = intervalsSec[idx]) } },
+            onDismiss = { dlg.showPeriodicSaveChoice = false },
+        )
+    }
+
+    if (dlg.showCardStyleChoice) {
+        val styles = listOf(
+            "3d_boxart" to R.string.card_style_3d,
+            "glassmorphism" to R.string.card_style_glass,
+            "flat_minimal" to R.string.card_style_minimal,
+        )
+        val selIdx = styles.indexOfFirst { it.first == AppThemeManager.cardStyleState.value }.coerceAtLeast(0)
+        val opts = styles.map { (_, resId) -> StormChoiceOption(title = stringResource(resId)) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.card_style_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Palette,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = styles.getOrElse(idx) { styles.first() }.first
+                AppThemeManager.updateCardStyle(context, chosen)
+                SpectrumPrefs.updateCoreConfig { it.copy(cardStyle = chosen) }
+            },
+            onDismiss = { dlg.showCardStyleChoice = false },
+        )
+    }
+
+    if (dlg.showDisplayNameChoice) {
+        val selIdx = cfg.romDisplayNameMode.coerceIn(0, 1)
+        val opts = listOf(
+            StormChoiceOption(title = stringResource(R.string.display_name_file)),
+            StormChoiceOption(title = stringResource(R.string.display_name_header)),
+        )
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.display_name_mode),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Folder,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(romDisplayNameMode = idx) } },
+            onDismiss = { dlg.showDisplayNameChoice = false },
+        )
+    }
+
+    if (dlg.showThemeChoice) {
+        val themes = Theme.entries
+        val selIdx = themes.indexOf(AppThemeManager.themeState.value).coerceAtLeast(0)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.theme_section),
+            subtitle = themeOptionLabel(AppThemeManager.themeState.value),
+            icon = Icons.Filled.Palette,
+            options = themes.map { t ->
+                StormChoiceOption(
+                    title = t.displayName,
+                    subtitle = t.localizedSubtitle(),
+                )
+            },
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                themes.getOrNull(idx)?.let { AppThemeManager.updateTheme(context, it) }
+            },
+            onDismiss = { dlg.showThemeChoice = false },
+        )
+    }
+
+    if (dlg.showAccentChoice) {
+        val selIdx = ACCENT_PRESETS.indexOfFirst { it.key == AppThemeManager.accentColorState.value }.coerceAtLeast(0)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.accent_section),
+            subtitle = ACCENT_PRESETS[selIdx].localizedLabel(),
+            icon = Icons.Filled.Palette,
+            options = ACCENT_PRESETS.map { preset ->
+                StormChoiceOption(
+                    title = preset.localizedLabel(),
+                    swatchColor = preset.previewColor,
+                )
+            },
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                ACCENT_PRESETS.getOrNull(idx)?.let { preset ->
+                    AppThemeManager.updateAccent(context, preset.key)
+                    SpectrumPrefs.updateCoreConfig { it.copy(accentColorKey = preset.key) }
+                }
+            },
+            onDismiss = { dlg.showAccentChoice = false },
+        )
+    }
+
+    if (dlg.showLanguageChoice) {
+        val langs = listOf(
+            "system" to "\uD83C\uDF10 ${stringResource(R.string.lang_system)}",
+            "en" to "\uD83C\uDDFA\uD83C\uDDF8 English",
+            "ru" to "\uD83C\uDDF7\uD83C\uDDFA \u0420\u0443\u0441\u0441\u043a\u0438\u0439",
+            "de" to "\uD83C\uDDE9\uD83C\uDDEA Deutsch",
+            "fr" to "\uD83C\uDDEB\uD83C\uDDF7 Fran\u00e7ais",
+            "es" to "\uD83C\uDDEA\uD83C\uDDF8 Espa\u00f1ol",
+            "it" to "\uD83C\uDDEE\uD83C\uDDF9 Italiano",
+            "pt-BR" to "\uD83C\uDDE7\uD83C\uDDF7 Portugu\u00eas (BR)",
+            "ja" to "\uD83C\uDDEF\uD83C\uDDF5 \u65e5\u672c\u8a9e",
+            "zh-Hans" to "\uD83C\uDDE8\uD83C\uDDF3 \u7b80\u4f53\u4e2d\u6587",
+            "ko" to "\uD83C\uDDF0\uD83C\uDDF7 \ud55c\uad6d\uc5b4",
+            "hi" to "\uD83C\uDDEE\uD83C\uDDF3 \u0939\u093f\u0928\u094d\u0926\u0940",
+        )
+        val selIdx = langs.indexOfFirst { it.first == cfg.appLanguage }.coerceAtLeast(0)
+        val opts = langs.map { (_, label) -> StormChoiceOption(title = label) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.language_section),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Language,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val tag = langs.getOrElse(idx) { langs.first() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(appLanguage = tag) }
+                SpectrumPrefs.applyAppLanguage(tag)
+            },
+            onDismiss = { dlg.showLanguageChoice = false },
+        )
+    }
+
+    if (dlg.showOrientationChoice) {
+        val optsList = listOf(
+            AppOrientation.AUTO to R.string.app_orientation_auto,
+            AppOrientation.PORTRAIT to R.string.app_orientation_portrait,
+            AppOrientation.LANDSCAPE to R.string.app_orientation_landscape,
+        )
+        val cur = AppOrientation.fromPrefValue(cfg.appOrientation)
+        val selIdx = optsList.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+        val opts = optsList.map { (_, resId) -> StormChoiceOption(title = stringResource(resId)) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.orientation_section),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.AspectRatio,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                optsList.getOrNull(idx)?.first?.let { AppOrientationManager.applyAll(it) }
+            },
+            onDismiss = { dlg.showOrientationChoice = false },
+        )
+    }
+
+    if (dlg.showUpdateChannelChoice) {
+        val selIdx = if (cfg.updateChannel == "beta") 1 else 0
+        val opts = listOf(
+            StormChoiceOption(title = stringResource(R.string.update_channel_stable)),
+            StormChoiceOption(title = stringResource(R.string.update_channel_beta)),
+        )
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.update_channel_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.SystemUpdate,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val ch = if (idx == 1) "beta" else "stable"
+                SpectrumPrefs.updateCoreConfig { it.copy(updateChannel = ch) }
+            },
+            onDismiss = { dlg.showUpdateChannelChoice = false },
+        )
+    }
+
+    if (dlg.showUpdateSourceChoice) {
+        val sources = listOf(
+            "auto" to stringResource(R.string.update_source_auto),
+            "storm" to "STORM GAMES WORLD",
+            "github" to stringResource(R.string.update_source_github),
+        )
+        val selIdx = sources.indexOfFirst { it.first == cfg.updateSourcePref }.coerceAtLeast(0)
+        val opts = sources.map { (_, label) -> StormChoiceOption(title = label) }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.update_source_default),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.SystemUpdate,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = sources.getOrElse(idx) { sources.first() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(updateSourcePref = chosen) }
+            },
+            onDismiss = { dlg.showUpdateSourceChoice = false },
+        )
+    }
+
+    if (dlg.showResetAllConfirm) {
+        StormDsDialogScaffold(
+            onDismiss = { dlg.showResetAllConfirm = false },
+            title = stringResource(R.string.reset_all_settings),
+            icon = Icons.Filled.RestartAlt,
+            iconTint = colors.red,
+            maxWidth = 420.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.reset_all_settings_confirm),
+                    color = colors.text2,
+                    fontSize = 13.5.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                            .clickable { dlg.showResetAllConfirm = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.cancel), color = colors.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.red)
+                            .clickable {
+                                SpectrumPrefs.resetAllSettings(context)
+                                AppThemeManager.updateTheme(context, Theme.MIDNIGHT)
+                                AppThemeManager.updateAccent(context, AppThemeManager.DEFAULT_ACCENT_KEY)
+                                AppThemeManager.updateCardStyle(context, "3d_boxart")
+                                dlg.showResetAllConfirm = false
+                                Toast.makeText(context, context.getString(R.string.reset_all_done), Toast.LENGTH_SHORT).show()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.confirm), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (dlg.showLicensesDialog) {
+        val onAccent = if (colors.green.luminance() > 0.5f) Color(0xFF0A0A0F) else Color.White
+        StormDsDialogScaffold(
+            onDismiss = { dlg.showLicensesDialog = false },
+            title = stringResource(R.string.about_third_party_licenses),
+            subtitle = "STORM SPECTRUM $cleanAppVer",
+            icon = Icons.Filled.Info,
+            maxWidth = 620.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                listOf(
+                    "STORM-Compiler Z80 / Z80N" to "Proprietary STORM TEAM C++20 JIT and hardware timing engine for Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81",
+                    "Sinclair QL / SAM Coupe / Jupiter Ace" to "Integrated Motorola 68008, Z80B, and Z80A Forth system cores",
+                    "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate PSG and DAC synthesis",
+                    "rcheevos" to "MIT License - RetroAchievements client runtime",
+                    "Oboe" to "Apache License 2.0 - Google low-latency Android audio",
+                    "librashader" to "MPL-2.0 / GPL-3.0 - RetroArch .slangp shader pipeline",
+                    "Coil" to "Apache License 2.0 - Kotlin-first image loading",
+                    "Jetpack Compose" to "Apache License 2.0 - Android declarative UI",
+                ).forEach { (title, licenseText) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(11.dp))
+                            .padding(12.dp),
+                    ) {
+                        Text(title, color = colors.text, fontFamily = SpaceGrotesk, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(3.dp))
+                        Text(licenseText, color = colors.text2, fontFamily = Manrope, fontSize = 12.sp)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(colors.green)
+                        .clickable {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/ReiKatari/STORM_SPECTRUM/blob/main/THIRD_PARTY_LICENSES.md"),
+                                    ),
+                                )
+                            }
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.about_github_title),
+                        color = onAccent,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridSelectChip(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = watermelon
+    val shape = RoundedCornerShape(11.dp)
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) colors.green else colors.surface2)
-            .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(9.dp))
+            .clip(shape)
+            .background(if (selected) colors.greenDim else colors.surface3)
+            .border(1.5.dp, if (selected) colors.green else colors.line, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            color = if (selected) colors.onAccent else colors.text2,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = if (selected) colors.green else colors.text,
+            fontFamily = SpaceGrotesk,
+            fontSize = 12.5.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-private fun SettingsSwitchRow(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-    ) {
-        Text(title, color = watermelon.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        WatermelonSwitch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
+private fun themeOptionLabel(theme: Theme): String = "${theme.displayName} - ${theme.localizedSubtitle()}"
 
 @Composable
-private fun SettingsNavRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
+private fun SettingsSearchModalDialog(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    entries: List<SettingsSearchEntry>,
+    onSelectEntry: (SettingsSearchEntry) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val colors = watermelon
-    WatermelonCard {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(14.dp),
-        ) {
-            Icon(icon, contentDescription = null, tint = colors.green, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = colors.text, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(subtitle, color = colors.text2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val focusRequester = remember { FocusRequester() }
+    val trimmed = query.trim()
+    val filtered = remember(trimmed, entries) {
+        if (trimmed.isEmpty()) {
+            entries
+        } else {
+            entries.filter {
+                it.title.contains(trimmed, ignoreCase = true) ||
+                    it.categoryTitle.contains(trimmed, ignoreCase = true)
             }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.text2, modifier = Modifier.size(18.dp))
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    StormDsDialogScaffold(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.settings_search_title),
+        subtitle = stringResource(R.string.settings_search_results_count, filtered.size),
+        icon = Icons.Filled.Search,
+        maxWidth = 760.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surface2)
+                    .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = colors.green,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.settings_search_title),
+                            color = colors.text3,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = colors.text,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        cursorBrush = SolidColor(colors.green),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.clear),
+                        tint = colors.text2,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { onQueryChange("") },
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                filtered.forEach { entry ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                            .clickable { onSelectEntry(entry) }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                    ) {
+                        Icon(
+                            imageVector = entry.icon,
+                            contentDescription = null,
+                            tint = colors.green,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.title,
+                                color = colors.text,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = entry.categoryTitle,
+                                color = colors.text2,
+                                fontFamily = Manrope,
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_roms_found),
+                        color = colors.text3,
+                        fontFamily = Manrope,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun VolumeSliderLine(
-    label: String,
-    value: Float,
-    onChange: (Float) -> Unit,
-) {
-    val colors = watermelon
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text(label, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Text("${(value * 100).toInt()}%", color = colors.green, fontFamily = WatermelonMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-        Slider(
-            value = value.coerceIn(0f, 1.5f),
-            onValueChange = onChange,
-            valueRange = 0f..1.5f,
-            colors = SliderDefaults.colors(thumbColor = colors.green, activeTrackColor = colors.green),
-        )
+private fun formatSafFolderLabel(
+    rawUri: String,
+    internalStorageLabel: String,
+    sdStorageLabel: String,
+): Pair<String, String> {
+    val decoded = runCatching { Uri.decode(rawUri) }.getOrDefault(rawUri)
+    val treePart = decoded.substringAfter("/tree/", "")
+    if (treePart.isBlank()) {
+        val fallback = decoded.substringAfterLast('/').ifBlank { decoded }
+        return fallback to rawUri
     }
+    val volume = treePart.substringBefore(':', "")
+    val relPath = treePart.substringAfter(':', "").trim('/')
+    val storageLabel = if (volume.equals("primary", ignoreCase = true) || volume.isEmpty()) {
+        internalStorageLabel
+    } else {
+        "$sdStorageLabel ($volume)"
+    }
+    val folderName = relPath.substringAfterLast('/').ifBlank { storageLabel }
+    val subtitle = if (relPath.isNotBlank()) "$storageLabel / $relPath" else storageLabel
+    return folderName to subtitle
 }

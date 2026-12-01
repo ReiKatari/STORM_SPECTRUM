@@ -51,6 +51,7 @@ import com.stormspectrum.emulator.data.RomRepository
 import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.CheatItem
+import com.stormspectrum.emulator.model.PerGameSpectrumConfig
 import com.stormspectrum.emulator.model.PhysicalAction
 import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.model.SpectrumSystem
@@ -64,9 +65,15 @@ import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinOverlayView
 import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinPickerDialog
 import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import com.stormspectrum.emulator.ui.emulator.skin.computeGameViewportRect
+import com.stormspectrum.emulator.ui.ra.RaActiveLeaderboardData
+import com.stormspectrum.emulator.ui.ra.RaChallengeOverlayStrip
+import com.stormspectrum.emulator.ui.ra.RaLeaderboardTrackerPill
+import com.stormspectrum.emulator.ui.ra.RaMeasuredProgress
 import com.stormspectrum.emulator.ui.ra.RaStartupSessionBanner
+import com.stormspectrum.emulator.ui.ra.RaSwitchToHardcoreConfirmDialog
 import com.stormspectrum.emulator.ui.ra.RaUnlockToastCard
 import com.stormspectrum.emulator.ui.ra.RaUnlockToastData
+import com.stormspectrum.emulator.ui.ra.RetroAchievementsAccountDialog
 import com.stormspectrum.emulator.ui.settings.SettingsActivity
 import com.stormspectrum.emulator.ui.splash.Console3DBootScreen
 import com.stormspectrum.emulator.ui.theme.AppOrientationManager
@@ -135,6 +142,11 @@ class EmulatorActivity : AppCompatActivity() {
     private val raSessionState = mutableStateOf<RaGameSession?>(null)
     private val raUnlockToastState = mutableStateOf<RaUnlockToastData?>(null)
     private val showStartupRaBannerState = mutableStateOf(false)
+    private val raPrimedIdsState = mutableStateOf<Set<Int>>(emptySet())
+    private val raMeasuredState = mutableStateOf<Map<Int, RaMeasuredProgress>>(emptyMap())
+    private val raActiveLbState = mutableStateOf<RaActiveLeaderboardData?>(null)
+    private val showRaLoginDialogState = mutableStateOf(false)
+    private val showHardcoreConfirmState = mutableStateOf(false)
 
     private val coreLock = Any()
     private val runningFlag = AtomicBoolean(false)
@@ -179,8 +191,10 @@ class EmulatorActivity : AppCompatActivity() {
         }
         romEntry = parsed
         activeSystem = romEntry.spectrumSystem
-        activeSubmodel = if (romEntry.submodelOverride != NativeCore.MODEL_AUTO) {
-            romEntry.submodelOverride
+        val perGameInit = SpectrumPrefs.getPerGameConfig(RomRepository.getRomStorageKey(romEntry))
+        val initSubmodel = perGameInit.submodelOverride ?: romEntry.submodelOverride
+        activeSubmodel = if (initSubmodel != NativeCore.MODEL_AUTO) {
+            initSubmodel
         } else {
             val cfg = SpectrumPrefs.coreConfigState.value
             if (cfg.activeSystem == activeSystem.sysId) cfg.activeSubmodel else activeSystem.defaultSubmodel
@@ -379,12 +393,35 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     raUnlockToastState.value?.let { toast ->
                         RaUnlockToastCard(
-                            data = toast,
+                            toast = toast,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .stormTopSystemBarPadding()
                                 .padding(top = 14.dp),
                         )
+                    }
+                    raSessionState.value?.let { sess ->
+                        val primedList = sess.achievements.filter { raPrimedIdsState.value.contains(it.id) }
+                        if (primedList.isNotEmpty() && !isPaused) {
+                            RaChallengeOverlayStrip(
+                                primed = primedList,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .stormHorizontalSafePadding()
+                                    .padding(start = 12.dp, bottom = 14.dp),
+                            )
+                        }
+                    }
+                    raActiveLbState.value?.let { lbData ->
+                        if (!isPaused) {
+                            RaLeaderboardTrackerPill(
+                                lb = lbData,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .stormHorizontalSafePadding()
+                                    .padding(end = 12.dp, bottom = 14.dp),
+                            )
+                        }
                     }
 
                     // Pause Menu
@@ -395,9 +432,13 @@ class EmulatorActivity : AppCompatActivity() {
                             submodel = activeSubmodel,
                             fastForward = isFastForward,
                             keyboardVisible = isKbdVisible,
+                            isVulkanActive = isVulkan,
+                            sessionStartMs = sessionStartMs,
                             compilerStats = compilerStatsState.value,
                             raSession = raSessionState.value,
-                            raHardcore = SpectrumPrefs.isRaHardcore(),
+                            raHardcore = SpectrumPrefs.raHardcoreState.value,
+                            raPrimedIds = raPrimedIdsState.value,
+                            raMeasuredMap = raMeasuredState.value,
                             onResume = { togglePause(false) },
                             onReset = { hard ->
                                 synchronized(coreLock) {
@@ -422,6 +463,15 @@ class EmulatorActivity : AppCompatActivity() {
                             },
                             onOpenSettings = {
                                 startActivity(Intent(this@EmulatorActivity, SettingsActivity::class.java))
+                            },
+                            onOpenRaLogin = { showRaLoginDialogState.value = true },
+                            onToggleHardcoreMode = { wantHardcore ->
+                                if (wantHardcore) {
+                                    showHardcoreConfirmState.value = true
+                                } else {
+                                    SpectrumPrefs.setRaHardcore(false)
+                                    applyCheatsToCore(SpectrumPrefs.getCheatsForRom(RomRepository.getRomStorageKey(romEntry)))
+                                }
                             },
                             onSelectSystemAndModel = { sys, sub ->
                                 activeSystem = sys
@@ -517,6 +567,37 @@ class EmulatorActivity : AppCompatActivity() {
                             onFinished = { showBootSplashState.value = false },
                         )
                     }
+
+                    if (showRaLoginDialogState.value) {
+                        RetroAchievementsAccountDialog(
+                            onHardcoreChanged = { wantHc ->
+                                if (wantHc) {
+                                    showHardcoreConfirmState.value = true
+                                } else {
+                                    SpectrumPrefs.setRaHardcore(false)
+                                    applyCheatsToCore(SpectrumPrefs.getCheatsForRom(RomRepository.getRomStorageKey(romEntry)))
+                                }
+                            },
+                            onDismiss = { showRaLoginDialogState.value = false },
+                        )
+                    }
+
+                    if (showHardcoreConfirmState.value) {
+                        RaSwitchToHardcoreConfirmDialog(
+                            onConfirm = {
+                                SpectrumPrefs.setRaHardcore(true)
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) {
+                                        NativeCore.cheatsClear(corePtr)
+                                        NativeCore.reset(corePtr, true)
+                                    }
+                                }
+                                showHardcoreConfirmState.value = false
+                                togglePause(false)
+                            },
+                            onDismiss = { showHardcoreConfirmState.value = false },
+                        )
+                    }
                 }
             }
         }
@@ -585,32 +666,39 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun applyNativeConfig() {
         val cfg = SpectrumPrefs.coreConfigState.value
-        val vol = if (cfg.audioMuted) 0f else cfg.masterVolume
+        val perGame = if (::romEntry.isInitialized) {
+            SpectrumPrefs.getPerGameConfig(RomRepository.getRomStorageKey(romEntry))
+        } else {
+            PerGameSpectrumConfig()
+        }
+        val effectiveMuted = perGame.audioMuted ?: cfg.audioMuted
+        val effectiveMasterVol = perGame.masterVolume ?: cfg.masterVolume
+        val vol = if (effectiveMuted) 0f else effectiveMasterVol
         synchronized(coreLock) {
             if (corePtr == 0L) return
             NativeCore.setConfig(
                 corePtr,
                 activeSystem.sysId,
                 activeSubmodel,
-                cfg.jitMode,
-                cfg.cpuTurboMhz,
-                cfg.joystickType,
-                cfg.borderMode,
-                cfg.paletteMode,
-                cfg.videoFilter,
-                if (cfg.ayEnabled) 1 else 0,
-                cfg.ayStereoMode,
-                if (cfg.turbosoundEnabled) 1 else 0,
-                if (cfg.covoxEnabled) 1 else 0,
+                perGame.jitMode ?: cfg.jitMode,
+                perGame.cpuTurboMhz ?: cfg.cpuTurboMhz,
+                perGame.joystickType ?: cfg.joystickType,
+                perGame.borderMode ?: cfg.borderMode,
+                perGame.paletteMode ?: cfg.paletteMode,
+                perGame.videoFilter ?: cfg.videoFilter,
+                if (perGame.ayEnabled ?: cfg.ayEnabled) 1 else 0,
+                perGame.ayStereoMode ?: cfg.ayStereoMode,
+                if (perGame.turbosoundEnabled ?: cfg.turbosoundEnabled) 1 else 0,
+                if (perGame.covoxEnabled ?: cfg.covoxEnabled) 1 else 0,
                 cfg.audioHighpassMode,
                 cfg.audioInterpMode,
                 cfg.beeperVolume,
                 cfg.ayVolume,
                 vol,
                 if (cfg.dynamicRateControl) 1 else 0,
-                if (cfg.tapeFastLoad) 1 else 0,
-                cfg.runAheadFrames,
-                if (cfg.rewindEnabled) 1 else 0,
+                if (perGame.tapeFastLoad ?: cfg.tapeFastLoad) 1 else 0,
+                perGame.runAheadFrames ?: cfg.runAheadFrames,
+                if (perGame.rewindEnabled ?: cfg.rewindEnabled) 1 else 0,
                 cfg.biosDir,
             )
         }

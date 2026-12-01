@@ -7,17 +7,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,11 +58,19 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.stormspectrum.emulator.BuildConfig
 import com.stormspectrum.emulator.R
-import com.stormspectrum.emulator.ui.common.StormModalDialog
+import com.stormspectrum.emulator.ui.common.StormBackButtonBottomPadding
+import com.stormspectrum.emulator.ui.common.StormDialogImmersiveEffect
+import com.stormspectrum.emulator.ui.common.StormModalBackBarReservedHeight
+import com.stormspectrum.emulator.ui.common.UnifiedBackButton
+import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
+import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.WatermelonColors
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
@@ -380,9 +391,8 @@ fun StormUpdateDialog(
         parseReleaseNotes(localized)
     }
 
-    StormModalDialog(
-        onDismissRequest = onDismiss,
-        showBottomBackButton = true,
+    UpdateDialogCardShell(
+        onDismiss = onDismiss,
         maxWidth = 560.dp,
     ) {
         Surface(
@@ -804,9 +814,8 @@ fun StormUpdateProgressDialog(
         }
     }
 
-    StormModalDialog(
-        onDismissRequest = onMoveToBackground,
-        showBottomBackButton = true,
+    UpdateDialogCardShell(
+        onDismiss = onMoveToBackground,
         maxWidth = 520.dp,
     ) {
         Surface(
@@ -853,6 +862,22 @@ fun StormUpdateProgressDialog(
                             color = colors.text2,
                             fontFamily = WatermelonMono,
                             fontSize = 11.sp,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(9.dp))
+                            .clickable(onClick = onMoveToBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = colors.text2,
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
@@ -1003,9 +1028,8 @@ fun StormUpdateInfoDialog(
     val isError = mode == StormUpdateInfoMode.ERROR
     val accent = if (isError) colors.red else colors.green
 
-    StormModalDialog(
-        onDismissRequest = onDismiss,
-        showBottomBackButton = true,
+    UpdateDialogCardShell(
+        onDismiss = onDismiss,
         maxWidth = 460.dp,
     ) {
         Surface(
@@ -1039,13 +1063,37 @@ fun StormUpdateInfoDialog(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(if (isError) R.string.update_error_title else R.string.update_up_to_date_title),
-                        color = colors.text,
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(if (isError) R.string.update_error_title else R.string.update_up_to_date_title),
+                            color = colors.text,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "STORM SPECTRUM",
+                            color = colors.text2,
+                            fontFamily = WatermelonMono,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(9.dp))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = colors.text2,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
 
                 if (!isError) {
@@ -1239,6 +1287,71 @@ private fun UpdateSourcePill(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun UpdateDialogCardShell(
+    onDismiss: () -> Unit,
+    maxWidth: Dp = 560.dp,
+    content: @Composable () -> Unit,
+) {
+    val colors = watermelon
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        StormDialogImmersiveEffect()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.80f else 0.62f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .stormTopSystemBarPadding()
+                    .stormHorizontalSafePadding()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = StormModalBackBarReservedHeight,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = maxWidth)
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    content()
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .stormHorizontalSafePadding()
+                    .padding(bottom = StormBackButtonBottomPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                UnifiedBackButton(onClick = onDismiss)
+            }
+        }
     }
 }
 

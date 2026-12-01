@@ -20,13 +20,16 @@ using StormSpectrum.UI.Views.Emulation;
 namespace StormSpectrum.UI.Views.Sections;
 
 /// <summary>
-/// 3D Hardware Chassis Studio displaying all 10 systems and 34 procedural 3D hardware skins
-/// with live SkiaSharp mini-renders.
+/// Full STORM DS Skins &amp; Overlays Studio for all 10 STORM SPECTRUM platforms
+/// and 34 procedural 3D hardware skins with live SkiaSharp mini-renders, night dimming,
+/// keyboard &amp; tape deck overlay toggles, screen geometry presets, and shaders.
 /// </summary>
 public class SkinsGalleryView : Grid
 {
     private readonly WrapPanel _tabsRow;
     private readonly StackPanel _bodyStack;
+    private readonly TextBlock _titleText;
+    private readonly TextBlock _subtitleText;
     private StormSpectrumSystem _selectedSystem = StormSpectrumSystem.ZxSpectrum;
 
     public SkinsGalleryView()
@@ -36,8 +39,10 @@ public class SkinsGalleryView : Grid
 
         var headerCard = new AuroraGlassCard { Padding = new Thickness(16, 12), Margin = new Thickness(0, 0, 0, 10), SpotlightEnabled = true };
         var hStack = new StackPanel { Spacing = 8 };
-        hStack.Children.Add(new TextBlock { Text = SpectrumLoc.T("StudioTitle"), FontSize = 14.5, FontWeight = FontWeight.Bold, Foreground = StormThemeBrushes.Accent });
-        hStack.Children.Add(new TextBlock { Text = SpectrumLoc.T("StudioSubtitle"), FontSize = 11.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap });
+        _titleText = new TextBlock { Text = SpectrumLoc.T("StudioTitle"), FontSize = 14.5, FontWeight = FontWeight.Bold, Foreground = StormThemeBrushes.Accent, TextWrapping = TextWrapping.Wrap };
+        _subtitleText = new TextBlock { Text = SpectrumLoc.T("StudioSubtitle"), FontSize = 11.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
+        hStack.Children.Add(_titleText);
+        hStack.Children.Add(_subtitleText);
 
         _tabsRow = new WrapPanel { Orientation = Orientation.Horizontal };
         hStack.Children.Add(_tabsRow);
@@ -45,17 +50,26 @@ public class SkinsGalleryView : Grid
         Children.Add(headerCard);
 
         var scroll = new ScrollViewer { Padding = new Thickness(0, 0, 12, 0), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        _bodyStack = new StackPanel { Spacing = 12 };
+        _bodyStack = new StackPanel { Spacing = 14 };
         scroll.Content = _bodyStack;
         Children.Add(scroll);
         Grid.SetRow(scroll, 1);
 
-        StormThemeBrushes.BindTheme(this, RefreshAll);
-        RefreshAll();
+        SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(() =>
+        {
+            _titleText.Text = SpectrumLoc.T("StudioTitle");
+            _subtitleText.Text = SpectrumLoc.T("StudioSubtitle");
+            RefreshBody();
+        });
+        StormThemeBrushes.BindTheme(this, RefreshBody);
+        RefreshBody();
     }
 
-    private void RefreshAll()
+    public void RefreshBody()
     {
+        _titleText.Foreground = StormThemeBrushes.Accent;
+        _subtitleText.Foreground = StormThemeBrushes.SecondaryText;
+
         _tabsRow.Children.Clear();
         foreach (var meta in SpectrumSystems.All)
         {
@@ -76,7 +90,7 @@ public class SkinsGalleryView : Grid
             {
                 AuroraTactileFeedbackService.Instance.PlayClick();
                 _selectedSystem = meta.System;
-                RefreshAll();
+                RefreshBody();
             };
             _tabsRow.Children.Add(b);
         }
@@ -86,11 +100,12 @@ public class SkinsGalleryView : Grid
         var currentSkin = s.GetSkinForSystem(_selectedSystem);
         var palettes = SpectrumConsoleSkinRenderer.GetPalettesForSystem(_selectedSystem);
 
+        // 1. 3D Chassis Skin Catalog (all 34 Spectrum 3D skins)
         var skinCard = new AuroraGlassCard { Padding = new Thickness(16), SpotlightEnabled = true };
         var skinStack = new StackPanel { Spacing = 10 };
         skinStack.Children.Add(new TextBlock
         {
-            Text = $"{SpectrumSystems.GetDisplayName(_selectedSystem)} - Select 3D Chassis Skin ({palettes.Count} system + Aurora skins, {SpectrumConsoleSkinRenderer.AllPalettes.Count} total)",
+            Text = SpectrumLoc.Format("StudioPickSkinFmt", $"{SpectrumSystems.GetDisplayName(_selectedSystem)} ({palettes.Count} / {SpectrumConsoleSkinRenderer.AllPalettes.Count})"),
             FontSize = 12,
             FontWeight = FontWeight.Bold,
             Foreground = StormThemeBrushes.Accent
@@ -101,7 +116,7 @@ public class SkinsGalleryView : Grid
         {
             s.SetSkinForSystem(_selectedSystem, SpectrumConsoleSkin.None);
             StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
-            RefreshAll();
+            RefreshBody();
         }));
 
         foreach (var pal in palettes)
@@ -111,39 +126,214 @@ public class SkinsGalleryView : Grid
             {
                 s.SetSkinForSystem(_selectedSystem, pal.Skin);
                 StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
-                RefreshAll();
+                RefreshBody();
             }));
         }
         skinStack.Children.Add(wrap);
 
-        var nightChk = new AuroraNeonCheckBox { Label = "Night Chassis Dimming (reduces outer bezel brightness)", IsChecked = s.SkinNightDimming };
-        nightChk.IsCheckedChanged += (_, v) => { s.SkinNightDimming = v; StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged(); };
+        var nightChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioSkinDimmingLong"), IsChecked = s.SkinNightDimming };
+        nightChk.IsCheckedChanged += (_, v) =>
+        {
+            s.SkinNightDimming = v;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        };
         skinStack.Children.Add(nightChk);
 
         skinCard.Content = skinStack;
         _bodyStack.Children.Add(skinCard);
+
+        // 2. Per-System Overlay, Tape Deck, Keyboard & Screen Geometry Card
+        var prof = s.GetOverlayProfileForSystem(_selectedSystem);
+        var scr = prof.ScreenRect ?? new ScreenRectSettings();
+        prof.ScreenRect = scr;
+
+        var ovCard = new AuroraGlassCard { Padding = new Thickness(16), SpotlightEnabled = true };
+        var ovStack = new StackPanel { Spacing = 8 };
+        ovStack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.Format("StudioOverlayProfileFmt", SpectrumSystems.GetDisplayName(_selectedSystem)),
+            FontSize = 12,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.Accent
+        });
+
+        ovStack.Children.Add(CreateCombo(SpectrumLoc.T("StudioOverlayLayoutLabel"), Enum.GetNames<OverlayBezelStyle>(), (int)prof.OverlayLayout, idx =>
+        {
+            prof.OverlayLayout = (OverlayBezelStyle)idx;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        }));
+
+        ovStack.Children.Add(CreateCombo(SpectrumLoc.T("StudioBtnStyleLabel"), Enum.GetNames<OverlayButtonStyle>(), (int)prof.ButtonStyle, idx =>
+        {
+            prof.ButtonStyle = (OverlayButtonStyle)idx;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        }));
+
+        ovStack.Children.Add(CreateCombo(SpectrumLoc.T("SystemLcdFilterLabel"),
+        [
+            SpectrumLoc.T("FilterNearest"),
+            SpectrumLoc.T("FilterBilinear"),
+            SpectrumLoc.T("FilterLcdGrid"),
+            SpectrumLoc.T("FilterRgbSubpixel"),
+            SpectrumLoc.T("FilterXbrzLite"),
+            SpectrumLoc.T("FilterCrtScanlines"),
+            SpectrumLoc.T("FilterSharpBilinear"),
+            SpectrumLoc.T("FilterFsr1"),
+            SpectrumLoc.T("FilterFsr3")
+        ], (int)prof.LcdFilter, idx =>
+        {
+            prof.LcdFilter = (StormVideoFilter)idx;
+            s.VideoFilter = prof.LcdFilter;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        }));
+
+        ovStack.Children.Add(CreateSlider(SpectrumLoc.T("StudioOverlayOpacityLabel"), 0.15, 1.0, prof.Opacity, "", v =>
+        {
+            prof.Opacity = (float)v;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        }));
+
+        var tapeChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioShowTapeDeckChk"), IsChecked = prof.ShowTapeDeckOverlay };
+        tapeChk.IsCheckedChanged += (_, v) =>
+        {
+            prof.ShowTapeDeckOverlay = v;
+            s.TapeDeckOverlayVisible = v;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        };
+        ovStack.Children.Add(tapeChk);
+
+        var vkbChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioShowVirtualKeyboardChk"), IsChecked = prof.ShowVirtualKeyboard };
+        vkbChk.IsCheckedChanged += (_, v) =>
+        {
+            prof.ShowVirtualKeyboard = v;
+            s.VirtualKeyboardVisible = v;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        };
+        ovStack.Children.Add(vkbChk);
+
+        var deckChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioShowButtonsChk"), IsChecked = prof.ShowControlsDeck };
+        deckChk.IsCheckedChanged += (_, v) =>
+        {
+            prof.ShowControlsDeck = v;
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        };
+        ovStack.Children.Add(deckChk);
+
+        ovCard.Content = ovStack;
+        _bodyStack.Children.Add(ovCard);
+
+        // 3. Per-System Screen Presets & Geometry
+        var screenCard = new AuroraGlassCard { Padding = new Thickness(16), SpotlightEnabled = true };
+        var screenStack = new StackPanel { Spacing = 8 };
+        screenStack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.Format("StudioScreenShaderHdrFmt", SpectrumSystems.GetShortName(_selectedSystem)),
+            FontSize = 12,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.Accent
+        });
+
+        var presetRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
+        (int Id, string Label)[] screenPresets =
+        [
+            (0, SpectrumLoc.T("StudioPresetInsideSkin")),
+            (1, SpectrumLoc.T("StudioPresetMaxAspect")),
+            (2, SpectrumLoc.T("StudioPresetFullscreen")),
+            (3, SpectrumLoc.T("StudioPresetPixelPerfect"))
+        ];
+        foreach (var pr in screenPresets)
+        {
+            bool activePreset = !scr.UseCustom && scr.ScreenPreset == pr.Id;
+            var pBtn = new AuroraVolumetricButton { IsHero = activePreset, Height = 30, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(12, 0) };
+            pBtn.Content = new TextBlock
+            {
+                Text = pr.Label,
+                FontSize = 11,
+                FontWeight = activePreset ? FontWeight.Bold : FontWeight.SemiBold,
+                Foreground = activePreset ? Brushes.White : StormThemeBrushes.PrimaryText,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            pBtn.Click += (_, _) =>
+            {
+                scr.UseCustom = false;
+                scr.ScreenPreset = pr.Id;
+                StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+                RefreshBody();
+            };
+            presetRow.Children.Add(pBtn);
+        }
+        screenStack.Children.Add(presetRow);
+
+        var hideSkinFs = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioAutoHideSkinFs"), IsChecked = scr.HideSkinInFullscreen };
+        hideSkinFs.IsCheckedChanged += (_, v) => { scr.HideSkinInFullscreen = v; StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged(); };
+        screenStack.Children.Add(hideSkinFs);
+
+        var customCheck = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioCustomRectChk"), IsChecked = scr.UseCustom };
+        customCheck.IsCheckedChanged += (_, v) => { scr.UseCustom = v; if (v) scr.ScreenPreset = 4; StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged(); };
+        screenStack.Children.Add(customCheck);
+
+        screenStack.Children.Add(CreateSlider(SpectrumLoc.T("StudioScreenW"), 25, 100, Math.Round(scr.WidthFraction * 100), "%", v =>
+        {
+            scr.UseCustom = true;
+            scr.WidthFraction = (float)(v / 100.0);
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        }));
+        screenStack.Children.Add(CreateSlider(SpectrumLoc.T("StudioScreenH"), 20, 100, Math.Round(scr.HeightFraction * 100), "%", v =>
+        {
+            scr.UseCustom = true;
+            scr.HeightFraction = (float)(v / 100.0);
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+        }));
+
+        var resetBtn = new AuroraVolumetricButton { Height = 32, Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
+        resetBtn.Content = new TextBlock { Text = SpectrumLoc.T("StudioResetGeoBtn"), FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        resetBtn.Click += (_, _) =>
+        {
+            prof.ScreenRect = new ScreenRectSettings();
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+            RefreshBody();
+        };
+        screenStack.Children.Add(resetBtn);
+
+        screenCard.Content = screenStack;
+        _bodyStack.Children.Add(screenCard);
     }
 
     private static Border CreateSkinTile(SpectrumSkinPalette pal, bool active, Action onSelect)
     {
-        var thumb = SpectrumConsoleSkinRenderer.RenderMiniThumbnail(pal, 152, 94);
+        var thumb = SpectrumConsoleSkinRenderer.RenderMiniThumbnail(pal, 158, 102);
         var tile = new Border
         {
-            Width = 172,
-            Margin = new Thickness(0, 0, 8, 8),
+            Width = 176,
+            Margin = new Thickness(0, 0, 10, 10),
             Padding = new Thickness(8),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(12),
             Background = active ? StormThemeBrushes.HoverSurface : StormThemeBrushes.RowSurface,
             BorderBrush = active ? StormThemeBrushes.Accent : StormThemeBrushes.SubtleBorder,
             BorderThickness = new Thickness(active ? 2 : 1),
             Cursor = new Cursor(StandardCursorType.Hand),
             Child = new StackPanel
             {
-                Spacing = 5,
+                Spacing = 6,
                 Children =
                 {
-                    new Image { Source = thumb, Width = 152, Height = 94, Stretch = Stretch.Uniform },
-                    new TextBlock { Text = pal.DisplayName, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText, TextTrimming = TextTrimming.CharacterEllipsis }
+                    new Border
+                    {
+                        Width = 158,
+                        Height = 102,
+                        CornerRadius = new CornerRadius(8),
+                        ClipToBounds = true,
+                        Child = new Image { Source = thumb, Width = 158, Height = 102, Stretch = Stretch.UniformToFill }
+                    },
+                    new TextBlock
+                    {
+                        Text = pal.Skin == SpectrumConsoleSkin.None ? SpectrumLoc.T("SkinNoneLabel") : pal.DisplayName,
+                        FontSize = 11.5,
+                        FontWeight = active ? FontWeight.Bold : FontWeight.SemiBold,
+                        Foreground = StormThemeBrushes.PrimaryText,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    }
                 }
             }
         };
@@ -153,5 +343,32 @@ public class SkinsGalleryView : Grid
             onSelect();
         };
         return tile;
+    }
+
+    private static Grid CreateCombo(string label, string[] options, int selectedIdx, Action<int> onChanged)
+    {
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,220"), Margin = new Thickness(0, 2) };
+        g.Children.Add(new TextBlock { Text = label, FontSize = 11.5, Foreground = StormThemeBrushes.BodyText, VerticalAlignment = VerticalAlignment.Center });
+        var combo = new ComboBox { ItemsSource = options, SelectedIndex = Math.Clamp(selectedIdx, 0, Math.Max(0, options.Length - 1)), HorizontalAlignment = HorizontalAlignment.Stretch };
+        combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) onChanged(combo.SelectedIndex); };
+        g.Children.Add(combo);
+        Grid.SetColumn(combo, 1);
+        return g;
+    }
+
+    private static Grid CreateSlider(string label, double min, double max, double val, string unit, Action<double> onChanged)
+    {
+        var g = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto"), Margin = new Thickness(0, 2) };
+        var lbl = new TextBlock { Text = $"{label} {val:0.00} {unit}".Trim(), FontSize = 11, Foreground = StormThemeBrushes.BodyText };
+        g.Children.Add(lbl);
+        var sld = new AuroraVolumetricSlider { Minimum = min, Maximum = max, Value = Math.Clamp(val, min, max), Height = 22 };
+        sld.ValueChanged += (_, v) =>
+        {
+            lbl.Text = $"{label} {v:0.00} {unit}".Trim();
+            onChanged(v);
+        };
+        g.Children.Add(sld);
+        Grid.SetRow(sld, 1);
+        return g;
     }
 }

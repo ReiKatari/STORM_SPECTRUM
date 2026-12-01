@@ -7,11 +7,14 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Storm.AuroraFluid.Kit.Icons;
 using Storm.AuroraFluid.Kit.Services;
 using Storm.AuroraFluid.Kit.Themes;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Models;
+using StormSpectrum.Core.Native;
+using StormSpectrum.Core.Systems;
 using StormSpectrum.UI.Common;
 
 namespace StormSpectrum.UI.Views.TitleBar;
@@ -30,8 +33,11 @@ public class CustomTitleBar : Grid
     private readonly Button _minBtn;
     private readonly Button _maxBtn;
     private readonly Button _closeBtn;
+    private readonly AuroraVectorIcon _minIcon;
     private readonly AuroraVectorIcon _maxIcon;
     private readonly AuroraVectorIcon _closeIcon;
+    private bool _isCloseHovered;
+    private bool _isIdleReady = true;
     private long _lastFpsPostTickMs;
 
     public CustomTitleBar(Window? hostWindow = null)
@@ -40,52 +46,133 @@ public class CustomTitleBar : Grid
         Height = 42;
         Background = Brushes.Transparent;
         VerticalAlignment = VerticalAlignment.Top;
+
         ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto");
 
         var titleStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(14, 0, 16, 0),
+            Margin = new Thickness(14, 0, 14, 0),
             Spacing = 6
         };
-        titleStack.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.ShaderPrism, Size = 18, VerticalAlignment = VerticalAlignment.Center });
-        _titleBrand = new TextBlock { Text = "STORM SPECTRUM", FontSize = 13, FontWeight = FontWeight.Bold, Foreground = StormThemeBrushes.Accent, VerticalAlignment = VerticalAlignment.Center };
-        _versionLabel = new TextBlock { Text = SpectrumLoc.AppVersion, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.SecondaryText, VerticalAlignment = VerticalAlignment.Center };
+
+        titleStack.Children.Add(new AuroraVectorIcon
+        {
+            Kind = AuroraIconKind.LibraryGrid,
+            Size = 18,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        _titleBrand = new TextBlock
+        {
+            Text = "STORM SPECTRUM",
+            FontSize = 13,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.Accent,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        _versionLabel = new TextBlock
+        {
+            Text = SpectrumLoc.AppVersion,
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = StormThemeBrushes.SecondaryText,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
         titleStack.Children.Add(_titleBrand);
         titleStack.Children.Add(_versionLabel);
         SetColumn(titleStack, 0);
         Children.Add(titleStack);
 
-        var badgesStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 8 };
-        _coreText = new TextBlock { Text = "STORM-Compiler x64", FontSize = 10.5, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
-        _corePill = CreatePill(AuroraIconKind.SoftwareCpu, _coreText, Color.Parse("#10B981"));
+        // 3 STORM DS Status Pills: Core/STORM-Compiler, FPS, Theme Cycle
+        var badgesStack = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 8
+        };
+
+        _coreText = new TextBlock
+        {
+            Text = FormatCoreCompilerText(null),
+            FontSize = 10.5,
+            FontWeight = FontWeight.Medium,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _corePill = CreateCustomPill(AuroraIconKind.SoftwareCpu, _coreText, Color.Parse("#10B981"));
         badgesStack.Children.Add(_corePill);
 
-        _fpsText = new TextBlock { Text = SpectrumLoc.T("StatusReady"), FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        _fpsPill = CreatePill(AuroraIconKind.SpeedGauge, _fpsText, Color.Parse("#06B6D4"));
+        _fpsText = new TextBlock
+        {
+            Text = SpectrumLoc.T("StatusReady"),
+            FontSize = 10.5,
+            FontWeight = FontWeight.Medium,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _fpsPill = CreateCustomPill(AuroraIconKind.SpeedGauge, _fpsText, Color.Parse("#06B6D4"));
         badgesStack.Children.Add(_fpsPill);
 
-        _themeLabelText = new TextBlock { Text = AuroraThemeManager.Instance.CurrentTheme.DisplayName, FontSize = 10.5, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
-        _themePill = CreatePill(AuroraIconKind.ThemePalette, _themeLabelText, Color.Parse("#8B5CF6"));
+        _themeLabelText = new TextBlock
+        {
+            Text = AuroraThemeManager.Instance.CurrentTheme.DisplayName,
+            FontSize = 10.5,
+            FontWeight = FontWeight.Medium,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _themePill = CreateCustomPill(AuroraIconKind.ThemePalette, _themeLabelText, Color.Parse("#A855F7"));
+        _themePill.Tag = "Interactive";
         _themePill.Cursor = new Cursor(StandardCursorType.Hand);
-        _themePill.PointerPressed += (_, e) => { e.Handled = true; AuroraTactileFeedbackService.Instance.PlayClick(); CycleTheme(); };
+        _themePill.PointerPressed += (_, e) =>
+        {
+            e.Handled = true;
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            CycleTheme();
+        };
         badgesStack.Children.Add(_themePill);
 
         SetColumn(badgesStack, 1);
         Children.Add(badgesStack);
 
-        var winControls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Stretch };
-        (_minBtn, _) = CreateWinBtn(AuroraIconKind.WindowMinimize, () =>
+        var dragArea = new Border
+        {
+            Background = Brushes.Transparent,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        SetColumn(dragArea, 2);
+        Children.Add(dragArea);
+
+        var winControls = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+
+        (_minBtn, _minIcon) = CreateWindowControlButton(AuroraIconKind.WindowMinimize, () =>
         {
             var w = _hostWindow ?? VisualRoot as Window;
             if (w != null) w.WindowState = WindowState.Minimized;
         }, false);
-        (_maxBtn, _maxIcon) = CreateWinBtn(AuroraIconKind.WindowMaximize, ToggleMaximize, false);
-        (_closeBtn, _closeIcon) = CreateWinBtn(AuroraIconKind.WindowClose, () => (_hostWindow ?? VisualRoot as Window)?.Close(), true);
+        (_maxBtn, _maxIcon) = CreateWindowControlButton(AuroraIconKind.WindowMaximize, ToggleMaximize, false);
+        (_closeBtn, _closeIcon) = CreateWindowControlButton(AuroraIconKind.WindowClose, () =>
+        {
+            (_hostWindow ?? VisualRoot as Window)?.Close();
+        }, true);
 
-        _closeBtn.PointerEntered += (_, _) => _closeIcon.CustomColorOverride = Brushes.White;
-        _closeBtn.PointerExited += (_, _) => _closeIcon.CustomColorOverride = null;
+        _closeBtn.PointerEntered += (_, _) =>
+        {
+            _isCloseHovered = true;
+            _closeIcon.CustomColorOverride = Brushes.White;
+        };
+        _closeBtn.PointerExited += (_, _) =>
+        {
+            _isCloseHovered = false;
+            _closeIcon.CustomColorOverride = null;
+        };
 
         winControls.Children.Add(_minBtn);
         winControls.Children.Add(_maxBtn);
@@ -93,29 +180,216 @@ public class CustomTitleBar : Grid
         SetColumn(winControls, 3);
         Children.Add(winControls);
 
-        PointerPressed += (_, e) =>
-        {
-            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-                (_hostWindow ?? VisualRoot as Window)?.BeginMoveDrag(e);
-        };
-        DoubleTapped += (_, _) => ToggleMaximize();
+        PointerPressed += OnTitleBarPointerPressed;
+        DoubleTapped += OnTitleBarDoubleTapped;
 
-        StormThemeBrushes.BindTheme(this, ApplyTheme);
-        SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(() =>
+        AttachedToVisualTree += (_, _) =>
         {
-            if (!StormSpectrumUiState.Instance.IsEmulationActive)
-                _fpsText.Text = SpectrumLoc.T("StatusReady");
-        });
-        StormSpectrumUiState.Instance.Emulator.FrameCompleted += OnFrameCompleted;
-        StormSpectrumUiState.Instance.EmulationStopped += () => Dispatcher.UIThread.Post(() =>
+            AuroraThemeManager.Instance.ThemeChanged -= OnThemeChanged;
+            AuroraThemeManager.Instance.ThemeChanged += OnThemeChanged;
+            SpectrumLoc.LanguageChanged -= OnLanguageChanged;
+            SpectrumLoc.LanguageChanged += OnLanguageChanged;
+            StormSpectrumUiState.Instance.Emulator.FrameCompleted -= OnFrameCompleted;
+            StormSpectrumUiState.Instance.Emulator.FrameCompleted += OnFrameCompleted;
+            StormSpectrumUiState.Instance.EmulationStarted -= OnEmulationStarted;
+            StormSpectrumUiState.Instance.EmulationStarted += OnEmulationStarted;
+            StormSpectrumUiState.Instance.EmulationStopped -= OnEmulationStopped;
+            StormSpectrumUiState.Instance.EmulationStopped += OnEmulationStopped;
+            StormSpectrumUiState.Instance.SettingsSaved -= OnLiveStatusChanged;
+            StormSpectrumUiState.Instance.SettingsSaved += OnLiveStatusChanged;
+            StormSpectrumUiState.Instance.StateChanged -= OnLiveStatusChanged;
+            StormSpectrumUiState.Instance.StateChanged += OnLiveStatusChanged;
+            ApplyTheme(AuroraThemeManager.Instance.CurrentTheme);
+            RefreshEmulationStatus();
+        };
+
+        DetachedFromVisualTree += (_, _) =>
         {
-            _coreText.Text = "STORM-Compiler x64";
-            _fpsText.Text = SpectrumLoc.T("StatusReady");
-        });
+            AuroraThemeManager.Instance.ThemeChanged -= OnThemeChanged;
+            SpectrumLoc.LanguageChanged -= OnLanguageChanged;
+            StormSpectrumUiState.Instance.Emulator.FrameCompleted -= OnFrameCompleted;
+            StormSpectrumUiState.Instance.EmulationStarted -= OnEmulationStarted;
+            StormSpectrumUiState.Instance.EmulationStopped -= OnEmulationStopped;
+            StormSpectrumUiState.Instance.SettingsSaved -= OnLiveStatusChanged;
+            StormSpectrumUiState.Instance.StateChanged -= OnLiveStatusChanged;
+        };
+
+        ApplyTheme(AuroraThemeManager.Instance.CurrentTheme);
+        RefreshEmulationStatus();
     }
 
     public void UpdateMaximizeIcon(bool isMaximized)
-        => _maxIcon.Kind = isMaximized ? AuroraIconKind.WindowRestore : AuroraIconKind.WindowMaximize;
+    {
+        _maxIcon.Kind = isMaximized ? AuroraIconKind.WindowRestore : AuroraIconKind.WindowMaximize;
+    }
+
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (IsInteractiveSource(e.Source as Visual)) return;
+
+        if (e.ClickCount >= 2)
+        {
+            ToggleMaximize();
+            e.Handled = true;
+        }
+        else
+        {
+            (_hostWindow ?? VisualRoot as Window)?.BeginMoveDrag(e);
+        }
+    }
+
+    private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (IsInteractiveSource(e.Source as Visual)) return;
+        ToggleMaximize();
+        e.Handled = true;
+    }
+
+    private bool IsInteractiveSource(Visual? source)
+    {
+        Visual? cur = source;
+        while (cur != null && cur != this)
+        {
+            if (cur is Button) return true;
+            if (cur is Border b && Equals(b.Tag, "Interactive")) return true;
+            cur = cur.GetVisualParent();
+        }
+        return IsDescendantOrSelf(source, _themePill)
+            || IsDescendantOrSelf(source, _minBtn)
+            || IsDescendantOrSelf(source, _maxBtn)
+            || IsDescendantOrSelf(source, _closeBtn);
+    }
+
+    private static bool IsDescendantOrSelf(Visual? node, Visual target)
+    {
+        while (node != null)
+        {
+            if (ReferenceEquals(node, target)) return true;
+            node = node.GetVisualParent();
+        }
+        return false;
+    }
+
+    private void OnLanguageChanged(string _)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_isIdleReady || !StormSpectrumUiState.Instance.IsEmulationActive)
+            {
+                RefreshEmulationStatus();
+            }
+        });
+    }
+
+    private void OnThemeChanged(AuroraThemeDefinition theme)
+    {
+        Dispatcher.UIThread.Post(() => ApplyTheme(theme));
+    }
+
+    private void ApplyTheme(AuroraThemeDefinition theme)
+    {
+        _themeLabelText.Text = theme.DisplayName;
+        _themeLabelText.Foreground = StormThemeBrushes.PrimaryText;
+        _coreText.Foreground = StormThemeBrushes.PrimaryText;
+        _fpsText.Foreground = StormThemeBrushes.PrimaryText;
+        _titleBrand.Foreground = StormThemeBrushes.Accent;
+        _versionLabel.Foreground = StormThemeBrushes.SecondaryText;
+
+        UpdatePillChrome(_corePill, Color.Parse("#10B981"));
+        UpdatePillChrome(_fpsPill, Color.Parse("#06B6D4"));
+        UpdatePillChrome(_themePill, Color.Parse("#A855F7"));
+
+        var captionHover = new SolidColorBrush(theme.IsDark ? Color.Parse("#22FFFFFF") : Color.Parse("#16000000"));
+        var captionPressed = new SolidColorBrush(theme.IsDark ? Color.Parse("#33FFFFFF") : Color.Parse("#24000000"));
+        ApplyCaptionButtonBrushes(_minBtn, captionHover, captionPressed);
+        ApplyCaptionButtonBrushes(_maxBtn, captionHover, captionPressed);
+        ApplyCaptionButtonBrushes(_closeBtn, new SolidColorBrush(Color.Parse("#E81123")), new SolidColorBrush(Color.Parse("#C40E1D")));
+
+        _minIcon.CustomColorOverride = null;
+        _maxIcon.CustomColorOverride = null;
+        _closeIcon.CustomColorOverride = _isCloseHovered ? Brushes.White : null;
+    }
+
+    private static void UpdatePillChrome(Border pill, Color accent)
+    {
+        pill.Background = StormThemeBrushes.BadgeFill(accent);
+        pill.BorderBrush = StormThemeBrushes.BadgeBorder(accent);
+    }
+
+    private static void ApplyCaptionButtonBrushes(Button btn, IBrush hover, IBrush pressed)
+    {
+        btn.Background = Brushes.Transparent;
+        btn.Resources["ButtonBackground"] = Brushes.Transparent;
+        btn.Resources["ButtonBackgroundPointerOver"] = hover;
+        btn.Resources["ButtonBackgroundPressed"] = pressed;
+    }
+
+    private void OnEmulationStarted(SpectrumRomRecord? _) => Dispatcher.UIThread.Post(RefreshEmulationStatus);
+    private void OnEmulationStopped() => Dispatcher.UIThread.Post(RefreshEmulationStatus);
+    private void OnLiveStatusChanged() => Dispatcher.UIThread.Post(RefreshEmulationStatus);
+
+    private void OnFrameCompleted(SpectrumFrameMetrics metrics)
+    {
+        long now = Environment.TickCount64;
+        long prev = Interlocked.Read(ref _lastFpsPostTickMs);
+        if (now - prev < 240) return;
+        if (Interlocked.CompareExchange(ref _lastFpsPostTickMs, now, prev) != prev) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!StormSpectrumUiState.Instance.IsEmulationActive) return;
+            _isIdleReady = false;
+            _fpsText.Text = metrics.MeasuredFps > 0.1 ? $"{metrics.MeasuredFps:0.0} FPS" : "50.0 FPS";
+            _coreText.Text = FormatCoreCompilerText(metrics);
+        });
+    }
+
+    private static string FormatCoreCompilerText(SpectrumFrameMetrics? metrics)
+    {
+        var state = StormSpectrumUiState.Instance;
+        string jitMode = state.Settings.JitMode switch
+        {
+            StormJitMode.Interpreter => "Interpreter",
+            StormJitMode.StormCompiler => "STORM-Compiler",
+            _ => "STORM-Compiler Auto"
+        };
+
+        if (metrics.HasValue && !string.IsNullOrWhiteSpace(metrics.Value.ActiveEngine))
+        {
+            return $"{metrics.Value.ActiveEngine} | {jitMode}";
+        }
+
+        string activeSys = SpectrumSystems.GetShortName(state.Settings.ActiveSystem);
+        string activeEngine = SpectrumSystems.Get(state.Settings.ActiveSystem).EngineName;
+        return $"{activeEngine} ({activeSys}) | {jitMode}";
+    }
+
+    private void RefreshEmulationStatus()
+    {
+        if (StormSpectrumUiState.Instance.IsEmulationActive)
+        {
+            _isIdleReady = false;
+            var m = StormSpectrumUiState.Instance.LastMetrics;
+            _fpsText.Text = m.MeasuredFps > 0.1 ? $"{m.MeasuredFps:0.0} FPS" : "50.0 FPS";
+            _coreText.Text = FormatCoreCompilerText(m);
+        }
+        else
+        {
+            _isIdleReady = true;
+            _fpsText.Text = SpectrumLoc.T("StatusReady");
+            _coreText.Text = FormatCoreCompilerText(null);
+        }
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == BoundsProperty && Bounds.Width > 0)
+        {
+            _corePill.IsVisible = Bounds.Width >= 720;
+        }
+    }
 
     private void ToggleMaximize()
     {
@@ -124,78 +398,74 @@ public class CustomTitleBar : Grid
         w.WindowState = w.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     }
 
-    private void CycleTheme()
+    private static void CycleTheme()
     {
-        var themes = AuroraThemeManager.Instance.GetAvailableThemes().ToList();
-        int idx = themes.FindIndex(t => string.Equals(t.Id, AuroraThemeManager.Instance.CurrentTheme.Id, StringComparison.OrdinalIgnoreCase));
-        var next = themes[(idx + 1) % themes.Count];
-        StormSpectrumUiState.Instance.Settings.Theme = next.DisplayName;
-        AuroraThemeManager.Instance.ApplyTheme(next.Id);
+        string[] themes =
+        [
+            AuroraThemeManager.ThemeMidnight,
+            AuroraThemeManager.ThemeNight,
+            AuroraThemeManager.ThemeDark,
+            AuroraThemeManager.ThemeDay,
+            AuroraThemeManager.ThemeFantasy,
+            AuroraThemeManager.ThemeCyberpunk,
+            AuroraThemeManager.ThemeWarhammer40K,
+            AuroraThemeManager.ThemeElemental,
+            AuroraThemeManager.ThemeStorm
+        ];
+        int idx = Array.IndexOf(themes, AuroraThemeManager.Instance.CurrentTheme.Id);
+        string next = themes[(idx + 1 + themes.Length) % themes.Length];
+        AuroraThemeManager.Instance.ApplyTheme(next);
+        StormSpectrumUiState.Instance.Settings.Theme = next;
         StormSpectrumUiState.Instance.SaveSettings();
     }
 
-    private void OnFrameCompleted(SpectrumFrameMetrics m)
+    private static Border CreateCustomPill(AuroraIconKind icon, Control textControl, Color accent)
     {
-        long now = Environment.TickCount64;
-        long prev = Interlocked.Read(ref _lastFpsPostTickMs);
-        if (now - prev < 250) return;
-        if (Interlocked.CompareExchange(ref _lastFpsPostTickMs, now, prev) != prev) return;
-
-        Dispatcher.UIThread.Post(() =>
+        var border = new Border
         {
-            if (!StormSpectrumUiState.Instance.IsEmulationActive) return;
-            _coreText.Text = $"{m.ActiveEngine} | {m.Compiler.EstimatedMhz:F1} MHz";
-            _fpsText.Text = $"{m.MeasuredFps:F1} FPS";
-        });
-    }
-
-    private void ApplyTheme()
-    {
-        Background = StormThemeBrushes.ChromeSurface;
-        _titleBrand.Foreground = StormThemeBrushes.Accent;
-        _versionLabel.Foreground = StormThemeBrushes.SecondaryText;
-        _themeLabelText.Text = AuroraThemeManager.Instance.CurrentTheme.DisplayName;
-    }
-
-    private static Border CreatePill(AuroraIconKind icon, TextBlock label, Color accent)
-    {
-        label.Foreground = StormThemeBrushes.PrimaryText;
-        return new Border
-        {
-            Height = 25,
-            Padding = new Thickness(9, 0),
-            CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.FromArgb(35, accent.R, accent.G, accent.B)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(110, accent.R, accent.G, accent.B)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(90, accent.R, accent.G, accent.B)),
             BorderThickness = new Thickness(1),
-            Child = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 5,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = { new AuroraVectorIcon { Kind = icon, Size = 12, VerticalAlignment = VerticalAlignment.Center }, label }
-            }
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(8, 3),
+            VerticalAlignment = VerticalAlignment.Center
         };
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(new AuroraVectorIcon { Kind = icon, Size = 13, VerticalAlignment = VerticalAlignment.Center });
+        stack.Children.Add(textControl);
+        border.Child = stack;
+        return border;
     }
 
-    private static (Button Btn, AuroraVectorIcon Icon) CreateWinBtn(AuroraIconKind kind, Action onClick, bool isClose)
+    private static (Button Button, AuroraVectorIcon Icon) CreateWindowControlButton(AuroraIconKind iconKind, Action action, bool isClose)
     {
-        var icon = new AuroraVectorIcon { Kind = kind, Size = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new AuroraVectorIcon { Kind = iconKind, Size = 12 };
         var btn = new Button
         {
-            Width = 44,
-            Height = 42,
+            Width = 42,
+            Height = 32,
+            Padding = new Thickness(0),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Content = icon
         };
-        btn.Click += (_, _) => onClick();
-        if (isClose)
+        btn.PointerEntered += (_, _) =>
         {
-            btn.PointerEntered += (_, _) => btn.Background = new SolidColorBrush(Color.Parse("#DC2626"));
-            btn.PointerExited += (_, _) => btn.Background = Brushes.Transparent;
-        }
+            var isDark = AuroraThemeManager.Instance.CurrentTheme.IsDark;
+            btn.Background = isClose
+                ? new SolidColorBrush(Color.Parse("#E81123"))
+                : new SolidColorBrush(isDark ? Color.Parse("#22FFFFFF") : Color.Parse("#16000000"));
+        };
+        btn.PointerExited += (_, _) => btn.Background = Brushes.Transparent;
+        btn.Click += (_, _) =>
+        {
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            action();
+        };
         return (btn, icon);
     }
 }

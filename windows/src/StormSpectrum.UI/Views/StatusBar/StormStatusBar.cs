@@ -9,13 +9,16 @@ using Avalonia.Threading;
 using Storm.AuroraFluid.Kit.Icons;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Models;
+using StormSpectrum.Core.Native;
 using StormSpectrum.UI.Common;
+using StormSpectrum.UI.Views.Emulation;
 
 namespace StormSpectrum.UI.Views.StatusBar;
 
 public class StormStatusBar : Border
 {
     private readonly TextBlock _countText;
+    private readonly TextBlock _gpuText;
     private readonly TextBlock _audioText;
     private readonly TextBlock _statusText;
     private readonly TextBlock _clockText;
@@ -37,10 +40,23 @@ public class StormStatusBar : Border
         leftStack.Children.Add(_countText);
         grid.Children.Add(leftStack);
 
-        var midStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var midStack = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 16,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var gpuRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        gpuRow.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.VulkanFlame, Size = 13, VerticalAlignment = VerticalAlignment.Center });
+        _gpuText = new TextBlock { Text = FormatGpuPillText(), FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center };
+        gpuRow.Children.Add(_gpuText);
+        midStack.Children.Add(gpuRow);
+
         var audioRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         audioRow.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.AudioWaveDsp, Size = 13, VerticalAlignment = VerticalAlignment.Center });
-        _audioText = new TextBlock { Text = SpectrumLoc.T("StatusAudioDsp"), FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center };
+        _audioText = new TextBlock { Text = FormatAudioText(null), FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center };
         audioRow.Children.Add(_audioText);
         midStack.Children.Add(audioRow);
 
@@ -53,78 +69,208 @@ public class StormStatusBar : Border
         grid.Children.Add(midStack);
         Grid.SetColumn(midStack, 1);
 
-        _clockText = new TextBlock { Text = $"{DateTime.Now:dd.MM.yyyy HH:mm}", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        _clockText = new TextBlock
+        {
+            Text = $"{DateTime.Now:dd.MM.yyyy HH:mm}",
+            FontSize = 11,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         grid.Children.Add(_clockText);
         Grid.SetColumn(_clockText, 2);
 
         Child = grid;
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _timer.Tick += (_, _) => _clockText.Text = $"{DateTime.Now:dd.MM.yyyy HH:mm}";
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _timer.Tick += (_, _) =>
+        {
+            _clockText.Text = $"{DateTime.Now:dd.MM.yyyy HH:mm}";
+            _audioText.Text = FormatAudioText(StormSpectrumUiState.Instance.IsEmulationActive ? StormSpectrumUiState.Instance.LastMetrics : null);
+        };
         _timer.Start();
 
-        var state = StormSpectrumUiState.Instance;
-        state.Library.LibraryChanged += () => Dispatcher.UIThread.Post(UpdateCount);
-        state.FilterChanged += () => Dispatcher.UIThread.Post(UpdateCount);
-        state.StatusNotification += msg =>
+        StormSpectrumUiState.Instance.Library.LibraryChanged += UpdateCount;
+        StormSpectrumUiState.Instance.FilterChanged += UpdateCount;
+        StormSpectrumUiState.Instance.SettingsSaved += RefreshLiveIndicators;
+        StormSpectrumUiState.Instance.StatusNotification += msg =>
         {
-            if (string.IsNullOrWhiteSpace(msg)) return;
-            Dispatcher.UIThread.Post(() =>
+            if (!string.IsNullOrWhiteSpace(msg))
             {
-                _notificationUntilTickMs = Environment.TickCount64 + 4000;
-                _statusText.Text = msg;
-                DispatcherTimer.RunOnce(() =>
+                Dispatcher.UIThread.Post(() =>
                 {
-                    if (Environment.TickCount64 >= _notificationUntilTickMs) ResetIdleStatusText();
-                }, TimeSpan.FromSeconds(4));
-            });
+                    _notificationUntilTickMs = Environment.TickCount64 + 4000;
+                    _statusText.Text = msg;
+                    DispatcherTimer.RunOnce(() =>
+                    {
+                        if (Environment.TickCount64 >= _notificationUntilTickMs)
+                        {
+                            ResetIdleStatusText();
+                        }
+                    }, TimeSpan.FromSeconds(4));
+                });
+            }
         };
-        state.Emulator.FrameCompleted += OnFrameCompleted;
-        state.EmulationStopped += () => Dispatcher.UIThread.Post(ResetIdleStatusText);
-        SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(ApplyLocalization);
+
+        AttachedToVisualTree += (_, _) =>
+        {
+            SpectrumLoc.LanguageChanged -= OnLanguageChanged;
+            SpectrumLoc.LanguageChanged += OnLanguageChanged;
+            SkiaLcdViewportControl.RendererInfoDetected -= OnRendererInfoDetected;
+            SkiaLcdViewportControl.RendererInfoDetected += OnRendererInfoDetected;
+            StormSpectrumUiState.Instance.Emulator.FrameCompleted -= OnFrameCompleted;
+            StormSpectrumUiState.Instance.Emulator.FrameCompleted += OnFrameCompleted;
+            StormSpectrumUiState.Instance.EmulationStarted -= OnEmulationStarted;
+            StormSpectrumUiState.Instance.EmulationStarted += OnEmulationStarted;
+            StormSpectrumUiState.Instance.EmulationStopped -= OnEmulationStopped;
+            StormSpectrumUiState.Instance.EmulationStopped += OnEmulationStopped;
+            ApplyLocalization();
+        };
+
+        DetachedFromVisualTree += (_, _) =>
+        {
+            SpectrumLoc.LanguageChanged -= OnLanguageChanged;
+            SkiaLcdViewportControl.RendererInfoDetected -= OnRendererInfoDetected;
+            StormSpectrumUiState.Instance.Emulator.FrameCompleted -= OnFrameCompleted;
+            StormSpectrumUiState.Instance.EmulationStarted -= OnEmulationStarted;
+            StormSpectrumUiState.Instance.EmulationStopped -= OnEmulationStopped;
+        };
 
         StormThemeBrushes.BindTheme(this, () =>
         {
             Background = StormThemeBrushes.ChromeSurface;
             BorderBrush = StormThemeBrushes.SubtleBorder;
             _countText.Foreground = StormThemeBrushes.BodyText;
-            _audioText.Foreground = StormThemeBrushes.IsDark ? StormThemeBrushes.Accent : new SolidColorBrush(Color.Parse("#0369A1"));
-            _statusText.Foreground = StormThemeBrushes.IsDark ? StormThemeBrushes.AccentSecondary : StormThemeBrushes.PrimaryText;
+            _gpuText.Foreground = new SolidColorBrush(StormThemeBrushes.IsDark ? Color.Parse("#10B981") : Color.Parse("#047857"));
+            _audioText.Foreground = StormThemeBrushes.IsDark
+                ? StormThemeBrushes.Accent
+                : new SolidColorBrush(Color.Parse("#0369A1"));
+            _statusText.Foreground = StormThemeBrushes.IsDark
+                ? StormThemeBrushes.AccentSecondary
+                : StormThemeBrushes.PrimaryText;
             _clockText.Foreground = StormThemeBrushes.SecondaryText;
         });
 
         UpdateCount();
     }
 
-    private void OnFrameCompleted(SpectrumFrameMetrics m)
+    private void OnRendererInfoDetected(string _)
+    {
+        Dispatcher.UIThread.Post(() => _gpuText.Text = FormatGpuPillText());
+    }
+
+    private void RefreshLiveIndicators()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            _gpuText.Text = FormatGpuPillText();
+            _audioText.Text = FormatAudioText(StormSpectrumUiState.Instance.IsEmulationActive ? StormSpectrumUiState.Instance.LastMetrics : null);
+        });
+    }
+
+    private static string FormatGpuPillText()
+    {
+        string raw = SkiaLcdViewportControl.ActiveRendererInfo;
+        if (string.IsNullOrWhiteSpace(raw) || raw.Contains("Auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return SpectrumLoc.T("StatusGpuAuto");
+        }
+        int paren = raw.IndexOf(" (");
+        return paren > 0 ? raw[..paren] : raw;
+    }
+
+    private static string FormatAudioText(SpectrumFrameMetrics? metrics)
+    {
+        var state = StormSpectrumUiState.Instance;
+        var s = state.Settings;
+        if (s.AudioMuted)
+        {
+            return SpectrumLoc.T("StatusAudioMuted");
+        }
+        string interp = s.AudioInterpMode switch
+        {
+            StormAudioInterpMode.Nearest => "Nearest",
+            StormAudioInterpMode.Linear => "Linear",
+            _ => "Hermite",
+        };
+        if (metrics.HasValue && metrics.Value.FrameTimeMs > 0.05)
+        {
+            return $"48 {SpectrumLoc.T("UnitKhz")} {interp} | {metrics.Value.FrameTimeMs:0.1} {SpectrumLoc.T("UnitMs")}";
+        }
+        return SpectrumLoc.T("StatusAudioDsp");
+    }
+
+    private void OnEmulationStarted(SpectrumRomRecord? _)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            RefreshLiveIndicators();
+            ResetIdleStatusText();
+        });
+    }
+
+    private void OnEmulationStopped()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            RefreshLiveIndicators();
+            ResetIdleStatusText();
+        });
+    }
+
+    private void OnFrameCompleted(SpectrumFrameMetrics metrics)
     {
         if (Environment.TickCount64 < _notificationUntilTickMs) return;
         long now = Environment.TickCount64;
         long prev = Interlocked.Read(ref _lastMetricsPostTickMs);
-        if (now - prev < 250) return;
+        if (now - prev < 240) return;
         if (Interlocked.CompareExchange(ref _lastMetricsPostTickMs, now, prev) != prev) return;
 
         Dispatcher.UIThread.Post(() =>
         {
             if (!StormSpectrumUiState.Instance.IsEmulationActive || Environment.TickCount64 < _notificationUntilTickMs) return;
-            _statusText.Text = $"{m.ActiveEngine} | {m.MeasuredFps:F1} FPS | {m.FrameTimeMs:F1} ms | JIT {m.Compiler.CompiledBlocks:N0} blks";
+            _audioText.Text = FormatAudioText(metrics);
+            _statusText.Text = SpectrumLoc.Format("StatusMetricsFmt", metrics.ActiveEngine, metrics.MeasuredFps, metrics.FrameTimeMs);
         });
     }
 
+    private void OnLanguageChanged(string _) => ApplyLocalization();
+
     private void ApplyLocalization()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(ApplyLocalization);
+            return;
+        }
         UpdateCount();
-        _audioText.Text = SpectrumLoc.T("StatusAudioDsp");
-        if (Environment.TickCount64 >= _notificationUntilTickMs) ResetIdleStatusText();
+        _gpuText.Text = FormatGpuPillText();
+        _audioText.Text = FormatAudioText(StormSpectrumUiState.Instance.IsEmulationActive ? StormSpectrumUiState.Instance.LastMetrics : null);
+        if (Environment.TickCount64 >= _notificationUntilTickMs)
+        {
+            ResetIdleStatusText();
+        }
     }
 
     private void ResetIdleStatusText()
     {
+        if (StormSpectrumUiState.Instance.IsEmulationActive)
+        {
+            var m = StormSpectrumUiState.Instance.LastMetrics;
+            if (!string.IsNullOrWhiteSpace(m.ActiveEngine))
+            {
+                _statusText.Text = SpectrumLoc.Format("StatusMetricsFmt", m.ActiveEngine, m.MeasuredFps, m.FrameTimeMs);
+                return;
+            }
+        }
         _statusText.Text = SpectrumLoc.T("StatusCoresReady");
     }
 
     private void UpdateCount()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(UpdateCount);
+            return;
+        }
         int count = StormSpectrumUiState.Instance.GetFilteredRoms().Count;
         _countText.Text = SpectrumLoc.FormatGamesCount(count);
     }

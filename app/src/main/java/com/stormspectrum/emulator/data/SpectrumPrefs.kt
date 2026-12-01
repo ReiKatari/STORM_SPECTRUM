@@ -12,9 +12,12 @@ import androidx.preference.PreferenceManager
 import com.stormspectrum.emulator.model.AppOrientation
 import com.stormspectrum.emulator.model.CheatItem
 import com.stormspectrum.emulator.model.OrientationControlsLayout
+import com.stormspectrum.emulator.model.PerGameSpectrumConfig
 import com.stormspectrum.emulator.model.PhysicalAction
+import com.stormspectrum.emulator.model.PlayStatsSnapshot
 import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.model.RomFilter
+import com.stormspectrum.emulator.model.RomModFilter
 import com.stormspectrum.emulator.model.RomSortMode
 import com.stormspectrum.emulator.model.RomViewMode
 import com.stormspectrum.emulator.model.SpectrumCoreConfig
@@ -129,11 +132,26 @@ object SpectrumPrefs {
         isLowEndDevice = is32BitOnly || detectedTotalRamMb < 3200L || (am?.isLowRamDevice == true)
     }
 
+    val SUPPORTED_LANGUAGE_TAGS = setOf(
+        "en", "ru", "de", "fr", "es", "it", "pt-BR", "ja", "zh-Hans", "ko", "hi",
+    )
+
+    fun normalizeLanguageTag(tag: String): String = when (tag.trim()) {
+        "", "system" -> "system"
+        "zh", "zh-CN", "zh_CN", "zh-Hans" -> "zh-Hans"
+        "pt", "pt-BR", "pt_BR" -> "pt-BR"
+        else -> {
+            val trimmed = tag.trim()
+            if (trimmed in SUPPORTED_LANGUAGE_TAGS) trimmed else "en"
+        }
+    }
+
     fun applyAppLanguage(tag: String) {
-        val locales = if (tag.isBlank() || tag == "system") {
+        val normalized = normalizeLanguageTag(tag)
+        val locales = if (normalized == "system") {
             LocaleListCompat.getEmptyLocaleList()
         } else {
-            LocaleListCompat.forLanguageTags(tag)
+            LocaleListCompat.forLanguageTags(normalized)
         }
         if (AppCompatDelegate.getApplicationLocales() != locales) {
             AppCompatDelegate.setApplicationLocales(locales)
@@ -162,6 +180,12 @@ object SpectrumPrefs {
         } else {
             sys.defaultSubmodel
         }
+        val validStrength = when (cfg.depth3dStrength) {
+            in 0..37 -> 25
+            in 38..62 -> 50
+            in 63..87 -> 75
+            else -> 100
+        }
         return cfg.copy(
             activeSystem = sys.sysId,
             activeSubmodel = validSub,
@@ -170,6 +194,17 @@ object SpectrumPrefs {
             paletteMode = cfg.paletteMode.coerceIn(0, 5),
             ayStereoMode = cfg.ayStereoMode.coerceIn(0, 2),
             joystickType = cfg.joystickType.coerceIn(0, 5),
+            resolutionScale = cfg.resolutionScale.coerceIn(1, 4),
+            fsrQualityMode = cfg.fsrQualityMode.coerceIn(0, 3),
+            fsrSharpness = cfg.fsrSharpness.coerceIn(0, 100),
+            depth3dMode = cfg.depth3dMode.coerceIn(0, 3),
+            depth3dStrength = validStrength,
+            frameskip = cfg.frameskip.coerceIn(0, 4),
+            audioLatency = cfg.audioLatency.coerceIn(0, 3),
+            autoSaveIntervalSec = cfg.autoSaveIntervalSec.coerceIn(15, 600),
+            appLanguage = normalizeLanguageTag(cfg.appLanguage),
+            cardStyle = cfg.cardStyle.takeIf { it in setOf("3d_boxart", "glassmorphism", "flat_minimal") } ?: "3d_boxart",
+            accentColorKey = cfg.accentColorKey.ifBlank { "storm_green" },
         )
     }
 
@@ -225,12 +260,16 @@ object SpectrumPrefs {
     fun getOverlayProfile(system: SpectrumSystem): SystemOverlayProfile =
         overlayStates[system] ?: defaultOverlayFor(system)
 
+    fun saveOverlayProfile(system: SpectrumSystem, profile: SystemOverlayProfile) {
+        overlayStates[system] = profile
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(overlayPrefKey(system), json.encodeToString(profile)).apply()
+        }
+    }
+
     fun updateOverlayProfile(system: SpectrumSystem, transform: (SystemOverlayProfile) -> SystemOverlayProfile) {
         val next = transform(getOverlayProfile(system))
-        overlayStates[system] = next
-        if (::prefs.isInitialized) {
-            prefs.edit().putString(overlayPrefKey(system), json.encodeToString(next)).apply()
-        }
+        saveOverlayProfile(system, next)
     }
 
     private fun loadRomFolders(): List<String> {
@@ -326,6 +365,124 @@ object SpectrumPrefs {
 
     fun setRomViewMode(mode: RomViewMode) {
         prefs.edit().putString("rom_view_mode", mode.name).apply()
+    }
+
+    fun getModFilter(): RomModFilter {
+        if (!::prefs.isInitialized) return RomModFilter.NONE
+        val raw = prefs.getString("rom_mod_filter_v2", null) ?: return RomModFilter.NONE
+        return when {
+            raw == "ANY_MOD" -> RomModFilter.ANY_MOD
+            raw.startsWith("SPECIFIC:") -> RomModFilter.SPECIFIC(raw.removePrefix("SPECIFIC:"))
+            else -> RomModFilter.NONE
+        }
+    }
+
+    fun setModFilter(filter: RomModFilter) {
+        if (!::prefs.isInitialized) return
+        val encoded = when (filter) {
+            RomModFilter.NONE -> "NONE"
+            RomModFilter.ANY_MOD -> "ANY_MOD"
+            is RomModFilter.SPECIFIC -> "SPECIFIC:${filter.tag}"
+        }
+        prefs.edit().putString("rom_mod_filter_v2", encoded).apply()
+    }
+
+    fun getPerGameConfig(romKey: String): PerGameSpectrumConfig {
+        if (!::prefs.isInitialized || romKey.isBlank()) return PerGameSpectrumConfig()
+        val raw = prefs.getString("per_game_cfg_$romKey", null) ?: return PerGameSpectrumConfig()
+        return runCatching { json.decodeFromString<PerGameSpectrumConfig>(raw) }
+            .getOrDefault(PerGameSpectrumConfig())
+    }
+
+    fun savePerGameConfig(romKey: String, config: PerGameSpectrumConfig) {
+        if (!::prefs.isInitialized || romKey.isBlank()) return
+        if (!config.hasCustomOverrides()) {
+            clearPerGameConfig(romKey)
+            return
+        }
+        prefs.edit().putString("per_game_cfg_$romKey", json.encodeToString(config)).apply()
+    }
+
+    fun clearPerGameConfig(romKey: String) {
+        if (!::prefs.isInitialized || romKey.isBlank()) return
+        prefs.edit().remove("per_game_cfg_$romKey").apply()
+    }
+
+    fun getPlayStats(): PlayStatsSnapshot {
+        if (!::prefs.isInitialized) return PlayStatsSnapshot()
+        val raw = prefs.getString("play_stats_snapshot_v1", null) ?: return PlayStatsSnapshot()
+        return runCatching { json.decodeFromString<PlayStatsSnapshot>(raw) }
+            .getOrDefault(PlayStatsSnapshot())
+    }
+
+    fun recordPlaySession(rom: RomEntry, durationSeconds: Long) {
+        if (!::prefs.isInitialized || durationSeconds <= 0L) return
+        val romKey = RomRepository.getRomStorageKey(rom)
+        recordPlaySession(romKey, rom.systemId, durationSeconds)
+        setLastPlayedRomUri(rom.uriString)
+    }
+
+    fun recordPlaySession(romKey: String, systemId: Int, durationSeconds: Long) {
+        if (!::prefs.isInitialized || durationSeconds <= 0L) return
+        val cur = getPlayStats()
+        val nextPerRom = cur.perRomPlaySeconds.toMutableMap()
+        if (romKey.isNotBlank()) {
+            nextPerRom[romKey] = (nextPerRom[romKey] ?: 0L) + durationSeconds
+        }
+        val nextPerSystem = cur.perSystemPlaySeconds.toMutableMap()
+        nextPerSystem[systemId] = (nextPerSystem[systemId] ?: 0L) + durationSeconds
+        val updated = cur.copy(
+            totalPlaySeconds = cur.totalPlaySeconds + durationSeconds,
+            totalSessions = cur.totalSessions + 1,
+            lastPlayedEpochMs = System.currentTimeMillis(),
+            perRomPlaySeconds = nextPerRom,
+            perSystemPlaySeconds = nextPerSystem,
+        )
+        prefs.edit().putString("play_stats_snapshot_v1", json.encodeToString(updated)).apply()
+    }
+
+    fun getLastPlayedRomUri(): String {
+        if (!::prefs.isInitialized) return ""
+        return prefs.getString("last_played_rom_uri", "") ?: ""
+    }
+
+    fun setLastPlayedRomUri(uri: String) {
+        if (!::prefs.isInitialized) return
+        prefs.edit().putString("last_played_rom_uri", uri).apply()
+    }
+
+    fun getFsrSharpness(): Int = coreConfigState.value.fsrSharpness.coerceIn(0, 100)
+    fun getFsrQualityMode(): Int = coreConfigState.value.fsrQualityMode.coerceIn(0, 3)
+    fun isFrameGenerationEnabled(): Boolean = coreConfigState.value.frameGenEnabled
+
+    fun resetAllSettings(context: Context? = null) {
+        val biosPath = context?.let { StormSpectrumStorage.getBiosDir(it).absolutePath }
+            ?: coreConfigState.value.biosDir
+        val defaultProfile = if (isLowEndDevice) NativeCore.OPT_LITE else NativeCore.OPT_BALANCED
+        val fresh = sanitizeCoreConfig(
+            SpectrumCoreConfig(
+                biosDir = biosPath,
+                optimizationProfile = defaultProfile,
+            ),
+        )
+        coreConfigState.value = fresh
+        if (::prefs.isInitialized) {
+            val edit = prefs.edit()
+            edit.putString("core_config_json", json.encodeToString(fresh))
+            for (sys in SpectrumSystem.entries) {
+                val defSkin = defaultSkinFor(sys)
+                val defOverlay = defaultOverlayFor(sys)
+                skinStates[sys] = defSkin
+                skinDimmingStates[sys] = 100
+                overlayStates[sys] = defOverlay
+                edit.remove("skin_${sys.name.lowercase()}")
+                edit.remove("skin_dimming_${sys.name.lowercase()}")
+                edit.remove(overlayPrefKey(sys))
+            }
+            PhysicalAction.entries.forEach { edit.remove("key_map_${it.name}") }
+            edit.apply()
+        }
+        applyAppLanguage(fresh.appLanguage)
     }
 
     fun getKeyCodeForAction(action: PhysicalAction): Int =

@@ -1,13 +1,16 @@
 // Copyright (c) 2026 STORM TEAM. All rights reserved.
 // Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
 
+using System.Globalization;
 using Avalonia.Media;
+using Storm.AuroraFluid.Kit.Platform;
 using StormSpectrum.Core.Configuration;
 using StormSpectrum.Core.Engine;
 using StormSpectrum.Core.Library;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Models;
 using StormSpectrum.Core.Native;
+using StormSpectrum.Core.Paths;
 using StormSpectrum.Core.Subsystems;
 using StormSpectrum.Core.Systems;
 
@@ -57,10 +60,17 @@ public sealed class StormSpectrumUiState
     private SpectrumFrameMetrics _lastMetrics;
 
     public SpectrumRomRecord? SelectedRom { get; private set; }
+    public SpectrumRomRecord? ActiveEmulationRom { get; private set; }
     public bool IsEmulationActive { get; private set; }
     public bool IsPaused { get; private set; }
     public bool IsHiddenToTray { get; private set; }
     public bool IsFullscreen { get; private set; }
+
+    // UI-only preferences persisted AOT-safely outside unowned SpectrumSettings.cs
+    public bool CloseToTrayEnabled { get; private set; } = true;
+    public bool ShowFpsOverlay { get; private set; }
+
+    private static string UiPrefsPath => Path.Combine(StormSpectrumPaths.ConfigDirectory, "ui_prefs.ini");
 
     public SpectrumFrameMetrics LastMetrics
     {
@@ -79,8 +89,11 @@ public sealed class StormSpectrumUiState
     public event Action? FullscreenToggled;
     public event Action<bool>? FullscreenChanged;
     public event Action<bool>? UpdateCheckRequested;
+    public event Action<SpectrumRomRecord, int>? RomModalRequested;
+    public event Action<SpectrumRomRecord>? CoverViewerRequested;
     public event Action<bool>? HiddenToTrayChanged;
     public event Action? SettingsSaved;
+    public event Action? SettingsChanged;
     public event Action<string>? StatusNotification;
     public event Action? RomUpdatesChanged;
     public event Action<int>? SettingsTabRequested;
@@ -89,6 +102,9 @@ public sealed class StormSpectrumUiState
     private StormSpectrumUiState()
     {
         Settings = SpectrumSettingsStore.Load();
+        LoadUiPrefs();
+        AuroraTrayManager.Instance.CloseToTrayEnabled = CloseToTrayEnabled;
+
         Library = new RomLibraryService();
         Emulator = new SpectrumEmulatorSession();
         Cheats = new SpectrumCheatService();
@@ -101,6 +117,10 @@ public sealed class StormSpectrumUiState
         Library.LibraryChanged += () =>
         {
             Library.SyncFavoritesAndRecents(Settings);
+            if (Settings.ShowLibretroCovers || Settings.ShowRaCovers)
+            {
+                _ = Library.PreloadAllMissingCoversAsync();
+            }
             void NotifyOnUi()
             {
                 if (SelectedRom == null && Library.AllRoms.Count > 0)
@@ -117,8 +137,55 @@ public sealed class StormSpectrumUiState
         Emulator.StatusMessage += NotifyStatus;
     }
 
+    private void LoadUiPrefs()
+    {
+        try
+        {
+            if (!File.Exists(UiPrefsPath)) return;
+            foreach (string rawLine in File.ReadAllLines(UiPrefsPath))
+            {
+                int eq = rawLine.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = rawLine[..eq].Trim();
+                string val = rawLine[(eq + 1)..].Trim();
+                if (string.Equals(key, "CloseToTrayEnabled", StringComparison.OrdinalIgnoreCase) && bool.TryParse(val, out bool ctt))
+                    CloseToTrayEnabled = ctt;
+                else if (string.Equals(key, "ShowFpsOverlay", StringComparison.OrdinalIgnoreCase) && bool.TryParse(val, out bool fps))
+                    ShowFpsOverlay = fps;
+            }
+        }
+        catch { }
+    }
+
+    private void SaveUiPrefs()
+    {
+        try
+        {
+            Directory.CreateDirectory(StormSpectrumPaths.ConfigDirectory);
+            File.WriteAllText(UiPrefsPath, $"CloseToTrayEnabled={CloseToTrayEnabled}\nShowFpsOverlay={ShowFpsOverlay}\n");
+        }
+        catch { }
+    }
+
+    public void SetCloseToTrayEnabled(bool enabled)
+    {
+        CloseToTrayEnabled = enabled;
+        AuroraTrayManager.Instance.CloseToTrayEnabled = enabled;
+        SaveUiPrefs();
+        StateChanged?.Invoke();
+    }
+
+    public void SetShowFpsOverlay(bool enabled)
+    {
+        ShowFpsOverlay = enabled;
+        SaveUiPrefs();
+        SettingsChanged?.Invoke();
+        StateChanged?.Invoke();
+    }
+
     public void SyncServicesFromSettings()
     {
+        Library.ConfigureCoverSources(Settings.ShowLibretroCovers, Settings.ShowRaCovers, Settings.RetroAchievementsUsername, Settings.RetroAchievementsToken);
         RetroAchievements.Username = Settings.RetroAchievementsUsername;
         RetroAchievements.Token = Settings.RetroAchievementsToken;
         RetroAchievements.IsHardcoreMode = Settings.RetroAchievementsHardcoreMode;
@@ -134,6 +201,34 @@ public sealed class StormSpectrumUiState
         RetroAchievements.ShowLeaderboardPopups = Settings.RetroAchievementsShowLeaderboardPopups;
     }
 
+    public void SetHardcoreModeFromUi(bool enabled)
+    {
+        Settings.RetroAchievementsHardcoreMode = enabled;
+        if (enabled)
+        {
+            Settings.RetroAchievementsRichPresence = true;
+            Settings.RetroAchievementsLeaderboards = true;
+            Settings.RetroAchievementsUnofficial = false;
+        }
+        SyncServicesFromSettings();
+        SpectrumSettingsStore.Save(Settings);
+        if (IsEmulationActive && Emulator.NativeContext != nint.Zero)
+        {
+            NativeCore.storm_spectrum_set_hardcore_mode(Emulator.NativeContext, enabled ? 1 : 0);
+            Emulator.ApplySettings(Settings, RetroAchievements.IsHardcoreMode);
+            ApplyLiveCheats();
+        }
+        SettingsSaved?.Invoke();
+        SettingsChanged?.Invoke();
+        StateChanged?.Invoke();
+    }
+
+    public void SaveAndApplySettings(bool notify = false) => SaveSettings(notify);
+
+    public void NavigateTo(NavSectionKind section) => SetNavSection(section);
+
+    public Task RescanLibraryAsync() => Library.ScanDirectoriesAsync(Settings.RomDirectories);
+
     public void SaveSettings(bool notify = false)
     {
         SpectrumSettingsStore.Save(Settings);
@@ -143,6 +238,7 @@ public sealed class StormSpectrumUiState
             Emulator.ApplySettings(Settings, RetroAchievements.IsHardcoreMode);
         }
         SettingsSaved?.Invoke();
+        SettingsChanged?.Invoke();
         SkinOrOverlayChanged?.Invoke();
         if (notify) NotifyStatus(SpectrumLoc.T("SettingsSavedMsg"));
     }
@@ -154,6 +250,10 @@ public sealed class StormSpectrumUiState
         SelectedRom = rom;
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) RomSelected?.Invoke(rom);
         else Avalonia.Threading.Dispatcher.UIThread.Post(() => RomSelected?.Invoke(rom));
+        if (rom != null && (Settings.ShowLibretroCovers || Settings.ShowRaCovers) && string.IsNullOrWhiteSpace(rom.CoverLocalPath))
+        {
+            _ = Library.EnsureCoverArtAsync(rom);
+        }
     }
 
     public void RequestSettingsTab(int tabIndex)
@@ -213,6 +313,7 @@ public sealed class StormSpectrumUiState
     {
         SearchQuery = query ?? string.Empty;
         FilterChanged?.Invoke();
+        StateChanged?.Invoke();
     }
 
     public void ToggleFavorite(SpectrumRomRecord rom)
@@ -222,13 +323,31 @@ public sealed class StormSpectrumUiState
         StateChanged?.Invoke();
     }
 
+    public (int TotalModCount, List<(string Tag, int Count)> Options) GetAvailableModOptions()
+        => RomModTagExtractor.CollectAvailableModOptions(Library.AllRoms);
+
     public IReadOnlyList<SpectrumRomRecord> GetFilteredRoms()
-        => Library.QueryRoms(ActiveFilter, ActiveSort, SearchQuery, ActiveModFilter);
+    {
+        var list = Library.QueryRoms(ActiveFilter, ActiveSort, SearchQuery, ActiveModFilter);
+        if (ActiveNavSection == NavSectionKind.Favorites)
+        {
+            return list.Where(r => r.IsFavorite).ToList();
+        }
+        if (ActiveNavSection == NavSectionKind.Recent)
+        {
+            return list.Where(r => r.PlayCount > 0).OrderByDescending(r => r.LastPlayedUtc).ToList();
+        }
+        return list;
+    }
 
     public bool StartEmulation(SpectrumRomRecord? rom = null)
     {
         var target = rom ?? SelectedRom;
-        if (target == null) return false;
+        if (target == null)
+        {
+            NotifyStatus(SpectrumLoc.T("UiSelectOrDropRom"));
+            return false;
+        }
         SelectRom(target);
 
         if (!Emulator.LoadAndStartMedia(target, Settings, Cheats, RetroAchievements))
@@ -238,12 +357,41 @@ public sealed class StormSpectrumUiState
         }
 
         Library.RecordLaunch(target, Settings);
+        string raHash = !string.IsNullOrWhiteSpace(Emulator.LoadedRaHash) ? Emulator.LoadedRaHash : target.RaHash;
+        if (!string.IsNullOrWhiteSpace(raHash)) target.RaHash = raHash;
+
+        if (RetroAchievements.IsEnabled && RetroAchievements.IsLoggedIn && !string.IsNullOrWhiteSpace(raHash))
+        {
+            _ = Task.Run(async () =>
+            {
+                var session = await RetroAchievements.FetchGameSessionAsync(raHash).ConfigureAwait(false);
+                if (session != null && IsEmulationActive)
+                {
+                    NotifyStatus($"{session.GameTitle} ({session.UnlockedCount}/{session.TotalCount} RA)");
+                }
+            });
+        }
+
         SpectrumSettingsStore.Save(Settings);
+        ActiveEmulationRom = target;
         IsEmulationActive = true;
         IsPaused = false;
         EmulationStarted?.Invoke(target);
         StateChanged?.Invoke();
         return true;
+    }
+
+    public void StartRomFromPath(string romPath)
+    {
+        var rec = Library.AddOrUpdateMedia(romPath);
+        if (rec != null)
+        {
+            StartEmulation(rec);
+        }
+        else
+        {
+            NotifyStatus($"Unsupported media: {Path.GetFileName(romPath)}");
+        }
     }
 
     public bool BootMachineBasic(StormSpectrumSystem system, StormSpectrumModel submodel = StormSpectrumModel.Auto)
@@ -253,6 +401,7 @@ public sealed class StormSpectrumUiState
             NotifyStatus($"Failed to boot {SpectrumSystems.GetDisplayName(system)}");
             return false;
         }
+        ActiveEmulationRom = null;
         IsEmulationActive = true;
         IsPaused = false;
         EmulationStarted?.Invoke(null);
@@ -264,6 +413,7 @@ public sealed class StormSpectrumUiState
     {
         if (!IsEmulationActive && !Emulator.IsRunning) return;
         Emulator.Stop();
+        ActiveEmulationRom = null;
         IsEmulationActive = false;
         IsPaused = false;
         EmulationStopped?.Invoke();
@@ -286,25 +436,107 @@ public sealed class StormSpectrumUiState
         StateChanged?.Invoke();
     }
 
+    public void SetHiddenToTray(bool hidden)
+    {
+        if (IsHiddenToTray == hidden) return;
+        IsHiddenToTray = hidden;
+        if (IsEmulationActive)
+        {
+            Emulator.SetPaused(hidden || IsPaused);
+        }
+        HiddenToTrayChanged?.Invoke(hidden);
+        StateChanged?.Invoke();
+    }
+
+    public void ApplyLiveCheats()
+    {
+        if (!IsEmulationActive || Emulator.NativeContext == nint.Zero) return;
+        bool allowed = !Emulator.IsHardcoreMode && RetroAchievements.IsFeatureAllowedInCurrentMode("cheats");
+        Cheats.ApplyToNative(Emulator.NativeContext, allowed);
+    }
+
     public void NotifySkinOrOverlayChanged()
     {
         SpectrumSettingsStore.Save(Settings);
+        if (IsEmulationActive)
+        {
+            Emulator.ApplySettings(Settings, RetroAchievements.IsHardcoreMode);
+        }
         SkinOrOverlayChanged?.Invoke();
+        StateChanged?.Invoke();
     }
 
     public void RequestUiScaleRefresh() => UiScaleChanged?.Invoke();
+    public void NotifyUiScaleChanged() => UiScaleChanged?.Invoke();
     public void RequestToggleFullscreen() => FullscreenToggled?.Invoke();
     public void SetFullscreen(bool fs) { IsFullscreen = fs; FullscreenChanged?.Invoke(fs); }
-    public void RequestUpdateCheck(bool manual) => UpdateCheckRequested?.Invoke(manual);
-    public void SetHiddenToTray(bool hidden) { IsHiddenToTray = hidden; HiddenToTrayChanged?.Invoke(hidden); }
+    public void RequestUpdateCheck(bool manual = true) => UpdateCheckRequested?.Invoke(manual);
     public void OpenCatalogUpdates() { SetNavSection(NavSectionKind.Catalog); CatalogUpdatesRequested?.Invoke(); }
+    public void RequestCatalogUpdates() { SetNavSection(NavSectionKind.Catalog); CatalogUpdatesRequested?.Invoke(); }
+    public void RequestRomModal(SpectrumRomRecord rom, int tabIndex = 0) => RomModalRequested?.Invoke(rom, tabIndex);
+    public void RequestCoverViewer(SpectrumRomRecord rom) => CoverViewerRequested?.Invoke(rom);
+
+    public SgwGameUpdateInfo? GetUpdateForRom(SpectrumRomRecord? rom)
+    {
+        if (rom == null || string.IsNullOrWhiteSpace(rom.FilePath)) return null;
+        return AvailableRomUpdates.TryGetValue(rom.FilePath, out var info) ? info : null;
+    }
+
+    public void RecomputeLibraryUpdates()
+    {
+        if (CatalogGames.Count == 0)
+        {
+            AvailableRomUpdates = new Dictionary<string, SgwGameUpdateInfo>(StringComparer.OrdinalIgnoreCase);
+            RomUpdatesChanged?.Invoke();
+            return;
+        }
+        AvailableRomUpdates = CatalogService.FindUpdatesForLibrary(Library.AllRoms, CatalogGames);
+        RomUpdatesChanged?.Invoke();
+    }
 
     public async Task RefreshCatalogAndUpdatesAsync(bool forceRefresh = false, CancellationToken ct = default)
     {
         var games = await CatalogService.GetCatalogAsync(forceRefresh, ct).ConfigureAwait(false);
         CatalogGames = games;
-        AvailableRomUpdates = CatalogService.MatchLocalGamesForUpdates(Library.AllRoms, games);
-        RomUpdatesChanged?.Invoke();
+        AvailableRomUpdates = CatalogService.FindUpdatesForLibrary(Library.AllRoms, games);
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            RomUpdatesChanged?.Invoke();
+            StateChanged?.Invoke();
+        });
+    }
+
+    public async Task<SgwDownloadResult> DownloadCatalogGameAsync(
+        SgwCatalogGame game,
+        SpectrumRomRecord? replacingRom = null,
+        IProgress<SgwDownloadProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (replacingRom != null && IsEmulationActive &&
+            string.Equals(Emulator.ActiveRomKey, replacingRom.FileName, StringComparison.OrdinalIgnoreCase))
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(StopEmulation);
+        }
+
+        bool wasSelected = replacingRom != null && SelectedRom != null &&
+                           string.Equals(SelectedRom.FilePath, replacingRom.FilePath, StringComparison.OrdinalIgnoreCase);
+
+        var res = await CatalogService.DownloadOrUpdateRomAsync(game, Settings, Library, replacingRom, progress, ct).ConfigureAwait(false);
+        if (res.Success)
+        {
+            AvailableRomUpdates = CatalogGames.Count > 0
+                ? CatalogService.FindUpdatesForLibrary(Library.AllRoms, CatalogGames)
+                : new Dictionary<string, SgwGameUpdateInfo>(StringComparer.OrdinalIgnoreCase);
+
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (wasSelected && res.NewRecord != null) SelectRom(res.NewRecord);
+                RomUpdatesChanged?.Invoke();
+                StateChanged?.Invoke();
+                NotifyStatus(SpectrumLoc.Format("CatalogDoneMsgFmt", res.NewRecord?.GetDisplayTitle() ?? game.Title));
+            });
+        }
+        return res;
     }
 
     public static Color GetSystemBadgeColor(StormSpectrumSystem system)

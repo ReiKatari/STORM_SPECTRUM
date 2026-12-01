@@ -23,7 +23,7 @@ public class NavRailView : Border
 
     public NavRailView()
     {
-        Width = 84;
+        Width = 72;
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Stretch;
         BorderThickness = new Thickness(0, 0, 1, 0);
@@ -31,12 +31,14 @@ public class NavRailView : Border
         var rootGrid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         var topStack = new StackPanel { Spacing = 6, Margin = new Thickness(0, 12, 0, 0) };
 
+        // Exact STORM DS nav order for Spectrum systems:
+        // Library -> Favorites -> Recent -> Achievements -> SgwStore -> SkinsAndOverlays -> bottom Settings
         AddItem(topStack, NavSectionKind.Library, AuroraIconKind.LibraryGrid, SpectrumLoc.T("NavLibrary"));
         AddItem(topStack, NavSectionKind.Favorites, AuroraIconKind.StarFavorite, SpectrumLoc.T("NavFavorites"));
         AddItem(topStack, NavSectionKind.Recent, AuroraIconKind.RecentClock, SpectrumLoc.T("NavRecent"));
-        AddItem(topStack, NavSectionKind.Catalog, AuroraIconKind.WifiGlobe, SpectrumLoc.T("NavCatalog"));
-        AddItem(topStack, NavSectionKind.SkinsAndOverlays, AuroraIconKind.ShaderPrism, SpectrumLoc.T("NavSkins"));
         AddItem(topStack, NavSectionKind.Achievements, AuroraIconKind.TrophyCrown, SpectrumLoc.T("NavAchievements"));
+        AddItem(topStack, NavSectionKind.Catalog, AuroraIconKind.ImportBox, SpectrumLoc.T("NavCatalog"));
+        AddItem(topStack, NavSectionKind.SkinsAndOverlays, AuroraIconKind.ShaderPrism, SpectrumLoc.T("NavSkins"));
 
         rootGrid.Children.Add(topStack);
 
@@ -64,8 +66,8 @@ public class NavRailView : Border
     {
         var container = new Border
         {
-            Width = 70,
-            Height = 58,
+            Width = 56,
+            Height = 56,
             CornerRadius = new CornerRadius(12),
             Background = Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.Hand),
@@ -127,14 +129,16 @@ public class NavRailView : Border
         {
             if (StormSpectrumUiState.Instance.ActiveNavSection != kind)
             {
-                container.Background = StormThemeBrushes.RowSurface;
+                container.Background = StormThemeBrushes.HoverSurface;
                 AuroraTactileFeedbackService.Instance.PlayHoverTick();
             }
         };
         container.PointerExited += (_, _) =>
         {
             if (StormSpectrumUiState.Instance.ActiveNavSection != kind)
+            {
                 container.Background = Brushes.Transparent;
+            }
         };
         container.PointerPressed += (_, _) =>
         {
@@ -163,8 +167,8 @@ public class NavRailView : Border
                     EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
                     GradientStops =
                     {
-                        new GradientStop(Color.FromArgb(70, primary.R, primary.G, primary.B), 0.0),
-                        new GradientStop(Color.FromArgb(30, sec.R, sec.G, sec.B), 1.0)
+                        new GradientStop(Color.FromArgb(theme.IsDark ? (byte)70 : (byte)45, primary.R, primary.G, primary.B), 0.0),
+                        new GradientStop(Color.FromArgb(theme.IsDark ? (byte)30 : (byte)22, sec.R, sec.G, sec.B), 1.0)
                     }
                 };
                 item.Container.BorderBrush = new SolidColorBrush(Color.FromArgb(140, primary.R, primary.G, primary.B));
@@ -190,9 +194,9 @@ public class NavRailView : Border
                 NavSectionKind.Library => SpectrumLoc.T("NavLibrary"),
                 NavSectionKind.Favorites => SpectrumLoc.T("NavFavorites"),
                 NavSectionKind.Recent => SpectrumLoc.T("NavRecent"),
+                NavSectionKind.Achievements => SpectrumLoc.T("NavAchievements"),
                 NavSectionKind.Catalog => SpectrumLoc.T("NavCatalog"),
                 NavSectionKind.SkinsAndOverlays => SpectrumLoc.T("NavSkins"),
-                NavSectionKind.Achievements => SpectrumLoc.T("NavAchievements"),
                 NavSectionKind.Settings => SpectrumLoc.T("NavSettings"),
                 _ => item.Label.Text
             };
@@ -204,6 +208,157 @@ public class NavRailView : Border
         if (_catalogBadge == null || _catalogBadgeText == null) return;
         int count = StormSpectrumUiState.Instance.AvailableRomUpdates.Count;
         _catalogBadge.IsVisible = count > 0;
-        if (count > 0) _catalogBadgeText.Text = count > 99 ? "99+" : count.ToString();
+        _catalogBadgeText.Text = count > 99 ? "99+" : count.ToString();
+    }
+}
+
+public class NavDockView : Border
+{
+    private readonly List<(NavSectionKind Kind, Border Container, TextBlock LabelText)> _items = [];
+
+    public NavDockView()
+    {
+        Height = 64;
+        HorizontalAlignment = HorizontalAlignment.Center;
+        VerticalAlignment = VerticalAlignment.Bottom;
+        Margin = new Thickness(12, 0, 12, 10);
+        Padding = new Thickness(8, 4);
+        CornerRadius = new CornerRadius(20);
+        BorderThickness = new Thickness(1);
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 4
+        };
+        AddDockBtn(row, NavSectionKind.Library, AuroraIconKind.LibraryGrid, SpectrumLoc.T("NavLibrary"));
+        AddDockBtn(row, NavSectionKind.Favorites, AuroraIconKind.StarFavorite, SpectrumLoc.T("NavFavorites"));
+        AddDockBtn(row, NavSectionKind.Recent, AuroraIconKind.RecentClock, SpectrumLoc.T("NavRecent"));
+        AddDockBtn(row, NavSectionKind.Achievements, AuroraIconKind.TrophyCrown, SpectrumLoc.T("NavAchievements"));
+        AddDockBtn(row, NavSectionKind.Catalog, AuroraIconKind.ImportBox, SpectrumLoc.T("NavCatalog"));
+        AddDockBtn(row, NavSectionKind.SkinsAndOverlays, AuroraIconKind.ShaderPrism, SpectrumLoc.T("NavSkins"));
+        AddDockBtn(row, NavSectionKind.Settings, AuroraIconKind.SettingsCore, SpectrumLoc.T("NavSettings"));
+        Child = row;
+
+        StormSpectrumUiState.Instance.NavSectionChanged += _ => UpdateActiveStyles();
+        SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(ApplyLocalization);
+        StormThemeBrushes.BindTheme(this, () =>
+        {
+            Background = StormThemeBrushes.GlassPanel;
+            BorderBrush = StormThemeBrushes.StrongBorder;
+            UpdateActiveStyles();
+        });
+        UpdateActiveStyles();
+    }
+
+    private void ApplyLocalization()
+    {
+        foreach (var (kind, container, labelText) in _items)
+        {
+            string tip = kind switch
+            {
+                NavSectionKind.Library => SpectrumLoc.T("NavLibrary"),
+                NavSectionKind.Favorites => SpectrumLoc.T("NavFavorites"),
+                NavSectionKind.Recent => SpectrumLoc.T("NavRecent"),
+                NavSectionKind.Achievements => SpectrumLoc.T("NavAchievements"),
+                NavSectionKind.Catalog => SpectrumLoc.T("NavCatalog"),
+                NavSectionKind.SkinsAndOverlays => SpectrumLoc.T("NavSkins"),
+                NavSectionKind.Settings => SpectrumLoc.T("NavSettings"),
+                _ => string.Empty
+            };
+            if (!string.IsNullOrEmpty(tip))
+            {
+                labelText.Text = tip;
+                ToolTip.SetTip(container, tip);
+            }
+        }
+    }
+
+    private void AddDockBtn(StackPanel row, NavSectionKind kind, AuroraIconKind icon, string label)
+    {
+        var btn = new Border
+        {
+            Width = 44,
+            Height = 48,
+            CornerRadius = new CornerRadius(12),
+            Background = Brushes.Transparent,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var stack = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 2
+        };
+        stack.Children.Add(new AuroraVectorIcon { Kind = icon, Size = 20, HorizontalAlignment = HorizontalAlignment.Center });
+        var labelText = new TextBlock
+        {
+            Text = label,
+            FontSize = 8.5,
+            FontWeight = FontWeight.Medium,
+            Foreground = StormThemeBrushes.SecondaryText,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        stack.Children.Add(labelText);
+        btn.Child = stack;
+
+        ToolTip.SetTip(btn, label);
+        btn.PointerEntered += (_, _) =>
+        {
+            if (StormSpectrumUiState.Instance.ActiveNavSection != kind)
+            {
+                btn.Background = StormThemeBrushes.HoverSurface;
+                AuroraTactileFeedbackService.Instance.PlayHoverTick();
+            }
+        };
+        btn.PointerExited += (_, _) =>
+        {
+            if (StormSpectrumUiState.Instance.ActiveNavSection != kind) btn.Background = Brushes.Transparent;
+        };
+        btn.PointerPressed += (_, _) =>
+        {
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            StormSpectrumUiState.Instance.SetNavSection(kind);
+        };
+        row.Children.Add(btn);
+        _items.Add((kind, btn, labelText));
+    }
+
+    private void UpdateActiveStyles()
+    {
+        var active = StormSpectrumUiState.Instance.ActiveNavSection;
+        var theme = AuroraThemeManager.Instance.CurrentTheme;
+        var (primary, sec) = AuroraThemeManager.ResolveAccentColors(theme, AuroraThemeManager.Instance.CurrentAccentOverride);
+
+        foreach (var (kind, container, labelText) in _items)
+        {
+            bool isSel = kind == active;
+            labelText.Foreground = isSel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.SecondaryText;
+            if (isSel)
+            {
+                container.Background = new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops =
+                    {
+                        new GradientStop(Color.FromArgb(theme.IsDark ? (byte)80 : (byte)45, primary.R, primary.G, primary.B), 0.0),
+                        new GradientStop(Color.FromArgb(theme.IsDark ? (byte)40 : (byte)22, sec.R, sec.G, sec.B), 1.0)
+                    }
+                };
+                container.BorderBrush = new SolidColorBrush(Color.FromArgb(140, primary.R, primary.G, primary.B));
+                container.BorderThickness = new Thickness(1);
+            }
+            else
+            {
+                container.Background = Brushes.Transparent;
+                container.BorderBrush = Brushes.Transparent;
+                container.BorderThickness = new Thickness(0);
+            }
+        }
     }
 }

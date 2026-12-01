@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +84,7 @@ import coil.request.ImageRequest
 import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.RomRepository
 import com.stormspectrum.emulator.model.RomEntry
+import com.stormspectrum.emulator.model.RomModTagExtractor
 import com.stormspectrum.emulator.sgw.SgwApiClient
 import com.stormspectrum.emulator.sgw.SgwCatalogSnapshot
 import com.stormspectrum.emulator.sgw.SgwDownloadProgress
@@ -97,8 +99,9 @@ import com.stormspectrum.emulator.sgw.SgwVersionMatcher
 import com.stormspectrum.emulator.ui.common.StormBottomBackBar
 import com.stormspectrum.emulator.ui.common.StormBoxArtAspectRatio
 import com.stormspectrum.emulator.ui.common.StormColorPill
+import com.stormspectrum.emulator.ui.common.StormCoverModPill
 import com.stormspectrum.emulator.ui.common.StormCoverPlatformPill
-import com.stormspectrum.emulator.ui.common.StormModalDialog
+import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormPillPalette
 import com.stormspectrum.emulator.ui.common.WatermelonRowSeparator
 import com.stormspectrum.emulator.ui.common.bouncingClickable
@@ -106,6 +109,7 @@ import com.stormspectrum.emulator.ui.common.rememberStormPillPalette
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
 import com.stormspectrum.emulator.ui.theme.Manrope
+import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
 import kotlinx.coroutines.delay
@@ -885,73 +889,58 @@ fun StormGamesWorldScreen(
             StormBottomBackBar(
                 onBack = onBack,
                 backgroundColor = colors.bg,
-                showDivider = true,
+                showDivider = false,
                 applyNavigationBarPadding = true,
             )
         }
     }
 
     if (showSortDialog) {
-        StormModalDialog(
-            onDismissRequest = { showSortDialog = false },
-            showBottomBackButton = true,
-            maxWidth = 380.dp,
+        StormDsDialogScaffold(
+            onDismiss = { showSortDialog = false },
+            title = stringResource(R.string.sgw_sort_title),
+            icon = Icons.Filled.Tune,
+            maxWidth = 420.dp,
+            maxHeightFraction = 0.72f,
         ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surface,
-                elevation = 20.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, colors.line, RoundedCornerShape(18.dp)),
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sgw_sort_title),
-                        color = colors.text,
-                        fontFamily = Manrope,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    SgwSortMode.entries.forEach { mode ->
-                        val selected = mode == sortMode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) colors.greenDim else colors.surface2)
-                                .border(
-                                    1.dp,
-                                    if (selected) colors.green else colors.line,
-                                    RoundedCornerShape(10.dp),
-                                )
-                                .clickable {
-                                    sortMode = mode
-                                    showSortDialog = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(mode.labelRes),
-                                color = if (selected) colors.green else colors.text,
-                                fontFamily = Manrope,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 13.sp,
-                                modifier = Modifier.weight(1f),
+                SgwSortMode.entries.forEach { mode ->
+                    val selected = mode == sortMode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) colors.greenDim else colors.surface2)
+                            .border(
+                                1.dp,
+                                if (selected) colors.green else colors.line,
+                                RoundedCornerShape(10.dp),
                             )
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = colors.green,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                            .clickable {
+                                sortMode = mode
+                                showSortDialog = false
                             }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(mode.labelRes),
+                            color = if (selected) colors.green else colors.text,
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = colors.green,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
                 }
@@ -993,6 +982,9 @@ private fun SgwGameCard(
     }
 
     val (platShort, platAccent) = platformShortBadge(entry.platform, pills)
+    val modTag = remember(entry.fileName, entry.title) {
+        RomModTagExtractor.extractModTags(entry.fileName, entry.title).firstOrNull()
+    }
 
     Row(
         modifier = Modifier
@@ -1025,6 +1017,15 @@ private fun SgwGameCard(
                     .align(Alignment.TopStart)
                     .padding(3.dp),
             )
+            if (!modTag.isNullOrBlank()) {
+                StormCoverModPill(
+                    text = modTag,
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(3.dp),
+                )
+            }
         }
 
         Spacer(Modifier.width(11.dp))
@@ -1288,6 +1289,9 @@ private fun SgwSelectedDetailsCard(
     val copyTarget = entry.serialId?.takeIf { it.isNotBlank() }
         ?: entry.codeName?.takeIf { it.isNotBlank() }
     val (platShort, platAccent) = platformShortBadge(entry.platform, pills)
+    val detailsModTag = remember(entry.fileName, entry.title) {
+        RomModTagExtractor.extractModTags(entry.fileName, entry.title).firstOrNull()
+    }
 
     Column(
         modifier = modifier
@@ -1323,6 +1327,15 @@ private fun SgwSelectedDetailsCard(
                         .align(Alignment.TopStart)
                         .padding(3.dp),
                 )
+                if (!detailsModTag.isNullOrBlank()) {
+                    StormCoverModPill(
+                        text = detailsModTag,
+                        compact = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(3.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.width(12.dp))

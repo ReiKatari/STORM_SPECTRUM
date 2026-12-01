@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -35,10 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.SpectrumPrefs
-import com.stormspectrum.emulator.ui.common.StormModalDialog
+import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
+import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
 import com.stormspectrum.emulator.ui.common.WatermelonRowSeparator
-import com.stormspectrum.emulator.ui.common.WatermelonSwitch
-import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
 
@@ -55,57 +52,15 @@ fun TapeDeckDialog(
     val colors = watermelon
     val cfg = SpectrumPrefs.coreConfigState.value
 
-    StormModalDialog(onDismissRequest = onDismiss, showBottomBackButton = true, maxWidth = 460.dp) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surface,
-            elevation = 20.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, colors.line, RoundedCornerShape(18.dp)),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.greenDim)
-                            .border(1.dp, colors.green.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Album, contentDescription = null, tint = colors.green, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.tape_deck_title),
-                            color = colors.text,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = mediaFileName,
-                            color = colors.text2,
-                            fontFamily = WatermelonMono,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.surface2)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = null, tint = colors.text2, modifier = Modifier.size(16.dp))
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
+    StormDsDialogScaffold(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.tape_deck_title),
+        subtitle = mediaFileName,
+        icon = Icons.Filled.Album,
+        maxWidth = 480.dp,
+        maxHeightFraction = 0.85f,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -162,42 +117,29 @@ fun TapeDeckDialog(
                 WatermelonRowSeparator()
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.tape_fast_load), color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.tape_fast_load_sub), color = colors.text2, fontSize = 11.5.sp)
-                    }
-                    WatermelonSwitch(
-                        checked = cfg.tapeFastLoad,
-                        onCheckedChange = { checked ->
-                            SpectrumPrefs.updateCoreConfig { it.copy(tapeFastLoad = checked) }
-                            onConfigChanged()
-                        },
-                    )
-                }
+            StormDsSwitchPreferenceCard(
+                title = stringResource(R.string.tape_fast_load),
+                summary = stringResource(R.string.tape_fast_load_sub),
+                checked = cfg.tapeFastLoad,
+                onCheckedChange = { checked ->
+                    SpectrumPrefs.updateCoreConfig { it.copy(tapeFastLoad = checked) }
+                    onConfigChanged()
+                },
+                horizontalPadding = 0.dp,
+            )
 
-                Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.tape_auto_play), color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.tape_auto_play_sub), color = colors.text2, fontSize = 11.5.sp)
-                    }
-                    WatermelonSwitch(
-                        checked = cfg.tapeAutoPlay,
-                        onCheckedChange = { checked ->
-                            SpectrumPrefs.updateCoreConfig { it.copy(tapeAutoPlay = checked) }
-                            onConfigChanged()
-                        },
-                    )
-                }
-            }
+            StormDsSwitchPreferenceCard(
+                title = stringResource(R.string.tape_auto_play),
+                summary = stringResource(R.string.tape_auto_play_sub),
+                checked = cfg.tapeAutoPlay,
+                onCheckedChange = { checked ->
+                    SpectrumPrefs.updateCoreConfig { it.copy(tapeAutoPlay = checked) }
+                    onConfigChanged()
+                },
+                horizontalPadding = 0.dp,
+            )
         }
     }
 }

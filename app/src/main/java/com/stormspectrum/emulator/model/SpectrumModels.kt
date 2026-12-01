@@ -456,6 +456,93 @@ data class SpectrumCoreConfig(
     val updateChannel: String = "stable",
     val updateSourcePref: String = "auto",
     val autoCheckGameUpdates: Boolean = true,
+
+    // Extended Video, Audio, Save & UI Customization (STORM DS 2.2.0 parity)
+    val resolutionScale: Int = 1,
+    val fsrEnabled: Boolean = false,
+    val fsrQualityMode: Int = 0,
+    val fsrSharpness: Int = 65,
+    val frameGenEnabled: Boolean = false,
+    val depth3dMode: Int = 0,
+    val depth3dStrength: Int = 50,
+    val frameskip: Int = 0,
+    val audioLatency: Int = 1,
+    val muteOnFastForward: Boolean = false,
+    val autoSaveIntervalSec: Int = 60,
+    val autoSaveOnExit: Boolean = true,
+    val autoLoadOnStart: Boolean = false,
+    val cardStyle: String = "3d_boxart",
+    val showModBadge: Boolean = true,
+    val accentColorKey: String = "storm_green",
+)
+
+@Serializable
+data class PerGameSpectrumConfig(
+    val submodelOverride: Int? = null,
+    val jitMode: Int? = null,
+    val cpuTurboMhz: Int? = null,
+    val joystickType: Int? = null,
+    val borderMode: Int? = null,
+    val paletteMode: Int? = null,
+    val videoFilter: Int? = null,
+    val aspectMode: Int? = null,
+    val resolutionScale: Int? = null,
+    val fsrEnabled: Boolean? = null,
+    val fsrQualityMode: Int? = null,
+    val fsrSharpness: Int? = null,
+    val frameGenEnabled: Boolean? = null,
+    val depth3dMode: Int? = null,
+    val depth3dStrength: Int? = null,
+    val frameskip: Int? = null,
+    val runAheadFrames: Int? = null,
+    val rewindEnabled: Boolean? = null,
+    val tapeFastLoad: Boolean? = null,
+    val ayEnabled: Boolean? = null,
+    val ayStereoMode: Int? = null,
+    val turbosoundEnabled: Boolean? = null,
+    val covoxEnabled: Boolean? = null,
+    val audioMuted: Boolean? = null,
+    val masterVolume: Float? = null,
+    val customSlangpPath: String? = null,
+    val skinKey: String? = null,
+) {
+    fun hasCustomOverrides(): Boolean =
+        submodelOverride != null ||
+            jitMode != null ||
+            cpuTurboMhz != null ||
+            joystickType != null ||
+            borderMode != null ||
+            paletteMode != null ||
+            videoFilter != null ||
+            aspectMode != null ||
+            resolutionScale != null ||
+            fsrEnabled != null ||
+            fsrQualityMode != null ||
+            fsrSharpness != null ||
+            frameGenEnabled != null ||
+            depth3dMode != null ||
+            depth3dStrength != null ||
+            frameskip != null ||
+            runAheadFrames != null ||
+            rewindEnabled != null ||
+            tapeFastLoad != null ||
+            ayEnabled != null ||
+            ayStereoMode != null ||
+            turbosoundEnabled != null ||
+            covoxEnabled != null ||
+            audioMuted != null ||
+            masterVolume != null ||
+            !customSlangpPath.isNullOrBlank() ||
+            !skinKey.isNullOrBlank()
+}
+
+@Serializable
+data class PlayStatsSnapshot(
+    val totalPlaySeconds: Long = 0L,
+    val totalSessions: Int = 0,
+    val lastPlayedEpochMs: Long = 0L,
+    val perRomPlaySeconds: Map<String, Long> = emptyMap(),
+    val perSystemPlaySeconds: Map<Int, Long> = emptyMap(),
 )
 
 enum class PhysicalAction(val defaultKeyCode: Int, val coreJoyMask: Int = 0) {

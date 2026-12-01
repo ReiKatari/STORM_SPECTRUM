@@ -19,6 +19,7 @@ public sealed class AuroraTrayManager
     public static AuroraTrayManager Instance => s_lazyInstance.Value;
 
     public bool IsExitRequestedFromTray { get; private set; }
+    public bool CloseToTrayEnabled { get; set; } = true;
 
     public Window? AttachedWindow { get; private set; }
     public TrayIcon? TrayIcon { get; private set; }
@@ -28,24 +29,34 @@ public sealed class AuroraTrayManager
     /// <summary>
     /// Attaches Close-to-Tray lifecycle interception to the main window and builds Law 1 compliant menu.
     /// </summary>
-    public void AttachToWindow(Window window, string appTitle, string appVersion, TrayIcon? trayIcon = null, Action? onShowRequested = null)
+    public void AttachToWindow(
+        Window window,
+        string appTitle,
+        string appVersion,
+        TrayIcon? trayIcon = null,
+        Action? onShowRequested = null,
+        Func<bool>? shouldCloseToTray = null)
     {
         AttachedWindow = window;
         TrayIcon = trayIcon;
 
-        // Law 1 Interception: [X] and Alt+F4 hide to tray unless exit requested from tray
-        window.Closing += (sender, e) =>
+        window.Closing += (_, e) =>
         {
-            if (!IsExitRequestedFromTray)
+            bool closeToTray = shouldCloseToTray?.Invoke() ?? CloseToTrayEnabled;
+            if (!IsExitRequestedFromTray && closeToTray)
             {
                 e.Cancel = true;
                 window.Hide();
+            }
+            else
+            {
+                IsExitRequestedFromTray = true;
             }
         };
 
         if (trayIcon != null)
         {
-            trayIcon.Clicked += (sender, e) =>
+            trayIcon.Clicked += (_, _) =>
             {
                 ShowAndActivate(onShowRequested);
             };
@@ -54,7 +65,6 @@ public sealed class AuroraTrayManager
             {
                 var menu = new NativeMenu();
 
-                // 1. Top Info Header (App Title & Version, zero icons, zero emojis)
                 var infoItem = new NativeMenuItem($"{appTitle} {appVersion}")
                 {
                     IsEnabled = false
@@ -62,9 +72,8 @@ public sealed class AuroraTrayManager
                 menu.Items.Add(infoItem);
                 menu.Items.Add(new NativeMenuItemSeparator());
 
-                // 2. Open / Restore Item
                 var openItem = new NativeMenuItem(AuroraLocalizationService.Instance.GetString("TrayOpenMainWindow"));
-                openItem.Click += (sender, e) =>
+                openItem.Click += (_, _) =>
                 {
                     ShowAndActivate(onShowRequested);
                 };
@@ -72,9 +81,8 @@ public sealed class AuroraTrayManager
 
                 menu.Items.Add(new NativeMenuItemSeparator());
 
-                // 3. Exit Item (The ONLY way to exit per Law 1)
                 var exitItem = new NativeMenuItem(AuroraLocalizationService.Instance.GetString("TrayExit"));
-                exitItem.Click += (sender, e) =>
+                exitItem.Click += (_, _) =>
                 {
                     RequestExit();
                 };
@@ -85,9 +93,6 @@ public sealed class AuroraTrayManager
         }
     }
 
-    /// <summary>
-    /// Restores the window from tray and brings it to front.
-    /// </summary>
     public void ShowAndActivate(Action? customShowAction = null)
     {
         if (AttachedWindow == null) return;
@@ -101,9 +106,6 @@ public sealed class AuroraTrayManager
         customShowAction?.Invoke();
     }
 
-    /// <summary>
-    /// Officially requests application exit from the tray context menu (Law 1).
-    /// </summary>
     public void RequestExit()
     {
         IsExitRequestedFromTray = true;

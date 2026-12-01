@@ -16,9 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.OutlinedTextField
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.TextFieldDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,8 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.model.SpectrumSystem
-import com.stormspectrum.emulator.ui.common.StormModalDialog
-import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
+import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
 import ru.stormgames.spectrum.NativeCore
@@ -71,51 +71,15 @@ fun RamCheatFinderDialog(
     var hits by remember { mutableStateOf<List<RamSearchHit>>(emptyList()) }
     var statusText by remember { mutableStateOf(context.getString(R.string.ram_hint_initial)) }
 
-    StormModalDialog(
-        onDismissRequest = onDismiss,
-        showBottomBackButton = true,
-        maxWidth = 540.dp,
+    StormDsDialogScaffold(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.ram_cheat_finder_title),
+        subtitle = "${system.fullName} - POKE Cheat Generator",
+        icon = Icons.Filled.Memory,
+        maxWidth = 840.dp,
+        maxHeightFraction = 0.85f,
     ) {
-        Surface(
-            color = colors.bg,
-            shape = RoundedCornerShape(22.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 700.dp)
-                .border(1.dp, colors.line, RoundedCornerShape(22.dp)),
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.ram_cheat_finder_title),
-                            color = colors.text,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "${system.fullName} - POKE Cheat Generator",
-                            color = colors.text2,
-                            fontFamily = WatermelonMono,
-                            fontSize = 10.sp,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.surface2)
-                            .border(1.dp, colors.line, RoundedCornerShape(8.dp))
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text(stringResource(R.string.close), color = colors.text2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
                 // Region + Size selectors
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -290,7 +254,6 @@ fun RamCheatFinderDialog(
                     }
                 }
             }
-        }
     }
 }
 

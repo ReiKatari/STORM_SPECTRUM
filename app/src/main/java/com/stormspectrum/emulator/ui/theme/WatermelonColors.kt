@@ -30,6 +30,10 @@ data class WatermelonColors(
     val shadow: Color,
 ) {
     val amber: Color get() = gold
+    val accent: Color get() = green
+    val accentDim: Color get() = greenDim
+    val accentLine: Color get() = green.copy(alpha = if (isDark) 0.30f else 0.24f)
+    val greenLine: Color get() = accentLine
     val onAccent: Color
         get() = if (green.luminance() > 0.55f) Color(0xFF0A0A0F) else Color.White
 
@@ -251,7 +255,7 @@ fun resolveCustomAccentColor(accentKey: String, isDark: Boolean): Color? {
     return if (isDark) {
         when (accentKey) {
             "electric_cyan" -> Color(0xFF00E5FF)
-            "matrix_emerald" -> Color(0xFF00E676)
+            "matrix_emerald", "storm_green" -> Color(0xFF00E676)
             "amber_gold" -> Color(0xFFFBBF24)
             "cyber_red" -> Color(0xFFFF2A55)
             "neon_magenta" -> Color(0xFFF50057)
@@ -267,7 +271,7 @@ fun resolveCustomAccentColor(accentKey: String, isDark: Boolean): Color? {
     } else {
         when (accentKey) {
             "electric_cyan" -> Color(0xFF0284C7)
-            "matrix_emerald" -> Color(0xFF047857)
+            "matrix_emerald", "storm_green" -> Color(0xFF047857)
             "amber_gold" -> Color(0xFFB45309)
             "cyber_red" -> Color(0xFFDC2626)
             "neon_magenta" -> Color(0xFFC026D3)

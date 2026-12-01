@@ -107,7 +107,7 @@ public sealed class RetroAchievementsService
     public static string BuildUserAgent()
     {
         var osVer = Environment.OSVersion.Version;
-        return $"STORM-SPECTRUM/1.0.0 (Windows {osVer.Major}.{osVer.Minor}) {s_activeEngineSegment}";
+        return $"STORM-SPECTRUM/1.1.0 (Windows {osVer.Major}.{osVer.Minor}) {s_activeEngineSegment}";
     }
 
     private void RefreshDefaultUserAgent()

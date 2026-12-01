@@ -245,9 +245,10 @@ object StormUpdateMirrorClient {
                         )
                     }
                     val root = JSONObject(resp.body?.string() ?: "{}")
-                    val repoObj = root.optJSONObject("repository")
-                    val arr = root.optJSONArray("releases")
-                        ?: repoObj?.optJSONArray("releases")
+                    val repoObj = root.optJSONObject("repository") ?: root
+                    val arr = repoObj.optJSONArray("releases")
+                        ?: root.optJSONArray("releases")
+                        ?: root.optJSONObject("release")?.let { JSONArray().put(it) }
                         ?: return@use MirrorFetchOutcome(true, emptyList())
                     val out = mutableListOf<UpdateReleaseInfo>()
                     for (i in 0 until arr.length()) {
@@ -257,7 +258,7 @@ object StormUpdateMirrorClient {
                         if (ver.isBlank()) continue
                         val assetsArr = rel.optJSONArray("assets")
                         var apk: UpdateAsset? = null
-                        if (assetsArr != null) {
+                        if (assetsArr != null && assetsArr.length() > 0) {
                             for (j in 0 until assetsArr.length()) {
                                 val a = assetsArr.optJSONObject(j) ?: continue
                                 val name = optCleanString(a, "name")
@@ -270,6 +271,15 @@ object StormUpdateMirrorClient {
                                         break
                                     }
                                 }
+                            }
+                        } else {
+                            val fallbackName = "STORM_SPECTRUM_$ver.apk"
+                            val fallbackUrl = sanitizeSgwUrl(
+                                "$hostBase/api/programs/download?repo=STORM_SPECTRUM&tag=$ver&file=$fallbackName",
+                                hostBase,
+                            )
+                            if (fallbackUrl.isNotBlank()) {
+                                apk = UpdateAsset(fallbackName, fallbackUrl, 0L)
                             }
                         }
                         val published = optCleanString(rel, "publishedAt")

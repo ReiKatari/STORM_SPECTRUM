@@ -7,8 +7,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using Storm.AuroraFluid.Kit.Controls;
 using Storm.AuroraFluid.Kit.Icons;
 using Storm.AuroraFluid.Kit.Services;
 using StormSpectrum.Core.Library;
@@ -20,369 +20,766 @@ using StormSpectrum.UI.Common;
 
 namespace StormSpectrum.UI.Views.Bento;
 
-/// <summary>
-/// Bento Workspace showing Hero Continue / Quick-Boot BASIC Banner, 10-System Quick Hardware Cards,
-/// Platform Filter Chips, and Bento Cards / Collector Table of local Spectrum media.
-/// </summary>
 public class BentoWorkspaceView : Grid
 {
-    private readonly AuroraGlassCard _heroCard;
-    private readonly TextBlock _heroTitle;
-    private readonly TextBlock _heroSub;
-    private readonly WrapPanel _systemsStrip;
-    private readonly WrapPanel _filterChips;
-    private readonly WrapPanel _cardsWrap;
-    private readonly StackPanel _tableStack;
-    private readonly ScrollViewer _scrollViewer;
-    private readonly TextBlock _emptyLabel;
+    private readonly WrapPanel _chipsPanel;
+    private readonly WrapPanel _modChipsPanel;
+    private readonly WrapPanel _romsWrapPanel;
+    private readonly ScrollViewer _cardsScrollViewer;
+    private readonly CollectorTableView _collectorTable;
+    private readonly BentoHeroCard _heroCard;
+    private readonly BentoHardwareCard _hwCard;
+    private readonly Border _viewToggleBtn;
+    private readonly TextBlock _viewToggleLabel;
+    private readonly Border _scanBtn;
+    private readonly TextBlock _scanLabel;
+    private readonly Border _sgwUpdatesBanner;
+    private readonly TextBlock _sgwUpdatesBannerText;
+    private readonly TextBlock _sgwUpdatesOpenLabel;
+    private readonly Border _quickJumpRail;
+    private readonly StackPanel _quickJumpStack;
+    private readonly Border _quickJumpBubble;
+    private readonly TextBlock _quickJumpBubbleText;
+    private readonly List<(string Bucket, BentoRomCard FirstCard, Border ItemBorder, TextBlock ItemLabel)> _quickJumpItems = [];
+    private readonly List<(SpectrumPlatformFilter Filter, StormSpectrumSystem? Sys, Color Accent, Border Chip, TextBlock Label)> _chips = [];
+    private readonly List<(string ModFilter, Border Chip, TextBlock Label)> _modChips = [];
+    private SpectrumPlatformFilter _activeWorkspaceFilter = SpectrumPlatformFilter.All;
+    private string _lastModChipsKey = string.Empty;
+    private DispatcherTimer? _smoothScrollTimer;
+    private double _scrollStartY;
+    private double _scrollTargetY;
+    private long _scrollStartTick;
+    private bool _isDraggingRail;
+    private int _activeRailIndex = -1;
 
     public BentoWorkspaceView()
     {
-        Margin = new Thickness(16, 4, 16, 12);
+        Margin = new Thickness(16, 0, 16, 0);
         RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*");
 
-        // 1. Hero Card
-        _heroCard = new AuroraGlassCard { Padding = new Thickness(18, 14), Margin = new Thickness(0, 0, 0, 10), SpotlightEnabled = true };
-        var heroGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 14 };
-        var heroInfo = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        _heroTitle = new TextBlock { Text = "STORM SPECTRUM 1.0.0", FontSize = 18, FontWeight = FontWeight.Black, Foreground = StormThemeBrushes.PrimaryText };
-        _heroSub = new TextBlock { Text = "10 Sinclair & Soviet Clone Systems | 5 Engines | STORM-Compiler x64 JIT", FontSize = 12, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
-        heroInfo.Children.Add(_heroTitle);
-        heroInfo.Children.Add(_heroSub);
-        heroGrid.Children.Add(heroInfo);
+        var controlsBar = new Grid
+        {
+            Margin = new Thickness(0, 8, 0, 6),
+            ColumnDefinitions = new ColumnDefinitions("*,Auto")
+        };
 
-        var heroActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        var launchBtn = new AuroraVolumetricButton
-        {
-            IsHero = true,
-            Height = 36,
-            Padding = new Thickness(16, 0),
-            Content = new TextBlock { Text = SpectrumLoc.T("LaunchGame"), FontSize = 12, FontWeight = FontWeight.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center }
-        };
-        launchBtn.Click += (_, _) =>
-        {
-            var st = StormSpectrumUiState.Instance;
-            if (st.SelectedRom != null) st.StartEmulation(st.SelectedRom);
-            else st.BootMachineBasic(st.Settings.ActiveSystem, st.Settings.ActiveSubmodel);
-        };
-        heroActions.Children.Add(launchBtn);
-
-        var basicBtn = new AuroraVolumetricButton
-        {
-            Height = 36,
-            Padding = new Thickness(14, 0),
-            Content = new TextBlock { Text = SpectrumLoc.T("BootBasicBtn"), FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center }
-        };
-        basicBtn.Click += (_, _) =>
-        {
-            var st = StormSpectrumUiState.Instance;
-            st.BootMachineBasic(st.Settings.ActiveSystem, st.Settings.ActiveSubmodel);
-        };
-        heroActions.Children.Add(basicBtn);
-        heroGrid.Children.Add(heroActions);
-        Grid.SetColumn(heroActions, 1);
-        _heroCard.Content = heroGrid;
-        Children.Add(_heroCard);
-
-        // 2. 10-System Quick-Boot Cards
-        _systemsStrip = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        _chipsPanel = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        AddChip(SpectrumPlatformFilter.All, null, AuroraIconKind.FilterFunnel, SpectrumLoc.T("FilterAll"), Color.Parse("#38BDF8"));
         foreach (var meta in SpectrumSystems.All)
         {
-            _systemsStrip.Children.Add(CreateQuickSystemCard(meta));
+            var pf = MapSystemToFilter(meta.System);
+            AddChip(pf, meta.System, AuroraIconKind.RomCartridge, meta.ShortCode, Color.Parse(meta.DefaultPaletteHex));
         }
-        Children.Add(_systemsStrip);
-        Grid.SetRow(_systemsStrip, 1);
+        AddChip(SpectrumPlatformFilter.Favorites, null, AuroraIconKind.StarFavorite, SpectrumLoc.T("FilterFavorites"), Color.Parse("#EF4444"));
+        controlsBar.Children.Add(_chipsPanel);
 
-        // 3. Filter Chips + View Mode Switcher
-        var filterBar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 8) };
-        _filterChips = new WrapPanel { Orientation = Orientation.Horizontal };
-        filterBar.Children.Add(_filterChips);
-
-        var viewSwitch = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        viewSwitch.Children.Add(CreateMiniToggle("Bento", () => StormSpectrumUiState.Instance.SetViewMode(SpectrumViewMode.BentoCards)));
-        viewSwitch.Children.Add(CreateMiniToggle("Table", () => StormSpectrumUiState.Instance.SetViewMode(SpectrumViewMode.CollectorTable)));
-        filterBar.Children.Add(viewSwitch);
-        Grid.SetColumn(viewSwitch, 1);
-
-        Children.Add(filterBar);
-        Grid.SetRow(filterBar, 2);
-
-        // 4. Content Host
-        _cardsWrap = new WrapPanel { Orientation = Orientation.Horizontal };
-        _tableStack = new StackPanel { Spacing = 4, IsVisible = false };
-        _emptyLabel = new TextBlock
+        var rightStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        (_viewToggleBtn, _viewToggleLabel) = CreateActionButton(AuroraIconKind.LibraryGrid, SpectrumLoc.T("ViewToggleLabel"), () =>
         {
-            Text = "No local media found yet. Drop .tap/.tzx/.z80/.sna/.nex/.trd/.scl/.p/.o/.mdv/.mgt/.ace files here or download games from SGW Store!",
-            FontSize = 12.5,
-            Foreground = StormThemeBrushes.SecondaryText,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(6, 14)
+            var next = StormSpectrumUiState.Instance.ActiveViewMode == SpectrumViewMode.BentoCards
+                ? SpectrumViewMode.CollectorTable
+                : SpectrumViewMode.BentoCards;
+            StormSpectrumUiState.Instance.SetViewMode(next);
+        });
+        (_scanBtn, _scanLabel) = CreateActionButton(AuroraIconKind.FolderVault, SpectrumLoc.T("BtnAddFolder"), async () => await PickAndScanFolderAsync());
+        rightStack.Children.Add(_viewToggleBtn);
+        rightStack.Children.Add(_scanBtn);
+        controlsBar.Children.Add(rightStack);
+        Grid.SetColumn(rightStack, 1);
+
+        Children.Add(controlsBar);
+        Grid.SetRow(controlsBar, 0);
+
+        _modChipsPanel = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 4),
+            IsVisible = false
         };
-        var bodyStack = new StackPanel { Spacing = 8 };
-        bodyStack.Children.Add(_emptyLabel);
-        bodyStack.Children.Add(_cardsWrap);
-        bodyStack.Children.Add(_tableStack);
+        Children.Add(_modChipsPanel);
+        Grid.SetRow(_modChipsPanel, 1);
 
-        _scrollViewer = new ScrollViewer
+        var topBentoGrid = new Grid
         {
-            Padding = new Thickness(0, 0, 10, 12),
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = bodyStack
+            Margin = new Thickness(0, 0, 0, 10),
+            ColumnDefinitions = new ColumnDefinitions("*,320"),
+            RowDefinitions = new RowDefinitions("Auto")
         };
-        Children.Add(_scrollViewer);
-        Grid.SetRow(_scrollViewer, 3);
+        _heroCard = new BentoHeroCard();
+        _hwCard = new BentoHardwareCard();
+        topBentoGrid.Children.Add(_heroCard);
+        topBentoGrid.Children.Add(_hwCard);
+        Grid.SetColumn(_hwCard, 1);
 
-        var state = StormSpectrumUiState.Instance;
-        state.StateChanged += () => Dispatcher.UIThread.Post(RefreshAll);
-        state.FilterChanged += () => Dispatcher.UIThread.Post(RefreshLibraryItems);
-        state.RomSelected += _ => Dispatcher.UIThread.Post(RefreshHero);
-        StormThemeBrushes.BindTheme(this, RefreshAll);
-        RefreshAll();
-    }
-
-    private Border CreateQuickSystemCard(SpectrumSystemMetadata meta)
-    {
-        Color c = Color.Parse(meta.DefaultPaletteHex);
-        var card = new Border
+        _sgwUpdatesBannerText = new TextBlock
         {
-            Margin = new Thickness(0, 0, 6, 6),
-            Padding = new Thickness(10, 6),
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.FromArgb(32, c.R, c.G, c.B)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(115, c.R, c.G, c.B)),
-            BorderThickness = new Thickness(1),
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        };
+        _sgwUpdatesOpenLabel = new TextBlock
+        {
+            Text = SpectrumLoc.T("CatalogBannerOpenUpdates"),
+            FontSize = 11.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var openUpdatesBtn = new Border
+        {
+            Padding = new Thickness(12, 5),
+            CornerRadius = new CornerRadius(8),
+            Background = new SolidColorBrush(Color.Parse("#10B981")),
             Cursor = new Cursor(StandardCursorType.Hand),
-            Child = new StackPanel
-            {
-                Spacing = 1,
-                Children =
-                {
-                    new TextBlock { Text = meta.ShortCode, FontSize = 10.5, FontWeight = FontWeight.Black, Foreground = new SolidColorBrush(c) },
-                    new TextBlock { Text = meta.DisplayName.Replace("Sinclair ", "").Replace("MGT ", ""), FontSize = 10, Foreground = StormThemeBrushes.PrimaryText }
-                }
-            }
+            Child = _sgwUpdatesOpenLabel
         };
-        card.PointerPressed += (_, _) =>
+        openUpdatesBtn.PointerPressed += (_, _) =>
         {
             AuroraTactileFeedbackService.Instance.PlayClick();
-            var st = StormSpectrumUiState.Instance;
-            st.Settings.ActiveSystem = meta.System;
-            st.Settings.ActiveSubmodel = meta.DefaultSubmodel;
-            st.SaveSettings();
-            st.BootMachineBasic(meta.System, meta.DefaultSubmodel);
+            StormSpectrumUiState.Instance.RequestCatalogUpdates();
         };
-        return card;
-    }
-
-    private void RefreshAll()
-    {
-        RefreshHero();
-        RebuildFilterChips();
-        RefreshLibraryItems();
-    }
-
-    private void RefreshHero()
-    {
-        var rom = StormSpectrumUiState.Instance.SelectedRom;
-        if (rom != null)
+        var bannerGrid = new Grid
         {
-            _heroTitle.Text = rom.GetDisplayTitle();
-            _heroSub.Text = $"{rom.SystemDisplayName} | {rom.Format} | {rom.SizeFormatted} | Engine: {rom.EngineName}";
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 10
+        };
+        bannerGrid.Children.Add(new AuroraVectorIcon
+        {
+            Kind = AuroraIconKind.UpdateRocket,
+            Size = 18,
+            CustomColorOverride = new SolidColorBrush(Color.Parse("#10B981")),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        bannerGrid.Children.Add(_sgwUpdatesBannerText);
+        Grid.SetColumn(_sgwUpdatesBannerText, 1);
+        bannerGrid.Children.Add(openUpdatesBtn);
+        Grid.SetColumn(openUpdatesBtn, 2);
+        _sgwUpdatesBanner = new Border
+        {
+            IsVisible = false,
+            Margin = new Thickness(0, 0, 0, 8),
+            Padding = new Thickness(12, 8),
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.FromArgb(28, 16, 185, 129)),
+            BorderBrush = new SolidColorBrush(Color.Parse("#10B981")),
+            BorderThickness = new Thickness(1),
+            Child = bannerGrid
+        };
+
+        var pinnedTopStack = new StackPanel { Spacing = 4 };
+        pinnedTopStack.Children.Add(_sgwUpdatesBanner);
+        pinnedTopStack.Children.Add(topBentoGrid);
+        Children.Add(pinnedTopStack);
+        Grid.SetRow(pinnedTopStack, 2);
+
+        _romsWrapPanel = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        _cardsScrollViewer = new ScrollViewer
+        {
+            Padding = new Thickness(0, 0, 18, 0),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = _romsWrapPanel
+        };
+
+        _collectorTable = new CollectorTableView
+        {
+            IsVisible = false,
+            CustomRomProvider = () => StormSpectrumUiState.Instance.GetFilteredRoms()
+        };
+
+        var contentContainer = new Grid();
+        contentContainer.Children.Add(_cardsScrollViewer);
+        contentContainer.Children.Add(_collectorTable);
+
+        _quickJumpStack = new StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _quickJumpRail = new Border
+        {
+            IsVisible = false,
+            Width = 24,
+            Margin = new Thickness(4, 6, 0, 10),
+            Padding = new Thickness(2, 6),
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = _quickJumpStack
+        };
+        _quickJumpRail.PointerPressed += OnQuickJumpPointerPressed;
+        _quickJumpRail.PointerMoved += OnQuickJumpPointerMoved;
+        _quickJumpRail.PointerReleased += OnQuickJumpPointerReleased;
+        _quickJumpRail.PointerCaptureLost += (_, _) => EndRailDrag();
+
+        _quickJumpBubbleText = new TextBlock
+        {
+            FontSize = 16,
+            FontWeight = FontWeight.Black,
+            Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextAlignment = TextAlignment.Center
+        };
+        _quickJumpBubble = new Border
+        {
+            IsVisible = false,
+            IsHitTestVisible = false,
+            Width = 38,
+            Height = 38,
+            CornerRadius = new CornerRadius(12),
+            Margin = new Thickness(0, 0, 32, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _quickJumpBubbleText
+        };
+
+        var workspaceBodyGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        workspaceBodyGrid.Children.Add(contentContainer);
+        workspaceBodyGrid.Children.Add(_quickJumpBubble);
+        workspaceBodyGrid.Children.Add(_quickJumpRail);
+        Grid.SetColumn(_quickJumpRail, 1);
+
+        Children.Add(workspaceBodyGrid);
+        Grid.SetRow(workspaceBodyGrid, 3);
+
+        PropertyChanged += (_, ch) =>
+        {
+            if (ch.Property == BoundsProperty && Bounds.Width > 0)
+            {
+                bool stacked = Bounds.Width < 800;
+                if (stacked)
+                {
+                    topBentoGrid.ColumnDefinitions = new ColumnDefinitions("*");
+                    topBentoGrid.RowDefinitions = new RowDefinitions("Auto,Auto");
+                    Grid.SetColumn(_hwCard, 0);
+                    Grid.SetRow(_hwCard, 1);
+                    _heroCard.Margin = new Thickness(0, 0, 0, 8);
+                }
+                else
+                {
+                    topBentoGrid.ColumnDefinitions = new ColumnDefinitions("*,320");
+                    topBentoGrid.RowDefinitions = new RowDefinitions("Auto");
+                    Grid.SetColumn(_hwCard, 1);
+                    Grid.SetRow(_hwCard, 0);
+                    _heroCard.Margin = new Thickness(0, 0, 8, 8);
+                }
+                UpdateQuickJumpLayoutDensity();
+            }
+        };
+
+        StormSpectrumUiState.Instance.NavSectionChanged += sec =>
+        {
+            if (sec == NavSectionKind.Favorites) _activeWorkspaceFilter = SpectrumPlatformFilter.Favorites;
+            else if (_activeWorkspaceFilter == SpectrumPlatformFilter.Favorites && sec is NavSectionKind.Library or NavSectionKind.Recent)
+                _activeWorkspaceFilter = SpectrumPlatformFilter.All;
+        };
+        StormSpectrumUiState.Instance.Library.LibraryChanged += () => Dispatcher.UIThread.Post(RefreshGrid);
+        StormSpectrumUiState.Instance.FilterChanged += RefreshGrid;
+        StormSpectrumUiState.Instance.SettingsSaved += RefreshGrid;
+        StormSpectrumUiState.Instance.EmulationStopped += RefreshGrid;
+        StormSpectrumUiState.Instance.StateChanged += RefreshGrid;
+        StormSpectrumUiState.Instance.RomUpdatesChanged += () => Dispatcher.UIThread.Post(RefreshUpdateBanner);
+        StormSpectrumUiState.Instance.RomSelected += UpdateSelectionVisual;
+        SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(ApplyLocalization);
+        StormThemeBrushes.BindTheme(this, () =>
+        {
+            UpdateChipStyles();
+            UpdateActionButtonBrushes();
+            RefreshUpdateBanner();
+            RefreshGrid();
+        });
+
+        UpdateChipStyles();
+        UpdateActionButtonBrushes();
+        RefreshUpdateBanner();
+        RefreshGrid();
+    }
+
+    private static SpectrumPlatformFilter MapSystemToFilter(StormSpectrumSystem sys) => sys switch
+    {
+        StormSpectrumSystem.ZxSpectrum => SpectrumPlatformFilter.ZxSpectrum,
+        StormSpectrumSystem.ZxSpectrumNext => SpectrumPlatformFilter.ZxSpectrumNext,
+        StormSpectrumSystem.Pentagon => SpectrumPlatformFilter.Pentagon,
+        StormSpectrumSystem.Scorpion => SpectrumPlatformFilter.Scorpion,
+        StormSpectrumSystem.AtmTurbo => SpectrumPlatformFilter.AtmTurbo,
+        StormSpectrumSystem.Zx80 => SpectrumPlatformFilter.Zx80,
+        StormSpectrumSystem.Zx81 => SpectrumPlatformFilter.Zx81,
+        StormSpectrumSystem.SinclairQl => SpectrumPlatformFilter.SinclairQl,
+        StormSpectrumSystem.SamCoupe => SpectrumPlatformFilter.SamCoupe,
+        StormSpectrumSystem.JupiterAce => SpectrumPlatformFilter.JupiterAce,
+        _ => SpectrumPlatformFilter.All
+    };
+
+    private void ApplyLocalization()
+    {
+        foreach (var item in _chips)
+        {
+            item.Label.Text = item.Filter switch
+            {
+                SpectrumPlatformFilter.All => SpectrumLoc.T("FilterAll"),
+                SpectrumPlatformFilter.Favorites => SpectrumLoc.T("FilterFavorites"),
+                _ => item.Label.Text
+            };
+        }
+        _scanLabel.Text = SpectrumLoc.T("BtnAddFolder");
+        _viewToggleLabel.Text = SpectrumLoc.T("ViewToggleLabel");
+        RefreshUpdateBanner();
+        _heroCard.ApplyLocalization();
+        _hwCard.ApplyLocalization();
+        _collectorTable.ApplyLocalization();
+        RefreshGrid();
+    }
+
+    private void AddChip(SpectrumPlatformFilter filter, StormSpectrumSystem? sys, AuroraIconKind icon, string label, Color accent)
+    {
+        var chip = new Border
+        {
+            Height = 30,
+            Padding = new Thickness(10, 4),
+            Margin = new Thickness(0, 0, 6, 5),
+            CornerRadius = new CornerRadius(15),
+            BorderThickness = new Thickness(1),
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(new AuroraVectorIcon { Kind = icon, Size = 13, VerticalAlignment = VerticalAlignment.Center });
+        var tb = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(tb);
+        chip.Child = stack;
+
+        chip.PointerPressed += (_, _) =>
+        {
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            _activeWorkspaceFilter = filter;
+            StormSpectrumUiState.Instance.SetFilter(filter);
+            UpdateChipStyles();
+        };
+
+        _chipsPanel.Children.Add(chip);
+        _chips.Add((filter, sys, accent, chip, tb));
+    }
+
+    private void UpdateChipStyles()
+    {
+        string? activeMod = StormSpectrumUiState.Instance.ActiveModFilter;
+        if (StormSpectrumUiState.Instance.ActiveFilter == SpectrumPlatformFilter.Favorites && _activeWorkspaceFilter != SpectrumPlatformFilter.Favorites)
+        {
+            _activeWorkspaceFilter = SpectrumPlatformFilter.Favorites;
+        }
+        bool isDark = StormThemeBrushes.IsDark;
+        var allRoms = StormSpectrumUiState.Instance.Library.AllRoms;
+
+        foreach (var item in _chips)
+        {
+            if (item.Sys.HasValue)
+            {
+                item.Chip.IsVisible = item.Sys.Value == StormSpectrumSystem.ZxSpectrum ||
+                                     allRoms.Any(r => r.System == item.Sys.Value);
+            }
+            bool sel = item.Filter == _activeWorkspaceFilter && (item.Filter != SpectrumPlatformFilter.All || string.IsNullOrEmpty(activeMod));
+            item.Chip.Background = sel
+                ? new SolidColorBrush(Color.FromArgb(isDark ? (byte)80 : (byte)42, item.Accent.R, item.Accent.G, item.Accent.B))
+                : StormThemeBrushes.CardSurface;
+            item.Chip.BorderBrush = sel ? new SolidColorBrush(item.Accent) : StormThemeBrushes.StrongBorder;
+            item.Label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
+        }
+
+        foreach (var item in _modChips)
+        {
+            bool sel = string.Equals(item.ModFilter, activeMod, StringComparison.OrdinalIgnoreCase);
+            bool isRus = item.ModFilter == RomModTagExtractor.AnyModSentinel || RomModTagExtractor.IsRussianModTag(item.ModFilter);
+            Color modAccent = isRus ? Color.Parse("#10B981") : Color.Parse("#F59E0B");
+            item.Label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
+            item.Chip.Background = sel
+                ? new SolidColorBrush(Color.FromArgb(isDark ? (byte)80 : (byte)42, modAccent.R, modAccent.G, modAccent.B))
+                : StormThemeBrushes.CardSurface;
+            item.Chip.BorderBrush = sel
+                ? new SolidColorBrush(modAccent)
+                : new SolidColorBrush(Color.FromArgb(100, modAccent.R, modAccent.G, modAccent.B));
+        }
+    }
+
+    private void RebuildModChipsIfNeeded()
+    {
+        var (totalModCount, options) = StormSpectrumUiState.Instance.GetAvailableModOptions();
+        string key = $"{SpectrumLoc.CurrentLanguage}|{totalModCount}|{string.Join(",", options.Select(o => $"{o.Tag}:{o.Count}"))}";
+        if (key == _lastModChipsKey) return;
+        _lastModChipsKey = key;
+
+        _modChipsPanel.Children.Clear();
+        _modChips.Clear();
+
+        if (options.Count == 0)
+        {
+            _modChipsPanel.IsVisible = false;
+            return;
+        }
+
+        _modChipsPanel.IsVisible = true;
+        AddModChip(RomModTagExtractor.AnyModSentinel, $"{SpectrumLoc.T("ModFilterAll")} ({totalModCount})");
+        foreach (var (tag, count) in options)
+        {
+            AddModChip(tag, $"{tag} ({count})");
+        }
+    }
+
+    private void AddModChip(string modFilter, string label)
+    {
+        var chip = new Border
+        {
+            Height = 28,
+            Padding = new Thickness(10, 3),
+            Margin = new Thickness(0, 0, 8, 4),
+            CornerRadius = new CornerRadius(14),
+            Background = StormThemeBrushes.RowSurface,
+            BorderBrush = StormThemeBrushes.SubtleBorder,
+            BorderThickness = new Thickness(1),
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        var tb = new TextBlock
+        {
+            Text = label,
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = StormThemeBrushes.BodyText,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        chip.Child = tb;
+
+        chip.PointerPressed += (_, _) =>
+        {
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            StormSpectrumUiState.Instance.SetModFilter(modFilter);
+            UpdateChipStyles();
+        };
+
+        _modChipsPanel.Children.Add(chip);
+        _modChips.Add((modFilter, chip, tb));
+    }
+
+    private static (Border Button, TextBlock Label) CreateActionButton(AuroraIconKind icon, string label, Action onClick)
+    {
+        var btn = new Border
+        {
+            Height = 32,
+            Padding = new Thickness(10, 4),
+            CornerRadius = new CornerRadius(8),
+            Background = StormThemeBrushes.RowSurface,
+            BorderBrush = StormThemeBrushes.SubtleBorder,
+            BorderThickness = new Thickness(1),
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(new AuroraVectorIcon { Kind = icon, Size = 14, VerticalAlignment = VerticalAlignment.Center });
+        var tb = new TextBlock { Text = label, FontSize = 11.5, FontWeight = FontWeight.Medium, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(tb);
+        btn.Child = stack;
+        btn.PointerPressed += (_, _) =>
+        {
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            onClick();
+        };
+        return (btn, tb);
+    }
+
+    private void RefreshUpdateBanner()
+    {
+        int count = StormSpectrumUiState.Instance.AvailableRomUpdates.Count;
+        _sgwUpdatesBanner.IsVisible = count > 0;
+        if (count > 0)
+        {
+            _sgwUpdatesBannerText.Foreground = StormThemeBrushes.PrimaryText;
+            _sgwUpdatesBannerText.Text = string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                SpectrumLoc.T("CatalogBannerUpdatesFmt"),
+                count);
+            _sgwUpdatesOpenLabel.Text = SpectrumLoc.T("CatalogBannerOpenUpdates");
+        }
+    }
+
+    private void UpdateActionButtonBrushes()
+    {
+        _viewToggleBtn.Background = StormThemeBrushes.CardSurface;
+        _viewToggleBtn.BorderBrush = StormThemeBrushes.StrongBorder;
+        _viewToggleLabel.Foreground = StormThemeBrushes.PrimaryText;
+        _scanBtn.Background = StormThemeBrushes.CardSurface;
+        _scanBtn.BorderBrush = StormThemeBrushes.StrongBorder;
+        _scanLabel.Foreground = StormThemeBrushes.PrimaryText;
+        _quickJumpRail.Background = StormThemeBrushes.CardSurface;
+        _quickJumpRail.BorderBrush = StormThemeBrushes.SubtleBorder;
+        _quickJumpBubble.Background = StormThemeBrushes.Accent;
+        UpdateQuickJumpHighlight();
+    }
+
+    private void UpdateSelectionVisual(SpectrumRomRecord? selected)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => UpdateSelectionVisual(selected));
+            return;
+        }
+        foreach (var child in _romsWrapPanel.Children)
+        {
+            if (child is BentoRomCard card)
+            {
+                bool isSel = selected != null && string.Equals(selected.FilePath, card.Rom.FilePath, StringComparison.OrdinalIgnoreCase);
+                card.UpdateSelectedState(isSel);
+            }
+        }
+    }
+
+    private async Task PickAndScanFolderAsync()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider == null)
+        {
+            await StormSpectrumUiState.Instance.Library.ScanDirectoriesAsync(StormSpectrumUiState.Instance.Settings.RomDirectories);
+            return;
+        }
+
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = SpectrumLoc.T("PickRomFolderTitle"),
+            AllowMultiple = false
+        });
+        string? folderPath = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+        if (!string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
+        {
+            if (!StormSpectrumUiState.Instance.Settings.RomDirectories.Contains(folderPath, StringComparer.OrdinalIgnoreCase))
+            {
+                StormSpectrumUiState.Instance.Settings.RomDirectories.Add(folderPath);
+                StormSpectrumUiState.Instance.SaveSettings();
+            }
+            await StormSpectrumUiState.Instance.Library.ScanDirectoriesAsync(StormSpectrumUiState.Instance.Settings.RomDirectories);
+            StormSpectrumUiState.Instance.NotifyStatus(SpectrumLoc.Format("FolderAddedFmt", folderPath));
+        }
+    }
+
+    private void RefreshGrid()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(RefreshGrid);
+            return;
+        }
+        RebuildModChipsIfNeeded();
+        UpdateChipStyles();
+        bool isTable = StormSpectrumUiState.Instance.ActiveViewMode == SpectrumViewMode.CollectorTable;
+        _viewToggleLabel.Text = SpectrumLoc.T("ViewToggleLabel");
+        _cardsScrollViewer.IsVisible = !isTable;
+        _romsWrapPanel.IsVisible = !isTable;
+        _collectorTable.IsVisible = isTable;
+
+        if (!isTable)
+        {
+            _romsWrapPanel.Children.Clear();
+            var cards = new List<BentoRomCard>();
+            foreach (var rom in StormSpectrumUiState.Instance.GetFilteredRoms())
+            {
+                var card = new BentoRomCard(rom);
+                cards.Add(card);
+                _romsWrapPanel.Children.Add(card);
+            }
+            RebuildQuickJumpRail(cards);
         }
         else
         {
-            var meta = SpectrumSystems.Get(StormSpectrumUiState.Instance.Settings.ActiveSystem);
-            _heroTitle.Text = $"STORM SPECTRUM {SpectrumLoc.AppVersion}";
-            _heroSub.Text = $"{meta.DisplayName} ({meta.EngineName}) | Click any system pill to boot BASIC/Forth or drop ROM/Tape/Disk files";
+            _quickJumpRail.IsVisible = false;
+            _quickJumpBubble.IsVisible = false;
+            _collectorTable.RefreshRows();
         }
     }
 
-    private void RebuildFilterChips()
+    private void RebuildQuickJumpRail(List<BentoRomCard> cards)
     {
-        _filterChips.Children.Clear();
-        var active = StormSpectrumUiState.Instance.ActiveFilter;
-        AddFilterChip(SpectrumPlatformFilter.All, "All", "#8B5CF6", active == SpectrumPlatformFilter.All);
-        AddFilterChip(SpectrumPlatformFilter.Favorites, "Favorites", "#F59E0B", active == SpectrumPlatformFilter.Favorites);
-        foreach (var meta in SpectrumSystems.All)
+        _quickJumpStack.Children.Clear();
+        _quickJumpItems.Clear();
+        _activeRailIndex = -1;
+
+        if (cards.Count < 2)
         {
-            var f = (SpectrumPlatformFilter)((int)meta.System + 1);
-            AddFilterChip(f, meta.ShortCode, meta.DefaultPaletteHex, active == f);
+            _quickJumpRail.IsVisible = false;
+            return;
         }
-    }
 
-    private void AddFilterChip(SpectrumPlatformFilter filter, string label, string hex, bool selected)
-    {
-        Color c = Color.Parse(hex);
-        var b = new Border
+        var bucketFirstCard = new Dictionary<string, BentoRomCard>(StringComparer.Ordinal);
+        foreach (var card in cards)
         {
-            Height = 27,
-            Margin = new Thickness(0, 0, 5, 5),
-            Padding = new Thickness(10, 0),
-            CornerRadius = new CornerRadius(13),
-            Background = selected ? new SolidColorBrush(Color.FromArgb(200, c.R, c.G, c.B)) : StormThemeBrushes.RowSurface,
-            BorderBrush = new SolidColorBrush(selected ? c : Color.FromArgb(80, c.R, c.G, c.B)),
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = new TextBlock { Text = label, FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = selected ? Brushes.White : StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center }
-        };
-        b.PointerPressed += (_, _) =>
-        {
-            AuroraTactileFeedbackService.Instance.PlayClick();
-            StormSpectrumUiState.Instance.SetFilter(filter);
-        };
-        _filterChips.Children.Add(b);
-    }
-
-    private void RefreshLibraryItems()
-    {
-        var state = StormSpectrumUiState.Instance;
-        var roms = state.GetFilteredRoms();
-        _emptyLabel.IsVisible = roms.Count == 0;
-        bool isTable = state.ActiveViewMode == SpectrumViewMode.CollectorTable;
-        _cardsWrap.IsVisible = !isTable;
-        _tableStack.IsVisible = isTable;
-        _cardsWrap.Children.Clear();
-        _tableStack.Children.Clear();
-
-        foreach (var rom in roms)
-        {
-            if (isTable) _tableStack.Children.Add(CreateTableRow(rom));
-            else _cardsWrap.Children.Add(CreateRomCard(rom));
+            string bucket = ResolveJumpBucket(card.Rom.GetDisplayTitle());
+            if (!bucketFirstCard.ContainsKey(bucket)) bucketFirstCard[bucket] = card;
         }
-    }
 
-    private Control CreateRomCard(SpectrumRomRecord rom)
-    {
-        Color platColor = StormSpectrumUiState.GetSystemBadgeColor(rom.System);
-        var card = new AuroraGlassCard
+        var orderedBuckets = bucketFirstCard.Keys.OrderBy(GetBucketSortRank).ToList();
+        if (orderedBuckets.Count <= 1)
         {
-            Width = 204,
-            Height = 224,
-            Margin = new Thickness(5),
-            Padding = new Thickness(12),
-            SpotlightEnabled = true,
-            Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        var stack = new StackPanel { Spacing = 8 };
+            _quickJumpRail.IsVisible = false;
+            return;
+        }
 
-        var banner = new Border
+        foreach (string bucket in orderedBuckets)
         {
-            Height = 104,
-            CornerRadius = new CornerRadius(10),
-            Background = new LinearGradientBrush
+            var tb = new TextBlock
             {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-                GradientStops =
-                {
-                    new GradientStop(Color.FromArgb(145, platColor.R, platColor.G, platColor.B), 0.0),
-                    new GradientStop(Color.FromArgb(190, 14, 18, 32), 1.0)
-                }
-            },
-            BorderBrush = new SolidColorBrush(platColor),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(10)
-        };
+                Text = bucket,
+                FontSize = 9.5,
+                FontWeight = FontWeight.Bold,
+                Foreground = StormThemeBrushes.SecondaryText,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Center
+            };
+            var itemBorder = new Border
+            {
+                Width = 18,
+                Height = 14,
+                CornerRadius = new CornerRadius(5),
+                Background = Brushes.Transparent,
+                Child = tb
+            };
+            _quickJumpStack.Children.Add(itemBorder);
+            _quickJumpItems.Add((bucket, bucketFirstCard[bucket], itemBorder, tb));
+        }
 
-        var bGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-        var topRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        topRow.Children.Add(new Border
-        {
-            Padding = new Thickness(6, 2),
-            CornerRadius = new CornerRadius(5),
-            Background = new SolidColorBrush(platColor),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Child = new TextBlock { Text = rom.SystemShortName, FontSize = 9.5, FontWeight = FontWeight.Black, Foreground = Brushes.White }
-        });
-        var star = new AuroraVectorIcon
-        {
-            Kind = AuroraIconKind.StarFavorite,
-            Size = 14,
-            CustomColorOverride = new SolidColorBrush(rom.IsFavorite ? Color.Parse("#FACC15") : Color.Parse("#94A3B8"))
-        };
-        topRow.Children.Add(star);
-        Grid.SetColumn(star, 1);
-        bGrid.Children.Add(topRow);
-
-        var fmtText = new TextBlock { Text = rom.Format, FontSize = 18, FontWeight = FontWeight.Black, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        bGrid.Children.Add(fmtText);
-        Grid.SetRow(fmtText, 1);
-
-        var crcText = new TextBlock { Text = $"CRC {rom.CrcHex} | {rom.SizeFormatted}", FontSize = 9.5, Foreground = new SolidColorBrush(Color.Parse("#E2E8F0")) };
-        bGrid.Children.Add(crcText);
-        Grid.SetRow(crcText, 2);
-
-        banner.Child = bGrid;
-        stack.Children.Add(banner);
-
-        stack.Children.Add(new TextBlock
-        {
-            Text = rom.GetDisplayTitle(),
-            FontSize = 12.5,
-            FontWeight = FontWeight.Bold,
-            Foreground = StormThemeBrushes.PrimaryText,
-            MaxLines = 2,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextWrapping = TextWrapping.Wrap
-        });
-
-        stack.Children.Add(new TextBlock
-        {
-            Text = rom.SystemDisplayName,
-            FontSize = 10.5,
-            Foreground = StormThemeBrushes.SecondaryText,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-
-        card.Content = stack;
-        card.PointerPressed += (_, _) => StormSpectrumUiState.Instance.SelectRom(rom);
-        card.DoubleTapped += (_, _) => StormSpectrumUiState.Instance.StartEmulation(rom);
-        return card;
+        _quickJumpRail.IsVisible = true;
+        UpdateQuickJumpLayoutDensity();
+        UpdateQuickJumpHighlight();
     }
 
-    private static Control CreateTableRow(SpectrumRomRecord rom)
+    private void UpdateQuickJumpLayoutDensity()
     {
-        Color platColor = StormSpectrumUiState.GetSystemBadgeColor(rom.System);
-        var b = new Border
+        if (_quickJumpItems.Count == 0) return;
+        double availH = Math.Max(180, Bounds.Height > 0 ? Bounds.Height - 90 : 520);
+        double itemH = Math.Clamp((availH - 12) / _quickJumpItems.Count, 9.0, 15.0);
+        double fontSize = itemH >= 13.0 ? 9.5 : (itemH >= 11.0 ? 8.5 : 7.5);
+        foreach (var item in _quickJumpItems)
         {
-            Padding = new Thickness(12, 8),
-            CornerRadius = new CornerRadius(9),
-            Background = StormThemeBrushes.RowSurface,
-            BorderBrush = StormThemeBrushes.SubtleBorder,
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("70,*,140,80,80") };
-        g.Children.Add(new TextBlock { Text = rom.SystemShortName, FontSize = 11, FontWeight = FontWeight.Black, Foreground = new SolidColorBrush(platColor), VerticalAlignment = VerticalAlignment.Center });
-        var t = new TextBlock { Text = rom.GetDisplayTitle(), FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(t); Grid.SetColumn(t, 1);
-        var sys = new TextBlock { Text = rom.EngineName, FontSize = 11, Foreground = StormThemeBrushes.SecondaryText, VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(sys); Grid.SetColumn(sys, 2);
-        var fmt = new TextBlock { Text = rom.Format, FontSize = 11, Foreground = StormThemeBrushes.SecondaryText, VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(fmt); Grid.SetColumn(fmt, 3);
-        var sz = new TextBlock { Text = rom.SizeFormatted, FontSize = 11, Foreground = StormThemeBrushes.SecondaryText, VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(sz); Grid.SetColumn(sz, 4);
-        b.Child = g;
-        b.PointerPressed += (_, _) => StormSpectrumUiState.Instance.SelectRom(rom);
-        b.DoubleTapped += (_, _) => StormSpectrumUiState.Instance.StartEmulation(rom);
-        return b;
+            item.ItemBorder.Height = itemH;
+            item.ItemLabel.FontSize = fontSize;
+        }
     }
 
-    private static Border CreateMiniToggle(string text, Action onClick)
+    private void OnQuickJumpPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        var b = new Border
+        if (_quickJumpItems.Count == 0) return;
+        var pt = e.GetCurrentPoint(_quickJumpStack);
+        if (!pt.Properties.IsLeftButtonPressed) return;
+        _isDraggingRail = true;
+        e.Pointer.Capture(_quickJumpRail);
+        e.Handled = true;
+        AuroraTactileFeedbackService.Instance.PlayClick();
+        JumpToRailPoint(pt.Position);
+    }
+
+    private void OnQuickJumpPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_isDraggingRail || _quickJumpItems.Count == 0) return;
+        JumpToRailPoint(e.GetPosition(_quickJumpStack));
+    }
+
+    private void OnQuickJumpPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_isDraggingRail)
         {
-            Height = 27,
-            Padding = new Thickness(10, 0),
-            CornerRadius = new CornerRadius(7),
-            Background = StormThemeBrushes.RowSurface,
-            BorderBrush = StormThemeBrushes.SubtleBorder,
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center }
-        };
-        b.PointerPressed += (_, _) => onClick();
-        return b;
+            e.Pointer.Capture(null);
+            EndRailDrag();
+        }
+    }
+
+    private void EndRailDrag()
+    {
+        _isDraggingRail = false;
+        _quickJumpBubble.IsVisible = false;
+    }
+
+    private void JumpToRailPoint(Point posInStack)
+    {
+        if (_quickJumpItems.Count == 0 || _quickJumpStack.Bounds.Height <= 0) return;
+        double ratio = Math.Clamp(posInStack.Y / _quickJumpStack.Bounds.Height, 0.0, 0.9999);
+        int idx = Math.Clamp((int)(ratio * _quickJumpItems.Count), 0, _quickJumpItems.Count - 1);
+        var chosen = _quickJumpItems[idx];
+
+        _activeRailIndex = idx;
+        UpdateQuickJumpHighlight();
+
+        _quickJumpBubbleText.Text = chosen.Bucket;
+        _quickJumpBubble.Background = StormThemeBrushes.Accent;
+        _quickJumpBubble.IsVisible = true;
+
+        var rel = chosen.FirstCard.TranslatePoint(new Point(0, 0), _romsWrapPanel);
+        if (rel.HasValue)
+        {
+            double maxOffset = Math.Max(0, _cardsScrollViewer.Extent.Height - _cardsScrollViewer.Viewport.Height);
+            double targetY = Math.Clamp(rel.Value.Y - 8.0, 0.0, maxOffset);
+            AnimateScrollToY(targetY);
+        }
+    }
+
+    private void UpdateQuickJumpHighlight()
+    {
+        var accent = StormThemeBrushes.AccentPrimaryColor;
+        var activeBg = new SolidColorBrush(Color.FromArgb(65, accent.R, accent.G, accent.B));
+        for (int i = 0; i < _quickJumpItems.Count; i++)
+        {
+            bool active = i == _activeRailIndex;
+            _quickJumpItems[i].ItemBorder.Background = active ? activeBg : Brushes.Transparent;
+            _quickJumpItems[i].ItemLabel.Foreground = active ? StormThemeBrushes.Accent : StormThemeBrushes.SecondaryText;
+        }
+    }
+
+    private void AnimateScrollToY(double targetY)
+    {
+        _scrollStartY = _cardsScrollViewer.Offset.Y;
+        _scrollTargetY = targetY;
+        if (Math.Abs(_scrollTargetY - _scrollStartY) < 1.5)
+        {
+            _cardsScrollViewer.Offset = new Vector(_cardsScrollViewer.Offset.X, _scrollTargetY);
+            return;
+        }
+
+        _scrollStartTick = Environment.TickCount64;
+        if (_smoothScrollTimer == null)
+        {
+            _smoothScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+            _smoothScrollTimer.Tick += (_, _) =>
+            {
+                double elapsedMs = Environment.TickCount64 - _scrollStartTick;
+                double t = Math.Clamp(elapsedMs / 180.0, 0.0, 1.0);
+                double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+                _cardsScrollViewer.Offset = new Vector(_cardsScrollViewer.Offset.X, _scrollStartY + (_scrollTargetY - _scrollStartY) * eased);
+                if (t >= 1.0) _smoothScrollTimer?.Stop();
+            };
+        }
+        _smoothScrollTimer.Start();
+    }
+
+    private static string ResolveJumpBucket(string? rawTitle)
+    {
+        if (string.IsNullOrWhiteSpace(rawTitle)) return "#";
+        foreach (char rawChar in rawTitle.TrimStart())
+        {
+            char ch = char.ToUpperInvariant(rawChar);
+            if (ch == 'Ё') ch = 'Е';
+            if (ch is >= '0' and <= '9') return ch.ToString();
+            if (ch is >= 'A' and <= 'Z') return ch.ToString();
+            if (ch is >= 'А' and <= 'Я') return ch.ToString();
+            return "#";
+        }
+        return "#";
+    }
+
+    private static int GetBucketSortRank(string bucket)
+    {
+        if (string.IsNullOrEmpty(bucket) || bucket == "#") return 0;
+        char c = bucket[0];
+        if (c is >= '0' and <= '9') return 100 + (c - '0');
+        if (c is >= 'A' and <= 'Z') return 200 + (c - 'A');
+        if (c is >= 'А' and <= 'Я') return 300 + (c - 'А');
+        return 400 + c;
     }
 }

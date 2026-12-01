@@ -6,6 +6,7 @@
 
 ### Unified Sinclair & ZX-Family Multi-System Emulator (`Android` & `Windows x64`)
 
+[![Version](https://img.shields.io/badge/Version-1.1.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Platform](https://img.shields.io/badge/Platforms-Android%20%7C%20Windows%20x64-00E5FF?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Catalog](https://img.shields.io/badge/Catalog-STORM%20GAMES%20WORLD-8B5CF6?style=for-the-badge)](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 [![License](https://img.shields.io/badge/License-GPLv2%2B%20%2F%20MPL--2.0-10B981?style=for-the-badge)](LICENSE)
@@ -42,13 +43,22 @@
 - **Hardware-Authentic 3D Skins & Matrix Keyboards:** `30+` procedural 3D hardware shells per platform alongside a toggleable interactive matrix keyboard, `Tape Deck` control bar, and seamless Windows physical keyboard passthrough.
 - **Arm Mali PanVK + Adreno Vulkan Driver Manager (`Android`):** Ported 1:1 from STORM DS with Mali (`0x13B5` / Valhall / Bifrost / `malisx2` / PanVK compatibility) and 15 community driver repositories, paired with GLES 3.2, Vulkan, and Google Oboe audio.
 - **STORM GAMES WORLD Catalog & Dual-Mirror Updates:** Browse games, Russian translations, and updates across all 10 SGW platform feeds, and update seamlessly from **GitHub** (`ReiKatari/STORM_SPECTRUM`) or **STORM GAMES WORLD**.
-- **Full Localization & Customization:** `11` UI languages (`en`, `ru`, `uk`, `de`, `es`, `fr`, `it`, `ja`, `ko`, `pt-BR`, `zh-CN`), `9` themes (`MIDNIGHT` default), `13` accent colors, and `10` typography presets.
+- **Full Localization & Customization:** `11` UI languages (`en`, `ru`, `de`, `fr`, `es`, `it`, `pt-BR`, `ja`, `zh-Hans`, `ko`, `hi`), `9` themes (`MIDNIGHT` default), `13` accent colors, and `10` typography presets.
+
+---
+
+## Что нового в версии 1.1.0
+
+- **Дизайн 1:1 с STORM DS на Android и Windows:** единый `StormDsDialogScaffold` (высота до `85%`, затемнение `0.82f`), фиксированный нижний отступ `StormBottomBackBar(showDivider = false)`, встроенные слайдеры `StormDsSeekBarPreferenceCard`, унифицированные диалоги выбора, канонический порядок вкладок `NavRailView` (Windows) и `TopAppBar` (Android).
+- **Полноценный интерфейс RetroAchievements:** диагностика входа и связи с сервером, Rich Presence, защита режима Hardcore, таблицы рекордов, офлайн-очередь синхронизации и отдельная вкладка достижений в карточке игры.
+- **Улучшения каталога STORM GAMES WORLD и автообновлений:** точное сопоставление версий и переводов, теги модов/переводов и обновление с двух зеркал (`GitHub` + `STORM GAMES WORLD`) до версии `1.1.0`.
+- **Полный паритет локализации на 11 языках:** синхронизированы все строки на `en`, `ru`, `de`, `fr`, `es`, `it`, `pt-BR`, `ja`, `zh-Hans`, `ko`, `hi` (включая новый перевод на хинди `हिन्दी`) на Android, Windows и в установщике `840x580`.
 
 ---
 
 ## Downloads & Build Artifacts
 
-Grab signed releases for **Android** (`STORM_SPECTRUM_<version>.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_<version>_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_<version>_Setup.exe`) from:
+Grab signed releases for **Android** (`STORM_SPECTRUM_1.1.0.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_1.1.0_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_1.1.0_Setup.exe`) from:
 - [GitHub Releases](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 - [STORM GAMES WORLD](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 

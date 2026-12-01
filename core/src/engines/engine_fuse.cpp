@@ -140,7 +140,7 @@ keysyms_map_t keysyms_map[] = {
     { RETROK_LEFT,      INPUT_KEY_Left        },
     { 0, static_cast<input_key>(0) }
 };
-const char* fuse_gitstamp = "STORM SPECTRUM 1.0.0";
+const char* fuse_gitstamp = "STORM SPECTRUM 1.1.0";
 
 static const char* s_target_machine_id = "48";
 static int s_border_mode = 1;

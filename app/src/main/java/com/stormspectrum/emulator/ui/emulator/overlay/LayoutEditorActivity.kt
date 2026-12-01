@@ -74,7 +74,8 @@ import com.stormspectrum.emulator.model.OrientationControlsLayout
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
 import com.stormspectrum.emulator.model.ScreenRectConfig
 import com.stormspectrum.emulator.model.SpectrumSystem
-import com.stormspectrum.emulator.ui.common.UnifiedBackButton
+import com.stormspectrum.emulator.ui.common.StormBottomBackBar
+import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.stormBottomSystemBarPadding
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
@@ -118,7 +119,10 @@ class LayoutEditorActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SpectrumPrefs.init(this)
+        AppThemeManager.init(this)
         AppOrientationManager.applyToActivity(this)
+        AppThemeManager.applyEdgeToEdgeTheme(this)
+        AppThemeManager.applyImmersiveFullscreen(this)
         val initialSys = SpectrumSystem.fromSysId(intent.getIntExtra(EXTRA_SYS_ID, SpectrumSystem.ZX_SPECTRUM.sysId))
 
         setContent {
@@ -130,6 +134,13 @@ class LayoutEditorActivity : AppCompatActivity() {
             }
         }
     }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            AppThemeManager.applyImmersiveFullscreen(this)
+        }
+    }
 }
 
 @Composable
@@ -137,7 +148,6 @@ private fun LayoutEditorScreen(
     initialSystem: SpectrumSystem,
     onExit: () -> Unit,
 ) {
-    BackHandler(onBack = onExit)
     val colors = watermelon
     var activeSystem by remember { mutableStateOf(initialSystem) }
     val profile = SpectrumPrefs.overlayStates[activeSystem] ?: SpectrumPrefs.defaultOverlayFor(activeSystem)
@@ -149,6 +159,17 @@ private fun LayoutEditorScreen(
     var snapGrid by remember { mutableStateOf(true) }
     var selectedTarget by remember { mutableStateOf(DragTarget.DPAD) }
     var toolsCollapsed by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
+
+    fun requestExit() {
+        if (undoStack.isNotEmpty()) {
+            showExitConfirm = true
+        } else {
+            onExit()
+        }
+    }
+
+    BackHandler(onBack = ::requestExit)
 
     val layout = if (isLandscape) profile.landscapeControls else profile.portraitControls
     val screenCfg = if (isLandscape) profile.landscapeScreen else profile.portraitScreen
@@ -507,13 +528,88 @@ private fun LayoutEditorScreen(
             }
         }
 
-        UnifiedBackButton(
-            onClick = onExit,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .stormBottomSystemBarPadding()
-                .padding(bottom = 14.dp),
+        StormBottomBackBar(
+            onBack = ::requestExit,
+            backgroundColor = Color.Transparent,
+            showDivider = false,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        if (showExitConfirm) {
+            StormDsDialogScaffold(
+                onDismiss = { showExitConfirm = false },
+                title = stringResource(R.string.layout_editor_title, activeSystem.label),
+                icon = Icons.Filled.Save,
+                maxWidth = 460.dp,
+                maxHeightFraction = 0.70f,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.overlay_open_layout_editor_desc),
+                        color = colors.text2,
+                        fontSize = 13.sp,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.surface2)
+                                .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    val initial = undoStack.firstOrNull()
+                                    if (initial != null) {
+                                        SpectrumPrefs.updateOverlayProfile(activeSystem) { cur ->
+                                            if (isLandscape) cur.copy(landscapeControls = initial.first, landscapeScreen = initial.second)
+                                            else cur.copy(portraitControls = initial.first, portraitScreen = initial.second)
+                                        }
+                                    }
+                                    showExitConfirm = false
+                                    onExit()
+                                }
+                                .padding(vertical = 11.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cancel),
+                                color = colors.text2,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.green)
+                                .clickable {
+                                    showExitConfirm = false
+                                    onExit()
+                                }
+                                .padding(vertical = 11.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.save),
+                                color = colors.onAccent,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -1,3 +1,64 @@
+# STORM SPECTRUM 1.1.0
+
+## Русский
+- **Единый интерфейс 1:1 с STORM DS (Android и Windows):** внедрены `StormDsDialogScaffold` (`85%` высоты, фон `0.82f`), чистая нижняя панель `StormBottomBackBar`, встроенные ползунки `StormDsSeekBarPreferenceCard`, обновлённое меню паузы и канонический порядок вкладок в боковой панели Windows (`NavRailView`) и заголовке Android.
+- **Интеграция RetroAchievements:** экран диагностики подключения, просмотр наборов и таблиц рекордов в карточке игры, защита режима Hardcore (блокировка загрузки слотов, перемотки и POKE-читов), Rich Presence и синхронизация офлайн-очереди.
+- **Исправления каталога STORM GAMES WORLD и обновлений:** улучшенное сопоставление версий и переводов, фильтрация модов/переводов и стабильное двухзеркальное обновление (`GitHub` + `STORM GAMES WORLD`) до `1.1.0`.
+- **100% паритет 11 языков (`en`, `ru`, `de`, `fr`, `es`, `it`, `pt-BR`, `ja`, `zh-Hans`, `ko`, `hi`):** добавлена полная поддержка хинди (`हिन्दी`) и синхронизированы все ресурсы Android XML, Windows `SpectrumLoc` и установщика.
+
+## English
+- **1:1 STORM DS Redesign Across Android & Windows:** unified `StormDsDialogScaffold` (`85%` height, `0.82f` scrim), `StormBottomBackBar(showDivider = false)`, inline `StormDsSeekBarPreferenceCard` sliders, refreshed pause/settings/details screens, and canonical Windows `NavRailView` / Android `TopAppBar` ordering.
+- **Full RetroAchievements UI:** live server diagnostics, per-game achievement & leaderboard browser, Hardcore mode guardrails (disables savestate load, rewind, POKEs & RAM finder), Rich Presence, and offline sync queue.
+- **STORM GAMES WORLD & Updater Improvements:** accurate game/translation version matching, mod/translation badges, and `1.1.0` dual-mirror auto-updates (`GitHub` + `STORM GAMES WORLD`).
+- **Complete 11-Language Parity (`en`, `ru`, `de`, `fr`, `es`, `it`, `pt-BR`, `ja`, `zh-Hans`, `ko`, `hi`):** full Hindi (`हिन्दी`) localization and 100% key parity across Android XML, Windows `SpectrumLoc`, and the `840x580` installer.
+
+## Deutsch
+- **1:1 STORM-DS-Design für Android & Windows:** einheitliche `StormDsDialogScaffold`-Dialoge (`85%` Höhe, `0.82f` Abdunklung), `StormBottomBackBar`, integrierte Regler sowie kanonische Tab-Reihenfolge in `NavRailView` und `TopAppBar`.
+- **Vollständige RetroAchievements-Oberfläche:** Verbindungsdiagnose, Bestenlisten, Hardcore-Schutz (sperrt Laden, Rücklauf & POKEs), Rich Presence und Offline-Warteschlange.
+- **SGW-Katalog & 11-Sprachen-Parität:** präzisere Versions- und Mod-Erkennung, Dual-Mirror-Updates auf `1.1.0` sowie vollständige Übersetzung in alle 11 Sprachen inklusive Hindi (`hi`).
+
+## Français
+- **Refonte 1:1 STORM DS sur Android et Windows :** fenêtres `StormDsDialogScaffold` (`85%` hauteur, voile `0.82f`), `StormBottomBackBar`, curseurs intégrés et ordre canonique des onglets `NavRailView` / `TopAppBar`.
+- **Interface complète RetroAchievements :** diagnostic serveur, classements, protection Hardcore (blocage du chargement, rembobinage et POKEs), présence enrichie et synchronisation hors ligne.
+- **Catalogue SGW et parité 11 langues :** correspondance de versions et badges de mods améliorés, mises à jour double miroir `1.1.0` et traduction complète en 11 langues dont l'hindi (`hi`).
+
+## Español
+- **Rediseño 1:1 STORM DS en Android y Windows:** diálogos `StormDsDialogScaffold` (`85%` altura, fondo `0.82f`), `StormBottomBackBar`, controles integrados y orden canónico en `NavRailView` y `TopAppBar`.
+- **Interfaz completa de RetroAchievements:** diagnóstico de conexión, marcadores, protección Hardcore (bloquea carga, rebobinado y POKEs), Rich Presence y cola sin conexión.
+- **Catálogo SGW y paridad en 11 idiomas:** mejor detección de versiones y traducciones, actualizaciones duales `1.1.0` y traducción completa en los 11 idiomas incluido hindi (`hi`).
+
+## Italiano
+- **Redesign 1:1 STORM DS su Android e Windows:** finestre `StormDsDialogScaffold` (`85%` altezza, sfondo `0.82f`), `StormBottomBackBar`, cursori integrati e ordine canonico in `NavRailView` e `TopAppBar`.
+- **Interfaccia completa RetroAchievements:** diagnostica connessione, classifiche, protezione Hardcore (blocca caricamento, riavvolgimento e POKE), Rich Presence e coda offline.
+- **Catalogo SGW e parità in 11 lingue:** migliore abbinamento versioni/mod, aggiornamenti doppio mirror `1.1.0` e traduzione completa in tutte le 11 lingue incluso l'hindi (`hi`).
+
+## Português (Brasil)
+- **Redesign 1:1 STORM DS no Android e Windows:** diálogos `StormDsDialogScaffold` (`85%` altura, fundo `0.82f`), `StormBottomBackBar`, controles integrados e ordem canônica em `NavRailView` e `TopAppBar`.
+- **Interface completa do RetroAchievements:** diagnóstico de conexão, placares, proteção Hardcore (bloqueia carregamento, retrocesso e POKEs), Rich Presence e fila offline.
+- **Catálogo SGW e paridade em 11 idiomas:** correspondência de versões e emblemas aprimorados, atualizações duplas `1.1.0` e tradução completa nos 11 idiomas incluindo hindi (`hi`).
+
+## 日本語
+- **Android と Windows における 1:1 STORM DS リデザイン:** `StormDsDialogScaffold` (高さ `85%`、背景 `0.82f`)、`StormBottomBackBar`、インラインスライダー、`NavRailView` と `TopAppBar` の統一タブ順序を導入。
+- **RetroAchievements フル UI 対応:** サーバー診断、ランキング、ハードコア保護 (ステートロード・巻き戻し・POKE 制限)、リッチプレゼンス、オフライン同期キューを搭載。
+- **SGW カタログ改善と 11 言語完全統一:** バージョン照合と翻訳/Mod バッジの精度向上、`1.1.0` デュアルミラー更新、ヒンディー語 (`hi`) を含む 11 言語 100% 対応。
+
+## 简体中文
+- **Android 与 Windows 1:1 复刻 STORM DS 设计:** 全面采用 `StormDsDialogScaffold` (`85%` 高度、`0.82f` 遮罩)、`StormBottomBackBar`、内联滑块以及统一的 `NavRailView` / `TopAppBar` 标签顺序。
+- **完整 RetroAchievements 界面:** 服务器连通性诊断、排行榜、硬核模式保护 (禁用读档、倒带与 POKE 金手指)、丰富状态与离线队列同步。
+- **SGW 目录修复与 11 语言 100% 对齐:** 优化版本与汉化/Mod 识别、`1.1.0` 双镜像更新，并新增完整印地语 (`hi`) 支持。
+
+## 한국어
+- **Android 및 Windows 1:1 STORM DS 리디자인:** `StormDsDialogScaffold` (`85%` 높이, `0.82f` 배경), `StormBottomBackBar`, 인라인 슬라이더 및 표준 `NavRailView` / `TopAppBar` 탭 순서를 적용했습니다.
+- **완전한 RetroAchievements UI:** 서버 연결 진단, 리더보드, 하드코어 보호 (불러오기, 되감기, POKE 차단), 리치 프레즌스 및 오프라인 동기화 대기열을 지원합니다.
+- **SGW 카탈로그 개선 및 11개 언어 100% 일치:** 버전 및 모드 매칭 개선, `1.1.0` 이중 미러 업데이트 및 힌디어 (`hi`)를 포함한 11개 언어 완벽 지원.
+
+## हिन्दी
+- **Android और Windows पर 1:1 STORM DS रीडिज़ाइन:** एकीकृत `StormDsDialogScaffold` (`85%` ऊँचाई, `0.82f` बैकड्रॉप), `StormBottomBackBar`, इनलाइन स्लाइडर और मानक `NavRailView` / `TopAppBar` क्रम लागू किया गया।
+- **पूर्ण RetroAchievements UI:** सर्वर डायग्नोस्टिक्स, लीडरबोर्ड, हार्डकोर सुरक्षा (लोड, रिवाइंड और POKE प्रतिबंध), रिच प्रेज़ेंस और ऑफ़लाइन सिंक कतार।
+- **SGW कैटलॉग सुधार और 11-भाषा समानता:** बेहतर संस्करण और मॉड मिलान, `1.1.0` दोहरे मिरर अपडेट और हिन्दी (`hi`) सहित सभी 11 भाषाओं में 100% अनुवाद।
+
+---
+
 # STORM SPECTRUM 1.0.0
 
 ## Русский
