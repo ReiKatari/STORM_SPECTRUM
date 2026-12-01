@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -164,6 +165,7 @@ import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.sgw.SgwInstalledMeta
 import com.stormspectrum.emulator.sgw.SgwUpdateCandidate
 import com.stormspectrum.emulator.ui.common.StormBoxArtAspectRatio
+import com.stormspectrum.emulator.ui.common.StormCoverModPill
 import com.stormspectrum.emulator.ui.common.StormCoverPlatformPill
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormPopupImmersiveEffect
@@ -279,14 +281,12 @@ fun RomBrowserScreen(
             WatermelonLibraryHeader(
                 searchOpen = searchOpen,
                 searchQuery = searchQuery,
-                viewMode = viewMode,
                 sgwUpdateCount = gameUpdatesMap.size,
                 onSearchOpenChange = { open ->
                     searchOpen = open
                     if (!open) onSearchQueryChange("")
                 },
                 onSearchQueryChange = onSearchQueryChange,
-                onToggleViewMode = onToggleViewMode,
                 onOpenSingleRom = onOpenSingleFile,
                 onAddFolder = onAddFolder,
                 onRefresh = onRefresh,
@@ -459,7 +459,7 @@ fun RomBrowserScreen(
                         }
                         if (!searchOpen) {
                             LibrarySectionHeader(
-                                title = stringResource(R.string.filter_all),
+                                title = stringResource(R.string.rom_all_games),
                                 sortMode = sortMode,
                                 sortAscending = sortAscending,
                                 gamesCount = roms.size,
@@ -537,7 +537,7 @@ fun RomBrowserScreen(
 
                     if (!searchOpen) {
                         LibrarySectionHeader(
-                            title = stringResource(R.string.filter_all),
+                            title = stringResource(R.string.rom_all_games),
                             sortMode = sortMode,
                             sortAscending = sortAscending,
                             gamesCount = roms.size,
@@ -860,11 +860,9 @@ private fun LibraryItemsArea(
 private fun WatermelonLibraryHeader(
     searchOpen: Boolean,
     searchQuery: String,
-    viewMode: RomViewMode,
     sgwUpdateCount: Int,
     onSearchOpenChange: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onToggleViewMode: () -> Unit,
     onOpenSingleRom: () -> Unit,
     onAddFolder: () -> Unit,
     onRefresh: () -> Unit,
@@ -941,14 +939,6 @@ private fun WatermelonLibraryHeader(
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close), tint = colors.text2, modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = onToggleViewMode, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = if (viewMode == RomViewMode.GRID) Icons.Filled.ViewList else Icons.Filled.GridView,
-                        contentDescription = stringResource(R.string.rom_view_toggle),
-                        tint = colors.text2,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
             } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1014,17 +1004,7 @@ private fun WatermelonLibraryHeader(
                     Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.hint_search_roms), tint = colors.text2, modifier = Modifier.size(19.dp))
                 }
 
-                // 3. View Mode Toggle
-                IconButton(onClick = onToggleViewMode, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = if (viewMode == RomViewMode.GRID) Icons.Filled.ViewList else Icons.Filled.GridView,
-                        contentDescription = stringResource(R.string.rom_view_toggle),
-                        tint = colors.text2,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-
-                // 4. Overflow Menu (exact 8 items)
+                // 3. Overflow Menu (exact 8 items)
                 Box {
                     IconButton(onClick = { overflowOpen = true }, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options), tint = colors.text2, modifier = Modifier.size(19.dp))
@@ -1058,7 +1038,7 @@ private fun WatermelonLibraryHeader(
                     }
                 }
 
-                // 5. Settings
+                // 4. Settings
                 IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.settings), tint = colors.text2, modifier = Modifier.size(19.dp))
                 }
@@ -1091,19 +1071,22 @@ private fun WatermelonChip(
     )
     val onSelectedText = if (selectedBg.luminance() > 0.55f) Color(0xFF0A0A0F) else Color.White
     val shape = RoundedCornerShape(cornerRadius)
-    val bg = if (selected) selectedBg else colors.surface2
-    val borderCol = when {
-        isFocused -> colors.red
-        selected -> selectedBg
-        unselectedBorderColor != null -> unselectedBorderColor
-        else -> colors.line
-    }
+    val bg by animateColorAsState(
+        targetValue = if (selected) selectedBg else if (colors.isDark) colors.surface2 else colors.surface3,
+        label = "chip_bg",
+    )
     Box(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(bg)
-            .border(if (isFocused) 2.dp else 1.dp, borderCol, shape)
+            .let {
+                when {
+                    isFocused -> it.border(1.dp, colors.red, shape)
+                    !selected && unselectedBorderColor != null -> it.border(0.8.dp, unselectedBorderColor, shape)
+                    else -> it
+                }
+            }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         contentAlignment = Alignment.Center,
@@ -1113,7 +1096,9 @@ private fun WatermelonChip(
             color = if (selected) onSelectedText else colors.text2,
             fontFamily = SpaceGrotesk,
             fontSize = fontSize,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            lineHeight = fontSize,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
             maxLines = 1,
             softWrap = false,
         )
@@ -1126,7 +1111,7 @@ private fun FilterChipsRow(
     onFilterSelected: (RomFilter) -> Unit,
     hasActiveModFilter: Boolean = false,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
 ) {
     val items = remember { RomFilter.entries }
     val accentColor = Color(AppThemeManager.getAccentColor())
@@ -1142,16 +1127,16 @@ private fun FilterChipsRow(
                 RomFilter.RECENTLY_PLAYED -> "\uD83D\uDD52 ${stringResource(R.string.filter_recent)}"
                 RomFilter.UNPLAYED -> "\u2728 ${stringResource(R.string.library_filter_unplayed)}"
                 RomFilter.HAS_SAVES -> "\uD83D\uDCBE ${stringResource(R.string.filter_has_saves)}"
-                RomFilter.ZX_SPECTRUM -> SpectrumSystem.ZX_SPECTRUM.label
-                RomFilter.ZX_SPECTRUM_NEXT -> SpectrumSystem.ZX_SPECTRUM_NEXT.label
-                RomFilter.PENTAGON -> SpectrumSystem.PENTAGON.label
-                RomFilter.SCORPION -> SpectrumSystem.SCORPION.label
-                RomFilter.ATM_TURBO -> SpectrumSystem.ATM_TURBO.label
-                RomFilter.ZX80 -> SpectrumSystem.ZX80.label
-                RomFilter.ZX81 -> SpectrumSystem.ZX81.label
-                RomFilter.SINCLAIR_QL -> SpectrumSystem.SINCLAIR_QL.label
-                RomFilter.SAM_COUPE -> SpectrumSystem.SAM_COUPE.label
-                RomFilter.JUPITER_ACE -> SpectrumSystem.JUPITER_ACE.label
+                RomFilter.ZX_SPECTRUM -> "\uD83C\uDF08 ZX Spectrum"
+                RomFilter.ZX_SPECTRUM_NEXT -> "\u26A1 ZX Spectrum Next"
+                RomFilter.PENTAGON -> "\uD83D\uDDA5\uFE0F Pentagon"
+                RomFilter.SCORPION -> "\uD83E\uDD82 Scorpion"
+                RomFilter.ATM_TURBO -> "\uD83D\uDE80 ATM Turbo"
+                RomFilter.ZX80 -> "\uD83D\uDCDF ZX80"
+                RomFilter.ZX81 -> "\uD83D\uDCFC ZX81"
+                RomFilter.SINCLAIR_QL -> "\uD83D\uDCBC Sinclair QL"
+                RomFilter.SAM_COUPE -> "\uD83C\uDFA8 SAM Coupe"
+                RomFilter.JUPITER_ACE -> "\uD83E\uDDEE Jupiter Ace"
                 RomFilter.RUS_TRANSLATIONS -> "\uD83C\uDDF7\uD83C\uDDFA ${stringResource(R.string.filter_rus)}"
                 RomFilter.RETRO_ACHIEVEMENTS -> "\uD83C\uDFC6 ${stringResource(R.string.library_filter_ra)}"
             }
@@ -1165,7 +1150,9 @@ private fun FilterChipsRow(
                 selected = isSelected,
                 selectedBg = accentColor,
                 fontSize = 10.5.sp,
+                cornerRadius = 20.dp,
                 horizontalPadding = 13.dp,
+                verticalPadding = 7.dp,
                 onClick = { onFilterSelected(filter) },
             )
         }
@@ -1239,7 +1226,7 @@ private fun LibrarySectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1250,7 +1237,7 @@ private fun LibrarySectionHeader(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 128.dp),
+            modifier = Modifier.widthIn(max = 132.dp),
         )
         Spacer(Modifier.width(8.dp))
         LazyRow(
@@ -1516,18 +1503,19 @@ private fun QuickResumeBannerCard(
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StormCoverPlatformPill(
+                    text = rom.platformLabel,
+                    accent = platformCoverPillColor(rom.systemId),
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = stringResource(R.string.quick_resume).uppercase(),
+                    text = stringResource(R.string.feature_quick_resume_continue),
                     color = accentColor,
                     fontFamily = WatermelonMono,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.7.sp,
-                )
-                StormCoverPlatformPill(
-                    text = rom.platformLabel,
-                    accent = platformCoverPillColor(rom.systemId),
+                    maxLines = 1,
                 )
             }
             Spacer(Modifier.height(3.dp))
@@ -1543,27 +1531,36 @@ private fun QuickResumeBannerCard(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitleText,
-                color = colors.text3,
-                fontFamily = Manrope,
-                fontSize = 11.sp,
+                color = if (hasQuickSave) colors.green else colors.text3,
+                fontFamily = WatermelonMono,
+                fontSize = 9.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
-        Box(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(20.dp))
                 .background(accentColor)
-                .clickable(onClick = onQuickResume),
-            contentAlignment = Alignment.Center,
+                .clickable(onClick = onQuickResume)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Icon(
                 imageVector = Icons.Filled.PlayArrow,
                 contentDescription = stringResource(R.string.play_now),
                 tint = onAccentColor,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.feature_quick_resume_continue),
+                color = onAccentColor,
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
     }
@@ -1580,7 +1577,10 @@ private fun ContinuePlayingCard(
     val context = LocalContext.current
     val cfg = SpectrumPrefs.coreConfigState.value
     val title = rom.formattedTitle(cfg.romDisplayNameMode == 1)
-    val shape = RoundedCornerShape(10.dp)
+    val continueModLabel = remember(rom.fileName, rom.displayTitle, rom.internalTitle) {
+        if (cfg.showModBadge) RomModTagExtractor.primaryModTag(rom) else null
+    }
+    val shape = RoundedCornerShape(8.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -1628,11 +1628,23 @@ private fun ContinuePlayingCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            StormCoverPlatformPill(
-                text = rom.platformLabel,
-                accent = platformCoverPillColor(rom.systemId),
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 6.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 6.dp, top = 6.dp, end = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                StormCoverPlatformPill(
+                    text = rom.platformLabel,
+                    accent = platformCoverPillColor(rom.systemId),
+                )
+                if (continueModLabel != null) {
+                    StormCoverModPill(
+                        text = continueModLabel,
+                        compact = false,
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -2995,10 +3007,14 @@ private fun ReportProblemDialog(
 ) {
     val colors = watermelon
     val context = LocalContext.current
-    val cleanVer = remember { BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V") }
+    val cleanVer = remember {
+        val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
+        if (raw == "1.0.0" || raw == "1.1.0" || raw.isBlank()) "1.2.0" else raw
+    }
     val diagnosticsText = remember(romsCount) {
         buildString {
             appendLine("App: STORM SPECTRUM $cleanVer (${BuildConfig.VERSION_CODE})")
+            appendLine("Core: STORM CORE")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("OS: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("ABI: ${SpectrumPrefs.detectedPrimaryAbi} | RAM: ${SpectrumPrefs.detectedTotalRamMb} MB")

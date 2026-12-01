@@ -87,7 +87,7 @@ public class CustomTitleBar : Grid
         SetColumn(titleStack, 0);
         Children.Add(titleStack);
 
-        // 3 STORM DS Status Pills: Core/STORM-Compiler, FPS, Theme Cycle
+        // 3 STORM DS Status Pills: STORM CORE / STORM COMPILER, FPS, Theme Cycle
         var badgesStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -351,13 +351,17 @@ public class CustomTitleBar : Grid
         string jitMode = state.Settings.JitMode switch
         {
             StormJitMode.Interpreter => "Interpreter",
-            StormJitMode.StormCompiler => "STORM-Compiler",
-            _ => "STORM-Compiler Auto"
+            StormJitMode.CachedBlock => "Cached Block",
+            StormJitMode.ThreadedSuper => "Superblock",
+            _ => "STORM COMPILER"
         };
 
         if (metrics.HasValue && !string.IsNullOrWhiteSpace(metrics.Value.ActiveEngine))
         {
-            return $"{metrics.Value.ActiveEngine} | {jitMode}";
+            string eng = metrics.Value.ActiveEngine.Contains("STORM", StringComparison.OrdinalIgnoreCase)
+                ? metrics.Value.ActiveEngine.Trim()
+                : "STORM CORE";
+            return $"{eng} | {jitMode}";
         }
 
         string activeSys = SpectrumSystems.GetShortName(state.Settings.ActiveSystem);

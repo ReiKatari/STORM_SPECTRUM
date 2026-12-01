@@ -986,9 +986,16 @@ uint32_t exec_single_internal(Z80CpuState& s) {
     return 4;
 }
 
+inline void inc_r(Z80CpuState& s, uint32_t amount = 1u) {
+    s.R = static_cast<uint8_t>((s.R & 0x80u) | ((s.R + amount) & 0x7Fu));
+}
+
 } // namespace
 
 StormZ80Compiler::StormZ80Compiler() : blocks_(kBlockSlots) {
+    std::memset(l1_table_, 0, sizeof(l1_table_));
+    std::memset(l1_bank_gen_, 0, sizeof(l1_bank_gen_));
+    op_arena_.reserve(262144u);
     jit_.init(2 * 1024 * 1024);
 }
 
@@ -1015,8 +1022,13 @@ void StormZ80Compiler::set_mode(int mode) {
 void StormZ80Compiler::invalidate_all() {
     for (auto& b : blocks_) {
         b.valid = 0;
+        b.ops_offset = 0;
+        b.ops_count = 0;
         b.native_fn = nullptr;
     }
+    std::memset(l1_table_, 0, sizeof(l1_table_));
+    std::memset(l1_bank_gen_, 0, sizeof(l1_bank_gen_));
+    op_arena_.clear();
     dirty_bitmap_.fill(0);
     jit_.reset_cache();
 }
@@ -1031,11 +1043,12 @@ void StormZ80Compiler::invalidate_range(uint16_t addr, uint16_t len) {
         dirty_bitmap_[word] |= (1ULL << bit);
     }
     // Invalidate overlapping start blocks
-    uint32_t back = (addr >= 32u) ? (addr - 32u) : 0u;
+    uint32_t back = (addr >= 64u) ? (addr - 64u) : 0u;
     for (uint32_t pc = back; pc < end; ++pc) {
         if (blocks_[pc].valid && blocks_[pc].end_pc > addr) {
             blocks_[pc].valid = 0;
             blocks_[pc].native_fn = nullptr;
+            l1_table_[pc] = nullptr;
             ++smc_invalidations_;
         }
     }
@@ -1059,27 +1072,36 @@ bool StormZ80Compiler::is_rom_cached(Z80CpuState& s, uint16_t pc) {
 }
 
 const CompiledBlock* StormZ80Compiler::get_or_compile_block(Z80CpuState& s, uint16_t pc) {
-    uint32_t slot_tag = s.PageBankIds[pc >> 12] ^ (s.BankGeneration << 16);
+    const uint32_t slot_tag = s.PageBankIds[pc >> 12] ^ (s.BankGeneration << 16);
+    if (CompiledBlock* fast_blk = l1_table_[pc]) {
+        if (l1_bank_gen_[pc] == slot_tag && fast_blk->valid) {
+            ++cache_hits_;
+            return fast_blk;
+        }
+    }
     CompiledBlock& blk = blocks_[pc];
     if (blk.valid && blk.bank_tag == slot_tag) {
+        l1_table_[pc] = &blk;
+        l1_bank_gen_[pc] = slot_tag;
         ++cache_hits_;
         return &blk;
     }
     ++cache_misses_;
 
-    blk.start_pc = pc;
-    blk.bank_tag = slot_tag;
-    blk.is_rom = is_rom_cached(s, pc) ? 1 : 0;
-    blk.ops.clear();
-    blk.native_fn = nullptr;
-    blk.tstates_hint = 0;
+    // Prevent unbounded arena growth under heavy self-modifying code
+    if (op_arena_.size() + 64u > 2097152u) {
+        invalidate_all();
+    }
+
+    const uint32_t ops_start = static_cast<uint32_t>(op_arena_.size());
+    uint16_t ops_count = 0;
+    uint32_t tstates_hint = 0;
 
     uint16_t cur = pc;
-    uint16_t page_end = static_cast<uint16_t>((cur & 0xF000u) + 0x1000u);
-    if (page_end == 0) page_end = 0xFFFFu;
+    uint32_t page_end = (static_cast<uint32_t>(cur) & 0xF000u) + 0x1000u;
 
     bool stop = false;
-    while (!stop && blk.ops.size() < 32 && cur < page_end) {
+    while (!stop && ops_count < 48u && static_cast<uint32_t>(cur) < page_end) {
         uint8_t op = mem_read8(s, cur);
         DecodedOp dop{};
         dop.pc = cur;
@@ -1091,8 +1113,21 @@ const CompiledBlock* StormZ80Compiler::get_or_compile_block(Z80CpuState& s, uint
         int y = (op >> 3) & 7;
         int z = op & 7;
 
+        auto fits_page = [&](uint8_t len) -> bool {
+            return (static_cast<uint32_t>(cur) + len) <= page_end;
+        };
+
         if (op == 0x00u) {
             dop.kind = IrKind::Nop;
+            dop.base_t = 4;
+        } else if (op == 0x08u) {
+            dop.kind = IrKind::ExAfAf;
+            dop.base_t = 4;
+        } else if (op == 0xEBu) {
+            dop.kind = IrKind::ExDeHl;
+            dop.base_t = 4;
+        } else if (op == 0xD9u) {
+            dop.kind = IrKind::Exx;
             dop.base_t = 4;
         } else if (op == 0x76u) {
             dop.kind = IrKind::Halt;
@@ -1103,18 +1138,62 @@ const CompiledBlock* StormZ80Compiler::get_or_compile_block(Z80CpuState& s, uint
             dop.op0 = static_cast<uint8_t>(y);
             dop.op1 = static_cast<uint8_t>(z);
             dop.base_t = 4;
-        } else if (x == 0 && z == 6 && y != 6) {
-            dop.kind = IrKind::LdR_N;
-            dop.len = 2;
+        } else if (x == 1 && z == 6 && y != 6) {
+            dop.kind = IrKind::LdR_HL;
             dop.op0 = static_cast<uint8_t>(y);
-            dop.op1 = mem_read8(s, static_cast<uint16_t>(cur + 1));
             dop.base_t = 7;
+        } else if (x == 1 && y == 6 && z != 6) {
+            dop.kind = IrKind::LdHL_R;
+            dop.op0 = static_cast<uint8_t>(z);
+            dop.base_t = 7;
+        } else if (x == 0 && z == 6 && y != 6) {
+            if (!fits_page(2)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::LdR_N;
+                dop.len = 2;
+                dop.op0 = static_cast<uint8_t>(y);
+                dop.op1 = mem_read8(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 7;
+            }
+        } else if (op == 0x0Au || op == 0x1Au) {
+            dop.kind = IrKind::LdA_Indirect;
+            dop.op0 = (op == 0x0Au) ? 0u : 1u;
+            dop.base_t = 7;
+        } else if (op == 0x3Au) {
+            if (!fits_page(3)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::LdA_Indirect;
+                dop.len = 3;
+                dop.op0 = 2u;
+                dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 13;
+            }
+        } else if (op == 0x02u || op == 0x12u) {
+            dop.kind = IrKind::LdIndirect_A;
+            dop.op0 = (op == 0x02u) ? 0u : 1u;
+            dop.base_t = 7;
+        } else if (op == 0x32u) {
+            if (!fits_page(3)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::LdIndirect_A;
+                dop.len = 3;
+                dop.op0 = 2u;
+                dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 13;
+            }
         } else if (x == 0 && z == 1 && (y & 1) == 0) {
-            dop.kind = IrKind::LdRR_NN;
-            dop.len = 3;
+            if (!fits_page(3)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::LdRR_NN;
+                dop.len = 3;
+                dop.op0 = static_cast<uint8_t>(y >> 1);
+                dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 10;
+            }
+        } else if (x == 0 && z == 1 && (y & 1) == 1) {
+            dop.kind = IrKind::AddHlRr;
             dop.op0 = static_cast<uint8_t>(y >> 1);
-            dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
-            dop.base_t = 10;
+            dop.base_t = 11;
         } else if (x == 0 && z == 3) {
             dop.kind = (y & 1) ? IrKind::DecRR : IrKind::IncRR;
             dop.op0 = static_cast<uint8_t>(y >> 1);
@@ -1133,176 +1212,461 @@ const CompiledBlock* StormZ80Compiler::get_or_compile_block(Z80CpuState& s, uint
             dop.op1 = static_cast<uint8_t>(z);
             dop.base_t = 4;
         } else if (x == 3 && z == 6) {
-            dop.kind = IrKind::AluA_N;
-            dop.len = 2;
-            dop.op0 = static_cast<uint8_t>(y);
-            dop.op1 = mem_read8(s, static_cast<uint16_t>(cur + 1));
-            dop.base_t = 7;
-        } else if (op == 0xC3u) { // JP nn
-            dop.kind = IrKind::JpNN;
-            dop.len = 3;
-            dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
+            if (!fits_page(2)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::AluA_N;
+                dop.len = 2;
+                dop.op0 = static_cast<uint8_t>(y);
+                dop.op1 = mem_read8(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 7;
+            }
+        } else if (x == 3 && z == 5 && (y & 1) == 0) {
+            dop.kind = IrKind::PushRr;
+            dop.op0 = static_cast<uint8_t>(y >> 1);
+            dop.base_t = 11;
+        } else if (x == 3 && z == 1 && (y & 1) == 0) {
+            dop.kind = IrKind::PopRr;
+            dop.op0 = static_cast<uint8_t>(y >> 1);
             dop.base_t = 10;
-            stop = true;
+        } else if (op == 0xC3u) { // JP nn
+            if (!fits_page(3)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::JpNN;
+                dop.len = 3;
+                dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 10;
+                stop = true;
+            }
+        } else if (x == 3 && z == 2) { // JP cc, nn
+            if (!fits_page(3)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::JpCcNn;
+                dop.len = 3;
+                dop.op0 = static_cast<uint8_t>(y);
+                dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 10;
+                stop = true;
+            }
         } else if (op == 0x18u) { // JR e
-            dop.kind = IrKind::JrE;
-            dop.len = 2;
-            int8_t e = static_cast<int8_t>(mem_read8(s, static_cast<uint16_t>(cur + 1)));
-            dop.imm16 = static_cast<uint16_t>(cur + 2 + e);
-            dop.base_t = 12;
-            stop = true;
+            if (!fits_page(2)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::JrE;
+                dop.len = 2;
+                int8_t e = static_cast<int8_t>(mem_read8(s, static_cast<uint16_t>(cur + 1)));
+                dop.imm16 = static_cast<uint16_t>(cur + 2 + e);
+                dop.base_t = 12;
+                stop = true;
+            }
+        } else if (x == 0 && z == 0 && y >= 4) { // JR cc, e
+            if (!fits_page(2)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::JrCcE;
+                dop.len = 2;
+                dop.op0 = static_cast<uint8_t>(y - 4);
+                int8_t e = static_cast<int8_t>(mem_read8(s, static_cast<uint16_t>(cur + 1)));
+                dop.imm16 = static_cast<uint16_t>(cur + 2 + e);
+                dop.base_t = 7;
+                stop = true;
+            }
         } else if (op == 0x10u && mode_ >= STORM_JIT_THREADED_SUPER) { // DJNZ
-            dop.kind = IrKind::DjnzE;
-            dop.len = 2;
-            int8_t e = static_cast<int8_t>(mem_read8(s, static_cast<uint16_t>(cur + 1)));
-            dop.imm16 = static_cast<uint16_t>(cur + 2 + e);
-            dop.base_t = 13;
-            stop = true;
+            if (!fits_page(2)) { if (ops_count > 0) break; stop = true; }
+            else {
+                int8_t e = static_cast<int8_t>(mem_read8(s, static_cast<uint16_t>(cur + 1)));
+                uint16_t target = static_cast<uint16_t>(cur + 2 + e);
+                if (target == cur && ops_count > 0) {
+                    // Split before self-loop DJNZ $ so both preceding block and DJNZ burst native-JIT cleanly
+                    break;
+                }
+                dop.kind = IrKind::DjnzE;
+                dop.len = 2;
+                dop.imm16 = target;
+                dop.base_t = 13;
+                stop = true;
+            }
+        } else if (op == 0xCDu) { // CALL nn
+            if (!fits_page(3)) { if (ops_count > 0) break; stop = true; }
+            else {
+                dop.kind = IrKind::CallNn;
+                dop.len = 3;
+                dop.imm16 = mem_read16(s, static_cast<uint16_t>(cur + 1));
+                dop.base_t = 17;
+                stop = true;
+            }
         } else if (op == 0xC9u) { // RET
             dop.kind = IrKind::Ret;
             dop.base_t = 10;
             stop = true;
+        } else if (x == 3 && z == 0) { // RET cc
+            dop.kind = IrKind::RetCc;
+            dop.op0 = static_cast<uint8_t>(y);
+            dop.base_t = 5;
+            stop = true;
+        } else if (op == 0xCBu) {
+            if (!fits_page(2)) { if (ops_count > 0) break; stop = true; }
+            else {
+                uint8_t cb_op = mem_read8(s, static_cast<uint16_t>(cur + 1));
+                int cx = cb_op >> 6;
+                if (cx >= 1) {
+                    dop.kind = IrKind::BitSetRes;
+                    dop.len = 2;
+                    dop.op0 = cb_op;
+                    dop.base_t = ((cb_op & 7u) == 6u) ? (cx == 1 ? 12u : 15u) : 8u;
+                } else {
+                    dop.kind = IrKind::Standard;
+                    stop = true;
+                }
+            }
         } else if (op == 0xEDu) {
-            uint8_t op2 = mem_read8(s, static_cast<uint16_t>(cur + 1));
-            if (op2 == 0xB0u && mode_ >= STORM_JIT_THREADED_SUPER) {
-                dop.kind = IrKind::LdirBurst;
-                dop.len = 2;
-                dop.base_t = 21;
-                stop = true;
-            } else if (op2 == 0xB8u && mode_ >= STORM_JIT_THREADED_SUPER) {
-                dop.kind = IrKind::LddrBurst;
-                dop.len = 2;
-                dop.base_t = 21;
-                stop = true;
-            } else {
-                // Complex ED instruction: end block cleanly after running via standard exec
-                dop.kind = IrKind::Standard;
-                stop = true;
+            if (!fits_page(2)) { if (ops_count > 0) break; stop = true; }
+            else {
+                uint8_t op2 = mem_read8(s, static_cast<uint16_t>(cur + 1));
+                if (op2 == 0xB0u && mode_ >= STORM_JIT_THREADED_SUPER) {
+                    dop.kind = IrKind::LdirBurst;
+                    dop.len = 2;
+                    dop.base_t = 21;
+                    stop = true;
+                } else if (op2 == 0xB8u && mode_ >= STORM_JIT_THREADED_SUPER) {
+                    dop.kind = IrKind::LddrBurst;
+                    dop.len = 2;
+                    dop.base_t = 21;
+                    stop = true;
+                } else if (op2 == 0x30u && s.IsZ80N) {
+                    dop.kind = IrKind::Z80nMulDE;
+                    dop.len = 2;
+                    dop.base_t = 8;
+                } else if (op2 == 0x31u && s.IsZ80N) {
+                    dop.kind = IrKind::Z80nAddHlA;
+                    dop.len = 2;
+                    dop.base_t = 8;
+                } else {
+                    dop.kind = IrKind::Standard;
+                    stop = true;
+                }
             }
         } else {
-            // Standard instruction: end block if control flow or prefix
             dop.kind = IrKind::Standard;
             stop = true;
         }
 
-        blk.ops.push_back(dop);
-        blk.tstates_hint += dop.base_t;
+        op_arena_.push_back(dop);
+        ++ops_count;
+        tstates_hint += dop.base_t;
         if (stop) break;
         cur = static_cast<uint16_t>(cur + dop.len);
     }
 
-    if (blk.ops.empty()) {
+    if (ops_count == 0) {
         DecodedOp fallback{};
         fallback.pc = pc;
         fallback.kind = IrKind::Standard;
-        blk.ops.push_back(fallback);
+        op_arena_.push_back(fallback);
+        ops_count = 1;
+        tstates_hint = 4;
     }
-    blk.end_pc = static_cast<uint16_t>(blk.ops.back().pc + blk.ops.back().len);
 
-    // Flag liveness pass (backwards): if a subsequent instruction overwrites F before reading it, mark skip_flags = 1
-    if (mode_ >= STORM_JIT_THREADED_SUPER && blk.ops.size() > 1) {
+    blk.start_pc = pc;
+    blk.bank_tag = slot_tag;
+    blk.is_rom = is_rom_cached(s, pc) ? 1 : 0;
+    blk.ops_offset = ops_start;
+    blk.ops_count = ops_count;
+    blk.tstates_hint = tstates_hint;
+    blk.native_fn = nullptr;
+    const DecodedOp& last_op = op_arena_[ops_start + ops_count - 1u];
+    blk.end_pc = static_cast<uint16_t>(last_op.pc + last_op.len);
+
+    // Backward flag-liveness pass: mark skip_flags = 1 when F is dead until unconditionally overwritten
+    if (mode_ >= STORM_JIT_THREADED_SUPER && ops_count > 1) {
         bool flags_live = true; // conservative at block exit
-        for (size_t i = blk.ops.size(); i-- > 0;) {
-            auto& op = blk.ops[i];
-            bool reads_flags = (op.kind == IrKind::Standard) ||
-                               (op.kind == IrKind::AluA_R && (op.op0 == 1 || op.op0 == 3)) ||
-                               (op.kind == IrKind::AluA_N && (op.op0 == 1 || op.op0 == 3));
-            bool writes_all_flags = (op.kind == IrKind::AluA_R || op.kind == IrKind::AluA_N);
-            if (!reads_flags && writes_all_flags && !flags_live) {
+        for (uint16_t idx = ops_count; idx-- > 0;) {
+            DecodedOp& op = op_arena_[ops_start + idx];
+            bool reads_flags = false;
+            bool writes_all_flags = false;
+            bool writes_partial_flags = false;
+
+            switch (op.kind) {
+                case IrKind::Standard:
+                case IrKind::ExAfAf:
+                case IrKind::JpCcNn:
+                case IrKind::JrCcE:
+                case IrKind::RetCc:
+                    reads_flags = true;
+                    break;
+                case IrKind::PushRr:
+                    reads_flags = (op.op0 == 3); // PUSH AF
+                    break;
+                case IrKind::PopRr:
+                    writes_all_flags = (op.op0 == 3); // POP AF
+                    break;
+                case IrKind::AluA_R:
+                case IrKind::AluA_N:
+                    reads_flags = (op.op0 == 1 || op.op0 == 3); // ADC / SBC read C
+                    writes_all_flags = true;
+                    break;
+                case IrKind::IncR:
+                case IrKind::DecR:
+                case IrKind::AddHlRr:
+                    reads_flags = true; // preserve C or S/Z/PV
+                    writes_partial_flags = true;
+                    break;
+                case IrKind::BitSetRes:
+                    if ((op.op0 >> 6) == 1) { // BIT preserves C
+                        reads_flags = true;
+                        writes_partial_flags = true;
+                    }
+                    break;
+                default:
+                    break;
+            }
+
+            if (writes_all_flags && !reads_flags && !flags_live) {
+                if (op.kind != IrKind::PopRr) { // POP AF must always load F from stack
+                    op.skip_flags = 1;
+                }
+            } else if (writes_partial_flags && !flags_live) {
+                // Every bit of F is overwritten before any read: safe to skip flag computation
                 op.skip_flags = 1;
             }
-            if (reads_flags) {
-                flags_live = true;
-            } else if (writes_all_flags) {
+
+            if (writes_all_flags && !reads_flags) {
                 flags_live = false;
+            } else if (reads_flags && !writes_partial_flags) {
+                flags_live = true;
+            } else if (writes_partial_flags && flags_live) {
+                // Preserved bits (e.g. C or S/Z/PV) stay live
+                flags_live = true;
             }
         }
     }
 
     // Attempt native x64 / ARM64 JIT compilation in STORM-Compiler mode
     if (mode_ == STORM_JIT_STORM_COMPILER && jit_.is_executable_ready()) {
-        blk.native_fn = jit_.compile_block(blk.ops.data(), blk.ops.size(), s);
+        blk.native_fn = jit_.compile_block(&op_arena_[ops_start], ops_count, s);
         if (blk.native_fn) {
             ++native_jit_blocks_;
         }
     }
 
     blk.valid = 1;
+    l1_table_[pc] = &blk;
+    l1_bank_gen_[pc] = slot_tag;
     ++compiled_blocks_;
     return &blk;
 }
 
 uint32_t StormZ80Compiler::execute_ir_block(Z80CpuState& s, const CompiledBlock& blk) {
     if (blk.native_fn) {
-        instructions_retired_ += blk.ops.size();
+        instructions_retired_ += blk.ops_count;
         return blk.native_fn(&s);
     }
 
+    const DecodedOp* ops = &op_arena_[blk.ops_offset];
+    const uint16_t count = blk.ops_count;
     uint32_t t = 0;
-    for (const auto& op : blk.ops) {
+    for (uint16_t i = 0; i < count; ++i) {
+        const DecodedOp& op = ops[i];
         ++instructions_retired_;
         switch (op.kind) {
             case IrKind::Nop:
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 4;
                 break;
             case IrKind::LdR_R:
                 *ptr_reg8(s, op.op0) = *ptr_reg8(s, op.op1);
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 4;
                 break;
             case IrKind::LdR_N:
                 *ptr_reg8(s, op.op0) = op.op1;
                 s.PC = static_cast<uint16_t>(op.pc + 2);
+                inc_r(s, 1u);
                 t += 7;
                 break;
             case IrKind::LdRR_NN:
                 write_rr(s, op.op0, op.imm16, &s.HL);
                 s.PC = static_cast<uint16_t>(op.pc + 3);
+                inc_r(s, 1u);
                 t += 10;
                 break;
             case IrKind::IncRR:
                 write_rr(s, op.op0, static_cast<uint16_t>(read_rr(s, op.op0, s.HL) + 1), &s.HL);
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 6;
                 break;
             case IrKind::DecRR:
                 write_rr(s, op.op0, static_cast<uint16_t>(read_rr(s, op.op0, s.HL) - 1), &s.HL);
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 6;
                 break;
             case IrKind::IncR: {
                 uint8_t* p = ptr_reg8(s, op.op0);
-                *p = inc8(s, *p);
+                *p = op.skip_flags ? static_cast<uint8_t>(*p + 1) : inc8(s, *p);
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 4;
                 break;
             }
             case IrKind::DecR: {
                 uint8_t* p = ptr_reg8(s, op.op0);
-                *p = dec8(s, *p);
+                *p = op.skip_flags ? static_cast<uint8_t>(*p - 1) : dec8(s, *p);
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 4;
                 break;
             }
             case IrKind::AluA_R:
-                alu_a(s, op.op0, *ptr_reg8(s, op.op1));
+                if (!op.skip_flags) {
+                    alu_a(s, op.op0, *ptr_reg8(s, op.op1));
+                } else {
+                    uint8_t v = *ptr_reg8(s, op.op1);
+                    switch (op.op0 & 7) {
+                        case 0: s.A = static_cast<uint8_t>(s.A + v); break;
+                        case 2: s.A = static_cast<uint8_t>(s.A - v); break;
+                        case 4: s.A &= v; break;
+                        case 5: s.A ^= v; break;
+                        case 6: s.A |= v; break;
+                        case 7: break;
+                        default: alu_a(s, op.op0, v); break;
+                    }
+                }
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 4;
                 break;
             case IrKind::AluA_N:
-                alu_a(s, op.op0, op.op1);
+                if (!op.skip_flags) {
+                    alu_a(s, op.op0, op.op1);
+                } else {
+                    switch (op.op0 & 7) {
+                        case 0: s.A = static_cast<uint8_t>(s.A + op.op1); break;
+                        case 2: s.A = static_cast<uint8_t>(s.A - op.op1); break;
+                        case 4: s.A &= op.op1; break;
+                        case 5: s.A ^= op.op1; break;
+                        case 6: s.A |= op.op1; break;
+                        case 7: break;
+                        default: alu_a(s, op.op0, op.op1); break;
+                    }
+                }
                 s.PC = static_cast<uint16_t>(op.pc + 2);
+                inc_r(s, 1u);
                 t += 7;
                 break;
+            case IrKind::ExDeHl:
+                std::swap(s.DE, s.HL);
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 4;
+                break;
+            case IrKind::ExAfAf:
+                std::swap(s.AF, s.AF_);
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 4;
+                break;
+            case IrKind::Exx:
+                std::swap(s.BC, s.BC_);
+                std::swap(s.DE, s.DE_);
+                std::swap(s.HL, s.HL_);
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 4;
+                break;
+            case IrKind::AddHlRr: {
+                uint16_t rhs = read_rr(s, op.op0, s.HL);
+                if (op.skip_flags) {
+                    s.MemPtr = static_cast<uint16_t>(s.HL + 1);
+                    s.HL = static_cast<uint16_t>(s.HL + rhs);
+                } else {
+                    s.HL = add16(s, s.HL, rhs);
+                }
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 11;
+                break;
+            }
+            case IrKind::LdR_HL:
+                *ptr_reg8(s, op.op0) = mem_read8(s, s.HL);
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 7;
+                break;
+            case IrKind::LdHL_R:
+                mem_write8(s, s.HL, *ptr_reg8(s, op.op0));
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 7;
+                if (!blk.valid) return t;
+                break;
+            case IrKind::LdA_Indirect: {
+                uint16_t addr = (op.op0 == 0) ? s.BC : (op.op0 == 1) ? s.DE : op.imm16;
+                s.A = mem_read8(s, addr);
+                s.MemPtr = static_cast<uint16_t>(addr + 1);
+                s.PC = static_cast<uint16_t>(op.pc + op.len);
+                inc_r(s, 1u);
+                t += op.base_t;
+                break;
+            }
+            case IrKind::LdIndirect_A: {
+                uint16_t addr = (op.op0 == 0) ? s.BC : (op.op0 == 1) ? s.DE : op.imm16;
+                mem_write8(s, addr, s.A);
+                s.MemPtr = static_cast<uint16_t>((static_cast<uint16_t>(s.A) << 8) | ((addr + 1) & 0xFFu));
+                s.PC = static_cast<uint16_t>(op.pc + op.len);
+                inc_r(s, 1u);
+                t += op.base_t;
+                if (!blk.valid) return t;
+                break;
+            }
+            case IrKind::PushRr:
+                push16(s, read_rr_push(s, op.op0, s.HL));
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 11;
+                if (!blk.valid) return t;
+                break;
+            case IrKind::PopRr:
+                write_rr_pop(s, op.op0, pop16(s), &s.HL);
+                s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
+                t += 10;
+                break;
+            case IrKind::CallNn: {
+                uint16_t ret_pc = static_cast<uint16_t>(op.pc + 3);
+                s.MemPtr = op.imm16;
+                push16(s, ret_pc);
+                s.PC = op.imm16;
+                inc_r(s, 1u);
+                t += 17;
+                return t;
+            }
             case IrKind::JpNN:
             case IrKind::JrE:
                 s.PC = op.imm16;
                 s.MemPtr = op.imm16;
+                inc_r(s, 1u);
                 t += op.base_t;
                 return t;
+            case IrKind::JpCcNn:
+                s.MemPtr = op.imm16;
+                s.PC = eval_cc(s.F, op.op0) ? op.imm16 : static_cast<uint16_t>(op.pc + 3);
+                inc_r(s, 1u);
+                t += 10;
+                return t;
+            case IrKind::JrCcE:
+                if (eval_cc(s.F, op.op0)) {
+                    s.PC = op.imm16;
+                    s.MemPtr = op.imm16;
+                    inc_r(s, 1u);
+                    t += 12;
+                } else {
+                    s.PC = static_cast<uint16_t>(op.pc + 2);
+                    inc_r(s, 1u);
+                    t += 7;
+                }
+                return t;
             case IrKind::DjnzE: {
-                // Superinstruction: tighten self-looping DJNZ idle waits cleanly
                 uint32_t iters = 0;
                 while (s.B > 1 && op.imm16 == op.pc && iters < 64) {
                     --s.B;
@@ -1312,47 +1676,125 @@ uint32_t StormZ80Compiler::execute_ir_block(Z80CpuState& s, const CompiledBlock&
                 --s.B;
                 if (s.B != 0) {
                     s.PC = op.imm16;
+                    s.MemPtr = op.imm16;
                     t += 13;
                 } else {
                     s.PC = static_cast<uint16_t>(op.pc + 2);
                     t += 8;
                 }
+                inc_r(s, iters + 1u);
+                instructions_retired_ += iters;
                 return t;
             }
             case IrKind::Ret:
                 s.PC = pop16(s);
                 s.MemPtr = s.PC;
+                inc_r(s, 1u);
                 t += 10;
                 return t;
+            case IrKind::RetCc:
+                if (eval_cc(s.F, op.op0)) {
+                    s.PC = pop16(s);
+                    s.MemPtr = s.PC;
+                    inc_r(s, 1u);
+                    t += 11;
+                } else {
+                    s.PC = static_cast<uint16_t>(op.pc + 1);
+                    inc_r(s, 1u);
+                    t += 5;
+                }
+                return t;
+            case IrKind::BitSetRes: {
+                uint8_t cb_op = op.op0;
+                int cx = cb_op >> 6;
+                int cy = (cb_op >> 3) & 7;
+                int cz = cb_op & 7;
+                uint8_t val = (cz == 6) ? mem_read8(s, s.HL) : *ptr_reg8(s, cz);
+                if (cx == 1) { // BIT
+                    if (!op.skip_flags) {
+                        uint8_t masked = val & static_cast<uint8_t>(1u << cy);
+                        uint8_t f = (s.F & FLAG_C) | FLAG_H;
+                        if (masked == 0) f |= (FLAG_Z | FLAG_PV);
+                        if (cy == 7 && (val & 0x80u)) f |= FLAG_S;
+                        if (cz == 6) {
+                            f |= static_cast<uint8_t>((s.MemPtr >> 8) & (FLAG_5 | FLAG_3));
+                        } else {
+                            f |= (val & (FLAG_5 | FLAG_3));
+                        }
+                        s.F = f;
+                    }
+                    s.PC = static_cast<uint16_t>(op.pc + 2);
+                    inc_r(s, 1u);
+                    t += (cz == 6) ? 12u : 8u;
+                } else {
+                    uint8_t res = (cx == 2) ? static_cast<uint8_t>(val & ~(1u << cy))
+                                            : static_cast<uint8_t>(val | (1u << cy));
+                    if (cz == 6) {
+                        mem_write8(s, s.HL, res);
+                    } else {
+                        *ptr_reg8(s, cz) = res;
+                    }
+                    s.PC = static_cast<uint16_t>(op.pc + 2);
+                    inc_r(s, 1u);
+                    t += (cz == 6) ? 15u : 8u;
+                    if (cz == 6 && !blk.valid) return t;
+                }
+                break;
+            }
             case IrKind::LdirBurst: {
                 uint32_t max_burst = std::min<uint32_t>(s.BC ? s.BC : 65536u, 256u);
+                uint8_t last_v = 0;
+                uint32_t iters = 0;
                 for (uint32_t k = 0; k < max_burst; ++k) {
-                    uint8_t v = mem_read8(s, s.HL++);
-                    mem_write8(s, s.DE++, v);
+                    last_v = mem_read8(s, s.HL++);
+                    mem_write8(s, s.DE++, last_v);
                     --s.BC;
+                    ++iters;
                     t += (s.BC != 0) ? 21u : 16u;
-                    if (s.BC == 0) break;
+                    if (s.BC == 0 || !blk.valid) break;
                 }
-                s.F = (s.F & (FLAG_S | FLAG_Z | FLAG_C)) | (s.BC ? FLAG_PV : 0);
+                uint8_t n = static_cast<uint8_t>(s.A + last_v);
+                s.F = (s.F & (FLAG_S | FLAG_Z | FLAG_C)) | (n & FLAG_3) | ((n & 0x02u) ? FLAG_5 : 0) | (s.BC ? FLAG_PV : 0);
                 s.PC = (s.BC == 0) ? static_cast<uint16_t>(op.pc + 2) : op.pc;
+                inc_r(s, iters * 2u);
+                if (iters > 1u) instructions_retired_ += (iters - 1u);
                 return t;
             }
             case IrKind::LddrBurst: {
                 uint32_t max_burst = std::min<uint32_t>(s.BC ? s.BC : 65536u, 256u);
+                uint8_t last_v = 0;
+                uint32_t iters = 0;
                 for (uint32_t k = 0; k < max_burst; ++k) {
-                    uint8_t v = mem_read8(s, s.HL--);
-                    mem_write8(s, s.DE--, v);
+                    last_v = mem_read8(s, s.HL--);
+                    mem_write8(s, s.DE--, last_v);
                     --s.BC;
+                    ++iters;
                     t += (s.BC != 0) ? 21u : 16u;
-                    if (s.BC == 0) break;
+                    if (s.BC == 0 || !blk.valid) break;
                 }
-                s.F = (s.F & (FLAG_S | FLAG_Z | FLAG_C)) | (s.BC ? FLAG_PV : 0);
+                uint8_t n = static_cast<uint8_t>(s.A + last_v);
+                s.F = (s.F & (FLAG_S | FLAG_Z | FLAG_C)) | (n & FLAG_3) | ((n & 0x02u) ? FLAG_5 : 0) | (s.BC ? FLAG_PV : 0);
                 s.PC = (s.BC == 0) ? static_cast<uint16_t>(op.pc + 2) : op.pc;
+                inc_r(s, iters * 2u);
+                if (iters > 1u) instructions_retired_ += (iters - 1u);
                 return t;
             }
+            case IrKind::Z80nMulDE:
+                s.DE = static_cast<uint16_t>(static_cast<uint16_t>(s.D) * static_cast<uint16_t>(s.E));
+                s.PC = static_cast<uint16_t>(op.pc + 2);
+                inc_r(s, 2u);
+                t += 8;
+                break;
+            case IrKind::Z80nAddHlA:
+                s.HL = static_cast<uint16_t>(s.HL + s.A);
+                s.PC = static_cast<uint16_t>(op.pc + 2);
+                inc_r(s, 2u);
+                t += 8;
+                break;
             case IrKind::Halt:
                 s.Halted = 1;
                 s.PC = static_cast<uint16_t>(op.pc + 1);
+                inc_r(s, 1u);
                 t += 4;
                 return t;
             default:
@@ -1360,7 +1802,6 @@ uint32_t StormZ80Compiler::execute_ir_block(Z80CpuState& s, const CompiledBlock&
                 t += exec_single_internal(s);
                 return t;
         }
-        s.R = static_cast<uint8_t>((s.R & 0x80u) | ((s.R + 1) & 0x7Fu));
     }
     return t;
 }

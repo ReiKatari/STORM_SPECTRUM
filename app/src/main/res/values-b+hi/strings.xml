@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe और Jupiter Ace</string>
     <string name="about_third_party_licenses">ओपन-सोर्स कोर और लाइसेंस</string>
-    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe और ओपन-सोर्स लाइसेंस</string>
+    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe और लाइसेंस</string>
     <string name="about_version_title">संस्करण</string>
     <string name="accent_amber">एम्बर गोल्ड</string>
     <string name="accent_blue">गहरा नीला</string>
@@ -122,6 +122,7 @@
     <string name="ctrl_gamepad">गेमपैड नियंत्रण</string>
     <string name="ctrl_gamepad_sub">Bluetooth / USB नियंत्रक बटन कॉन्फ़िगर करें</string>
     <string name="ctrl_overlay_fmt">%s ओवरले और बटन</string>
+    <string name="ctrl_per_system_profile">सिस्टम-वार प्रोफ़ाइल: स्किन और ओवरले</string>
     <string name="ctrl_screen_fmt">%s स्क्रीन आकार और स्थिति</string>
     <string name="ctrl_skin_fmt">%s 3D कंसोल स्किन</string>
     <string name="ctx_patch">सॉफ़्ट पैच लागू करें (IPS / UPS / BPS)</string>
@@ -177,6 +178,7 @@
     <string name="err_zip_no_rom">ZIP संग्रह में कोई मान्य Spectrum/QL/SAM/Ace मीडिया फ़ाइल नहीं है</string>
     <string name="export_backup">बैकअप सेटिंग्स</string>
     <string name="export_backup_sub">प्रोफ़ाइल, स्किन और ओवरले को JSON में सहेजें</string>
+    <string name="feature_quick_resume_continue">जारी रखें</string>
     <string name="feature_quick_resume_from_save">त्वरित सेव · %1$s</string>
     <string name="feature_quick_resume_from_save_ready">त्वरित सेव से जारी रखें</string>
     <string name="feature_quick_resume_last_played">अंतिम बार · %1$s</string>
@@ -220,7 +222,7 @@
     <string name="input_waiting_sub">गेमपैड बटन या कुंजी दबाएँ (रद्द करने के लिए वापस)</string>
     <string name="jit_bytecode">IR बाइटकोड</string>
     <string name="jit_interpreter">इंटरप्रेटर</string>
-    <string name="jit_storm_compiler">STORM-Compiler</string>
+    <string name="jit_storm_compiler">STORM COMPILER</string>
     <string name="jit_storm_turbo">STORM टर्बो</string>
     <string name="kbd_toggle_compact">कॉम्पैक्ट / पूर्ण</string>
     <string name="lang_de">Deutsch</string>
@@ -238,7 +240,7 @@
     <string name="language_section">भाषा</string>
     <string name="layout_editor_title">लेआउट संपादक - %1$s</string>
     <string name="library_continue_playing">खेलना जारी रखें</string>
-    <string name="library_count_fmt">%2$d में से %1$d गेम</string>
+    <string name="library_count_fmt">%d गेम</string>
     <string name="library_filter_ra">RA</string>
     <string name="library_filter_unplayed">अनखेले</string>
     <string name="library_sort_most_played_chip">सर्वाधिक खेले गए</string>
@@ -260,7 +262,7 @@
     <string name="opt_balanced">संतुलित (अनुशंसित)</string>
     <string name="opt_boot_splash">3D हार्डवेयर बूट स्प्लैश</string>
     <string name="opt_border_mode">स्क्रीन बॉर्डर</string>
-    <string name="opt_compiler_mode">STORM-Compiler इंजन</string>
+    <string name="opt_compiler_mode">STORM COMPILER इंजन</string>
     <string name="opt_cpu_turbo">CPU क्लॉक / टर्बो</string>
     <string name="opt_device_info_fmt">हार्डवेयर: %1$s | RAM: %2$d MB | अनुशंसित: %3$s</string>
     <string name="opt_joystick_type">जॉयस्टिक इंटरफ़ेस</string>
@@ -471,6 +473,7 @@
     <string name="rom_action_import_save_file">सेव फ़ाइल आयात करें</string>
     <string name="rom_action_send_save_file">सेव फ़ाइल भेजें</string>
     <string name="rom_action_unfavorite">पसंदीदा से हटाएँ</string>
+    <string name="rom_all_games">सभी गेम</string>
     <string name="rom_browser_search_results">खोज परिणाम</string>
     <string name="rom_cheats_add">चीट जोड़ें</string>
     <string name="rom_cheats_code_label">चीट कोड (GameShark / Action Replay / GameGenie)</string>
@@ -518,6 +521,7 @@
     <string name="rom_folders_empty">अभी कोई ROM फ़ोल्डर नहीं जुड़ा है। जोड़ने के लिए नीचे टैप करें।</string>
     <string name="rom_folders_section">ROM और मीडिया फ़ोल्डर</string>
     <string name="rom_import_save">.SAV आयात करें</string>
+    <string name="rom_info_engine_label">इम्यूलेशन इंजन</string>
     <string name="rom_info_format">फ़ॉर्मेट</string>
     <string name="rom_info_hardware_label">मीडिया हार्डवेयर</string>
     <string name="rom_info_last_played_label">अंतिम बार खेला गया</string>
@@ -607,7 +611,7 @@
     <string name="settings_sub_library">ROM फ़ोल्डर, बॉक्सआर्ट कवर और बैज</string>
     <string name="settings_sub_ra">खाता, हार्डकोर मोड और ऑफ़लाइन सिंक</string>
     <string name="settings_sub_save_files">ऑटो-सेव, ऑटो-लोड और स्नैपशॉट / डिस्क स्टोरेज</string>
-    <string name="settings_sub_system">STORM-Compiler, BIOS, मशीन मॉडल, टेप और प्रदर्शन</string>
+    <string name="settings_sub_system">STORM COMPILER, BIOS, मशीन मॉडल, टेप और प्रदर्शन</string>
     <string name="settings_sub_video">Vulkan, शेडर, AMD FSR और 3D डेप्थ</string>
     <string name="settings_title">सेटिंग्स</string>
     <string name="sgw_badge_rus">RUS</string>
@@ -733,12 +737,16 @@
     <string name="stats_total_playtime">कुल खेलने का समय</string>
     <string name="storage_root_section">स्टोरेज निर्देशिका</string>
     <string name="submodel_auto">ऑटो</string>
+    <string name="sys_cat_core_performance">STORM CORE और प्रदर्शन</string>
+    <string name="sys_cat_hardware">हार्डवेयर मॉडल</string>
+    <string name="sys_cat_rewind_tape">रिवाइंड और टेप डेक</string>
     <string name="sys_cat_tape">प्रदर्शन, टेप और रिवाइंड</string>
     <string name="sys_ff_speed">फ़ास्ट फ़ॉरवर्ड गति</string>
     <string name="sys_frame_skip">फ्रेमस्किप</string>
     <string name="sys_rewind_buffer_title">रिवाइंड बफ़र आकार</string>
     <string name="sys_rewind_sub">%1$d MB का रिवाइंड इतिहास रखें</string>
     <string name="sys_run_ahead">इनपुट रन-अहेड (फ़्रेम)</string>
+    <string name="sys_storm_compiler_mode">STORM COMPILER मोड</string>
     <string name="tab_achievements">उपलब्धियाँ</string>
     <string name="tab_cheats">POKE / चीट</string>
     <string name="tab_overview">सारांश</string>

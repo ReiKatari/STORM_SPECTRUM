@@ -89,13 +89,15 @@ int map_vkey_to_sim(int vkey) {
 
 class SimCoupeEngine final : public ISpectrumEngine {
 public:
-    const char* engine_name() const override { return "SimCoupe (MGT SAM Coupe)"; }
+    const char* engine_name() const override { return "STORM CORE"; }
 
     bool init(int system, int submodel, const StormSpectrumConfig& cfg) override {
         system_ = system;
         submodel_ = submodel;
         cfg_ = cfg;
         shutdown();
+        storm::simcoupe_bridge::g_rgba.reserve(640u * 576u);
+        storm::simcoupe_bridge::g_audio.reserve(4096u);
 
         Options::g_config = Config{};
         SetOption(mainmem, submodel == STORM_MODEL_SAM_256K ? 256 : 512);

@@ -7,7 +7,7 @@ using StormSpectrum.Core.Native;
 namespace StormSpectrum.Core.Subsystems;
 
 /// <summary>
-/// Live STORM-Compiler JIT telemetry reader and execution mode controller (0..3).
+/// Live STORM COMPILER JIT telemetry reader and execution mode controller (0..3).
 /// </summary>
 public static unsafe class StormCompilerTelemetry
 {

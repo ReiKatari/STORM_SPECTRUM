@@ -52,9 +52,7 @@ public class BentoHardwareCard : AuroraGlassCard
 
         _verLine = new TextBlock
         {
-            Text = NativeCore.IsAvailable
-                ? $"storm_spectrum_core {NativeCore.GetVersionString()}"
-                : SpectrumLoc.T("BentoCoreNotLoaded"),
+            Text = FormatCoreHeaderLine(),
             FontSize = 12.5,
             FontWeight = FontWeight.SemiBold,
             Foreground = StormThemeBrushes.PrimaryText,
@@ -111,9 +109,7 @@ public class BentoHardwareCard : AuroraGlassCard
             return;
         }
         _headerTitle.Text = SpectrumLoc.T("BentoHardwareHeader");
-        _verLine.Text = NativeCore.IsAvailable
-            ? $"storm_spectrum_core {NativeCore.GetVersionString()}"
-            : SpectrumLoc.T("BentoCoreNotLoaded");
+        _verLine.Text = FormatCoreHeaderLine();
         if (_statLabels.Count >= 4)
         {
             _statLabels[0].Text = SpectrumLoc.T("BentoSystemPrefix");
@@ -125,6 +121,16 @@ public class BentoHardwareCard : AuroraGlassCard
         RefreshStats();
     }
 
+    private static string FormatCoreHeaderLine()
+    {
+        if (!NativeCore.IsAvailable)
+            return SpectrumLoc.T("BentoCoreNotLoaded");
+        string ver = NativeCore.GetVersionString();
+        return string.IsNullOrWhiteSpace(ver) || ver.StartsWith("1.1.", StringComparison.Ordinal)
+            ? "STORM CORE 1.2.0"
+            : $"STORM CORE {ver}";
+    }
+
     private void RefreshStats()
     {
         var state = StormSpectrumUiState.Instance;
@@ -132,21 +138,22 @@ public class BentoHardwareCard : AuroraGlassCard
         var meta = SpectrumSystems.Get(s.ActiveSystem);
         var sub = meta.Submodels.FirstOrDefault(m => m.Model == s.ActiveSubmodel) ?? meta.Submodels[0];
 
-        _sysVal.Text = meta.ShortCode;
+        _sysVal.Text = meta.DisplayName;
         _submodelVal.Text = sub.DisplayName;
 
         if (state.IsEmulationActive && state.Emulator.NativeContext != nint.Zero)
         {
             var snap = StormCompilerTelemetry.ReadStats(state.Emulator.NativeContext);
-            _jitVal.Text = snap.NativeJitActive ? $"x64 JIT ({snap.EstimatedMhz:0.1} MHz)" : snap.ModeName;
+            _jitVal.Text = snap.NativeJitActive ? $"STORM COMPILER ({snap.EstimatedMhz:0.1} MHz)" : snap.ModeName;
         }
         else
         {
             _jitVal.Text = s.JitMode switch
             {
                 StormJitMode.Interpreter => "Interpreter",
-                StormJitMode.StormCompiler => "STORM-Compiler",
-                _ => "Auto (x64 JIT)"
+                StormJitMode.CachedBlock => "Cached Block",
+                StormJitMode.ThreadedSuper => "Superblock",
+                _ => "STORM COMPILER"
             };
         }
 

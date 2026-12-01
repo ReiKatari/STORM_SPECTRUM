@@ -99,7 +99,7 @@ int map_vkey_to_ql(int vkey) {
 
 class SqluxEngine final : public ISpectrumEngine {
 public:
-    const char* engine_name() const override { return "sQLux (Sinclair QL 68008)"; }
+    const char* engine_name() const override { return "STORM CORE"; }
 
     bool init(int system, int submodel, const StormSpectrumConfig& cfg) override {
         system_ = system;
@@ -235,7 +235,8 @@ public:
 
         // Generate 1 frame (882 stereo frames @ 44100 Hz)
         out_audio_sample_rate = 44100;
-        out_audio_interleaved.assign(882u * 2u, 0);
+        out_audio_interleaved.resize(882u * 2u);
+        std::memset(out_audio_interleaved.data(), 0, 882u * 2u * sizeof(int16_t));
         audioCallback(nullptr, reinterpret_cast<Uint8*>(out_audio_interleaved.data()), 882 * 4);
         out_fps = 50.0f;
         return true;

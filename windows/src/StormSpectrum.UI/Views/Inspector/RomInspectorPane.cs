@@ -348,7 +348,10 @@ public class RomInspectorPane : Border
         var sys = rom?.System ?? s.ActiveSystem;
         var sysMeta = SpectrumSystems.Get(sys);
 
-        _coreVal.Text = rom?.EngineName ?? sysMeta.EngineName;
+        string rawCore = rom?.EngineName ?? sysMeta.EngineName;
+        _coreVal.Text = string.IsNullOrWhiteSpace(rawCore) || !rawCore.Contains("STORM", StringComparison.OrdinalIgnoreCase)
+            ? "STORM CORE"
+            : rawCore.Trim();
         var skin = s.GetSkinForSystem(sys);
         _skinVal.Text = SpectrumConsoleSkinRenderer.GetPalette(skin)?.DisplayName ?? SpectrumLoc.T("SkinNoneLabel");
         string overlayRaw = s.GetOverlayProfileForSystem(sys).ButtonStyle.ToString();

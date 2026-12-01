@@ -187,9 +187,9 @@ fun RomConfigTab(
         NativeCore.JIT_INTERPRETER to "Interpreter",
         NativeCore.JIT_CACHED_BLOCK to "Cached Block",
         NativeCore.JIT_THREADED_SUPER to "Threaded Super",
-        NativeCore.JIT_STORM_COMPILER to "STORM-Compiler",
+        NativeCore.JIT_STORM_COMPILER to "STORM COMPILER",
     )
-    val globalJitLabel = jitOptions.firstOrNull { it.first == cfg.jitMode }?.second ?: "STORM-Compiler"
+    val globalJitLabel = jitOptions.firstOrNull { it.first == cfg.jitMode }?.second ?: "STORM COMPILER"
     val jitSummary = perGame.jitMode?.let { mode ->
         jitOptions.firstOrNull { it.first == mode }?.second ?: globalJitLabel
     } ?: stringResource(R.string.use_global_with_value_fmt, globalJitLabel)
@@ -407,7 +407,6 @@ fun RomConfigTab(
             StormDsPreferenceCard(
                 title = stringResource(R.string.rom_config_custom_name),
                 summary = rom.customName.ifBlank { rom.displayTitle },
-                icon = Icons.Filled.Edit,
                 onClick = { showRenameDialog = true },
             )
             StormDsSwitchPreferenceCard(
@@ -415,26 +414,21 @@ fun RomConfigTab(
                 summary = stringResource(R.string.v870_ctx_sub_pin),
                 checked = rom.isFavorite,
                 onCheckedChange = { onToggleFavorite() },
-                icon = Icons.Filled.Star,
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.custom_cover_pick),
                 summary = stringResource(R.string.v870_ctx_sub_set_cover),
-                icon = Icons.Filled.Image,
                 onClick = onPickCustomCover,
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.ctx_refresh_cover),
                 summary = stringResource(R.string.ctx_sub_refresh_cover),
-                icon = Icons.Filled.Refresh,
                 onClick = onRefreshAutoCover,
             )
             if (hasCustomCover) {
                 StormDsPreferenceCard(
                     title = stringResource(R.string.custom_cover_reset),
                     summary = stringResource(R.string.v870_ctx_sub_reset_cover),
-                    icon = Icons.Filled.Delete,
-                    iconTint = colors.red,
                     onClick = onResetCustomCover,
                 )
             }
@@ -443,33 +437,28 @@ fun RomConfigTab(
             StormDsPreferenceCard(
                 title = stringResource(R.string.rom_details_hardware_override),
                 summary = submodelSummary,
-                icon = Icons.Filled.Devices,
                 enabled = rom.spectrumSystem.submodels.isNotEmpty(),
                 onClick = { showSubmodelDialog = true },
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.pause_core),
-                summary = jitSummary,
-                icon = Icons.Filled.Memory,
+                summary = "STORM CORE • $jitSummary",
                 onClick = { showJitDialog = true },
             )
             StormDsPreferenceCard(
                 title = "CPU Turbo Clock",
                 summary = turboSummary,
-                icon = Icons.Filled.Speed,
                 onClick = { showTurboDialog = true },
             )
             StormDsPreferenceCard(
                 title = "Joystick Interface",
                 summary = joySummary,
-                icon = Icons.Filled.Gamepad,
                 onClick = { showJoyDialog = true },
             )
             if (rom.spectrumSystem.hasTapeDeck) {
                 StormDsPreferenceCard(
                     title = stringResource(R.string.tape_fast_load),
                     summary = boolTriStateLabel(perGame.tapeFastLoad, cfg.tapeFastLoad),
-                    icon = Icons.Filled.Album,
                     onClick = { showTapeFastDialog = true },
                 )
             }
@@ -480,15 +469,12 @@ fun RomConfigTab(
                 } else {
                     stringResource(R.string.rom_config_patch_none)
                 },
-                icon = Icons.Filled.Tune,
                 onClick = onPickSoftPatch,
             )
             if (rom.softPatchUri.isNotBlank()) {
                 StormDsPreferenceCard(
                     title = stringResource(R.string.rom_config_clear_patch),
                     summary = ".ips / .ups / .bps",
-                    icon = Icons.Filled.Delete,
-                    iconTint = colors.red,
                     onClick = onClearSoftPatch,
                 )
             }
@@ -499,25 +485,21 @@ fun RomConfigTab(
             StormDsPreferenceCard(
                 title = stringResource(R.string.vid_builtin_filter),
                 summary = filterSummary,
-                icon = Icons.Filled.Palette,
                 onClick = { showVideoFilterDialog = true },
             )
             StormDsPreferenceCard(
                 title = "Border Overscan",
                 summary = borderSummary,
-                icon = Icons.Filled.AspectRatio,
                 onClick = { showBorderDialog = true },
             )
             StormDsPreferenceCard(
                 title = "Palette Mode",
                 summary = paletteSummary,
-                icon = Icons.Filled.Palette,
                 onClick = { showPaletteDialog = true },
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.vid_aspect),
                 summary = aspectSummary,
-                icon = Icons.Filled.AspectRatio,
                 onClick = { showAspectDialog = true },
             )
         }
@@ -527,13 +509,11 @@ fun RomConfigTab(
             StormDsPreferenceCard(
                 title = stringResource(R.string.ctrl_skin_fmt, rom.spectrumSystem.label),
                 summary = stringResource(R.string.skin_subtitle),
-                icon = Icons.Filled.Devices,
                 onClick = { showSkinPicker = true },
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.ctrl_overlay_fmt, rom.spectrumSystem.label),
                 summary = stringResource(R.string.overlay_subtitle),
-                icon = Icons.Filled.Gamepad,
                 onClick = { showOverlayPicker = true },
             )
         }
@@ -543,13 +523,11 @@ fun RomConfigTab(
             StormDsPreferenceCard(
                 title = "AY-3-8912 / YM2149 Sound Chip",
                 summary = boolTriStateLabel(perGame.ayEnabled, cfg.ayEnabled),
-                icon = Icons.Filled.VolumeUp,
                 onClick = { showAyDialog = true },
             )
             StormDsPreferenceCard(
                 title = "AY Stereo Separation",
                 summary = ayStereoSummary,
-                icon = Icons.Filled.GraphicEq,
                 onClick = { showAyStereoDialog = true },
             )
 
@@ -557,20 +535,16 @@ fun RomConfigTab(
             StormDsPreferenceCard(
                 title = stringResource(R.string.rom_action_send_save_file),
                 summary = stringResource(if (hasSaveFile) R.string.v870_ctx_sub_backup_sav else R.string.rom_save_file_missing),
-                icon = Icons.Filled.Save,
                 onClick = onSendSaveFile,
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.rom_action_import_save_file),
                 summary = stringResource(R.string.v870_ctx_sub_restore_sav),
-                icon = Icons.Filled.Save,
                 onClick = onImportSaveFile,
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.rom_config_reset_stats),
                 summary = stringResource(R.string.rom_config_reset_stats_confirm),
-                icon = Icons.Filled.GraphicEq,
-                iconTint = colors.red,
                 onClick = { showResetStatsDialog = true },
             )
         }
@@ -580,8 +554,6 @@ fun RomConfigTab(
             StormDsPreferenceCard(
                 title = stringResource(R.string.rom_config_reset_all),
                 summary = stringResource(R.string.rom_config_reset_all_confirm),
-                icon = Icons.Filled.RestartAlt,
-                iconTint = colors.red,
                 enabled = activeOverridesCount > 0,
                 onClick = { showResetConfigDialog = true },
             )
@@ -1747,7 +1719,6 @@ fun RomOfflineAchievementsTab(
                 offlineSoftcore = it
                 SpectrumPrefs.setRaOfflineSoftcore(it)
             },
-            icon = Icons.Filled.CloudSync,
             horizontalPadding = 0.dp,
         )
 

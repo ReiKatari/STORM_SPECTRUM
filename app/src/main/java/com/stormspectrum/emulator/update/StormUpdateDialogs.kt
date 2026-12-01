@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.LinearProgressIndicator
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -377,12 +376,10 @@ fun StormUpdateDialog(
     val sizeLabel = if (sizeMb > 0.0) stringResource(R.string.update_dialog_size_mb_fmt, sizeMb) else ""
     val dateLabel = remember(activeRelease.publishedAt) { formatPublishedDate(activeRelease.publishedAt) }
 
-    val activeLocale = remember(context) {
-        AppCompatDelegate.getApplicationLocales()[0]
-            ?: context.resources.configuration.locales.let {
-                if (!it.isEmpty) it[0] else Locale.getDefault()
-            }
-    }
+    val activeLocale = AppCompatDelegate.getApplicationLocales()[0]
+        ?: context.resources.configuration.locales.let {
+            if (!it.isEmpty) it[0] else Locale.getDefault()
+        }
     val parsedBlocks = remember(activeRelease.changelogMd, cleanNew, activeLocale) {
         val localized = selectLocalizedReleaseNotes(
             raw = activeRelease.changelogMd.ifBlank { "STORM SPECTRUM $cleanNew" },
@@ -395,12 +392,11 @@ fun StormUpdateDialog(
         onDismiss = onDismiss,
         maxWidth = 560.dp,
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surface,
-            elevation = 20.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface)
                 .border(1.2.dp, colors.line, RoundedCornerShape(20.dp)),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -818,12 +814,11 @@ fun StormUpdateProgressDialog(
         onDismiss = onMoveToBackground,
         maxWidth = 520.dp,
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surface,
-            elevation = 20.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface)
                 .border(1.2.dp, colors.line, RoundedCornerShape(20.dp)),
         ) {
             Column(
@@ -1032,12 +1027,11 @@ fun StormUpdateInfoDialog(
         onDismiss = onDismiss,
         maxWidth = 460.dp,
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surface,
-            elevation = 20.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface)
                 .border(1.2.dp, colors.line, RoundedCornerShape(20.dp)),
         ) {
             Column(

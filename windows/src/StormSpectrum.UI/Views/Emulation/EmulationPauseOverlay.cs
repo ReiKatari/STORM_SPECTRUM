@@ -31,7 +31,7 @@ namespace StormSpectrum.UI.Views.Emulation;
 /// 0: Savestate Slots (10 PNG thumbnail slots)
 /// 1: Tape & Disk Manager
 /// 2: 3D Hardware Skins & Overlays
-/// 3: Video & STORM-Compiler JIT 0..3 Telemetry
+/// 3: Video & STORM COMPILER JIT 0..3 Telemetry
 /// 4: Audio AY-3-8912 / TurboSound / Covox
 /// 5: POKEs, Live RAM Cheat Finder & Patcher
 /// 6: RetroAchievements Session
@@ -245,7 +245,11 @@ public class EmulationPauseOverlay : Border
 
         var m = state.LastMetrics;
         string hc = state.Emulator.IsHardcoreMode ? " | HARDCORE 2x" : string.Empty;
-        _bannerTelemetry.Text = $"{SpectrumLoc.T("PauseEscResume")} | {sysName} ({state.Emulator.ActiveEngineName}) | {m.MeasuredFps:F1} FPS | {m.Compiler.EstimatedMhz:F1} MHz{hc}";
+        string engName = string.IsNullOrWhiteSpace(state.Emulator.ActiveEngineName) ||
+                         !state.Emulator.ActiveEngineName.Contains("STORM", StringComparison.OrdinalIgnoreCase)
+            ? "STORM CORE"
+            : state.Emulator.ActiveEngineName.Trim();
+        _bannerTelemetry.Text = $"{SpectrumLoc.T("PauseEscResume")} | {sysName} ({engName}) | {m.MeasuredFps:F1} FPS | {m.Compiler.EstimatedMhz:F1} MHz{hc}";
 
         UpdateTabVisuals();
         BuildTabContent(_activeTab);
@@ -552,7 +556,7 @@ public class EmulationPauseOverlay : Border
     }
 
     // =========================================================================
-    // Tab 3: Video & STORM-Compiler JIT 0..3 Telemetry
+    // Tab 3: Video & STORM COMPILER JIT 0..3 Telemetry
     // =========================================================================
     private void BuildVideoJitTab(StormSpectrumUiState state)
     {
@@ -561,7 +565,7 @@ public class EmulationPauseOverlay : Border
 
         var stats = emu.GetCompilerStats();
         _bodyPanel.Children.Add(CreateNoticeBanner(
-            $"STORM-Compiler: {StormCompilerTelemetry.FormatTelemetryLine(stats)}",
+            $"STORM COMPILER: {StormCompilerTelemetry.FormatTelemetryLine(stats)}",
             Color.Parse("#38BDF8")));
 
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PauseJitHeader")));
@@ -574,7 +578,7 @@ public class EmulationPauseOverlay : Border
                 StormJitMode.Interpreter => "Interpreter",
                 StormJitMode.CachedBlock => "Cached Block",
                 StormJitMode.ThreadedSuper => "Superblock",
-                _ => "STORM-Compiler",
+                _ => "STORM COMPILER",
             };
             jitRow.Children.Add(CreateActionPill($"{(int)jm}: {jmLabel}", sel ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
             {
@@ -645,11 +649,25 @@ public class EmulationPauseOverlay : Border
 
         _bodyPanel.Children.Add(BuildMiniSlider(SpectrumLoc.T("SetMasterVol"), s.MasterVolume * 100, 0, 200, v => { s.MasterVolume = (float)(v / 100.0); state.SaveAndApplySettings(); }));
         _bodyPanel.Children.Add(BuildMiniSlider(SpectrumLoc.T("SetBeeperVol"), s.BeeperVolume * 100, 0, 200, v => { s.BeeperVolume = (float)(v / 100.0); state.SaveAndApplySettings(); }));
-        _bodyPanel.Children.Add(BuildMiniSlider(SpectrumLoc.T("SetAyVol"), s.AyVolume * 100, 0, 200, v => { s.AyVolume = (float)(v / 100.0); state.SaveAndApplySettings(); }));
+        var ayVolSlider = BuildMiniSlider(SpectrumLoc.T("SetAyVol"), s.AyVolume * 100, 0, 200, v => { s.AyVolume = (float)(v / 100.0); state.SaveAndApplySettings(); });
+        ayVolSlider.IsEnabled = s.AyEnabled;
+        ayVolSlider.Opacity = s.AyEnabled ? 1.0 : 0.48;
+        _bodyPanel.Children.Add(ayVolSlider);
+
+        var stereoLabel = CreateLabel(SpectrumLoc.T("SetAyStereo"));
+        var stereoRow = new WrapPanel { Orientation = Orientation.Horizontal, IsEnabled = s.AyEnabled, Opacity = s.AyEnabled ? 1.0 : 0.48 };
 
         var chipWrap = new WrapPanel { Orientation = Orientation.Horizontal };
         var ayChk = new AuroraNeonCheckBox { Label = "AY-3-8912 PSG", IsChecked = s.AyEnabled };
-        ayChk.IsCheckedChanged += (_, v) => { s.AyEnabled = v; state.SaveAndApplySettings(); };
+        ayChk.IsCheckedChanged += (_, v) =>
+        {
+            s.AyEnabled = v;
+            ayVolSlider.IsEnabled = v;
+            ayVolSlider.Opacity = v ? 1.0 : 0.48;
+            stereoRow.IsEnabled = v;
+            stereoRow.Opacity = v ? 1.0 : 0.48;
+            state.SaveAndApplySettings();
+        };
         var tsChk = new AuroraNeonCheckBox { Label = "TurboSound FM", IsChecked = s.TurboSoundEnabled };
         tsChk.IsCheckedChanged += (_, v) => { s.TurboSoundEnabled = v; state.SaveAndApplySettings(); };
         var covChk = new AuroraNeonCheckBox { Label = "Covox 8-bit DAC", IsChecked = s.CovoxEnabled };
@@ -661,8 +679,7 @@ public class EmulationPauseOverlay : Border
         chipWrap.Children.Add(covChk);
         _bodyPanel.Children.Add(chipWrap);
 
-        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetAyStereo")));
-        var stereoRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        _bodyPanel.Children.Add(stereoLabel);
         foreach (StormAyStereoMode sm in Enum.GetValues<StormAyStereoMode>())
         {
             stereoRow.Children.Add(CreateActionPill($"AY {sm}", s.AyStereoMode == sm ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>

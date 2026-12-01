@@ -1,4 +1,5 @@
 #include "storm_engine_interface.hpp"
+#include "../storm_internal.hpp"
 #include "../roms/storm_embedded_roms.h"
 #include <algorithm>
 #include <cstdarg>
@@ -140,7 +141,7 @@ keysyms_map_t keysyms_map[] = {
     { RETROK_LEFT,      INPUT_KEY_Left        },
     { 0, static_cast<input_key>(0) }
 };
-const char* fuse_gitstamp = "STORM SPECTRUM 1.1.0";
+const char* fuse_gitstamp = "STORM CORE 1.2.0";
 
 static const char* s_target_machine_id = "48";
 static int s_border_mode = 1;
@@ -260,9 +261,7 @@ input_key map_vkey_to_fuse(int vkey) {
 class FuseEngine final : public ISpectrumEngine {
 public:
     const char* engine_name() const override {
-        if (system_ == STORM_SYS_PENTAGON) return "Fuse (Pentagon)";
-        if (system_ == STORM_SYS_SCORPION) return "Fuse (Scorpion ZS-256)";
-        return "Fuse (ZX Spectrum)";
+        return "STORM CORE";
     }
 
     bool init(int system, int submodel, const StormSpectrumConfig& cfg) override {
@@ -476,17 +475,13 @@ public:
         out_w = vis_w;
         out_h = vis_h;
         out_rgba.resize(static_cast<size_t>(vis_w) * static_cast<size_t>(vis_h));
-        for (int y = 0; y < vis_h; ++y) {
-            const uint16_t* srow = image_buffer + static_cast<size_t>(y + crop_y) * hard_width + crop_x;
-            uint32_t* drow = out_rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(vis_w);
-            for (int x = 0; x < vis_w; ++x) {
-                uint16_t p = srow[x];
-                uint32_t r = ((p >> 11) & 0x1Fu) * 255u / 31u;
-                uint32_t g = ((p >> 5) & 0x3Fu) * 255u / 63u;
-                uint32_t b = (p & 0x1Fu) * 255u / 31u;
-                drow[x] = r | (g << 8) | (b << 16) | 0xFF000000u;
-            }
-        }
+        storm::storm_blit_rgb565_to_rgba32(
+            image_buffer + static_cast<size_t>(crop_y) * hard_width + crop_x,
+            static_cast<int>(hard_width),
+            out_rgba.data(),
+            vis_w,
+            vis_w,
+            vis_h);
         out_fps = (machine_current && (machine_current->machine == LIBSPECTRUM_MACHINE_48_NTSC ||
                    machine_current->machine == LIBSPECTRUM_MACHINE_TS2068)) ? 60.0f : 50.0f;
         return true;

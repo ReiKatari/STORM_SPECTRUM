@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Эмулятор Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe и Jupiter Ace</string>
     <string name="about_third_party_licenses">Открытые ядра и лицензии</string>
-    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe и другие лицензии</string>
+    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe и лицензии</string>
     <string name="about_version_title">Версия</string>
     <string name="accent_amber">Киберпанк золото</string>
     <string name="accent_blue">Глубокий сапфир</string>
@@ -122,6 +122,7 @@
     <string name="ctrl_gamepad">Настройка геймпада</string>
     <string name="ctrl_gamepad_sub">Настройка кнопок Bluetooth / USB геймпада</string>
     <string name="ctrl_overlay_fmt">Оверлей и кнопки %s</string>
+    <string name="ctrl_per_system_profile">Профили систем: скины и раскладки</string>
     <string name="ctrl_screen_fmt">Размер и позиция экрана %s</string>
     <string name="ctrl_skin_fmt">3D-корпус %s</string>
     <string name="ctx_patch">Применить патч (IPS / UPS / BPS)</string>
@@ -177,6 +178,7 @@
     <string name="err_zip_no_rom">В ZIP-архиве не найден корректный образ Spectrum/QL/SAM/Ace</string>
     <string name="export_backup">Резервное копирование настроек</string>
     <string name="export_backup_sub">Сохранить профили, скины и оверлеи в JSON</string>
+    <string name="feature_quick_resume_continue">Продолжить</string>
     <string name="feature_quick_resume_from_save">Быстрое сохранение · %1$s</string>
     <string name="feature_quick_resume_from_save_ready">Продолжить с быстрого сохранения</string>
     <string name="feature_quick_resume_last_played">Последний запуск · %1$s</string>
@@ -220,7 +222,7 @@
     <string name="input_waiting_sub">Нажмите кнопку геймпада или клавиатуры (Назад для отмены)</string>
     <string name="jit_bytecode">Байт-код IR</string>
     <string name="jit_interpreter">Интерпретатор</string>
-    <string name="jit_storm_compiler">STORM-Compiler</string>
+    <string name="jit_storm_compiler">STORM COMPILER</string>
     <string name="jit_storm_turbo">STORM Турбо</string>
     <string name="kbd_toggle_compact">Компакт / Полная</string>
     <string name="lang_de">Deutsch</string>
@@ -238,7 +240,7 @@
     <string name="language_section">Язык приложения</string>
     <string name="layout_editor_title">Редактор раскладки - %1$s</string>
     <string name="library_continue_playing">Продолжить игру</string>
-    <string name="library_count_fmt">%1$d из %2$d игр</string>
+    <string name="library_count_fmt">%d игр</string>
     <string name="library_filter_ra">RA</string>
     <string name="library_filter_unplayed">Непройденные</string>
     <string name="library_sort_most_played_chip">Частые</string>
@@ -260,7 +262,7 @@
     <string name="opt_balanced">Сбалансированный</string>
     <string name="opt_boot_splash">3D-заставка при запуске</string>
     <string name="opt_border_mode">Бордюр экрана</string>
-    <string name="opt_compiler_mode">Движок STORM-Compiler</string>
+    <string name="opt_compiler_mode">Движок STORM COMPILER</string>
     <string name="opt_cpu_turbo">Частота ЦП / Турбо</string>
     <string name="opt_device_info_fmt">Устройство: %1$s | ОЗУ: %2$d МБ | Рекомендуется: %3$s</string>
     <string name="opt_joystick_type">Интерфейс джойстика</string>
@@ -471,6 +473,7 @@
     <string name="rom_action_import_save_file">Импортировать сохранение</string>
     <string name="rom_action_send_save_file">Поделиться сохранением</string>
     <string name="rom_action_unfavorite">Убрать из избранного</string>
+    <string name="rom_all_games">Все игры</string>
     <string name="rom_browser_search_results">Результаты поиска</string>
     <string name="rom_cheats_add">Добавить</string>
     <string name="rom_cheats_code_label">Код (GameShark / Action Replay / GameGenie)</string>
@@ -518,6 +521,7 @@
     <string name="rom_folders_empty">Папки с играми пока не добавлены. Нажмите ниже, чтобы добавить.</string>
     <string name="rom_folders_section">Папки с играми</string>
     <string name="rom_import_save">Импорт .SAV</string>
+    <string name="rom_info_engine_label">Движок эмуляции</string>
     <string name="rom_info_format">Формат</string>
     <string name="rom_info_hardware_label">Аппаратный носитель</string>
     <string name="rom_info_last_played_label">Последний запуск</string>
@@ -607,7 +611,7 @@
     <string name="settings_sub_library">Папки с ROM, обложки коробок и бейджи</string>
     <string name="settings_sub_ra">Аккаунт, режим Hardcore и офлайн-синхронизация</string>
     <string name="settings_sub_save_files">Автосохранение, автозагрузка и хранение снимков / дисков</string>
-    <string name="settings_sub_system">STORM-Compiler, BIOS, модели машин, кассета и производительность</string>
+    <string name="settings_sub_system">STORM COMPILER, BIOS, модели машин, кассета и производительность</string>
     <string name="settings_sub_video">Vulkan, шейдеры, AMD FSR и 3D-глубина</string>
     <string name="settings_title">Настройки</string>
     <string name="sgw_badge_rus">РУС</string>
@@ -733,12 +737,16 @@
     <string name="stats_total_playtime">Общее время игры</string>
     <string name="storage_root_section">Каталог данных</string>
     <string name="submodel_auto">Авто</string>
+    <string name="sys_cat_core_performance">STORM CORE и производительность</string>
+    <string name="sys_cat_hardware">Модель оборудования</string>
+    <string name="sys_cat_rewind_tape">Перемотка и кассетник</string>
     <string name="sys_cat_tape">Производительность, кассета и перемотка</string>
     <string name="sys_ff_speed">Скорость ускорения</string>
     <string name="sys_frame_skip">Пропуск кадров</string>
     <string name="sys_rewind_buffer_title">Размер буфера перемотки</string>
     <string name="sys_rewind_sub">Хранить %1$d МБ истории перемотки</string>
     <string name="sys_run_ahead">Упреждение ввода (Run-Ahead)</string>
+    <string name="sys_storm_compiler_mode">Режим STORM COMPILER</string>
     <string name="tab_achievements">Достижения</string>
     <string name="tab_cheats">POKE / Читы</string>
     <string name="tab_overview">Обзор</string>

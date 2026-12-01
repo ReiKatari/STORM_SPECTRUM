@@ -550,7 +550,7 @@ private fun LayoutEditorScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.overlay_open_layout_editor_desc),
+                        text = stringResource(R.string.overlay_open_layout_editor_desc, activeSystem.label),
                         color = colors.text2,
                         fontSize = 13.sp,
                     )

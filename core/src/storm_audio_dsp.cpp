@@ -16,6 +16,7 @@ void AudioDsp::reset() {
     std::memset(hist_r, 0, sizeof(hist_r));
     frac_pos = 0.0f;
     buffer_fill_ratio = 0.5f;
+    smoothed_fill_ratio = 0.5f;
     ring_read = 0;
     ring_write = 0;
     ring_count = 0;
@@ -29,6 +30,8 @@ void AudioDsp::ensure_capacity(size_t max_frames) {
         ring_write = 0;
         ring_count = 0;
     }
+    if (scratch_l.capacity() < 8192u) scratch_l.reserve(8192u);
+    if (scratch_r.capacity() < 8192u) scratch_r.reserve(8192u);
 }
 
 namespace {
@@ -39,6 +42,11 @@ inline float hermite4(float x, float y0, float y1, float y2, float y3) {
     float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
     return ((c3 * x + c2) * x + c1) * x + c0;
 }
+
+inline int16_t clamp_round_i16(float v) {
+    float clamped = std::clamp(v, -32768.0f, 32767.0f);
+    return static_cast<int16_t>(clamped >= 0.0f ? (clamped + 0.5f) : (clamped - 0.5f));
+}
 } // namespace
 
 void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames,
@@ -47,66 +55,82 @@ void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames
     ensure_capacity(32768);
 
     const double target_rate = 48000.0;
-    double skew = 1.0;
-    if (cfg.dynamic_rate_control) {
-        float max_skew = std::clamp(cfg.drc_max_skew > 0.0f ? cfg.drc_max_skew : 0.015f, 0.001f, 0.08f);
-        float err = std::clamp(0.5f - buffer_fill_ratio, -1.0f, 1.0f);
-        skew = 1.0 + static_cast<double>(err * max_skew);
-    }
+    smoothed_fill_ratio = smoothed_fill_ratio * 0.90f + std::clamp(buffer_fill_ratio, 0.0f, 1.0f) * 0.10f;
+    const float max_skew = std::clamp(cfg.drc_max_skew > 0.0f ? cfg.drc_max_skew : 0.015f, 0.001f, 0.08f);
+    const float drc_err = std::clamp(0.5f - smoothed_fill_ratio, -1.0f, 1.0f);
+    const double drc_enable = cfg.dynamic_rate_control ? 1.0 : 0.0;
+    const double skew = 1.0 + drc_enable * static_cast<double>(drc_err * max_skew);
+
     const double step = src_rate / (target_rate * skew);
+    const float fstep = static_cast<float>(step);
     const float gain = std::clamp(cfg.master_volume > 0.0f ? cfg.master_volume : 1.0f, 0.0f, 2.5f);
 
     const float hp_coeff = (cfg.audio_highpass_mode == STORM_AUDIO_HIGHPASS_ACCURATE) ? 0.996f
                          : (cfg.audio_highpass_mode == STORM_AUDIO_HIGHPASS_REMOVE_DC) ? 0.9992f
                          : 0.0f;
+    const float hp_mix = (cfg.audio_highpass_mode != STORM_AUDIO_HIGHPASS_OFF) ? 1.0f : 0.0f;
+    const size_t cap_frames = out_ring.size() / 2u;
 
     auto push_sample = [&](float fl, float fr) {
-        if (hp_coeff > 0.0f) {
-            float ol = hp_coeff * (hp_prev_out_l + fl - hp_prev_in_l);
-            float or_ = hp_coeff * (hp_prev_out_r + fr - hp_prev_in_r);
-            hp_prev_in_l = fl;
-            hp_prev_in_r = fr;
-            hp_prev_out_l = ol;
-            hp_prev_out_r = or_;
-            fl = ol;
-            fr = or_;
-        }
-        int32_t il = static_cast<int32_t>(std::lround(std::clamp(fl * gain, -32768.0f, 32767.0f)));
-        int32_t ir = static_cast<int32_t>(std::lround(std::clamp(fr * gain, -32768.0f, 32767.0f)));
-        size_t cap_frames = out_ring.size() / 2u;
+        const float ol = hp_coeff * (hp_prev_out_l + fl - hp_prev_in_l);
+        const float or_ = hp_coeff * (hp_prev_out_r + fr - hp_prev_in_r);
+        hp_prev_in_l = fl;
+        hp_prev_in_r = fr;
+        hp_prev_out_l = ol;
+        hp_prev_out_r = or_;
+        fl += hp_mix * (ol - fl);
+        fr += hp_mix * (or_ - fr);
+
         if (ring_count >= cap_frames) {
             ring_read = (ring_read + 1u) % cap_frames;
             --ring_count;
         }
-        out_ring[ring_write * 2u] = static_cast<int16_t>(il);
-        out_ring[ring_write * 2u + 1u] = static_cast<int16_t>(ir);
+        out_ring[ring_write * 2u] = clamp_round_i16(fl * gain);
+        out_ring[ring_write * 2u + 1u] = clamp_round_i16(fr * gain);
         ring_write = (ring_write + 1u) % cap_frames;
         ++ring_count;
     };
 
-    for (int i = 0; i < src_frames; ++i) {
-        hist_l[0] = hist_l[1]; hist_l[1] = hist_l[2]; hist_l[2] = hist_l[3];
-        hist_r[0] = hist_r[1]; hist_r[1] = hist_r[2]; hist_r[2] = hist_r[3];
-        hist_l[3] = static_cast<float>(src_interleaved[i * 2]);
-        hist_r[3] = static_cast<float>(src_interleaved[i * 2 + 1]);
-
-        while (frac_pos < 1.0f) {
-            float fl = 0.0f;
-            float fr = 0.0f;
-            if (cfg.audio_interp_mode == STORM_AUDIO_INTERP_NEAREST) {
-                fl = hist_l[2];
-                fr = hist_r[2];
-            } else if (cfg.audio_interp_mode == STORM_AUDIO_INTERP_LINEAR) {
-                fl = hist_l[1] + (hist_l[2] - hist_l[1]) * frac_pos;
-                fr = hist_r[1] + (hist_r[2] - hist_r[1]) * frac_pos;
-            } else {
-                fl = hermite4(frac_pos, hist_l[0], hist_l[1], hist_l[2], hist_l[3]);
-                fr = hermite4(frac_pos, hist_r[0], hist_r[1], hist_r[2], hist_r[3]);
+    if (cfg.audio_interp_mode == STORM_AUDIO_INTERP_NEAREST) {
+        for (int i = 0; i < src_frames; ++i) {
+            hist_l[0] = hist_l[1]; hist_l[1] = hist_l[2]; hist_l[2] = hist_l[3];
+            hist_r[0] = hist_r[1]; hist_r[1] = hist_r[2]; hist_r[2] = hist_r[3];
+            hist_l[3] = static_cast<float>(src_interleaved[i * 2]);
+            hist_r[3] = static_cast<float>(src_interleaved[i * 2 + 1]);
+            while (frac_pos < 1.0f) {
+                push_sample(hist_l[2], hist_r[2]);
+                frac_pos += fstep;
             }
-            push_sample(fl, fr);
-            frac_pos += static_cast<float>(step);
+            frac_pos -= 1.0f;
         }
-        frac_pos -= 1.0f;
+    } else if (cfg.audio_interp_mode == STORM_AUDIO_INTERP_LINEAR) {
+        for (int i = 0; i < src_frames; ++i) {
+            hist_l[0] = hist_l[1]; hist_l[1] = hist_l[2]; hist_l[2] = hist_l[3];
+            hist_r[0] = hist_r[1]; hist_r[1] = hist_r[2]; hist_r[2] = hist_r[3];
+            hist_l[3] = static_cast<float>(src_interleaved[i * 2]);
+            hist_r[3] = static_cast<float>(src_interleaved[i * 2 + 1]);
+            while (frac_pos < 1.0f) {
+                float fl = hist_l[1] + (hist_l[2] - hist_l[1]) * frac_pos;
+                float fr = hist_r[1] + (hist_r[2] - hist_r[1]) * frac_pos;
+                push_sample(fl, fr);
+                frac_pos += fstep;
+            }
+            frac_pos -= 1.0f;
+        }
+    } else {
+        for (int i = 0; i < src_frames; ++i) {
+            hist_l[0] = hist_l[1]; hist_l[1] = hist_l[2]; hist_l[2] = hist_l[3];
+            hist_r[0] = hist_r[1]; hist_r[1] = hist_r[2]; hist_r[2] = hist_r[3];
+            hist_l[3] = static_cast<float>(src_interleaved[i * 2]);
+            hist_r[3] = static_cast<float>(src_interleaved[i * 2 + 1]);
+            while (frac_pos < 1.0f) {
+                float fl = hermite4(frac_pos, hist_l[0], hist_l[1], hist_l[2], hist_l[3]);
+                float fr = hermite4(frac_pos, hist_r[0], hist_r[1], hist_r[2], hist_r[3]);
+                push_sample(fl, fr);
+                frac_pos += fstep;
+            }
+            frac_pos -= 1.0f;
+        }
     }
 }
 

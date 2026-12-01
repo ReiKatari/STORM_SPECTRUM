@@ -80,16 +80,31 @@ enum class IrKind : uint8_t {
     DecR,
     IncRR,
     DecRR,
-    AluA_R,     // op in subop: 0=ADD,1=ADC,2=SUB,3=SBC,4=AND,5=XOR,6=OR,7=CP
+    AluA_R,       // op0: 0=ADD,1=ADC,2=SUB,3=SBC,4=AND,5=XOR,6=OR,7=CP
     AluA_N,
-    LdA_HL,
-    LdHL_A,
+    ExDeHl,
+    ExAfAf,
+    Exx,
+    AddHlRr,
+    LdR_HL,
+    LdHL_R,
+    LdA_Indirect, // op0: 0=(BC), 1=(DE), 2=(nn)
+    LdIndirect_A, // op0: 0=(BC), 1=(DE), 2=(nn)
+    PushRr,
+    PopRr,
+    CallNn,
     JpNN,
+    JpCcNn,
     JrE,
+    JrCcE,
     DjnzE,
+    Ret,
+    RetCc,
+    BitSetRes,    // op0: full CB opcode
     LdirBurst,
     LddrBurst,
-    Ret,
+    Z80nMulDE,
+    Z80nAddHlA,
     Halt,
 };
 
@@ -111,10 +126,11 @@ struct CompiledBlock {
     uint16_t end_pc = 0;
     uint32_t bank_tag = 0;
     uint32_t tstates_hint = 0;
+    uint32_t ops_offset = 0;
+    uint16_t ops_count = 0;
     uint8_t  valid = 0;
     uint8_t  is_rom = 0;
     NativeJitFn native_fn = nullptr;
-    std::vector<DecodedOp> ops;
 };
 
 class NativeJitEmitter {
@@ -179,6 +195,9 @@ private:
 
     int mode_ = STORM_JIT_STORM_COMPILER;
     std::vector<CompiledBlock> blocks_;
+    CompiledBlock* l1_table_[kBlockSlots]{};
+    uint32_t       l1_bank_gen_[kBlockSlots]{};
+    std::vector<DecodedOp> op_arena_;
     std::array<uint64_t, kSmcWords> dirty_bitmap_{};
     NativeJitEmitter jit_;
 

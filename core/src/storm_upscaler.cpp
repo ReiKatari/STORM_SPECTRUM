@@ -39,6 +39,10 @@ inline uint32_t blend_rgba(uint32_t a, uint32_t b, int w_b_256) {
     return 0xFF000000u | (bl << 16) | (g << 8) | r;
 }
 
+inline uint32_t blend_50_50(uint32_t a, uint32_t b) {
+    return (((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1)) | 0xFF000000u;
+}
+
 inline uint32_t scale_rgb_mul(uint32_t c, int mr, int mg, int mb) {
     int r = std::min(255, ((static_cast<int>(c & 0xFF) * mr) >> 8));
     int g = std::min(255, ((static_cast<int>((c >> 8) & 0xFF) * mg) >> 8));
@@ -47,123 +51,183 @@ inline uint32_t scale_rgb_mul(uint32_t c, int mr, int mg, int mb) {
            (static_cast<uint32_t>(g) << 8) | static_cast<uint32_t>(r);
 }
 
-inline uint32_t sample_clamped(const uint32_t* src, int w, int h, int x, int y) {
-    x = std::clamp(x, 0, w - 1);
-    y = std::clamp(y, 0, h - 1);
-    return src[y * w + x];
-}
-
 void upscale_nearest(const uint32_t* src, int sw, int sh, int scale, uint32_t* dst) {
+    if (sw <= 0 || sh <= 0) return;
     const int dw = sw * scale;
+    const size_t row_bytes = static_cast<size_t>(dw) * sizeof(uint32_t);
     for (int y = 0; y < sh; ++y) {
-        const uint32_t* srow = src + y * sw;
-        for (int sy = 0; sy < scale; ++sy) {
-            uint32_t* drow = dst + (y * scale + sy) * dw;
+        const uint32_t* srow = src + static_cast<size_t>(y) * sw;
+        uint32_t* drow0 = dst + static_cast<size_t>(y * scale) * dw;
+        if (scale == 2) {
             for (int x = 0; x < sw; ++x) {
                 uint32_t c = srow[x];
-                for (int sx = 0; sx < scale; ++sx) {
-                    drow[x * scale + sx] = c;
-                }
+                drow0[x * 2] = c;
+                drow0[x * 2 + 1] = c;
             }
+        } else if (scale == 3) {
+            for (int x = 0; x < sw; ++x) {
+                uint32_t c = srow[x];
+                drow0[x * 3] = c;
+                drow0[x * 3 + 1] = c;
+                drow0[x * 3 + 2] = c;
+            }
+        } else if (scale == 4) {
+            for (int x = 0; x < sw; ++x) {
+                uint32_t c = srow[x];
+                drow0[x * 4] = c;
+                drow0[x * 4 + 1] = c;
+                drow0[x * 4 + 2] = c;
+                drow0[x * 4 + 3] = c;
+            }
+        } else {
+            for (int x = 0; x < sw; ++x) {
+                uint32_t c = srow[x];
+                for (int sx = 0; sx < scale; ++sx) drow0[x * scale + sx] = c;
+            }
+        }
+        for (int sy = 1; sy < scale; ++sy) {
+            std::memcpy(dst + static_cast<size_t>(y * scale + sy) * dw, drow0, row_bytes);
         }
     }
 }
 
 void upscale_epx_scale(const uint32_t* src, int sw, int sh, int scale, uint32_t* dst) {
+    if (sw <= 0 || sh <= 0) return;
     const int dw = sw * scale;
-    for (int y = 0; y < sh; ++y) {
-        for (int x = 0; x < sw; ++x) {
-            uint32_t E = sample_clamped(src, sw, sh, x, y);
-            uint32_t B = sample_clamped(src, sw, sh, x, y - 1);
-            uint32_t H = sample_clamped(src, sw, sh, x, y + 1);
-            uint32_t D = sample_clamped(src, sw, sh, x - 1, y);
-            uint32_t F = sample_clamped(src, sw, sh, x + 1, y);
+    auto emit_px = [&](int x, int y, uint32_t B, uint32_t D, uint32_t E, uint32_t F, uint32_t H) {
+        bool bh_diff = !similar(B, H, 28);
+        bool df_diff = !similar(D, F, 28);
+        uint32_t tl = (bh_diff && df_diff && similar(D, B, 28)) ? blend_50_50(D, B) : E;
+        uint32_t tr = (bh_diff && df_diff && similar(B, F, 28)) ? blend_50_50(B, F) : E;
+        uint32_t bl = (bh_diff && df_diff && similar(D, H, 28)) ? blend_50_50(D, H) : E;
+        uint32_t br = (bh_diff && df_diff && similar(H, F, 28)) ? blend_50_50(H, F) : E;
 
-            bool bh_diff = !similar(B, H, 28);
-            bool df_diff = !similar(D, F, 28);
-            uint32_t tl = (bh_diff && df_diff && similar(D, B, 28)) ? blend_rgba(D, B, 128) : E;
-            uint32_t tr = (bh_diff && df_diff && similar(B, F, 28)) ? blend_rgba(B, F, 128) : E;
-            uint32_t bl = (bh_diff && df_diff && similar(D, H, 28)) ? blend_rgba(D, H, 128) : E;
-            uint32_t br = (bh_diff && df_diff && similar(H, F, 28)) ? blend_rgba(H, F, 128) : E;
-
-            if (scale == 2) {
-                dst[(y * 2 + 0) * dw + (x * 2 + 0)] = tl;
-                dst[(y * 2 + 0) * dw + (x * 2 + 1)] = tr;
-                dst[(y * 2 + 1) * dw + (x * 2 + 0)] = bl;
-                dst[(y * 2 + 1) * dw + (x * 2 + 1)] = br;
-            } else {
-                for (int sy = 0; sy < scale; ++sy) {
-                    for (int sx = 0; sx < scale; ++sx) {
-                        uint32_t outc = E;
-                        if (sy == 0 && sx == 0) outc = tl;
-                        else if (sy == 0 && sx == scale - 1) outc = tr;
-                        else if (sy == scale - 1 && sx == 0) outc = bl;
-                        else if (sy == scale - 1 && sx == scale - 1) outc = br;
-                        dst[(y * scale + sy) * dw + (x * scale + sx)] = outc;
-                    }
+        if (scale == 2) {
+            uint32_t* r0 = dst + static_cast<size_t>(y * 2) * dw + x * 2;
+            uint32_t* r1 = r0 + dw;
+            r0[0] = tl; r0[1] = tr;
+            r1[0] = bl; r1[1] = br;
+        } else {
+            for (int sy = 0; sy < scale; ++sy) {
+                uint32_t* r = dst + static_cast<size_t>(y * scale + sy) * dw + x * scale;
+                for (int sx = 0; sx < scale; ++sx) {
+                    uint32_t outc = E;
+                    if (sy == 0 && sx == 0) outc = tl;
+                    else if (sy == 0 && sx == scale - 1) outc = tr;
+                    else if (sy == scale - 1 && sx == 0) outc = bl;
+                    else if (sy == scale - 1 && sx == scale - 1) outc = br;
+                    r[sx] = outc;
                 }
+            }
+        }
+    };
+
+    for (int y = 0; y < sh; ++y) {
+        const uint32_t* row_prev = src + static_cast<size_t>(std::max(0, y - 1)) * sw;
+        const uint32_t* row_curr = src + static_cast<size_t>(y) * sw;
+        const uint32_t* row_next = src + static_cast<size_t>(std::min(sh - 1, y + 1)) * sw;
+        if (sw >= 3 && y > 0 && y < sh - 1) {
+            emit_px(0, y, row_prev[0], row_curr[0], row_curr[0], row_curr[1], row_next[0]);
+            for (int x = 1; x < sw - 1; ++x) {
+                emit_px(x, y, row_prev[x], row_curr[x - 1], row_curr[x], row_curr[x + 1], row_next[x]);
+            }
+            emit_px(sw - 1, y, row_prev[sw - 1], row_curr[sw - 2], row_curr[sw - 1], row_curr[sw - 1], row_next[sw - 1]);
+        } else {
+            for (int x = 0; x < sw; ++x) {
+                int xm1 = std::max(0, x - 1);
+                int xp1 = std::min(sw - 1, x + 1);
+                emit_px(x, y, row_prev[x], row_curr[xm1], row_curr[x], row_curr[xp1], row_next[x]);
             }
         }
     }
 }
 
 void upscale_xbrz_edge(const uint32_t* src, int sw, int sh, int scale, uint32_t* dst, bool mmpx_sharp) {
+    if (sw <= 0 || sh <= 0) return;
     const int dw = sw * scale;
     const int thresh = mmpx_sharp ? 44 : 84;
-    for (int y = 0; y < sh; ++y) {
-        for (int x = 0; x < sw; ++x) {
-            uint32_t A = sample_clamped(src, sw, sh, x - 1, y - 1);
-            uint32_t B = sample_clamped(src, sw, sh, x,     y - 1);
-            uint32_t C = sample_clamped(src, sw, sh, x + 1, y - 1);
-            uint32_t D = sample_clamped(src, sw, sh, x - 1, y);
-            uint32_t E = sample_clamped(src, sw, sh, x,     y);
-            uint32_t F = sample_clamped(src, sw, sh, x + 1, y);
-            uint32_t G = sample_clamped(src, sw, sh, x - 1, y + 1);
-            uint32_t H = sample_clamped(src, sw, sh, x,     y + 1);
-            uint32_t I = sample_clamped(src, sw, sh, x + 1, y + 1);
+    auto emit_px = [&](int x, int y,
+                       uint32_t A, uint32_t B, uint32_t C,
+                       uint32_t D, uint32_t E, uint32_t F,
+                       uint32_t G, uint32_t H, uint32_t I) {
+        bool bh_diff = !similar(B, H, thresh);
+        bool df_diff = !similar(D, F, thresh);
+        bool edge_any = bh_diff || df_diff;
+        bool diagNW = edge_any && similar(B, D, thresh) && !similar(B, E, thresh) && !similar(D, E, thresh);
+        bool diagNE = edge_any && similar(B, F, thresh) && !similar(B, E, thresh) && !similar(F, E, thresh);
+        bool diagSW = edge_any && similar(H, D, thresh) && !similar(H, E, thresh) && !similar(D, E, thresh);
+        bool diagSE = edge_any && similar(H, F, thresh) && !similar(H, E, thresh) && !similar(F, E, thresh);
 
-            bool diagNW = similar(B, D, thresh) && !similar(B, E, thresh) && !similar(D, E, thresh) &&
-                          (!similar(B, H, thresh) || !similar(D, F, thresh));
-            bool diagNE = similar(B, F, thresh) && !similar(B, E, thresh) && !similar(F, E, thresh) &&
-                          (!similar(B, H, thresh) || !similar(D, F, thresh));
-            bool diagSW = similar(H, D, thresh) && !similar(H, E, thresh) && !similar(D, E, thresh) &&
-                          (!similar(B, H, thresh) || !similar(D, F, thresh));
-            bool diagSE = similar(H, F, thresh) && !similar(H, E, thresh) && !similar(F, E, thresh) &&
-                          (!similar(B, H, thresh) || !similar(D, F, thresh));
-
-            // Suppress single-pixel checkerboard distortion
-            if (mmpx_sharp) {
-                if (similar(A, E, thresh) && similar(C, E, thresh) && similar(G, E, thresh) && similar(I, E, thresh)) {
-                    diagNW = diagNE = diagSW = diagSE = false;
-                }
+        if (mmpx_sharp && (diagNW || diagNE || diagSW || diagSE)) {
+            if (similar(A, E, thresh) && similar(C, E, thresh) && similar(G, E, thresh) && similar(I, E, thresh)) {
+                diagNW = diagNE = diagSW = diagSE = false;
             }
+        }
 
-            uint32_t nwCol = blend_rgba(B, D, 128);
-            uint32_t neCol = blend_rgba(B, F, 128);
-            uint32_t swCol = blend_rgba(H, D, 128);
-            uint32_t seCol = blend_rgba(H, F, 128);
-
+        if (!diagNW && !diagNE && !diagSW && !diagSE) {
             for (int sy = 0; sy < scale; ++sy) {
-                float fy = (static_cast<float>(sy) + 0.5f) / static_cast<float>(scale);
-                uint32_t* drow = dst + (y * scale + sy) * dw + x * scale;
-                for (int sx = 0; sx < scale; ++sx) {
-                    float fx = (static_cast<float>(sx) + 0.5f) / static_cast<float>(scale);
-                    uint32_t outc = E;
-                    if (diagNW && (fx + fy) < 0.72f) {
-                        float t = std::clamp((0.72f - (fx + fy)) / 0.42f, 0.0f, 1.0f);
-                        outc = blend_rgba(E, nwCol, static_cast<int>(t * 256.0f));
-                    } else if (diagNE && ((1.0f - fx) + fy) < 0.72f) {
-                        float t = std::clamp((0.72f - ((1.0f - fx) + fy)) / 0.42f, 0.0f, 1.0f);
-                        outc = blend_rgba(E, neCol, static_cast<int>(t * 256.0f));
-                    } else if (diagSW && (fx + (1.0f - fy)) < 0.72f) {
-                        float t = std::clamp((0.72f - (fx + (1.0f - fy))) / 0.42f, 0.0f, 1.0f);
-                        outc = blend_rgba(E, swCol, static_cast<int>(t * 256.0f));
-                    } else if (diagSE && ((1.0f - fx) + (1.0f - fy)) < 0.72f) {
-                        float t = std::clamp((0.72f - ((1.0f - fx) + (1.0f - fy))) / 0.42f, 0.0f, 1.0f);
-                        outc = blend_rgba(E, seCol, static_cast<int>(t * 256.0f));
-                    }
-                    drow[sx] = outc;
+                uint32_t* drow = dst + static_cast<size_t>(y * scale + sy) * dw + x * scale;
+                for (int sx = 0; sx < scale; ++sx) drow[sx] = E;
+            }
+            return;
+        }
+
+        uint32_t nwCol = blend_50_50(B, D);
+        uint32_t neCol = blend_50_50(B, F);
+        uint32_t swCol = blend_50_50(H, D);
+        uint32_t seCol = blend_50_50(H, F);
+
+        for (int sy = 0; sy < scale; ++sy) {
+            float fy = (static_cast<float>(sy) + 0.5f) / static_cast<float>(scale);
+            uint32_t* drow = dst + static_cast<size_t>(y * scale + sy) * dw + x * scale;
+            for (int sx = 0; sx < scale; ++sx) {
+                float fx = (static_cast<float>(sx) + 0.5f) / static_cast<float>(scale);
+                uint32_t outc = E;
+                if (diagNW && (fx + fy) < 0.72f) {
+                    float t = std::clamp((0.72f - (fx + fy)) / 0.42f, 0.0f, 1.0f);
+                    outc = blend_rgba(E, nwCol, static_cast<int>(t * 256.0f));
+                } else if (diagNE && ((1.0f - fx) + fy) < 0.72f) {
+                    float t = std::clamp((0.72f - ((1.0f - fx) + fy)) / 0.42f, 0.0f, 1.0f);
+                    outc = blend_rgba(E, neCol, static_cast<int>(t * 256.0f));
+                } else if (diagSW && (fx + (1.0f - fy)) < 0.72f) {
+                    float t = std::clamp((0.72f - (fx + (1.0f - fy))) / 0.42f, 0.0f, 1.0f);
+                    outc = blend_rgba(E, swCol, static_cast<int>(t * 256.0f));
+                } else if (diagSE && ((1.0f - fx) + (1.0f - fy)) < 0.72f) {
+                    float t = std::clamp((0.72f - ((1.0f - fx) + (1.0f - fy))) / 0.42f, 0.0f, 1.0f);
+                    outc = blend_rgba(E, seCol, static_cast<int>(t * 256.0f));
                 }
+                drow[sx] = outc;
+            }
+        }
+    };
+
+    for (int y = 0; y < sh; ++y) {
+        const uint32_t* row_prev = src + static_cast<size_t>(std::max(0, y - 1)) * sw;
+        const uint32_t* row_curr = src + static_cast<size_t>(y) * sw;
+        const uint32_t* row_next = src + static_cast<size_t>(std::min(sh - 1, y + 1)) * sw;
+        if (sw >= 3 && y > 0 && y < sh - 1) {
+            emit_px(0, y,
+                    row_prev[0], row_prev[0], row_prev[1],
+                    row_curr[0], row_curr[0], row_curr[1],
+                    row_next[0], row_next[0], row_next[1]);
+            for (int x = 1; x < sw - 1; ++x) {
+                emit_px(x, y,
+                        row_prev[x - 1], row_prev[x], row_prev[x + 1],
+                        row_curr[x - 1], row_curr[x], row_curr[x + 1],
+                        row_next[x - 1], row_next[x], row_next[x + 1]);
+            }
+            emit_px(sw - 1, y,
+                    row_prev[sw - 2], row_prev[sw - 1], row_prev[sw - 1],
+                    row_curr[sw - 2], row_curr[sw - 1], row_curr[sw - 1],
+                    row_next[sw - 2], row_next[sw - 1], row_next[sw - 1]);
+        } else {
+            for (int x = 0; x < sw; ++x) {
+                int xm1 = std::max(0, x - 1);
+                int xp1 = std::min(sw - 1, x + 1);
+                emit_px(x, y,
+                        row_prev[xm1], row_prev[x], row_prev[xp1],
+                        row_curr[xm1], row_curr[x], row_curr[xp1],
+                        row_next[xm1], row_next[x], row_next[xp1]);
             }
         }
     }

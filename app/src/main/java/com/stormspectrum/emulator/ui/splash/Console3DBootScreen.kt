@@ -167,7 +167,7 @@ fun Console3DBootScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "(C) 1982 SINCLAIR RESEARCH / STORM-COMPILER Z80",
+                    text = "STORM CORE / STORM COMPILER Z80",
                     color = Color(0xFF00E5FF),
                     fontFamily = WatermelonMono,
                     fontSize = 10.sp,

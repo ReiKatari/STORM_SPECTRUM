@@ -17,7 +17,7 @@ public sealed class SpectrumRomRecord
     public StormSpectrumSystem System { get; set; } = StormSpectrumSystem.ZxSpectrum;
     public StormSpectrumModel Submodel { get; set; } = StormSpectrumModel.Spec128K;
     public string Format { get; set; } = string.Empty;
-    public string EngineName { get; set; } = "FUSE";
+    public string EngineName { get; set; } = "STORM CORE";
     public uint Crc32 { get; set; }
     public string Md5 { get; set; } = string.Empty;
     public string RaHash { get; set; } = string.Empty;
@@ -113,7 +113,7 @@ public readonly record struct SpectrumCompilerSnapshot(
         0 => "Interpreter (Cycle-Exact)",
         1 => "Cached Block Interpreter",
         2 => "Threaded Superinstructions",
-        _ => "STORM-Compiler (Full JIT)",
+        _ => "STORM COMPILER (Full JIT)",
     };
 }
 

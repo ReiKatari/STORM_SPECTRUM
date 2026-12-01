@@ -33,7 +33,7 @@ namespace StormSpectrum.UI.Views.Settings;
 /// <summary>
 /// Full STORM DS 7-tab Settings suite for STORM SPECTRUM:
 /// 0: Video & Shaders, 1: Audio & Synth, 2: Input & Keyboard, 3: 3D Skins & Overlays,
-/// 4: Hardware, STORM-Compiler & Folders, 5: RetroAchievements, 6: Themes, Languages & Updates.
+/// 4: STORM CORE, STORM COMPILER & Folders, 5: RetroAchievements, 6: Themes, Languages & Updates.
 /// </summary>
 public class SettingsView : UserControl
 {
@@ -62,6 +62,7 @@ public class SettingsView : UserControl
     private TextBlock? _raProfileBanner;
     private DispatcherTimer? _liveTelemetryTimer;
     private Border? _hardcoreConfirmCard;
+    private StormSpectrumSystem? _selectedSkinSystem;
 
     private sealed record SettingRowEntry(int TabIndex, string Keywords, Control RowControl);
 
@@ -570,22 +571,28 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
+        var depthStrengthCtrl = CreateSliderWithValue(s.Depth3dStrength, 25, 100, v => $"{(int)v}%", v =>
+        {
+            s.Depth3dStrength = (int)Math.Round(v);
+            ui.SaveAndApplySettings();
+        });
+        depthStrengthCtrl.IsEnabled = s.Depth3dMode != 0;
+        depthStrengthCtrl.Opacity = s.Depth3dMode != 0 ? 1.0 : 0.48;
+
         var depthCombo = CreateEnumCombo(
             ["Off", "Parallax Hologram", "Red-Cyan Anaglyph 3D", "Side-by-Side 3D"],
             Math.Clamp(s.Depth3dMode, 0, 3),
             idx =>
             {
                 s.Depth3dMode = idx;
+                bool active = idx != 0;
+                depthStrengthCtrl.IsEnabled = active;
+                depthStrengthCtrl.Opacity = active ? 1.0 : 0.48;
                 ui.SaveAndApplySettings();
             });
         AddSettingRow(0, "3d depth parallax hologram anaglyph sbs", SpectrumLoc.T("SetDepth3d"), SpectrumLoc.T("SetDepth3dSub"), depthCombo);
 
-        AddSettingRow(0, "3d depth strength intensity", SpectrumLoc.T("SetDepth3dStrength"), SpectrumLoc.T("SetDepth3dStrengthSub"),
-            CreateSliderWithValue(s.Depth3dStrength, 25, 100, v => $"{(int)v}%", v =>
-            {
-                s.Depth3dStrength = (int)Math.Round(v);
-                ui.SaveAndApplySettings();
-            }));
+        AddSettingRow(0, "3d depth strength intensity", SpectrumLoc.T("SetDepth3dStrength"), SpectrumLoc.T("SetDepth3dStrengthSub"), depthStrengthCtrl);
 
         var scaleCombo = CreateEnumCombo(
             [SpectrumLoc.T("ScaleFit"), SpectrumLoc.T("ScaleInteger"), SpectrumLoc.T("ScaleStretch")],
@@ -667,17 +674,35 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
-        AddSettingRow(1, "ay psg chip music volume", SpectrumLoc.T("SetAyVol"), SpectrumLoc.T("SetAyVolSub"),
-            CreateSliderWithValue(s.AyVolume * 100, 0, 200, v => $"{(int)v}%", v =>
+        var ayVolControl = CreateSliderWithValue(s.AyVolume * 100, 0, 200, v => $"{(int)v}%", v =>
+        {
+            s.AyVolume = (float)(v / 100.0);
+            ui.SaveAndApplySettings();
+        });
+        ayVolControl.IsEnabled = s.AyEnabled;
+        ayVolControl.Opacity = s.AyEnabled ? 1.0 : 0.48;
+
+        var stereoCombo = CreateEnumCombo(
+            ["ABC Stereo", "ACB Stereo", "Mono Center"],
+            (int)s.AyStereoMode,
+            idx =>
             {
-                s.AyVolume = (float)(v / 100.0);
+                s.AyStereoMode = (StormAyStereoMode)idx;
                 ui.SaveAndApplySettings();
-            }));
+            });
+        stereoCombo.IsEnabled = s.AyEnabled;
+        stereoCombo.Opacity = s.AyEnabled ? 1.0 : 0.48;
+
+        AddSettingRow(1, "ay psg chip music volume", SpectrumLoc.T("SetAyVol"), SpectrumLoc.T("SetAyVolSub"), ayVolControl);
 
         AddSettingRow(1, "ay-3-8912 psg sound chip", SpectrumLoc.T("SetAyEnabled"), SpectrumLoc.T("SetAyEnabledSub"),
             CreateToggle(s.AyEnabled, val =>
             {
                 s.AyEnabled = val;
+                ayVolControl.IsEnabled = val;
+                ayVolControl.Opacity = val ? 1.0 : 0.48;
+                stereoCombo.IsEnabled = val;
+                stereoCombo.Opacity = val ? 1.0 : 0.48;
                 ui.SaveAndApplySettings();
             }));
 
@@ -695,14 +720,6 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
-        var stereoCombo = CreateEnumCombo(
-            ["ABC Stereo", "ACB Stereo", "Mono Center"],
-            (int)s.AyStereoMode,
-            idx =>
-            {
-                s.AyStereoMode = (StormAyStereoMode)idx;
-                ui.SaveAndApplySettings();
-            });
         AddSettingRow(1, "stereo abc acb mono ay channel", SpectrumLoc.T("SetAyStereo"), SpectrumLoc.T("SetAyStereoSub"), stereoCombo);
 
         var hpCombo = CreateEnumCombo(
@@ -970,42 +987,94 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
-        // Per-system 3D skin selector covering all 10 hardware families (34 skins total)
-        foreach (var sysInfo in SpectrumSystems.All)
+        // Per-System Profile selector (10 systems) + 3D Skin dropdown for that selected system
+        _selectedSkinSystem ??= s.ActiveSystem;
+        var systems = SpectrumSystems.All;
+        int sysSelIdx = 0;
+        for (int i = 0; i < systems.Count; i++)
         {
-            var palettes = SpectrumConsoleSkinRenderer.GetPalettesForSystem(sysInfo.System);
-            SpectrumConsoleSkin currentSkin = s.GetSkinForSystem(sysInfo.System);
-            int selIdx = 0;
-            for (int i = 0; i < palettes.Count; i++)
+            if (systems[i].System == _selectedSkinSystem.Value)
             {
-                if (palettes[i].Skin == currentSkin)
-                {
-                    selIdx = i + 1;
-                    break;
-                }
+                sysSelIdx = i;
+                break;
             }
-            var options = new List<string> { SpectrumLoc.T("SkinNone") };
-            options.AddRange(palettes.Select(sk => sk.DisplayName));
-
-            var sysRef = sysInfo.System;
-            var combo = CreateEnumCombo(
-                options.ToArray(),
-                selIdx,
-                idx =>
-                {
-                    SpectrumConsoleSkin nextSkin = idx <= 0 || idx - 1 >= palettes.Count
-                        ? SpectrumConsoleSkin.None
-                        : palettes[idx - 1].Skin;
-                    s.SetSkinForSystem(sysRef, nextSkin);
-                    ui.SaveAndApplySettings();
-                    ui.NotifySkinOrOverlayChanged();
-                });
-            AddSettingRow(3, $"skin {sysInfo.DisplayName} {sysInfo.ShortCode} 3d console", sysInfo.DisplayName, sysInfo.EngineName, combo);
         }
+
+        bool suppressSkinChange = false;
+        var skinCombo = new ComboBox
+        {
+            MinWidth = 230,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        void PopulateSkinComboForSystem(StormSpectrumSystem targetSys)
+        {
+            suppressSkinChange = true;
+            try
+            {
+                var palettes = SpectrumConsoleSkinRenderer.GetPalettesForSystem(targetSys);
+                SpectrumConsoleSkin currentSkin = s.GetSkinForSystem(targetSys);
+                int selIdx = 0;
+                for (int i = 0; i < palettes.Count; i++)
+                {
+                    if (palettes[i].Skin == currentSkin)
+                    {
+                        selIdx = i + 1;
+                        break;
+                    }
+                }
+                var options = new List<string> { SpectrumLoc.T("SkinNone") };
+                options.AddRange(palettes.Select(sk => sk.DisplayName));
+                skinCombo.ItemsSource = options.ToArray();
+                skinCombo.SelectedIndex = Math.Clamp(selIdx, 0, Math.Max(0, options.Count - 1));
+            }
+            finally
+            {
+                suppressSkinChange = false;
+            }
+        }
+
+        PopulateSkinComboForSystem(_selectedSkinSystem.Value);
+        skinCombo.SelectionChanged += (_, _) =>
+        {
+            if (suppressSkinChange || skinCombo.SelectedIndex < 0) return;
+            var targetSys = _selectedSkinSystem ?? s.ActiveSystem;
+            var palettes = SpectrumConsoleSkinRenderer.GetPalettesForSystem(targetSys);
+            int idx = skinCombo.SelectedIndex;
+            SpectrumConsoleSkin nextSkin = idx <= 0 || idx - 1 >= palettes.Count
+                ? SpectrumConsoleSkin.None
+                : palettes[idx - 1].Skin;
+            s.SetSkinForSystem(targetSys, nextSkin);
+            ui.SaveAndApplySettings();
+            ui.NotifySkinOrOverlayChanged();
+        };
+
+        var profileSystemCombo = CreateEnumCombo(
+            systems.Select(x => $"{x.DisplayName} ({x.ShortCode})").ToArray(),
+            sysSelIdx,
+            idx =>
+            {
+                _selectedSkinSystem = systems[idx].System;
+                PopulateSkinComboForSystem(_selectedSkinSystem.Value);
+            });
+
+        AddSettingRow(
+            3,
+            "system profile selector 10 platforms zx spectrum next pentagon scorpion atm zx80 zx81 ql sam coupe jupiter ace",
+            LocOrFallback("SetTab3ProfileSystem", "Per-System Profile"),
+            LocOrFallback("SetTab3ProfileSystemSub", "Select one of the 10 Sinclair / clone hardware systems to configure its 3D skin"),
+            profileSystemCombo);
+
+        AddSettingRow(
+            3,
+            "3d skin chassis shell console",
+            LocOrFallback("SetTab3SelectedSkin", "3D Hardware Skin for Selected System"),
+            LocOrFallback("SetTab3SelectedSkinSub", "Choose 3D bezel and chassis edition for the selected system profile"),
+            skinCombo);
     }
 
     // =========================================================================
-    // Tab 4: Hardware, STORM-Compiler & Library Folders
+    // Tab 4: STORM CORE, STORM COMPILER & Library Folders
     // =========================================================================
     private void BuildTab4CompilerBios(bool searchMode)
     {
@@ -1015,48 +1084,14 @@ public class SettingsView : UserControl
         if (!searchMode)
             AddSectionHeading(4, SpectrumLoc.T("SetSectionCompilerTitle"), SpectrumLoc.T("SetSectionCompilerSub"));
 
-        // System & Submodel
-        var systemsList = SpectrumSystems.All;
-        int sysIdx = 0;
-        for (int i = 0; i < systemsList.Count; i++)
-        {
-            if (systemsList[i].System == s.ActiveSystem) { sysIdx = i; break; }
-        }
-        var sysCombo = CreateEnumCombo(
-            systemsList.Select(x => $"{x.DisplayName} ({x.EngineName})").ToArray(),
-            sysIdx,
-            idx =>
-            {
-                s.ActiveSystem = systemsList[idx].System;
-                s.ActiveSubmodel = SpectrumSystems.GetDefaultSubmodel(s.ActiveSystem);
-                ui.SaveAndApplySettings();
-                RebuildCurrentTabContent();
-            });
-        AddSettingRow(4, "system machine zx spectrum pentagon scorpion msx sam coupe amstrad", SpectrumLoc.T("SetActiveSystem"), SpectrumLoc.T("SetActiveSystemSub"), sysCombo);
+        // Group 1: STORM CORE & STORM COMPILER
+        if (!searchMode)
+            AddGroupHeader(4, LocOrFallback("SetGroupCoreCompiler", "STORM CORE & STORM COMPILER"), LocOrFallback("SetGroupCoreCompilerSub", "Unified core execution, Z80/Z80N JIT compiler, CPU turbo & rewind"));
 
-        var submodels = SpectrumSystems.Get(s.ActiveSystem).Submodels;
-        int subIdx = 0;
-        for (int i = 0; i < submodels.Length; i++)
-        {
-            if (submodels[i].Model == s.ActiveSubmodel) { subIdx = i; break; }
-        }
-        if (submodels.Length > 0)
-        {
-            var subCombo = CreateEnumCombo(
-                submodels.Select(m => m.DisplayName).ToArray(),
-                subIdx,
-                idx =>
-                {
-                    s.ActiveSubmodel = submodels[idx].Model;
-                    ui.SaveAndApplySettings();
-                });
-            AddSettingRow(4, "submodel hardware machine revision 48k 128k plus3", SpectrumLoc.T("SetSubmodel"), SpectrumLoc.T("SetSubmodelSub"), subCombo);
-        }
-
-        // STORM-Compiler JIT Mode + Live Telemetry
+        // STORM COMPILER JIT Mode + Live Telemetry
         var jitPanel = new StackPanel { Spacing = 8 };
         var jitCombo = CreateEnumCombo(
-            ["0 - Z80 Interpreter (Cycle Exact)", "1 - Cached Block", "2 - Threaded Superblock", "3 - STORM-Compiler x64 JIT (Recommended)"],
+            ["0 - Z80 Interpreter (Cycle Exact)", "1 - Cached Block", "2 - Threaded Superblock", "3 - STORM COMPILER Native x64 JIT"],
             Math.Clamp((int)s.JitMode, 0, 3),
             idx =>
             {
@@ -1081,7 +1116,7 @@ public class SettingsView : UserControl
         };
         jitPanel.Children.Add(_jitModeReadout);
         jitPanel.Children.Add(_jitStatsReadout);
-        AddSettingRow(4, "storm-compiler jit z80 cpu interpreter superblock telemetry", "STORM-Compiler Z80 JIT", SpectrumLoc.T("SetJitModeSub"), jitPanel);
+        AddSettingRow(4, "storm core storm compiler jit z80 z80n cpu interpreter superblock telemetry", "STORM COMPILER (Z80/Z80N JIT)", SpectrumLoc.T("SetJitModeSub"), jitPanel);
 
         // CPU Turbo MHz
         int[] turboValues = [0, 7, 14, 28, 56];
@@ -1107,7 +1142,7 @@ public class SettingsView : UserControl
             });
         AddSettingRow(4, "optimization profile lite balanced performance accuracy", SpectrumLoc.T("SetOptProfile"), SpectrumLoc.T("SetOptProfileSub"), optCombo);
 
-        // Rewind + Fast Forward + Run-Ahead
+        // Rewind + Fast Forward
         AddSettingRow(4, "rewind time travel buffer", SpectrumLoc.T("SetRewindEnabled"), SpectrumLoc.T("SetRewindEnabledSub"),
             CreateToggle(s.RewindEnabled, val =>
             {
@@ -1121,6 +1156,47 @@ public class SettingsView : UserControl
                 s.FastForwardMultiplier = (float)Math.Round(v, 1);
                 ui.SaveAndApplySettings();
             }));
+
+        // Group 2: Machine & Tape Deck
+        if (!searchMode)
+            AddGroupHeader(4, LocOrFallback("SetGroupMachineTape", "Machine & Tape Deck"), LocOrFallback("SetGroupMachineTapeSub", "Default hardware model, submodel revision and tape deck automation"));
+
+        var systemsList = SpectrumSystems.All;
+        int sysIdx = 0;
+        for (int i = 0; i < systemsList.Count; i++)
+        {
+            if (systemsList[i].System == s.ActiveSystem) { sysIdx = i; break; }
+        }
+        var sysCombo = CreateEnumCombo(
+            systemsList.Select(x => $"{x.DisplayName} ({x.EngineName})").ToArray(),
+            sysIdx,
+            idx =>
+            {
+                s.ActiveSystem = systemsList[idx].System;
+                s.ActiveSubmodel = SpectrumSystems.GetDefaultSubmodel(s.ActiveSystem);
+                ui.SaveAndApplySettings();
+                RebuildCurrentTabContent();
+            });
+        AddSettingRow(4, "system machine zx spectrum pentagon scorpion sam coupe ql jupiter ace", SpectrumLoc.T("SetActiveSystem"), SpectrumLoc.T("SetActiveSystemSub"), sysCombo);
+
+        var submodels = SpectrumSystems.Get(s.ActiveSystem).Submodels;
+        int subIdx = 0;
+        for (int i = 0; i < submodels.Length; i++)
+        {
+            if (submodels[i].Model == s.ActiveSubmodel) { subIdx = i; break; }
+        }
+        if (submodels.Length > 0)
+        {
+            var subCombo = CreateEnumCombo(
+                submodels.Select(m => m.DisplayName).ToArray(),
+                subIdx,
+                idx =>
+                {
+                    s.ActiveSubmodel = submodels[idx].Model;
+                    ui.SaveAndApplySettings();
+                });
+            AddSettingRow(4, "submodel hardware machine revision 48k 128k plus3", SpectrumLoc.T("SetSubmodel"), SpectrumLoc.T("SetSubmodelSub"), subCombo);
+        }
 
         // Tape Automation
         AddSettingRow(4, "tape fast load flash trap", SpectrumLoc.T("SetTapeFastLoad"), SpectrumLoc.T("SetTapeFastLoadSub"),
@@ -1136,6 +1212,10 @@ public class SettingsView : UserControl
                 s.TapeAutoPlay = val;
                 ui.SaveAndApplySettings();
             }));
+
+        // Group 3: BIOS & Library
+        if (!searchMode)
+            AddGroupHeader(4, LocOrFallback("SetGroupBiosLibrary", "BIOS & Library"), LocOrFallback("SetGroupBiosLibrarySub", "Firmware overrides, media library folders, boxart & badges"));
 
         // BIOS Directory
         var biosPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -1591,7 +1671,7 @@ public class SettingsView : UserControl
         aboutWrap.Children.Add(privBtn);
         aboutWrap.Children.Add(licBtn);
 
-        AddSettingRow(6, "about version 1.1.0 github license privacy", "STORM SPECTRUM 1.1.0", SpectrumLoc.T("SetAboutSub"), aboutWrap);
+        AddSettingRow(6, "about version 1.2.0 github license privacy", "STORM SPECTRUM 1.2.0", SpectrumLoc.T("SetAboutSub"), aboutWrap);
     }
 
     private static void OpenRepoDoc(string fileName, string fallbackUrl)
@@ -1623,8 +1703,39 @@ public class SettingsView : UserControl
         StormJitMode.Interpreter => "Interpreter (Cycle-Exact)",
         StormJitMode.CachedBlock => "Cached Block Interpreter",
         StormJitMode.ThreadedSuper => "Threaded Superblock",
-        _ => "STORM-Compiler x64 JIT",
+        _ => "STORM COMPILER Native x64 JIT",
     };
+
+    private static string LocOrFallback(string key, string fallback)
+    {
+        string t = SpectrumLoc.T(key);
+        return string.Equals(t, key, StringComparison.Ordinal) ? fallback : t;
+    }
+
+    private void AddGroupHeader(int tabIndex, string title, string subtitle)
+    {
+        var acc = GetActiveAccent();
+        var hdr = new Border
+        {
+            Margin = new Thickness(0, 6, 0, 2),
+            Padding = new Thickness(12, 8),
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.FromArgb(22, acc.R, acc.G, acc.B)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(75, acc.R, acc.G, acc.B)),
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 12.5, FontWeight = FontWeight.Black, Foreground = new SolidColorBrush(acc) },
+                    new TextBlock { Text = subtitle, FontSize = 11, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap }
+                }
+            }
+        };
+        _contentStack.Children.Add(hdr);
+        _allSearchableRows.Add(new SettingRowEntry(tabIndex, title + " " + subtitle, hdr));
+    }
 
     private void UpdateLiveTelemetry()
     {

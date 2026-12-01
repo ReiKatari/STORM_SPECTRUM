@@ -22,8 +22,11 @@ struct AudioDsp {
     float hist_r[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     float frac_pos = 0.0f;
     float buffer_fill_ratio = 0.5f;
+    float smoothed_fill_ratio = 0.5f;
 
     std::vector<int16_t> out_ring;
+    std::vector<float> scratch_l;
+    std::vector<float> scratch_r;
     size_t ring_read = 0;
     size_t ring_write = 0;
     size_t ring_count = 0;
@@ -35,15 +38,17 @@ struct AudioDsp {
     int read_frames(int16_t* dst_interleaved, int max_frames);
 };
 
-// Rewind ring buffer (64-byte segment delta compression)
+// Rewind ring buffer (periodic keyframes every 16 frames + XOR-RLE delta compression)
 class RewindRingBuffer {
 public:
-    static constexpr size_t kSegmentSize = 64;
-    static constexpr uint32_t kLastDeltaFlag = 1u << 31;
+    static constexpr int kKeyframeInterval = 16;
 
-    struct DeltaSegment {
-        uint32_t offset_and_flag = 0;
-        uint64_t data[kSegmentSize / 8] = {};
+    struct FrameMeta {
+        uint32_t offset = 0;
+        uint32_t payload_size = 0;
+        uint32_t raw_size = 0;
+        uint8_t  is_keyframe = 0;
+        uint8_t  is_compressed = 0;
     };
 
     void configure(bool enabled, int buffer_mb, int interval);
@@ -52,25 +57,38 @@ public:
     bool will_capture_next() const { return enabled_ && (frame_divider_ + 1 >= interval_); }
     void push_state(const uint8_t* state, size_t size);
     bool pop_state(std::vector<uint8_t>& out_state);
-    int available_frames() const { return frame_count_; }
+    int available_frames() const { return static_cast<int>(frames_.size()); }
     bool enabled() const { return enabled_; }
     int interval() const { return interval_; }
 
 private:
-    bool more_deltas(uint32_t idx) const;
+    void ring_write(uint32_t off, const uint8_t* src, uint32_t len);
+    void ring_read(uint32_t off, uint8_t* dst, uint32_t len) const;
+    void evict_front_group();
+    bool ensure_active_keyframe();
 
     bool enabled_ = false;
     int interval_ = 1;
     int frame_divider_ = 0;
-    size_t capacity_deltas_ = 0;
-    std::vector<DeltaSegment> deltas_;
-    std::vector<uint8_t> last_state_;
-    std::vector<uint8_t> scratch_aligned_;
-    bool has_first_ = false;
-    size_t write_idx_ = 0;
-    size_t delta_count_ = 0;
-    int frame_count_ = 0;
+    size_t max_bytes_ = 0;
+    std::vector<uint8_t> ring_buf_;
+    std::vector<FrameMeta> frames_;
+    uint32_t head_off_ = 0;
+    uint32_t tail_off_ = 0;
+    size_t used_bytes_ = 0;
+
+    std::vector<uint8_t> active_keyframe_;
+    size_t active_kf_index_ = 0;
+    bool active_kf_valid_ = false;
+    std::vector<uint8_t> scratch_xor_;
+    std::vector<uint8_t> scratch_rle_;
 };
+
+// Fast 65,536-entry RGB565 -> RGBA32 LUT + 4-pixel-unrolled blitter
+const uint32_t* rgb565_to_rgba32_lut();
+void storm_blit_rgb565_to_rgba32(const uint16_t* src, int src_stride_px,
+                                 uint32_t* dst, int dst_stride_px,
+                                 int width, int height);
 
 // IPS / UPS / BPS soft-patcher + CRC32
 uint32_t calc_crc32(const uint8_t* data, size_t size);

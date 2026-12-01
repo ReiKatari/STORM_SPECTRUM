@@ -1,5 +1,6 @@
 #include "eo_prefix.h"
 #include "storm_engine_interface.hpp"
+#include "../storm_internal.hpp"
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -96,9 +97,7 @@ BYTE map_vkey_to_eo(int vkey) {
 class EoEngine final : public ISpectrumEngine {
 public:
     const char* engine_name() const override {
-        if (system_ == STORM_SYS_ZX80) return "EightyOne (ZX80)";
-        if (system_ == STORM_SYS_JUPITER_ACE) return "EightyOne (Jupiter Ace)";
-        return "EightyOne (ZX81)";
+        return "STORM CORE";
     }
 
     bool init(int system, int submodel, const StormSpectrumConfig& cfg) override {
@@ -245,17 +244,13 @@ public:
         out_h = h;
         out_rgba.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
         const int pitch_words = TVP / 2;
-        for (int y = 0; y < h; ++y) {
-            const WORD* srow = TVFB + static_cast<size_t>(WinT + y) * static_cast<size_t>(pitch_words) + WinL;
-            uint32_t* drow = out_rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(w);
-            for (int x = 0; x < w; ++x) {
-                uint16_t p = srow[x];
-                uint32_t r = ((p >> 11) & 0x1Fu) * 255u / 31u;
-                uint32_t g = ((p >> 5) & 0x3Fu) * 255u / 63u;
-                uint32_t b = (p & 0x1Fu) * 255u / 31u;
-                drow[x] = r | (g << 8) | (b << 16) | 0xFF000000u;
-            }
-        }
+        storm::storm_blit_rgb565_to_rgba32(
+            TVFB + static_cast<size_t>(WinT) * static_cast<size_t>(pitch_words) + WinL,
+            pitch_words,
+            out_rgba.data(),
+            w,
+            w,
+            h);
         out_fps = cfg81_.NTSC ? 60.0f : 50.0f;
         return true;
     }

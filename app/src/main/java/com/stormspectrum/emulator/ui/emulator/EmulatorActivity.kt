@@ -361,9 +361,9 @@ class EmulatorActivity : AppCompatActivity() {
                         )
                     }
 
-                    // Subtle telemetry badge (FPS + backend)
+                    // Subtle telemetry badge (STORM CORE + FPS + backend)
                     Text(
-                        text = "${fpsState.intValue} FPS | ${if (isVulkan) "Vulkan" else "GLES"}",
+                        text = "STORM CORE | ${fpsState.intValue} FPS | ${if (isVulkan) "Vulkan" else "GLES"}",
                         color = Color.White.copy(alpha = 0.55f),
                         fontFamily = WatermelonMono,
                         fontSize = 10.sp,
@@ -563,7 +563,7 @@ class EmulatorActivity : AppCompatActivity() {
 
                     if (showBootSplashState.value) {
                         Console3DBootScreen(
-                            statusText = activeSystem.findSubmodel(activeSubmodel).label,
+                            statusText = "STORM CORE · ${activeSystem.findSubmodel(activeSubmodel).label}",
                             onFinished = { showBootSplashState.value = false },
                         )
                     }

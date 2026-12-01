@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -205,7 +208,7 @@ class SettingsActivity : AppCompatActivity() {
                 if (imported != null) {
                     SpectrumPrefs.updateOverlayProfile(pendingShaderSystem) { it.copy(retroArchShaderPath = imported.path) }
                     shaderRefreshTick.intValue++
-                    Toast.makeText(this@SettingsActivity, getString(R.string.shader_import_success), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, getString(R.string.shader_import_success, imported.name), Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this@SettingsActivity, getString(R.string.shader_import_failed), Toast.LENGTH_SHORT).show()
                 }
@@ -410,6 +413,7 @@ private fun SettingsScreen(
     var searchQuery by remember { mutableStateOf("") }
 
     var shaderTabSystem by remember { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
+    var selectedControlSystem by rememberSaveable { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
     var skinDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
     var overlayDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
     val dlg = remember { SettingsDialogFlags() }
@@ -421,7 +425,7 @@ private fun SettingsScreen(
     val sessionBackgrounded by StormUpdateSession.isBackgrounded.collectAsState()
     val cleanAppVer = remember {
         val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
-        if (raw == "1.0.0" || raw.isBlank()) "1.1.0" else raw
+        if (raw == "1.0.0" || raw == "1.1.0" || raw.isBlank()) "1.2.0" else raw
     }
 
     val runManualUpdateCheck: () -> Unit = {
@@ -519,14 +523,12 @@ private fun SettingsScreen(
     } else {
         activeSys.findSubmodel(cfg.activeSubmodel).label
     }
-    val jitLabel = stringResource(
-        when (cfg.jitMode) {
-            NativeCore.JIT_INTERPRETER -> R.string.jit_interpreter
-            NativeCore.JIT_CACHED_BLOCK -> R.string.jit_bytecode
-            NativeCore.JIT_THREADED_SUPER -> R.string.jit_storm_turbo
-            else -> R.string.jit_storm_compiler
-        },
-    )
+    val jitLabel = when (cfg.jitMode) {
+        NativeCore.JIT_INTERPRETER -> stringResource(R.string.jit_interpreter)
+        NativeCore.JIT_CACHED_BLOCK -> stringResource(R.string.jit_bytecode)
+        NativeCore.JIT_THREADED_SUPER -> stringResource(R.string.jit_storm_turbo)
+        else -> "STORM COMPILER"
+    }
     val cpuTurboLabel = if (cfg.cpuTurboMhz <= 0) stringResource(R.string.cpu_turbo_native) else "${cfg.cpuTurboMhz} MHz"
 
     val rendererShort = if (cfg.graphicsBackend == 1 && vkSupported) "Vulkan" else "OpenGL ES"
@@ -622,12 +624,12 @@ private fun SettingsScreen(
     val searchIndex = listOf(
         SettingsSearchEntry(stringResource(R.string.opt_profile_title), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
         SettingsSearchEntry(stringResource(R.string.opt_system_model), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
-        SettingsSearchEntry(stringResource(R.string.opt_compiler_mode), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Speed),
+        SettingsSearchEntry(stringResource(R.string.sys_storm_compiler_mode), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Speed),
         SettingsSearchEntry(stringResource(R.string.opt_cpu_turbo), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Speed),
-        SettingsSearchEntry(stringResource(R.string.opt_joystick_type), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Gamepad),
         SettingsSearchEntry(stringResource(R.string.sys_frame_skip), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
         SettingsSearchEntry(stringResource(R.string.sys_run_ahead), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
         SettingsSearchEntry(stringResource(R.string.opt_rewind_enabled), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
+        SettingsSearchEntry(stringResource(R.string.sys_rewind_buffer_title), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
         SettingsSearchEntry(stringResource(R.string.tape_fast_load), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Album),
         SettingsSearchEntry(stringResource(R.string.bios_manager_section), stringResource(R.string.set_system_title), SettingsPage.SYSTEM, Icons.Filled.Memory),
         SettingsSearchEntry(stringResource(R.string.vid_renderer_title), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Tv),
@@ -647,6 +649,8 @@ private fun SettingsScreen(
         SettingsSearchEntry(stringResource(R.string.audio_turbosound), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
         SettingsSearchEntry(stringResource(R.string.audio_covox), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
         SettingsSearchEntry(stringResource(R.string.ctrl_gamepad), stringResource(R.string.set_controls_title), SettingsPage.GAMEPAD, Icons.Filled.Gamepad),
+        SettingsSearchEntry(stringResource(R.string.opt_joystick_type), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.SportsEsports),
+        SettingsSearchEntry(stringResource(R.string.ctrl_per_system_profile), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.Devices),
         SettingsSearchEntry(stringResource(R.string.skin_title), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.Devices),
         SettingsSearchEntry(stringResource(R.string.save_auto_exit_title), stringResource(R.string.set_save_files), SettingsPage.SAVE_FILES, Icons.Filled.Save),
         SettingsSearchEntry(stringResource(R.string.set_ra_title), stringResource(R.string.cat_features_tools), SettingsPage.RETRO_ACHIEVEMENTS, Icons.Filled.EmojiEvents),
@@ -778,7 +782,6 @@ private fun SettingsScreen(
                                                 StormDsPreferenceCard(
                                                     title = title,
                                                     summary = subAndClick.first,
-                                                    icon = icon,
                                                     horizontalPadding = 0.dp,
                                                     onClick = subAndClick.second,
                                                 )
@@ -793,7 +796,6 @@ private fun SettingsScreen(
                                 StormDsPreferenceCard(
                                     title = title,
                                     summary = subAndClick.first,
-                                    icon = icon,
                                     onClick = subAndClick.second,
                                 )
                             }
@@ -832,7 +834,8 @@ private fun SettingsScreen(
                 }
 
                 SettingsPage.SYSTEM -> {
-                    StormDsPreferenceCategory(stringResource(R.string.opt_profile_title))
+                    // 1. STORM CORE & Performance
+                    StormDsPreferenceCategory(stringResource(R.string.sys_cat_core_performance))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -894,26 +897,13 @@ private fun SettingsScreen(
                         }
                     }
 
-                    StormDsPreferenceCategory(stringResource(R.string.set_system_title))
                     StormDsPreferenceCard(
-                        title = stringResource(R.string.opt_system_model),
-                        summary = activeSys.fullName,
-                        icon = Icons.Filled.Devices,
-                        onClick = { dlg.showActiveSystemChoice = true },
-                    )
-                    StormDsPreferenceCard(
-                        title = stringResource(R.string.rom_details_hardware_override),
-                        summary = submodelLabel,
-                        icon = Icons.Filled.Memory,
-                        onClick = { dlg.showSubmodelChoice = true },
-                    )
-                    StormDsPreferenceCard(
-                        title = stringResource(R.string.opt_compiler_mode),
+                        title = stringResource(R.string.sys_storm_compiler_mode),
                         summary = jitLabel,
-                        icon = Icons.Filled.Speed,
                         onClick = { dlg.showJitModeChoice = true },
                     )
                     compilerProbeStats?.let { stats ->
+                        val modeText = stats.modeLabel().replace("STORM-Compiler", "STORM COMPILER")
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -924,7 +914,7 @@ private fun SettingsScreen(
                                 .padding(horizontal = 15.dp, vertical = 10.dp),
                         ) {
                             Text(
-                                text = "${stats.modeLabel()} | JIT: ${if (stats.nativeJitActive) "ACTIVE" else "READY"} | Blocks: ${stats.compiledBlocks} | Est: ${stats.estimatedMhz} MHz",
+                                text = "STORM CORE | $modeText | JIT: ${if (stats.nativeJitActive) "ACTIVE" else "READY"} | Blocks: ${stats.compiledBlocks} | Est: ${stats.estimatedMhz} MHz",
                                 color = colors.green,
                                 fontFamily = WatermelonMono,
                                 fontSize = 10.5.sp,
@@ -934,72 +924,70 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.opt_cpu_turbo),
                         summary = cpuTurboLabel,
-                        icon = Icons.Filled.Speed,
                         onClick = { dlg.showCpuTurboChoice = true },
                     )
-                    val joyNames = listOf("Kempston", "Sinclair 1 (Interface II)", "Sinclair 2", "Cursor (Protek)", "Fuller", "Mega Drive 3-Button")
-                    StormDsPreferenceCard(
-                        title = stringResource(R.string.opt_joystick_type),
-                        summary = joyNames.getOrElse(cfg.joystickType.coerceIn(0, 5)) { joyNames.first() },
-                        icon = Icons.Filled.Gamepad,
-                        onClick = { dlg.showJoystickChoice = true },
-                    )
-
-                    StormDsPreferenceCategory(stringResource(R.string.sys_cat_tape))
                     StormDsPreferenceCard(
                         title = stringResource(R.string.sys_frame_skip),
                         summary = if (cfg.frameskip == 0) stringResource(R.string.off_label) else "${cfg.frameskip}",
-                        icon = Icons.Filled.Tune,
                         onClick = { dlg.showFrameSkipChoice = true },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.sys_run_ahead),
                         summary = if (cfg.runAheadFrames == 0) stringResource(R.string.off_label) else stringResource(R.string.unit_frames_short, cfg.runAheadFrames),
-                        icon = Icons.Filled.Speed,
                         onClick = { dlg.showRunAheadChoice = true },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.sys_ff_speed),
                         summary = "${cfg.fastForwardMultiplier.toInt()}x",
-                        icon = Icons.Filled.Speed,
                         onClick = { dlg.showFastForwardChoice = true },
                     )
+
+                    // 2. Hardware Machine
+                    StormDsPreferenceCategory(stringResource(R.string.sys_cat_hardware))
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.opt_system_model),
+                        summary = activeSys.fullName,
+                        onClick = { dlg.showActiveSystemChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.rom_details_hardware_override),
+                        summary = submodelLabel,
+                        onClick = { dlg.showSubmodelChoice = true },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.opt_boot_splash),
+                        checked = cfg.showBootSplash,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showBootSplash = c) } },
+                    )
+
+                    // 3. Rewind & Tape Deck
+                    StormDsPreferenceCategory(stringResource(R.string.sys_cat_rewind_tape))
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.opt_rewind_enabled),
                         summary = stringResource(R.string.sys_rewind_sub, cfg.rewindBufferMb),
                         checked = cfg.rewindEnabled,
-                        icon = Icons.Filled.Restore,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(rewindEnabled = c) } },
                     )
-                    if (cfg.rewindEnabled) {
-                        StormDsPreferenceCard(
-                            title = stringResource(R.string.sys_rewind_buffer_title),
-                            summary = "${cfg.rewindBufferMb} MB",
-                            icon = Icons.Filled.Memory,
-                            onClick = { dlg.showRewindBufferChoice = true },
-                        )
-                    }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.sys_rewind_buffer_title),
+                        summary = "${cfg.rewindBufferMb} MB",
+                        enabled = cfg.rewindEnabled,
+                        onClick = { dlg.showRewindBufferChoice = true },
+                    )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.tape_fast_load),
                         summary = stringResource(R.string.tape_fast_load_sub),
                         checked = cfg.tapeFastLoad,
-                        icon = Icons.Filled.Album,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(tapeFastLoad = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.tape_auto_play),
                         summary = stringResource(R.string.tape_auto_play_sub),
                         checked = cfg.tapeAutoPlay,
-                        icon = Icons.Filled.PlayArrow,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(tapeAutoPlay = c) } },
                     )
-                    StormDsSwitchPreferenceCard(
-                        title = stringResource(R.string.opt_boot_splash),
-                        checked = cfg.showBootSplash,
-                        icon = Icons.Filled.Tv,
-                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showBootSplash = c) } },
-                    )
 
+                    // 4. BIOS & Firmware
                     StormDsPreferenceCategory(stringResource(R.string.bios_manager_section))
                     val biosFiles = remember(biosTick, cfg.biosDir) {
                         val dir = if (cfg.biosDir.isNotBlank()) File(cfg.biosDir) else StormSpectrumStorage.getBiosDir(context)
@@ -1008,7 +996,6 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.bios_import_btn),
                         summary = if (biosFiles.isEmpty()) stringResource(R.string.bios_builtin_open_roms) else biosFiles.joinToString(", ") { it.name },
-                        icon = Icons.Filled.Folder,
                         onClick = onImportBios,
                     )
                 }
@@ -1016,7 +1003,6 @@ private fun SettingsScreen(
                 SettingsPage.VIDEO -> {
                     SettingsVideoPageContent(
                         cfg = cfg,
-                        activeSys = activeSys,
                         gfxTelemetry = gfxTelemetry,
                         vkSupported = vkSupported,
                         vkGpuName = vkGpuName,
@@ -1025,7 +1011,6 @@ private fun SettingsScreen(
                         shaderPresets = shaderPresets,
                         shaderTabSystem = shaderTabSystem,
                         onShaderTabSystemChange = { shaderTabSystem = it },
-                        onOpenSkinDialog = { skinDialogSystem = it },
                         onImportShader = onImportShader,
                         dlg = dlg,
                     )
@@ -1036,13 +1021,12 @@ private fun SettingsScreen(
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.aud_enable),
                         checked = !cfg.audioMuted,
-                        icon = Icons.Filled.GraphicEq,
                         onCheckedChange = { enabled -> SpectrumPrefs.updateCoreConfig { it.copy(audioMuted = !enabled) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.aud_mute_ff),
                         checked = cfg.muteOnFastForward,
-                        icon = Icons.Filled.Speed,
+                        enabled = !cfg.audioMuted,
                         onCheckedChange = { m -> SpectrumPrefs.updateCoreConfig { it.copy(muteOnFastForward = m) } },
                     )
                     StormDsSeekBarPreferenceCard(
@@ -1051,7 +1035,7 @@ private fun SettingsScreen(
                         value = cfg.masterVolume * 100f,
                         valueRange = 0f..150f,
                         formatValue = { "${it.roundToInt()}%" },
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted,
                         onValueChangeFinished = { v ->
                             SpectrumPrefs.updateCoreConfig { it.copy(masterVolume = (v / 100f).coerceIn(0f, 1.5f)) }
                         },
@@ -1059,13 +1043,13 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.aud_latency_title),
                         summary = stringResource(R.string.aud_latency_ms_fmt, audioLatencyMs),
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted,
                         onClick = { dlg.showAudioLatencyChoice = true },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.aud_interp_title),
                         summary = audioInterpShort,
-                        icon = Icons.Filled.Tune,
+                        enabled = !cfg.audioMuted,
                         onClick = { dlg.showAudioInterpChoice = true },
                     )
                     val hpLabel = stringResource(
@@ -1078,13 +1062,13 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.aud_highpass),
                         summary = hpLabel,
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted,
                         onClick = { dlg.showAudioHighpassChoice = true },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.audio_drc),
                         checked = cfg.dynamicRateControl,
-                        icon = Icons.Filled.Tune,
+                        enabled = !cfg.audioMuted,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(dynamicRateControl = c) } },
                     )
 
@@ -1092,32 +1076,30 @@ private fun SettingsScreen(
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.audio_ay_enabled),
                         checked = cfg.ayEnabled,
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(ayEnabled = c) } },
                     )
-                    if (cfg.ayEnabled) {
-                        val ayStereoLabel = when (cfg.ayStereoMode) {
-                            NativeCore.AY_STEREO_ACB -> "ACB Stereo"
-                            NativeCore.AY_STEREO_MONO -> stringResource(R.string.ay_stereo_mono)
-                            else -> "ABC Stereo"
-                        }
-                        StormDsPreferenceCard(
-                            title = stringResource(R.string.opt_ay_stereo),
-                            summary = ayStereoLabel,
-                            icon = Icons.Filled.Tune,
-                            onClick = { dlg.showAyStereoChoice = true },
-                        )
+                    val ayStereoLabel = when (cfg.ayStereoMode) {
+                        NativeCore.AY_STEREO_ACB -> "ACB Stereo"
+                        NativeCore.AY_STEREO_MONO -> stringResource(R.string.ay_stereo_mono)
+                        else -> "ABC Stereo"
                     }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.opt_ay_stereo),
+                        summary = ayStereoLabel,
+                        enabled = !cfg.audioMuted && cfg.ayEnabled,
+                        onClick = { dlg.showAyStereoChoice = true },
+                    )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.audio_turbosound),
                         checked = cfg.turbosoundEnabled,
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(turbosoundEnabled = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.audio_covox),
                         checked = cfg.covoxEnabled,
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(covoxEnabled = c) } },
                     )
                     StormDsSeekBarPreferenceCard(
@@ -1126,7 +1108,7 @@ private fun SettingsScreen(
                         value = cfg.beeperVolume * 100f,
                         valueRange = 0f..150f,
                         formatValue = { "${it.roundToInt()}%" },
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted,
                         onValueChangeFinished = { v ->
                             SpectrumPrefs.updateCoreConfig { it.copy(beeperVolume = (v / 100f).coerceIn(0f, 1.5f)) }
                         },
@@ -1137,7 +1119,7 @@ private fun SettingsScreen(
                         value = cfg.ayVolume * 100f,
                         valueRange = 0f..150f,
                         formatValue = { "${it.roundToInt()}%" },
-                        icon = Icons.Filled.GraphicEq,
+                        enabled = !cfg.audioMuted && cfg.ayEnabled,
                         onValueChangeFinished = { v ->
                             SpectrumPrefs.updateCoreConfig { it.copy(ayVolume = (v / 100f).coerceIn(0f, 1.5f)) }
                         },
@@ -1149,38 +1131,87 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.ctrl_gamepad),
                         summary = stringResource(R.string.ctrl_gamepad_sub),
-                        icon = Icons.Filled.Gamepad,
                         onClick = { currentPageName = SettingsPage.GAMEPAD.name },
                     )
+                    val joyNames = listOf("Kempston", "Sinclair 1 (Interface II)", "Sinclair 2", "Cursor (Protek)", "Fuller", "Mega Drive 3-Button")
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.opt_joystick_type),
+                        summary = joyNames.getOrElse(cfg.joystickType.coerceIn(0, 5)) { joyNames.first() },
+                        onClick = { dlg.showJoystickChoice = true },
+                    )
 
-                    SpectrumSystem.entries.forEach { sys ->
-                        val ov = SpectrumPrefs.getOverlayProfile(sys)
-                        StormDsPreferenceCategory(sys.fullName)
-                        StormDsPreferenceCard(
-                            title = stringResource(R.string.ctrl_screen_fmt, sys.label),
-                            summary = if (ov.portraitScreen.useCustom || ov.landscapeScreen.useCustom) stringResource(R.string.preset_custom) else stringResource(R.string.auto),
-                            icon = Icons.Filled.AspectRatio,
-                            onClick = { onOpenLayoutEditor(sys) },
-                        )
-                        StormDsPreferenceCard(
-                            title = stringResource(R.string.ctrl_skin_fmt, sys.label),
-                            summary = "${SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(sys), sys).localizedLabel()} (${SpectrumPrefs.getSkinDimming(sys)}%)",
-                            icon = Icons.Filled.Devices,
-                            onClick = { skinDialogSystem = sys },
-                        )
-                        StormDsPreferenceCard(
-                            title = stringResource(R.string.ctrl_overlay_fmt, sys.label),
-                            summary = ButtonThemeManager.resolve(ov.buttonStyle).localizedLabel(),
-                            icon = Icons.Filled.Gamepad,
-                            onClick = { overlayDialogSystem = sys },
-                        )
-                        StormDsSwitchPreferenceCard(
-                            title = stringResource(R.string.overlay_analog_stick),
-                            checked = ov.useAnalogStick,
-                            icon = Icons.Filled.Gamepad,
-                            onCheckedChange = { c -> SpectrumPrefs.updateOverlayProfile(sys) { it.copy(useAnalogStick = c) } },
-                        )
+                    StormDsPreferenceCategory(stringResource(R.string.ctrl_per_system_profile))
+                    val accentColor = Color(AppThemeManager.getAccentColor())
+                    val onSelectedText = if (accentColor.luminance() > 0.55f) Color(0xFF0A0A0F) else Color.White
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(SpectrumSystem.entries) { sys ->
+                            val selected = sys == selectedControlSystem
+                            val chipShape = RoundedCornerShape(20.dp)
+                            val chipLabel = when (sys) {
+                                SpectrumSystem.ZX_SPECTRUM -> "\uD83C\uDF08 ZX Spectrum"
+                                SpectrumSystem.ZX_SPECTRUM_NEXT -> "\u26A1 ZX Spectrum Next"
+                                SpectrumSystem.PENTAGON -> "\uD83D\uDDA5\uFE0F Pentagon"
+                                SpectrumSystem.SCORPION -> "\uD83E\uDD82 Scorpion"
+                                SpectrumSystem.ATM_TURBO -> "\uD83D\uDE80 ATM Turbo"
+                                SpectrumSystem.ZX80 -> "\uD83D\uDCDF ZX80"
+                                SpectrumSystem.ZX81 -> "\uD83D\uDCFC ZX81"
+                                SpectrumSystem.SINCLAIR_QL -> "\uD83D\uDCBC Sinclair QL"
+                                SpectrumSystem.SAM_COUPE -> "\uD83C\uDFA8 SAM Coupe"
+                                SpectrumSystem.JUPITER_ACE -> "\uD83E\uDDEE Jupiter Ace"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(chipShape)
+                                    .background(if (selected) accentColor else if (colors.isDark) colors.surface2 else colors.surface3)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selected) accentColor else colors.line,
+                                        shape = chipShape,
+                                    )
+                                    .clickable { selectedControlSystem = sys }
+                                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = chipLabel,
+                                    color = if (selected) onSelectedText else colors.text2,
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 10.5.sp,
+                                    letterSpacing = 0.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
+
+                    val ov = SpectrumPrefs.getOverlayProfile(selectedControlSystem)
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.ctrl_screen_fmt, selectedControlSystem.label),
+                        summary = if (ov.portraitScreen.useCustom || ov.landscapeScreen.useCustom) stringResource(R.string.preset_custom) else stringResource(R.string.auto),
+                        onClick = { onOpenLayoutEditor(selectedControlSystem) },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.ctrl_skin_fmt, selectedControlSystem.label),
+                        summary = "${SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(selectedControlSystem), selectedControlSystem).localizedLabel()} (${SpectrumPrefs.getSkinDimming(selectedControlSystem)}%)",
+                        onClick = { skinDialogSystem = selectedControlSystem },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.ctrl_overlay_fmt, selectedControlSystem.label),
+                        summary = ButtonThemeManager.resolve(ov.buttonStyle).localizedLabel(),
+                        onClick = { overlayDialogSystem = selectedControlSystem },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.overlay_analog_stick),
+                        checked = ov.useAnalogStick,
+                        onCheckedChange = { c -> SpectrumPrefs.updateOverlayProfile(selectedControlSystem) { it.copy(useAnalogStick = c) } },
+                    )
                 }
 
                 SettingsPage.GAMEPAD -> {
@@ -1199,28 +1230,22 @@ private fun SettingsScreen(
                         title = stringResource(R.string.save_auto_exit_title),
                         summary = stringResource(R.string.save_auto_exit_sub),
                         checked = cfg.autoSaveOnExit,
-                        icon = Icons.Filled.Save,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoSaveOnExit = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.save_auto_load_title),
                         summary = stringResource(R.string.save_auto_load_sub),
                         checked = cfg.autoLoadOnStart,
-                        icon = Icons.Filled.Save,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoLoadOnStart = c) } },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.save_periodic_title),
                         summary = periodicSub,
-                        icon = Icons.Filled.Save,
                         onClick = { dlg.showPeriodicSaveChoice = true },
                     )
-
-                    StormDsPreferenceCategory(stringResource(R.string.save_sram_info_title))
                     StormDsPreferenceCard(
                         title = stringResource(R.string.save_sram_info_title),
                         summary = stringResource(R.string.save_sram_info_sub),
-                        icon = Icons.Filled.Info,
                     )
                 }
 
@@ -1233,13 +1258,7 @@ private fun SettingsScreen(
                 SettingsPage.LIBRARY -> {
                     val romFolders = SpectrumPrefs.romFoldersState.value
                     StormDsPreferenceCategory(stringResource(R.string.rom_folders_section))
-                    if (romFolders.isEmpty()) {
-                        StormDsPreferenceCard(
-                            title = stringResource(R.string.rom_folders_section),
-                            summary = stringResource(R.string.rom_folders_empty),
-                            icon = Icons.Filled.Folder,
-                        )
-                    } else {
+                    if (romFolders.isNotEmpty()) {
                         val internalStorageLabel = stringResource(R.string.set_storage_internal)
                         val sdStorageLabel = stringResource(R.string.set_storage_sd)
                         romFolders.forEach { uriStr ->
@@ -1249,7 +1268,6 @@ private fun SettingsScreen(
                             StormDsPreferenceCard(
                                 title = folderTitle,
                                 summary = folderSubtitle,
-                                icon = Icons.Filled.Folder,
                                 trailing = {
                                     IconButton(
                                         onClick = {
@@ -1275,8 +1293,11 @@ private fun SettingsScreen(
                     }
                     StormDsPreferenceCard(
                         title = stringResource(R.string.add_rom_folder),
-                        summary = stringResource(R.string.rom_folders_count_fmt, romFolders.size),
-                        icon = Icons.Filled.CreateNewFolder,
+                        summary = if (romFolders.isEmpty()) {
+                            stringResource(R.string.rom_folders_empty)
+                        } else {
+                            stringResource(R.string.rom_folders_count_fmt, romFolders.size)
+                        },
                         onClick = onAddRomFolder,
                     )
 
@@ -1285,20 +1306,17 @@ private fun SettingsScreen(
                         title = stringResource(R.string.toggle_libretro_covers),
                         summary = stringResource(R.string.toggle_libretro_covers_sub),
                         checked = cfg.showLibretroCovers,
-                        icon = Icons.Filled.CloudDownload,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showLibretroCovers = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.toggle_ra_covers),
                         summary = stringResource(R.string.toggle_ra_covers_sub),
                         checked = cfg.showRaCovers,
-                        icon = Icons.Filled.EmojiEvents,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showRaCovers = c) } },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.clear_cover_cache),
                         summary = stringResource(R.string.clear_cover_cache_sub),
-                        icon = Icons.Filled.DeleteSweep,
                         onClick = {
                             scope.launch(Dispatchers.IO) {
                                 BoxArtRepository.clearAllCache(context)
@@ -1314,43 +1332,36 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.card_style_title),
                         summary = cardStyleLabel,
-                        icon = Icons.Filled.Palette,
                         onClick = { dlg.showCardStyleChoice = true },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.display_name_mode),
                         summary = stringResource(if (cfg.romDisplayNameMode == 1) R.string.display_name_header else R.string.display_name_file),
-                        icon = Icons.Filled.Folder,
                         onClick = { dlg.showDisplayNameChoice = true },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.toggle_platform_badge),
                         checked = cfg.showPlatformBadge,
-                        icon = Icons.Filled.Tune,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showPlatformBadge = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.toggle_region_badge),
                         checked = cfg.showRegionBadge,
-                        icon = Icons.Filled.Language,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showRegionBadge = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.toggle_hw_badges),
                         checked = cfg.showHardwareBadges,
-                        icon = Icons.Filled.Memory,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showHardwareBadges = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.toggle_ra_badge),
                         checked = cfg.showRaBadge,
-                        icon = Icons.Filled.EmojiEvents,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showRaBadge = c) } },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.toggle_mod_badge),
                         checked = cfg.showModBadge,
-                        icon = Icons.Filled.Tune,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showModBadge = c) } },
                     )
                 }
@@ -1387,25 +1398,21 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.theme_section),
                         summary = themeOptionLabel(AppThemeManager.themeState.value),
-                        icon = Icons.Filled.Palette,
                         onClick = { dlg.showThemeChoice = true },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.accent_section),
                         summary = activeAccent.localizedLabel(),
-                        icon = Icons.Filled.Palette,
                         onClick = { dlg.showAccentChoice = true },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.orientation_section),
                         summary = orientationLabel,
-                        icon = Icons.Filled.AspectRatio,
                         onClick = { dlg.showOrientationChoice = true },
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.language_section),
                         summary = "${activeLangTriple.second} ${activeLangTriple.third}",
-                        icon = Icons.Filled.Language,
                         onClick = { dlg.showLanguageChoice = true },
                     )
 
@@ -1414,7 +1421,6 @@ private fun SettingsScreen(
                         title = stringResource(R.string.pause_extended_menu),
                         summary = stringResource(R.string.general_extended_pause_sub),
                         checked = cfg.extendedPauseMenu,
-                        icon = Icons.Filled.Tune,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(extendedPauseMenu = c) } },
                     )
 
@@ -1422,14 +1428,11 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.export_backup),
                         summary = stringResource(R.string.export_backup_sub),
-                        icon = Icons.Filled.Restore,
                         onClick = onExportBackup,
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.reset_all_settings),
                         summary = stringResource(R.string.reset_all_settings_sub),
-                        icon = Icons.Filled.RestartAlt,
-                        iconTint = colors.red,
                         onClick = { dlg.showResetAllConfirm = true },
                     )
                 }
@@ -1446,26 +1449,22 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = "STORM SPECTRUM",
                         summary = stringResource(R.string.about_tagline),
-                        icon = Icons.Filled.SportsEsports,
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.about_version_title),
-                        summary = "$cleanAppVer (${BuildConfig.VERSION_CODE}) | Core $cleanCoreVer",
-                        icon = Icons.Filled.Info,
+                        summary = "$cleanAppVer (${BuildConfig.VERSION_CODE}) | STORM CORE $cleanCoreVer",
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.about_device_info_title),
                         summary = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) | ${SpectrumPrefs.detectedPrimaryAbi} | ${SpectrumPrefs.detectedTotalRamMb} MB",
-                        icon = Icons.Filled.Memory,
                     )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.about_copy_diagnostics),
                         summary = stringResource(R.string.about_copy_diagnostics_sub),
-                        icon = Icons.Filled.ContentCopy,
                         onClick = {
                             val diag = buildString {
                                 appendLine("App: STORM SPECTRUM $cleanAppVer (${BuildConfig.VERSION_CODE})")
-                                appendLine("Core: $cleanCoreVer")
+                                appendLine("Core: STORM CORE $cleanCoreVer")
                                 appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
                                 appendLine("ABI: ${SpectrumPrefs.detectedPrimaryAbi}, RAM: ${SpectrumPrefs.detectedTotalRamMb} MB")
                                 appendLine("GPU: ${vkGpuName.ifBlank { "Unknown" }}")
@@ -1480,7 +1479,6 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.about_github_title),
                         summary = "github.com/ReiKatari/STORM_SPECTRUM",
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ReiKatari/STORM_SPECTRUM")))
@@ -1490,7 +1488,6 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.about_sgw_title),
                         summary = stringResource(R.string.about_sgw_sub),
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://stormgamesworld.ru")))
@@ -1500,7 +1497,6 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.about_privacy_policy),
                         summary = stringResource(R.string.about_privacy_policy_sub),
-                        icon = Icons.Filled.Lock,
                         onClick = {
                             runCatching {
                                 context.startActivity(
@@ -1523,42 +1519,37 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.update_check_now),
                         summary = updateStatus ?: stringResource(R.string.check_updates_summary),
-                        icon = Icons.Filled.Refresh,
                         onClick = { runManualUpdateCheck() },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.update_auto_check),
                         summary = stringResource(R.string.auto_check_updates_summary),
                         checked = cfg.autoCheckUpdates,
-                        icon = Icons.Filled.SystemUpdate,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoCheckUpdates = c) } },
                     )
                     if (cfg.autoCheckUpdates) {
                         StormDsPreferenceCard(
                             title = stringResource(R.string.update_channel_title),
                             summary = stringResource(if (cfg.updateChannel == "beta") R.string.update_channel_beta else R.string.update_channel_stable),
-                            icon = Icons.Filled.SystemUpdate,
                             onClick = { dlg.showUpdateChannelChoice = true },
                         )
                     }
                     StormDsPreferenceCard(
                         title = stringResource(R.string.update_source_default),
                         summary = updateSourceLabel,
-                        icon = Icons.Filled.CloudDownload,
                         onClick = { dlg.showUpdateSourceChoice = true },
                     )
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.update_auto_games),
                         summary = stringResource(R.string.auto_check_game_updates_sub),
                         checked = cfg.autoCheckGameUpdates,
-                        icon = Icons.Filled.CloudDownload,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(autoCheckGameUpdates = c) } },
                     )
 
                     // 3. CREDITS section
                     StormDsPreferenceCategory(stringResource(R.string.about_cat_credits))
                     val creditsList = listOf(
-                        "STORM-Compiler Z80/Z80N" to "Custom C++20 JIT/interpreter engine for ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80/81",
+                        "STORM COMPILER Z80 / Z80N" to "STORM CORE C++20 JIT and cycle-accurate engine for ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81",
                         "Sinclair QL / SAM Coupe / Jupiter Ace" to "Integrated Motorola 68008, Z80B, and Forth computer system cores",
                         "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate chiptune and DAC audio synthesis",
                         "rcheevos" to "MIT - RetroAchievements runtime and memory evaluation",
@@ -1577,7 +1568,6 @@ private fun SettingsScreen(
                     StormDsPreferenceCard(
                         title = stringResource(R.string.about_third_party_licenses),
                         summary = stringResource(R.string.about_third_party_licenses_sub),
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
                         onClick = { dlg.showLicensesDialog = true },
                     )
                 }
@@ -1695,7 +1685,6 @@ private fun SettingsScreen(
 @Composable
 private fun SettingsVideoPageContent(
     cfg: SpectrumCoreConfig,
-    activeSys: SpectrumSystem,
     gfxTelemetry: GraphicsTelemetry,
     vkSupported: Boolean,
     vkGpuName: String,
@@ -1704,7 +1693,6 @@ private fun SettingsVideoPageContent(
     shaderPresets: List<RetroArchShaderPreset>,
     shaderTabSystem: SpectrumSystem,
     onShaderTabSystemChange: (SpectrumSystem) -> Unit,
-    onOpenSkinDialog: (SpectrumSystem) -> Unit,
     onImportShader: (SpectrumSystem) -> Unit,
     dlg: SettingsDialogFlags,
 ) {
@@ -1718,7 +1706,6 @@ private fun SettingsVideoPageContent(
     StormDsPreferenceCard(
         title = stringResource(R.string.vid_renderer_title),
         summary = activeRendererSummary,
-        icon = Icons.Filled.Tv,
         onClick = { dlg.showRendererChoice = true },
     )
 
@@ -1772,7 +1759,6 @@ private fun SettingsVideoPageContent(
     StormDsPreferenceCard(
         title = stringResource(R.string.vid_scale),
         summary = stringResource(R.string.vid_scale_native_fmt, cfg.resolutionScale),
-        icon = Icons.Filled.AspectRatio,
         onClick = { dlg.showResolutionScaleChoice = true },
     )
 
@@ -1784,7 +1770,6 @@ private fun SettingsVideoPageContent(
     StormDsPreferenceCard(
         title = stringResource(R.string.opt_border_mode),
         summary = stringResource(borderRes),
-        icon = Icons.Filled.AspectRatio,
         onClick = { dlg.showBorderModeChoice = true },
     )
 
@@ -1792,7 +1777,6 @@ private fun SettingsVideoPageContent(
     StormDsPreferenceCard(
         title = stringResource(R.string.opt_palette_mode),
         summary = paletteNames.getOrElse(cfg.paletteMode.coerceIn(0, 5)) { paletteNames.first() },
-        icon = Icons.Filled.Palette,
         onClick = { dlg.showPaletteChoice = true },
     )
 
@@ -1806,15 +1790,7 @@ private fun SettingsVideoPageContent(
     StormDsPreferenceCard(
         title = stringResource(R.string.vid_aspect),
         summary = aspectLabel,
-        icon = Icons.Filled.AspectRatio,
         onClick = { dlg.showAspectModeChoice = true },
-    )
-
-    StormDsPreferenceCard(
-        title = stringResource(R.string.skin_title),
-        summary = SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(activeSys), activeSys).localizedLabel(),
-        icon = Icons.Filled.Devices,
-        onClick = { onOpenSkinDialog(activeSys) },
     )
 
     // AMD FSR 1/3 & Frame Generation
@@ -1879,7 +1855,6 @@ private fun SettingsVideoPageContent(
     StormDsPreferenceCard(
         title = stringResource(R.string.vid_builtin_filter),
         summary = stringResource(activeFilterRes),
-        icon = Icons.Filled.Tune,
         enabled = !interlock.builtinFiltersLocked,
         onClick = { dlg.showVideoFilterChoice = true },
     )
@@ -1900,7 +1875,6 @@ private fun SettingsVideoPageContent(
         } else {
             activeFsrQualityLabel
         },
-        icon = Icons.Filled.GridView,
         enabled = !interlock.fsrParamsLocked,
         onClick = { dlg.showFsrQualityChoice = true },
     )
@@ -1911,7 +1885,6 @@ private fun SettingsVideoPageContent(
         value = cfg.fsrSharpness.toFloat(),
         valueRange = 0f..100f,
         formatValue = { "${it.roundToInt().coerceIn(0, 100)}%" },
-        icon = Icons.Filled.Tune,
         enabled = !interlock.fsrParamsLocked,
         onValueChangeFinished = { v ->
             SpectrumPrefs.updateCoreConfig { it.copy(fsrSharpness = v.roundToInt().coerceIn(0, 100)) }
@@ -1926,7 +1899,6 @@ private fun SettingsVideoPageContent(
             else R.string.vid_frame_gen_sub,
         ),
         checked = cfg.frameGenEnabled && frameGenEnabled,
-        icon = Icons.Filled.Speed,
         enabled = frameGenEnabled,
         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(frameGenEnabled = c) } },
     )
@@ -1950,17 +1922,14 @@ private fun SettingsVideoPageContent(
     StormDsPreferenceCard(
         title = stringResource(R.string.vid_depth3d_mode_title),
         summary = stringResource(depthModeResList[cfg.depth3dMode.coerceIn(0, 3)]),
-        icon = Icons.Filled.GridView,
         onClick = { dlg.showDepth3dModeChoice = true },
     )
-    if (cfg.depth3dMode != 0) {
-        StormDsPreferenceCard(
-            title = stringResource(R.string.vid_depth3d_strength_title),
-            summary = "${cfg.depth3dStrength}%",
-            icon = Icons.Filled.GridView,
-            onClick = { dlg.showDepth3dStrengthChoice = true },
-        )
-    }
+    StormDsPreferenceCard(
+        title = stringResource(R.string.vid_depth3d_strength_title),
+        summary = "${cfg.depth3dStrength}%",
+        enabled = cfg.depth3dMode != 0,
+        onClick = { dlg.showDepth3dStrengthChoice = true },
+    )
 
     // Vulkan Driver Manager category
     if (vkSupported || cfg.graphicsBackend == 1) {
@@ -1978,7 +1947,6 @@ private fun SettingsVideoPageContent(
         StormDsPreferenceCard(
             title = stringResource(R.string.vk_mgr_title),
             summary = activeDriverSub,
-            icon = Icons.Filled.Tv,
             onClick = { dlg.showVulkanDriverSheet = true },
             trailing = if (cfg.customVulkanDriverPath.isNotBlank()) {
                 {
@@ -2130,12 +2098,12 @@ private fun SettingsSystemVideoDialogs(
             NativeCore.JIT_INTERPRETER to stringResource(R.string.jit_interpreter),
             NativeCore.JIT_CACHED_BLOCK to stringResource(R.string.jit_bytecode),
             NativeCore.JIT_THREADED_SUPER to stringResource(R.string.jit_storm_turbo),
-            NativeCore.JIT_STORM_COMPILER to stringResource(R.string.jit_storm_compiler),
+            NativeCore.JIT_STORM_COMPILER to "STORM COMPILER",
         )
         val selIdx = jitChoices.indexOfFirst { it.first == cfg.jitMode }.coerceAtLeast(0)
         val opts = jitChoices.map { (_, label) -> StormChoiceOption(title = label) }
         StormSettingsChoiceDialog(
-            title = stringResource(R.string.opt_compiler_mode),
+            title = stringResource(R.string.sys_storm_compiler_mode),
             subtitle = opts[selIdx].title,
             icon = Icons.Filled.Speed,
             options = opts,
@@ -2811,7 +2779,7 @@ private fun SettingsAudioGeneralDialogs(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 listOf(
-                    "STORM-Compiler Z80 / Z80N" to "Proprietary STORM TEAM C++20 JIT and hardware timing engine for Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81",
+                    "STORM COMPILER Z80 / Z80N" to "STORM CORE C++20 JIT and hardware timing engine for Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81",
                     "Sinclair QL / SAM Coupe / Jupiter Ace" to "Integrated Motorola 68008, Z80B, and Z80A Forth system cores",
                     "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate PSG and DAC synthesis",
                     "rcheevos" to "MIT License - RetroAchievements client runtime",

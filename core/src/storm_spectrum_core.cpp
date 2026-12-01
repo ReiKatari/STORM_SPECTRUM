@@ -175,6 +175,47 @@ static bool parse_poke_code(const char* str, uint16_t& out_addr, uint8_t& out_va
     return false;
 }
 
+struct StormStateHeader {
+    char     magic[4];
+    uint32_t version;
+    uint32_t payload_size;
+    uint32_t payload_crc32;
+};
+
+static constexpr uint32_t kStormStateVersion = 1u;
+
+static void build_state_envelope(const std::vector<uint8_t>& raw, std::vector<uint8_t>& out_env) {
+    StormStateHeader hdr{};
+    std::memcpy(hdr.magic, "STST", 4);
+    hdr.version = kStormStateVersion;
+    hdr.payload_size = static_cast<uint32_t>(raw.size());
+    hdr.payload_crc32 = storm::calc_crc32(raw.data(), raw.size());
+    out_env.resize(sizeof(StormStateHeader) + raw.size());
+    std::memcpy(out_env.data(), &hdr, sizeof(StormStateHeader));
+    if (!raw.empty()) {
+        std::memcpy(out_env.data() + sizeof(StormStateHeader), raw.data(), raw.size());
+    }
+}
+
+static bool unwrap_state_envelope(const uint8_t* src, size_t size, const uint8_t*& out_payload, size_t& out_size) {
+    if (!src || size == 0) return false;
+    if (size >= sizeof(StormStateHeader) && std::memcmp(src, "STST", 4) == 0) {
+        StormStateHeader hdr{};
+        std::memcpy(&hdr, src, sizeof(StormStateHeader));
+        if (hdr.version != kStormStateVersion) return false;
+        if (static_cast<size_t>(hdr.payload_size) != size - sizeof(StormStateHeader)) return false;
+        const uint8_t* payload = src + sizeof(StormStateHeader);
+        if (storm::calc_crc32(payload, hdr.payload_size) != hdr.payload_crc32) return false;
+        out_payload = payload;
+        out_size = hdr.payload_size;
+        return true;
+    }
+    // Accept legacy/raw savestates without STST header smoothly
+    out_payload = src;
+    out_size = size;
+    return true;
+}
+
 } // namespace
 
 struct StormSpectrumContext {
@@ -203,6 +244,8 @@ struct StormSpectrumContext {
 
     std::vector<CheatEntry> cheats;
     std::vector<uint8_t> scratch_state;
+    std::vector<uint8_t> scratch_envelope;
+    std::vector<int16_t> raw_audio_scratch;
     std::vector<uint32_t> upscaled_rgba;
     int upscale_scale = 1;
     int upscale_mode = STORM_UPSCALE_NONE;
@@ -216,6 +259,42 @@ struct StormSpectrumContext {
 };
 
 namespace storm {
+
+const uint32_t* rgb565_to_rgba32_lut() {
+    static const struct LutInit {
+        uint32_t table[65536];
+        LutInit() {
+            for (uint32_t p = 0; p < 65536u; ++p) {
+                uint32_t r = ((p >> 11) & 0x1Fu) * 255u / 31u;
+                uint32_t g = ((p >> 5) & 0x3Fu) * 255u / 63u;
+                uint32_t b = (p & 0x1Fu) * 255u / 31u;
+                table[p] = r | (g << 8) | (b << 16) | 0xFF000000u;
+            }
+        }
+    } s_lut;
+    return s_lut.table;
+}
+
+void storm_blit_rgb565_to_rgba32(const uint16_t* src, int src_stride_px,
+                                 uint32_t* dst, int dst_stride_px,
+                                 int width, int height) {
+    if (!src || !dst || width <= 0 || height <= 0) return;
+    const uint32_t* lut = rgb565_to_rgba32_lut();
+    for (int y = 0; y < height; ++y) {
+        const uint16_t* srow = src + static_cast<size_t>(y) * static_cast<size_t>(src_stride_px);
+        uint32_t* drow = dst + static_cast<size_t>(y) * static_cast<size_t>(dst_stride_px);
+        int x = 0;
+        for (; x + 4 <= width; x += 4) {
+            drow[x]     = lut[srow[x]];
+            drow[x + 1] = lut[srow[x + 1]];
+            drow[x + 2] = lut[srow[x + 2]];
+            drow[x + 3] = lut[srow[x + 3]];
+        }
+        for (; x < width; ++x) {
+            drow[x] = lut[srow[x]];
+        }
+    }
+}
 
 StormRaState* ra_state_from_ctx(const StormSpectrumContext* ctx) {
     return ctx ? ctx->ra_state : nullptr;
@@ -288,6 +367,9 @@ static bool ensure_engine(StormSpectrumContext* ctx, int sys, int submodel) {
         }
         ctx->active_system = sys;
         ctx->active_submodel = submodel;
+        ctx->media_info.system = sys;
+        ctx->media_info.submodel = submodel;
+        std::snprintf(ctx->media_info.engine_name, sizeof(ctx->media_info.engine_name), "%s", ctx->engine->engine_name());
     }
     return true;
 }
@@ -337,6 +419,12 @@ STORM_SPECTRUM_API StormSpectrumContext* storm_spectrum_create(void) {
     ctx->active_submodel = -1;
     ctx->ra_state = storm::ra_create();
     ctx->rewind.configure(true, 16, 1);
+    ctx->raw_frame_rgba.reserve(640u * 576u);
+    ctx->raw_audio_scratch.reserve(4096u);
+    ctx->scratch_state.reserve(256u * 1024u);
+    ctx->scratch_envelope.reserve(256u * 1024u);
+    ctx->upscaled_rgba.reserve(640u * 576u * 4u);
+    ctx->audio_dsp.ensure_capacity(32768u);
     return ctx;
 }
 
@@ -468,6 +556,7 @@ STORM_SPECTRUM_API int storm_spectrum_inspect_buffer(const void* data, size_t si
     out_info->system = sys;
     std::snprintf(out_info->title, sizeof(out_info->title), "%s", fname.c_str());
     std::snprintf(out_info->format, sizeof(out_info->format), "%s", ext.c_str());
+    std::snprintf(out_info->engine_name, sizeof(out_info->engine_name), "%s", "STORM CORE");
     out_info->crc32 = storm::calc_crc32(bytes, size);
     out_info->media_size = static_cast<uint32_t>(size);
     rc_hash_generate_from_buffer(out_info->md5, resolve_ra_console(sys), bytes, size);
@@ -588,14 +677,14 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
         }
     }
 
-    std::vector<int16_t> raw_audio;
+    ctx->raw_audio_scratch.clear();
     int src_rate = 44100;
-    if (!ctx->engine->run_frame(ctx->raw_frame_rgba, ctx->raw_w, ctx->raw_h, ctx->fps, raw_audio, src_rate)) {
+    if (!ctx->engine->run_frame(ctx->raw_frame_rgba, ctx->raw_w, ctx->raw_h, ctx->fps, ctx->raw_audio_scratch, src_rate)) {
         return 0;
     }
 
-    if (!raw_audio.empty()) {
-        ctx->audio_dsp.push_source_frames(raw_audio.data(), static_cast<int>(raw_audio.size() / 2),
+    if (!ctx->raw_audio_scratch.empty()) {
+        ctx->audio_dsp.push_source_frames(ctx->raw_audio_scratch.data(), static_cast<int>(ctx->raw_audio_scratch.size() / 2),
                                           static_cast<double>(src_rate), ctx->cfg);
     }
     storm::ra_tick_frame(ctx);
@@ -685,13 +774,13 @@ STORM_SPECTRUM_API void storm_spectrum_set_audio_buffer_level(StormSpectrumConte
 STORM_SPECTRUM_API int storm_spectrum_save_state_file(StormSpectrumContext* ctx, const char* path) {
     if (!ctx || !ctx->engine || !path) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    std::vector<uint8_t> buf;
-    if (!ctx->engine->save_state(buf) || buf.empty()) return 0;
+    if (!ctx->engine->save_state(ctx->scratch_state) || ctx->scratch_state.empty()) return 0;
+    build_state_envelope(ctx->scratch_state, ctx->scratch_envelope);
     FILE* f = storm_fopen_utf8(path, "wb");
     if (!f) return 0;
-    size_t wrote = std::fwrite(buf.data(), 1, buf.size(), f);
+    size_t wrote = std::fwrite(ctx->scratch_envelope.data(), 1, ctx->scratch_envelope.size(), f);
     std::fclose(f);
-    return wrote == buf.size() ? 1 : 0;
+    return wrote == ctx->scratch_envelope.size() ? 1 : 0;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_load_state_file(StormSpectrumContext* ctx, const char* path) {
@@ -704,20 +793,23 @@ STORM_SPECTRUM_API int storm_spectrum_load_state_file(StormSpectrumContext* ctx,
     long sz = std::ftell(f);
     if (sz <= 0) { std::fclose(f); return 0; }
     std::fseek(f, 0, SEEK_SET);
-    std::vector<uint8_t> buf(static_cast<size_t>(sz));
-    size_t got = std::fread(buf.data(), 1, buf.size(), f);
+    ctx->scratch_envelope.resize(static_cast<size_t>(sz));
+    size_t got = std::fread(ctx->scratch_envelope.data(), 1, ctx->scratch_envelope.size(), f);
     std::fclose(f);
-    return ctx->engine->load_state(buf.data(), got) ? 1 : 0;
+    const uint8_t* payload = nullptr;
+    size_t payload_sz = 0;
+    if (!unwrap_state_envelope(ctx->scratch_envelope.data(), got, payload, payload_sz)) return 0;
+    return ctx->engine->load_state(payload, payload_sz) ? 1 : 0;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_save_state_buffer(StormSpectrumContext* ctx, void* dst, size_t capacity, size_t* out_size) {
     if (!ctx || !ctx->engine) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    std::vector<uint8_t> buf;
-    if (!ctx->engine->save_state(buf)) return 0;
-    if (out_size) *out_size = buf.size();
-    if (!dst || capacity < buf.size()) return 0;
-    std::memcpy(dst, buf.data(), buf.size());
+    if (!ctx->engine->save_state(ctx->scratch_state) || ctx->scratch_state.empty()) return 0;
+    build_state_envelope(ctx->scratch_state, ctx->scratch_envelope);
+    if (out_size) *out_size = ctx->scratch_envelope.size();
+    if (!dst || capacity < ctx->scratch_envelope.size()) return 0;
+    std::memcpy(dst, ctx->scratch_envelope.data(), ctx->scratch_envelope.size());
     return 1;
 }
 
@@ -725,16 +817,18 @@ STORM_SPECTRUM_API int storm_spectrum_load_state_buffer(StormSpectrumContext* ct
     if (!ctx || !ctx->engine || !src || size == 0) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     if (ctx->hardcore_mode) return STORM_ERR_HARDCORE_BLOCKED;
-    return ctx->engine->load_state(static_cast<const uint8_t*>(src), size) ? 1 : 0;
+    const uint8_t* payload = nullptr;
+    size_t payload_sz = 0;
+    if (!unwrap_state_envelope(static_cast<const uint8_t*>(src), size, payload, payload_sz)) return 0;
+    return ctx->engine->load_state(payload, payload_sz) ? 1 : 0;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_rewind_step(StormSpectrumContext* ctx) {
     if (!ctx || !ctx->engine) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     if (ctx->hardcore_mode) return STORM_ERR_HARDCORE_BLOCKED;
-    std::vector<uint8_t> st;
-    if (!ctx->rewind.pop_state(st)) return 0;
-    return ctx->engine->load_state(st.data(), st.size()) ? 1 : 0;
+    if (!ctx->rewind.pop_state(ctx->scratch_state)) return 0;
+    return ctx->engine->load_state(ctx->scratch_state.data(), ctx->scratch_state.size()) ? 1 : 0;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_rewind_available_frames(const StormSpectrumContext* ctx) {

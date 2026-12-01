@@ -129,7 +129,7 @@ public:
     static constexpr size_t kRomSize = 128u * 1024u;  // 128KB ROM banks
 
     const char* engine_name() const override {
-        return system_ == STORM_SYS_ZX_SPECTRUM_NEXT ? "STORM Next (Z80N+JIT)" : "STORM ATM Turbo (JIT)";
+        return "STORM CORE";
     }
 
     bool init(int system, int submodel, const StormSpectrumConfig& cfg) override {
@@ -139,6 +139,7 @@ public:
         ram_.assign(kRamSize, 0);
         rom_.assign(kRomSize, 0xFF);
         sgen_font_.assign(2048, 0);
+        tap_blocks_.reserve(16);
         load_system_roms();
         reset(true);
         return true;
@@ -292,12 +293,14 @@ public:
         out_audio_sample_rate = 48000;
         out_audio_interleaved.resize(static_cast<size_t>(audio_samples) * 2u);
 
-        uint32_t t_per_sample = std::max<uint32_t>(1u, frame_t / static_cast<uint32_t>(audio_samples));
         uint32_t executed = 0;
 
         for (int s = 0; s < audio_samples; ++s) {
-            uint32_t step = compiler_.run_cycles(cpu_, t_per_sample);
-            executed += step;
+            uint32_t target_t = static_cast<uint32_t>(
+                (static_cast<uint64_t>(s + 1) * frame_t) / static_cast<uint64_t>(audio_samples));
+            if (executed < target_t) {
+                executed += compiler_.run_cycles(cpu_, target_t - executed);
+            }
 
             // Fast-load tape ROM trap at 0x0556 / 0x056B
             if (cfg_.tape_fast_load && tape_playing_ && cpu_.PC >= 0x0556 && cpu_.PC <= 0x0570 && (port_7ffd_ & 0x10u || (port_7ffd_ & 0x10u) == 0)) {
@@ -356,6 +359,7 @@ public:
         out_state.insert(out_state.end(), next_mmu_, next_mmu_ + 8);
         out_state.insert(out_state.end(), atm_mmu_, atm_mmu_ + 8);
         out_state.insert(out_state.end(), ram_.begin(), ram_.end());
+        push_pod(cpu_.TStates);
         return true;
     }
 
@@ -383,6 +387,10 @@ public:
         std::memcpy(next_mmu_, data + pos, 8); pos += 8;
         std::memcpy(atm_mmu_, data + pos, 8); pos += 8;
         std::memcpy(ram_.data(), data + pos, kRamSize);
+        pos += kRamSize;
+        if (pos + sizeof(cpu_.TStates) <= size) {
+            std::memcpy(&cpu_.TStates, data + pos, sizeof(cpu_.TStates));
+        }
         update_memory_map();
         compiler_.invalidate_all();
         return true;

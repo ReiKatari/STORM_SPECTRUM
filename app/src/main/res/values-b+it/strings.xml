@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Emulatore Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe e Jupiter Ace</string>
     <string name="about_third_party_licenses">Core open source e licenze</string>
-    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe e licenze open source</string>
+    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe e licenze</string>
     <string name="about_version_title">Versione</string>
     <string name="accent_amber">Oro cyber</string>
     <string name="accent_blue">Zaffiro profondo</string>
@@ -122,6 +122,7 @@
     <string name="ctrl_gamepad">Controlli gamepad</string>
     <string name="ctrl_gamepad_sub">Configura pulsanti Bluetooth / USB</string>
     <string name="ctrl_overlay_fmt">Overlay e pulsanti %s</string>
+    <string name="ctrl_per_system_profile">Profili per sistema: skin e overlay</string>
     <string name="ctrl_screen_fmt">Schermo %s (dimensione e posizione)</string>
     <string name="ctrl_skin_fmt">Skin console 3D %s</string>
     <string name="ctx_patch">Applica patch (IPS / UPS / BPS)</string>
@@ -177,6 +178,7 @@
     <string name="err_zip_no_rom">L\'archivio ZIP non contiene alcun file multimediale Spectrum/QL/SAM/Ace valido</string>
     <string name="export_backup">Backup delle impostazioni</string>
     <string name="export_backup_sub">Salva profili, skin e overlay in JSON</string>
+    <string name="feature_quick_resume_continue">Continua</string>
     <string name="feature_quick_resume_from_save">Salvataggio rapido · %1$s</string>
     <string name="feature_quick_resume_from_save_ready">Riprendi da salvataggio rapido</string>
     <string name="feature_quick_resume_last_played">Ultima partita · %1$s</string>
@@ -220,7 +222,7 @@
     <string name="input_waiting_sub">Premi un tasto o pulsante (Indietro per annullare)</string>
     <string name="jit_bytecode">Bytecode IR</string>
     <string name="jit_interpreter">Interprete</string>
-    <string name="jit_storm_compiler">STORM-Compiler</string>
+    <string name="jit_storm_compiler">STORM COMPILER</string>
     <string name="jit_storm_turbo">STORM Turbo</string>
     <string name="kbd_toggle_compact">Compatta / Completa</string>
     <string name="lang_de">Deutsch</string>
@@ -238,7 +240,7 @@
     <string name="language_section">Lingua dell\'app</string>
     <string name="layout_editor_title">Editor layout - %1$s</string>
     <string name="library_continue_playing">Continua a giocare</string>
-    <string name="library_count_fmt">%1$d su %2$d giochi</string>
+    <string name="library_count_fmt">%d giochi</string>
     <string name="library_filter_ra">RA</string>
     <string name="library_filter_unplayed">Mai giocati</string>
     <string name="library_sort_most_played_chip">Più giocati</string>
@@ -260,7 +262,7 @@
     <string name="opt_balanced">Bilanciato</string>
     <string name="opt_boot_splash">Avvio hardware 3D</string>
     <string name="opt_border_mode">Bordo schermo</string>
-    <string name="opt_compiler_mode">Motore STORM-Compiler</string>
+    <string name="opt_compiler_mode">Motore STORM COMPILER</string>
     <string name="opt_cpu_turbo">Frequenza CPU / Turbo</string>
     <string name="opt_device_info_fmt">Hardware: %1$s | RAM: %2$d MB | Consigliato: %3$s</string>
     <string name="opt_joystick_type">Interfaccia joystick</string>
@@ -471,6 +473,7 @@
     <string name="rom_action_import_save_file">Importa salvataggio</string>
     <string name="rom_action_send_save_file">Condividi salvataggio</string>
     <string name="rom_action_unfavorite">Rimuovi dai preferiti</string>
+    <string name="rom_all_games">Tutti i giochi</string>
     <string name="rom_browser_search_results">Risultati di ricerca</string>
     <string name="rom_cheats_add">Aggiungi</string>
     <string name="rom_cheats_code_label">Codice (GameShark / Action Replay / GameGenie)</string>
@@ -518,6 +521,7 @@
     <string name="rom_folders_empty">Nessuna cartella ROM aggiunta. Tocca sotto per aggiungerne una.</string>
     <string name="rom_folders_section">Cartelle ROM</string>
     <string name="rom_import_save">Importa .SAV</string>
+    <string name="rom_info_engine_label">Motore di emulazione</string>
     <string name="rom_info_format">Formato</string>
     <string name="rom_info_hardware_label">Hardware supporto</string>
     <string name="rom_info_last_played_label">Ultimo avvio</string>
@@ -607,7 +611,7 @@
     <string name="settings_sub_library">Cartelle ROM, copertine e badge</string>
     <string name="settings_sub_ra">Account, modalità Hardcore e sincronizzazione offline</string>
     <string name="settings_sub_save_files">Salvataggio auto, caricamento auto e archiviazione snapshot / dischi</string>
-    <string name="settings_sub_system">STORM-Compiler, BIOS, modelli di macchina, cassetta e prestazioni</string>
+    <string name="settings_sub_system">STORM COMPILER, BIOS, modelli di macchina, cassetta e prestazioni</string>
     <string name="settings_sub_video">Vulkan, shader, AMD FSR e profondità 3D</string>
     <string name="settings_title">Impostazioni</string>
     <string name="sgw_badge_rus">RUS</string>
@@ -733,12 +737,16 @@
     <string name="stats_total_playtime">Tempo di gioco totale</string>
     <string name="storage_root_section">Cartella di archiviazione</string>
     <string name="submodel_auto">Automatico</string>
+    <string name="sys_cat_core_performance">STORM CORE e prestazioni</string>
+    <string name="sys_cat_hardware">Modello hardware</string>
+    <string name="sys_cat_rewind_tape">Riavvolgimento e lettore cassette</string>
     <string name="sys_cat_tape">Prestazioni, cassetta e riavvolgimento</string>
     <string name="sys_ff_speed">Velocità avanzamento rapido</string>
     <string name="sys_frame_skip">Salto fotogrammi</string>
     <string name="sys_rewind_buffer_title">Dimensione buffer riavvolgimento</string>
     <string name="sys_rewind_sub">Mantieni %1$d MB di cronologia riavvolgimento</string>
     <string name="sys_run_ahead">Run-Ahead (fotogrammi)</string>
+    <string name="sys_storm_compiler_mode">Modalità STORM COMPILER</string>
     <string name="tab_achievements">Obiettivi</string>
     <string name="tab_cheats">POKE / Trucchi</string>
     <string name="tab_overview">Panoramica</string>

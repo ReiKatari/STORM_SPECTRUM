@@ -17,7 +17,7 @@ namespace StormSpectrum.Core.Engine;
 /// <summary>
 /// Thread-safe emulation session driving storm_spectrum_core.dll with Stopwatch frame pacing,
 /// WinMM 48kHz stereo PCM audio output, XInput + physical/virtual keyboard input,
-/// Tape Deck + Disk Drive control, STORM-Compiler 0..3 + live JIT telemetry,
+/// Tape Deck + Disk Drive control, STORM COMPILER 0..3 + live JIT telemetry,
 /// 10 savestate slots with PNG thumbnails, rewind, and RetroAchievements runtime.
 /// </summary>
 public sealed class SpectrumEmulatorSession : IDisposable
@@ -53,7 +53,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
     private long _framePeriodTicks = (long)Math.Round(Stopwatch.Frequency / NominalPalFps);
     private double _measuredFps = NominalPalFps;
     private double _lastFrameMs = 19.97;
-    private string _activeEngineName = "FUSE";
+    private string _activeEngineName = "STORM CORE";
     private string _activeRomKey = string.Empty;
 
     private bool _hardcoreMode;
@@ -202,8 +202,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
             if (NativeCore.storm_spectrum_get_media_info(_ctx, &info) != 0)
             {
                 ActiveSystem = (StormSpectrumSystem)info.system;
-                string eng = info.GetEngineName();
-                if (!string.IsNullOrWhiteSpace(eng)) _activeEngineName = eng;
+                _activeEngineName = NormalizeEngineName(info.GetEngineName());
             }
             else
             {
@@ -785,5 +784,11 @@ public sealed class SpectrumEmulatorSession : IDisposable
                 _ctx = nint.Zero;
             }
         }
+    }
+
+    private static string NormalizeEngineName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "STORM CORE";
+        return raw.Contains("STORM", StringComparison.OrdinalIgnoreCase) ? raw.Trim() : "STORM CORE";
     }
 }

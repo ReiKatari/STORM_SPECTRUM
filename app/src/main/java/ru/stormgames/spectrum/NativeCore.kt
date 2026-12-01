@@ -29,7 +29,7 @@ data class CompilerStats(
         NativeCore.JIT_INTERPRETER -> "Interpreter"
         NativeCore.JIT_CACHED_BLOCK -> "Cached Block"
         NativeCore.JIT_THREADED_SUPER -> "Threaded Super"
-        else -> "STORM-Compiler"
+        else -> "STORM COMPILER"
     }
 }
 

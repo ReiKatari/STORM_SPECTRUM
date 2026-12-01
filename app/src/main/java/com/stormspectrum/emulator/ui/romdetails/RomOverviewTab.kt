@@ -728,6 +728,7 @@ private fun RomTechPassportCard(
                     RomInfoChip("CRC32", crcHex, Modifier.weight(1f))
                 }
 
+                PassportTextRow(stringResource(R.string.rom_info_engine_label), "STORM CORE · STORM COMPILER")
                 PassportTextRow(stringResource(R.string.rom_info_hardware_label), mediaKindLabel)
                 PassportTextRow(stringResource(R.string.rom_info_last_played_label), lastPlayed)
                 PassportTextRow(stringResource(R.string.info_filename), rom.fileName)

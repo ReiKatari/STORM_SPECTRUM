@@ -1,3 +1,64 @@
+# STORM SPECTRUM 1.2.0
+
+## Русский
+- **Единое ядро STORM CORE:** таблица цветов RGB565 LUT, нулевые аллокации кадров, сжатие перемотки XOR-RLE, быстрый апскейлер и быстрые сохранения с проверкой CRC32.
+- **Ускоренный STORM COMPILER (`x64` и `ARM64` JIT):** кэш блоков L1 `O(1)`, плоская арена IR-инструкций и ускорение JIT в `2.37x` со 100% побитовым паритетом с интерпретатором.
+- **Главный экран STORM DS и оптимизация библиотеки:** обновлённая стартовая компоновка, фильтры и сортировка игр, быстрое продолжение и удаление дублирующей кнопки вида из верхней панели.
+- **Дедупликация настроек и единая терминология (`11` языков):** убраны дубликаты профилей систем и скинов в настройках Android и Windows, а все упоминания унифицированы до `STORM CORE` и `STORM COMPILER`.
+
+## English
+- **Unified STORM CORE Engine:** RGB565 LUT color conversion, zero-allocation frame pipeline, XOR-RLE rewind compression, fast upscaler, and CRC32-verified savestates.
+- **Supercharged STORM COMPILER (`x64` & `ARM64` Native JIT):** `O(1)` L1 block cache, flat IR arena, and `2.37x` JIT speedup with 100% bit-exact parity against the cycle-accurate interpreter.
+- **STORM DS Home Screen & Cleaner Top Bar:** refreshed home layout, library sort chips, quick resume (`Continue`), and removal of the duplicate top-bar view toggle button.
+- **Deduplicated Settings & 11-Language Brand Parity:** consolidated per-system skin/profile rows and unified all `STORM CORE` and `STORM COMPILER` strings across all 11 languages on Android and Windows.
+
+## Deutsch
+- **Vereinheitlichter STORM CORE:** RGB565-LUT-Farbkonvertierung, Frame-Pipeline ohne Allokationen, XOR-RLE-Rücklaufkomprimierung, schneller Upscaler und CRC32-Speicherstände.
+- **Beschleunigter STORM COMPILER (`x64` & `ARM64` JIT):** `O(1)`-L1-Cache, flache IR-Arena und `2.37x` JIT-Geschwindigkeit bei 100% bitgenauer Parität.
+- **STORM DS-Startbildschirm & bereinigte Einstellungen:** doppelter Ansichts-Button in der oberen Leiste entfernt, Systemprofile/Skins dedupliziert und `STORM CORE` / `STORM COMPILER` in 11 Sprachen vereinheitlicht.
+
+## Français
+- **Cœur unifié STORM CORE :** table RGB565 LUT, pipeline vidéo sans allocation, compression de rembobinage XOR-RLE, mise à l'échelle rapide et sauvegardes vérifiées CRC32.
+- **STORM COMPILER accéléré (`x64` & `ARM64` JIT) :** cache L1 `O(1)`, arène IR plate et gain de vitesse JIT `2.37x` avec parité bit à bit à 100%.
+- **Écran d'accueil STORM DS et paramètres dédupliqués :** suppression du bouton de vue en double dans la barre supérieure, regroupement des profils système et harmonisation `STORM CORE` / `STORM COMPILER` sur 11 langues.
+
+## Español
+- **Núcleo unificado STORM CORE:** tabla de color RGB565 LUT, pipeline de fotogramas sin asignaciones, compresión de rebobinado XOR-RLE, escalador rápido y guardados verificados con CRC32.
+- **STORM COMPILER mejorado (`x64` y `ARM64` JIT):** caché L1 `O(1)`, arena IR plana y aceleración JIT de `2.37x` con paridad bit a bit del 100%.
+- **Pantalla inicial STORM DS y ajustes sin duplicados:** eliminado el botón de vista duplicado en la barra superior, consolidados los perfiles/carcasas por sistema y unificados `STORM CORE` y `STORM COMPILER` en 11 idiomas.
+
+## Italiano
+- **Core unificato STORM CORE:** tabella colori RGB565 LUT, pipeline frame zero-alloc, compressione riavvolgimento XOR-RLE, upscaler veloce e salvataggi con verifica CRC32.
+- **STORM COMPILER potenziato (`x64` e `ARM64` JIT):** cache L1 `O(1)`, arena IR piatta e accelerazione JIT `2.37x` con parità bit-a-bit al 100%.
+- **Schermata home STORM DS e impostazioni deduplicate:** rimosso il pulsante vista duplicato nella barra superiore, consolidati profili/skin per sistema e uniformati `STORM CORE` e `STORM COMPILER` in 11 lingue.
+
+## Português (Brasil)
+- **Núcleo unificado STORM CORE:** tabela RGB565 LUT, pipeline de quadros sem alocações, compressão de retrocesso XOR-RLE, upscaler rápido e savestates com CRC32.
+- **STORM COMPILER turbinado (`x64` e `ARM64` JIT):** cache L1 `O(1)`, arena IR plana e ganho de `2.37x` no JIT com paridade bit a bit de 100%.
+- **Tela inicial STORM DS e configurações sem duplicatas:** remoção do botão de visualização duplicado na barra superior, perfis/skins por sistema unificados e padronização de `STORM CORE` e `STORM COMPILER` em 11 idiomas.
+
+## 日本語
+- **統合コア STORM CORE:** RGB565 LUT カラー変換、ゼロアロケーションフレーム処理、XOR-RLE 巻き戻し圧縮、高速アップスケーラー、CRC32 検証付きステートセーブを実装。
+- **高速化 STORM COMPILER (`x64` / `ARM64` JIT):** `O(1)` L1 ブロックキャッシュとフラット IR アリーナにより、100% ビット完全一致のまま JIT 速度を `2.37x` 高速化。
+- **STORM DS ホーム画面と設定の重複解消:** 上部バーの重複表示切替ボタンを削除し、機種別スキン設定を統合、全 11 言語で `STORM CORE` と `STORM COMPILER` 表記を統一しました。
+
+## 简体中文
+- **统一高效核心 STORM CORE:** 集成 RGB565 色彩查找表、零分配帧管线、XOR-RLE 倒带压缩、快速画面放大与 CRC32 校验即时存档。
+- **性能跃升的 STORM COMPILER (`x64` / `ARM64` 原生 JIT):** `O(1)` L1 块缓存与扁平 IR 内存池，在 100% 逐比特精确一致下实现 `2.37x` JIT 加速。
+- **STORM DS 主界面与设置去重:** 移除顶部栏重复的视图切换按钮，整合按主机区分的外观/配置项，并在全部 11 种语言中统一 `STORM CORE` 与 `STORM COMPILER` 品牌标识。
+
+## 한국어
+- **통합 코어 STORM CORE:** RGB565 LUT 색상 변환, 무할당 프레임 파이프라인, XOR-RLE 되감기 압축, 고속 업스케일러 및 CRC32 검증 세이브스테이트를 적용했습니다.
+- **초고속 STORM COMPILER (`x64` / `ARM64` JIT):** `O(1)` L1 블록 캐시와 플랫 IR 아레나를 통해 100% 비트 단위 일치성을 유지하며 JIT 속도를 `2.37x` 향상했습니다.
+- **STORM DS 홈 화면 및 설정 중복 제거:** 상단 바의 중복 보기 전환 버튼을 제거하고 시스템별 스킨 설정을 통합했으며, 11개 언어 전체에서 `STORM CORE` 및 `STORM COMPILER` 표기를 통일했습니다.
+
+## हिन्दी
+- **एकीकृत STORM CORE इंजन:** RGB565 LUT रंग रूपांतरण, शून्य-आवंटन फ़्रेम पाइपलाइन, XOR-RLE रिवाइंड संपीड़न, तेज़ अपस्केलर और CRC32-सत्यापित सेवस्टेट।
+- **उन्नत STORM COMPILER (`x64` और `ARM64` JIT):** `O(1)` L1 ब्लॉक कैश और फ़्लैट IR एरिना के साथ 100% बिट-सटीक समानता पर `2.37x` JIT गति।
+- **STORM DS होम स्क्रीन और डुप्लिकेट-मुक्त सेटिंग्स:** शीर्ष बार से डुप्लिकेट दृश्य बटन हटाया गया, प्रति-सिस्टम स्किन/प्रोफ़ाइल एकीकृत किए गए, और सभी 11 भाषाओं में `STORM CORE` तथा `STORM COMPILER` मानकीकृत किए गए।
+
+---
+
 # STORM SPECTRUM 1.1.0
 
 ## Русский

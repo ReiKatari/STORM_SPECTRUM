@@ -14,7 +14,7 @@ using StormSpectrum.UI.Common;
 namespace StormSpectrum.UI.Views.Emulation;
 
 /// <summary>
-/// Animated 3D neon STORM SPECTRUM boot splash overlay for all 10 hardware systems and 5 engines.
+/// Animated 3D neon STORM SPECTRUM boot splash overlay for all 10 hardware systems and STORM CORE.
 /// </summary>
 public class Console3DBootView : Border
 {
@@ -89,7 +89,7 @@ public class Console3DBootView : Border
 
         _subText = new TextBlock
         {
-            Text = "STORM-Compiler x64 JIT Ready - Click to skip",
+            Text = "STORM COMPILER x64 JIT Ready - Click to skip",
             FontSize = 11.5,
             Foreground = new SolidColorBrush(Color.Parse("#94A3B8")),
             HorizontalAlignment = HorizontalAlignment.Center
@@ -109,7 +109,10 @@ public class Console3DBootView : Border
         _glowCard.BoxShadow = new BoxShadows(new BoxShadow { OffsetX = 0, OffsetY = 0, Blur = 36, Color = Color.FromArgb(140, c.R, c.G, c.B) });
         _platformText.Foreground = new SolidColorBrush(c);
         _platformText.Text = SpectrumSystems.GetDisplayName(system).ToUpperInvariant();
-        _subText.Text = $"{engineName} | STORM-Compiler Ready (Click to skip)";
+        string displayEngine = string.IsNullOrWhiteSpace(engineName) || !engineName.Contains("STORM", StringComparison.OrdinalIgnoreCase)
+            ? "STORM CORE"
+            : engineName.Trim();
+        _subText.Text = $"{displayEngine} | STORM COMPILER Ready (Click to skip)";
         _bar.Foreground = new SolidColorBrush(c);
 
         _progress = 0;

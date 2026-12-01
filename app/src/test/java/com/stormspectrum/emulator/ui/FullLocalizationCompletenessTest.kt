@@ -180,7 +180,7 @@ class FullLocalizationCompletenessTest {
         forbiddenDashes.forEach { ch ->
             assertFalse("Forbidden dash in SpectrumLocalization.cs", locTxt.contains(ch))
         }
-        assertTrue("SpectrumLocalization.cs AppVersion must be 1.1.0", locTxt.contains("AppVersion = \"1.1.0\""))
+        assertTrue("SpectrumLocalization.cs AppVersion must be 1.2.0", locTxt.contains("AppVersion = \"1.2.0\""))
 
         val langStart = Regex("^\\s*\\[\"([a-zA-Z-]+)\"\\]\\s*=\\s*new")
         val langEnd = Regex("^\\s*\\},?\\s*$")
@@ -275,5 +275,96 @@ class FullLocalizationCompletenessTest {
         val distinctCounts = counts.values.toSet()
         assertEquals("Installer L10n arrays must all have identical size: $counts", 1, distinctCounts.size)
         assertTrue("Installer should have >= 39 localized entries per language", distinctCounts.first() >= 39)
+    }
+
+    @Test
+    fun allStringFormatCallSitesProvideEnoughArguments() {
+        val root = resolveRepoRoot()
+        val resDir = File(root, "app/src/main/res")
+        val enMap = parseStringsXml(File(resDir, "values/strings.xml"))
+        val fmtRegex = Regex("""%(?:(\d+)\$)?[-#+ 0,(]*\d*(?:\.\d+)?[bBhHsScCdoxXeEfgGaAtT]""")
+
+        fun requiredArgs(template: String): Int {
+            val cleaned = template.replace("%%", "")
+            var maxPos = 0
+            var seq = 0
+            fmtRegex.findAll(cleaned).forEach { m ->
+                val explicit = m.groupValues[1].toIntOrNull()
+                if (explicit != null) {
+                    if (explicit > maxPos) maxPos = explicit
+                } else {
+                    seq++
+                    if (seq > maxPos) maxPos = seq
+                }
+            }
+            return maxPos
+        }
+
+        // Cross-check all 11 locale XMLs match English placeholder counts
+        expectedAndroidDirs.forEach { dirName ->
+            val map = parseStringsXml(File(resDir, "$dirName/strings.xml"))
+            map.forEach { (key, value) ->
+                val enReq = requiredArgs(enMap[key] ?: "")
+                val locReq = requiredArgs(value)
+                assertEquals("Format placeholder count mismatch in $dirName[$key]", enReq, locReq)
+            }
+        }
+
+        val callStartRegex = Regex("""\b(?:stringResource|getString|appString)\s*\(\s*R\.string\.([A-Za-z0-9_]+)""")
+        val failures = mutableListOf<String>()
+
+        File(root, "app/src/main/java").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val code = file.readText(Charsets.UTF_8)
+                callStartRegex.findAll(code).forEach { match ->
+                    val key = match.groupValues[1]
+                    val template = enMap[key]
+                    if (template == null) {
+                        failures += "${file.name}: missing R.string.$key"
+                        return@forEach
+                    }
+                    val openParen = code.indexOf('(', match.range.first)
+                    var depth = 0
+                    var argCommas = 0
+                    var i = openParen
+                    var endParen = openParen
+                    var inStr = false
+                    var esc = false
+                    while (i < code.length) {
+                        val ch = code[i]
+                        if (inStr) {
+                            if (esc) esc = false
+                            else if (ch == '\\') esc = true
+                            else if (ch == '"') inStr = false
+                        } else {
+                            when (ch) {
+                                '"' -> inStr = true
+                                '(' -> depth++
+                                ')' -> {
+                                    depth--
+                                    if (depth == 0) {
+                                        endParen = i
+                                        break
+                                    }
+                                }
+                                ',' -> if (depth == 1) argCommas++
+                            }
+                        }
+                        i++
+                    }
+                    val snippet = code.substring(match.range.first, (endParen + 1).coerceAtMost(code.length))
+                    if (snippet.contains("*formatArgs") || snippet.contains("*args")) {
+                        return@forEach
+                    }
+                    val req = requiredArgs(template)
+                    if (argCommas < req) {
+                        val lineNo = code.take(match.range.first).count { it == '\n' } + 1
+                        failures += "${file.name}:$lineNo key=$key requires $req args ($template) but passed $argCommas"
+                    }
+                }
+            }
+
+        assertTrue("Format specifier argument mismatches detected:\n${failures.joinToString("\n")}", failures.isEmpty())
     }
 }

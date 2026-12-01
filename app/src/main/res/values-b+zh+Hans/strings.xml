@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Sinclair ZX Spectrum、Next、Pentagon、Scorpion、ATM Turbo、ZX80、ZX81、QL、SAM Coupe 与 Jupiter Ace 模拟器</string>
     <string name="about_third_party_licenses">开源核心与许可证</string>
-    <string name="about_third_party_licenses_sub">Fuse、libspectrum、EightyOne、SimCoupe、sQLux、rcheevos、librashader、Oboe 及其他开源许可证</string>
+    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux)、STORM COMPILER、rcheevos、librashader、Oboe 及开源许可证</string>
     <string name="about_version_title">版本</string>
     <string name="accent_amber">赛博金</string>
     <string name="accent_blue">深邃蓝宝石</string>
@@ -122,6 +122,7 @@
     <string name="ctrl_gamepad">手柄控制</string>
     <string name="ctrl_gamepad_sub">配置蓝牙 / USB 手柄按键</string>
     <string name="ctrl_overlay_fmt">%s 按键与遮罩</string>
+    <string name="ctrl_per_system_profile">按主机区分配置文件：外观与按键布局</string>
     <string name="ctrl_screen_fmt">%s 屏幕尺寸与位置</string>
     <string name="ctrl_skin_fmt">%s 3D 机身外壳</string>
     <string name="ctx_patch">应用补丁 (IPS / UPS / BPS)</string>
@@ -177,6 +178,7 @@
     <string name="err_zip_no_rom">ZIP 压缩包中没有有效的 Spectrum/QL/SAM/Ace 媒体文件</string>
     <string name="export_backup">备份设置</string>
     <string name="export_backup_sub">将配置、机身和按键皮肤导出为 JSON</string>
+    <string name="feature_quick_resume_continue">继续</string>
     <string name="feature_quick_resume_from_save">快速存档 · %1$s</string>
     <string name="feature_quick_resume_from_save_ready">从快速存档继续</string>
     <string name="feature_quick_resume_last_played">上次游玩 · %1$s</string>
@@ -220,7 +222,7 @@
     <string name="input_waiting_sub">按下手柄按钮或键盘按键（返回键取消）</string>
     <string name="jit_bytecode">IR 字节码</string>
     <string name="jit_interpreter">解释器</string>
-    <string name="jit_storm_compiler">STORM-Compiler</string>
+    <string name="jit_storm_compiler">STORM COMPILER</string>
     <string name="jit_storm_turbo">STORM 极速模式</string>
     <string name="kbd_toggle_compact">精简 / 完整</string>
     <string name="lang_de">Deutsch</string>
@@ -238,7 +240,7 @@
     <string name="language_section">应用语言</string>
     <string name="layout_editor_title">布局编辑器 - %1$s</string>
     <string name="library_continue_playing">继续游玩</string>
-    <string name="library_count_fmt">%1$d / %2$d 款游戏</string>
+    <string name="library_count_fmt">%d 款游戏</string>
     <string name="library_filter_ra">RA</string>
     <string name="library_filter_unplayed">未游玩</string>
     <string name="library_sort_most_played_chip">最常玩</string>
@@ -260,7 +262,7 @@
     <string name="opt_balanced">均衡模式</string>
     <string name="opt_boot_splash">3D 硬件启动画面</string>
     <string name="opt_border_mode">屏幕边框</string>
-    <string name="opt_compiler_mode">STORM-Compiler 引擎</string>
+    <string name="opt_compiler_mode">STORM COMPILER 引擎</string>
     <string name="opt_cpu_turbo">CPU 频率 / 加速</string>
     <string name="opt_device_info_fmt">硬件: %1$s | 内存: %2$d MB | 推荐: %3$s</string>
     <string name="opt_joystick_type">摇杆接口</string>
@@ -471,6 +473,7 @@
     <string name="rom_action_import_save_file">导入存档文件</string>
     <string name="rom_action_send_save_file">分享存档文件</string>
     <string name="rom_action_unfavorite">从收藏移除</string>
+    <string name="rom_all_games">全部游戏</string>
     <string name="rom_browser_search_results">搜索结果</string>
     <string name="rom_cheats_add">添加作弊码</string>
     <string name="rom_cheats_code_label">作弊代码 (GameShark / Action Replay / GameGenie)</string>
@@ -518,6 +521,7 @@
     <string name="rom_folders_empty">尚未添加 ROM 文件夹。点击下方按钮添加。</string>
     <string name="rom_folders_section">ROM 文件夹</string>
     <string name="rom_import_save">导入 .SAV</string>
+    <string name="rom_info_engine_label">模拟引擎</string>
     <string name="rom_info_format">格式</string>
     <string name="rom_info_hardware_label">媒体硬件</string>
     <string name="rom_info_last_played_label">上次游玩</string>
@@ -607,7 +611,7 @@
     <string name="settings_sub_library">ROM 文件夹、游戏封面与平台角标</string>
     <string name="settings_sub_ra">账号、Hardcore 模式与离线同步</string>
     <string name="settings_sub_save_files">自动存档、自动读取与快照/磁盘存储</string>
-    <string name="settings_sub_system">STORM-Compiler、BIOS、机型、磁带与性能</string>
+    <string name="settings_sub_system">STORM COMPILER、BIOS、机型、磁带与性能</string>
     <string name="settings_sub_video">Vulkan、着色器、AMD FSR 与 3D 景深</string>
     <string name="settings_title">设置</string>
     <string name="sgw_badge_rus">译本</string>
@@ -733,12 +737,16 @@
     <string name="stats_total_playtime">总游玩时间</string>
     <string name="storage_root_section">存储目录</string>
     <string name="submodel_auto">自动</string>
+    <string name="sys_cat_core_performance">STORM CORE 与性能</string>
+    <string name="sys_cat_hardware">硬件机型</string>
+    <string name="sys_cat_rewind_tape">倒带与磁带机</string>
     <string name="sys_cat_tape">性能、磁带与倒带</string>
     <string name="sys_ff_speed">快进速度</string>
     <string name="sys_frame_skip">跳帧</string>
     <string name="sys_rewind_buffer_title">倒带缓冲区大小</string>
     <string name="sys_rewind_sub">保留 %1$d MB 的倒带历史记录</string>
     <string name="sys_run_ahead">输入预判 (Run-Ahead)</string>
+    <string name="sys_storm_compiler_mode">STORM COMPILER 模式</string>
     <string name="tab_achievements">成就</string>
     <string name="tab_cheats">POKE / 金手指</string>
     <string name="tab_overview">概览</string>

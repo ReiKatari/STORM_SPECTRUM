@@ -493,12 +493,13 @@ fun PauseMenuOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                         ) {
+                            val cleanModeLabel = compilerStats.modeLabel().replace("STORM-Compiler", "STORM COMPILER")
                             TelemetryPill(
-                                text = "${system.label} • ${system.findSubmodel(submodel).label}",
+                                text = "STORM CORE • ${system.label} • ${system.findSubmodel(submodel).label}",
                                 color = colors.green,
                             )
                             TelemetryPill(
-                                text = "${compilerStats.modeLabel()} • ${"%.1f".format(Locale.US, compilerStats.estimatedMhz)}MHz",
+                                text = "$cleanModeLabel • ${"%.1f".format(Locale.US, compilerStats.estimatedMhz)}MHz",
                                 color = colors.text2,
                             )
                             TelemetryPill(
@@ -777,7 +778,6 @@ fun PauseMenuOverlay(
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 StormDsPreferenceCard(
                     title = stringResource(R.string.pause_reset_soft),
-                    icon = Icons.Filled.RestartAlt,
                     horizontalPadding = 0.dp,
                     onClick = {
                         onReset(false)
@@ -788,8 +788,6 @@ fun PauseMenuOverlay(
                 StormDsPreferenceCard(
                     title = stringResource(R.string.pause_reset),
                     summary = rom.formattedTitle(coreCfg.romDisplayNameMode == 1),
-                    icon = Icons.Filled.RestartAlt,
-                    iconTint = colors.red,
                     horizontalPadding = 0.dp,
                     onClick = {
                         onReset(true)
@@ -957,14 +955,11 @@ private fun PauseCustomizerDialog(
                     title = tile.label,
                     checked = visible,
                     onCheckedChange = { onToggleTile(tile.key, it) },
-                    icon = tile.icon,
                 )
             }
             Spacer(Modifier.height(4.dp))
             StormDsPreferenceCard(
                 title = stringResource(R.string.reset),
-                icon = Icons.Filled.RestartAlt,
-                iconTint = watermelon.red,
                 onClick = onResetDefaults,
             )
         }
@@ -1351,7 +1346,6 @@ private fun VideoSettingsDialog(
             StormDsPreferenceCard(
                 title = stringResource(R.string.vid_depth3d_mode_title),
                 summary = curDepthLabel,
-                icon = Icons.Filled.ViewInAr,
                 horizontalPadding = 0.dp,
                 onClick = { showDepth3dModeChoice = true },
             )
@@ -1509,7 +1503,6 @@ private fun AudioMixerDialog(
                     SpectrumPrefs.updateCoreConfig { it.copy(audioMuted = !enabled) }
                     onConfigApplied()
                 },
-                icon = Icons.Filled.VolumeUp,
                 horizontalPadding = 0.dp,
             )
 
@@ -1545,7 +1538,6 @@ private fun AudioMixerDialog(
                     SpectrumPrefs.updateCoreConfig { it.copy(ayEnabled = v) }
                     onConfigApplied()
                 },
-                icon = Icons.Filled.GraphicEq,
                 horizontalPadding = 0.dp,
             )
             StormDsSwitchPreferenceCard(
@@ -1671,7 +1663,6 @@ private fun CheatsDialog(
             StormDsPreferenceCard(
                 title = stringResource(R.string.pause_ram_finder),
                 summary = "POKE Cheat Generator",
-                icon = Icons.Filled.Memory,
                 enabled = !raHardcoreActive,
                 horizontalPadding = 0.dp,
                 onClick = onOpenRamFinder,
@@ -1795,7 +1786,7 @@ private fun CoreEngineDialog(
     StormDsDialogScaffold(
         onDismiss = onDismiss,
         title = stringResource(R.string.pause_core),
-        subtitle = "${activeSystem.label} • ${activeSystem.findSubmodel(activeSubmodel).label}",
+        subtitle = "STORM CORE • ${activeSystem.label} • ${activeSystem.findSubmodel(activeSubmodel).label}",
         icon = Icons.Filled.Memory,
         maxWidth = 780.dp,
         maxHeightFraction = 0.85f,
@@ -1807,7 +1798,7 @@ private fun CoreEngineDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Live STORM-Compiler Telemetry Readout
+            // Live STORM COMPILER Telemetry Readout
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1816,21 +1807,22 @@ private fun CoreEngineDialog(
                     .border(1.dp, colors.line, RoundedCornerShape(12.dp))
                     .padding(12.dp),
             ) {
+                val cleanModeLabel = compilerStats.modeLabel().replace("STORM-Compiler", "STORM COMPILER")
                 Text(
-                    text = "JIT: ${compilerStats.modeLabel()} | Native=${compilerStats.nativeJitActive} | Blocks=${compilerStats.compiledBlocks} | Hits=${compilerStats.cacheHits} | ${"%.2f".format(Locale.US, compilerStats.estimatedMhz)} MHz",
+                    text = "STORM CORE | $cleanModeLabel | Native=${compilerStats.nativeJitActive} | Blocks=${compilerStats.compiledBlocks} | Hits=${compilerStats.cacheHits} | ${"%.2f".format(Locale.US, compilerStats.estimatedMhz)} MHz",
                     color = colors.green,
                     fontFamily = WatermelonMono,
                     fontSize = 11.sp,
                 )
             }
 
-            StormDsPreferenceCategory(title = "STORM-Compiler Mode")
+            StormDsPreferenceCategory(title = stringResource(R.string.sys_storm_compiler_mode))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(
                     NativeCore.JIT_INTERPRETER to "Interp",
                     NativeCore.JIT_CACHED_BLOCK to "Cached",
                     NativeCore.JIT_THREADED_SUPER to "Threaded",
-                    NativeCore.JIT_STORM_COMPILER to "STORM JIT",
+                    NativeCore.JIT_STORM_COMPILER to "STORM COMPILER",
                 ).forEach { (mode, label) ->
                     val sel = cfg.jitMode == mode
                     Box(

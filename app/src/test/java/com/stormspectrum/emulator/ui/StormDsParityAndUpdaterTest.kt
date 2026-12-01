@@ -60,16 +60,16 @@ class StormDsParityAndUpdaterTest {
     @Test
     fun stormUpdateMirrorSanitizesUrlsCorrectly() {
         assertEquals(
-            "https://stormgamesworld.ru/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.1.0.apk",
-            StormUpdateMirrorClient.sanitizeSgwUrl("/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.1.0.apk"),
+            "https://stormgamesworld.ru/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.2.0.apk",
+            StormUpdateMirrorClient.sanitizeSgwUrl("/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.2.0.apk"),
         )
         assertEquals(
-            "https://stormgamesworld.ru/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.1.0.apk",
-            StormUpdateMirrorClient.sanitizeSgwUrl("https://0.0.0.0:4000/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.1.0.apk"),
+            "https://stormgamesworld.ru/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.2.0.apk",
+            StormUpdateMirrorClient.sanitizeSgwUrl("https://0.0.0.0:4000/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.2.0.apk"),
         )
         assertEquals(
-            "https://stormgamesworld.ru/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.1.0.apk",
-            StormUpdateMirrorClient.sanitizeSgwUrl("http://0.0.0.0:4000/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.1.0.apk"),
+            "https://stormgamesworld.ru/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.2.0.apk",
+            StormUpdateMirrorClient.sanitizeSgwUrl("http://0.0.0.0:4000/uploads/programs/storm_spectrum/STORM_SPECTRUM_1.2.0.apk"),
         )
         assertEquals(
             "https://stormgamesworld.ru/api/programs/releases?repo=STORM_SPECTRUM",
@@ -134,7 +134,7 @@ class StormDsParityAndUpdaterTest {
             "ActionCancel",
             "UpdateOkBtn",
             "SetDepth3d",
-            "STORM-Compiler, система и BIOS",
+            "STORM COMPILER, система и BIOS",
             "Видео, палитры и шейдеры",
             "Звук, AY-3-8912 и Covox",
             "Клавиатура, джойстик и управление",
@@ -322,7 +322,7 @@ class StormDsParityAndUpdaterTest {
         val spectrumLoc = File(repoRoot, "windows/src/StormSpectrum.Core/Localization/SpectrumLocalization.cs")
             .readText(Charsets.UTF_8)
         listOf(
-            "STORM-Compiler, система и BIOS",
+            "STORM COMPILER, система и BIOS",
             "Видео, палитры и шейдеры",
             "Звук, AY-3-8912 и Covox",
             "Клавиатура, джойстик и управление",
@@ -337,5 +337,149 @@ class StormDsParityAndUpdaterTest {
         ).forEach { expected ->
             assertTrue("Missing Windows SpectrumLoc RU label '$expected'", spectrumLoc.contains(expected))
         }
+    }
+
+    @Test
+    fun stormCoreAndCompilerBrandParityAndUiDeduplication120() {
+        val repoRoot = resolveRepoRoot()
+
+        // 1. WatermelonLibraryHeader must NOT contain duplicate view toggle; LibrarySectionHeader MUST retain it
+        val browserSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/RomBrowserScreen.kt")
+            .readText(Charsets.UTF_8)
+        val hdrStart = browserSrc.indexOf("fun WatermelonLibraryHeader(")
+        val hdrEnd = browserSrc.indexOf("private fun WatermelonChip(", startIndex = hdrStart)
+        assertTrue("WatermelonLibraryHeader bounds missing", hdrStart >= 0 && hdrEnd > hdrStart)
+        val hdrBody = browserSrc.substring(hdrStart, hdrEnd)
+        assertFalse("WatermelonLibraryHeader must not contain ViewList", hdrBody.contains("Icons.Filled.ViewList"))
+        assertFalse("WatermelonLibraryHeader must not contain GridView", hdrBody.contains("Icons.Filled.GridView"))
+        assertFalse("WatermelonLibraryHeader must not contain onToggleViewMode", hdrBody.contains("onToggleViewMode"))
+
+        val secStart = browserSrc.indexOf("fun LibrarySectionHeader(")
+        val secEnd = browserSrc.indexOf("@Composable\nprivate", startIndex = secStart)
+        assertTrue("LibrarySectionHeader bounds missing", secStart >= 0 && secEnd > secStart)
+        val secBody = browserSrc.substring(secStart, secEnd)
+        assertTrue("LibrarySectionHeader must retain onToggleViewMode", secBody.contains("onToggleViewMode"))
+        assertTrue("LibrarySectionHeader must retain Icons.Filled.ViewList", secBody.contains("Icons.Filled.ViewList"))
+        assertTrue("LibrarySectionHeader must retain Icons.Filled.GridView", secBody.contains("Icons.Filled.GridView"))
+
+        // 2. All 11 Android strings.xml and SpectrumLocalization.cs must use STORM COMPILER (0 legacy variants)
+        val legacyCompilerRegex = Regex("""STORM[- ]Compiler|STORM-COMPILER""")
+        val resRoot = File(repoRoot, "app/src/main/res")
+        val valueDirs = resRoot.listFiles { f -> f.isDirectory && f.name.startsWith("values") } ?: emptyArray()
+        assertEquals(11, valueDirs.size)
+        valueDirs.forEach { dir ->
+            val xml = File(dir, "strings.xml").readText(Charsets.UTF_8)
+            assertTrue("${dir.name}/strings.xml must contain STORM COMPILER", xml.contains("STORM COMPILER"))
+            assertFalse("Legacy STORM-Compiler found in ${dir.name}/strings.xml", legacyCompilerRegex.containsMatchIn(xml))
+            assertFalse("5 Engines found in ${dir.name}/strings.xml", xml.contains("5 Engines", ignoreCase = true))
+            assertFalse("FUSE Soviet Clone found in ${dir.name}/strings.xml", xml.contains("FUSE Soviet Clone", ignoreCase = true))
+        }
+
+        val spectrumLoc = File(repoRoot, "windows/src/StormSpectrum.Core/Localization/SpectrumLocalization.cs")
+            .readText(Charsets.UTF_8)
+        assertTrue("SpectrumLocalization.cs must contain STORM COMPILER", spectrumLoc.contains("STORM COMPILER"))
+        assertFalse("Legacy STORM-Compiler found in SpectrumLocalization.cs", legacyCompilerRegex.containsMatchIn(spectrumLoc))
+        assertFalse("5 Engines found in SpectrumLocalization.cs", spectrumLoc.contains("5 Engines", ignoreCase = true))
+        assertFalse("FUSE Soviet Clone found in SpectrumLocalization.cs", spectrumLoc.contains("FUSE Soviet Clone", ignoreCase = true))
+
+        // 3. All 5 core/src/engines/*.cpp adapters report "STORM CORE", and UI avoids "FUSE Soviet Clone" / "5 Engines"
+        val enginesDir = File(repoRoot, "core/src/engines")
+        val engineFiles = listOf(
+            "engine_eo.cpp",
+            "engine_fuse.cpp",
+            "engine_next_atm.cpp",
+            "engine_simcoupe.cpp",
+            "engine_sqlux.cpp",
+        )
+        val engineNameRegex = Regex("""engine_name\([^)]*\)[^{]*\{[^}]*return\s+"STORM CORE";""")
+        engineFiles.forEach { name ->
+            val cpp = File(enginesDir, name).readText(Charsets.UTF_8)
+            assertTrue("$name must return \"STORM CORE\" from engine_name()", engineNameRegex.containsMatchIn(cpp))
+        }
+        listOf(
+            File(repoRoot, "app/src/main/java"),
+            File(repoRoot, "windows/src"),
+        ).forEach { srcRoot ->
+            srcRoot.walkTopDown()
+                .filter {
+                    it.isFile && (it.extension == "kt" || it.extension == "cs") &&
+                        !it.invariantSeparatorsPath.contains("/bin/") &&
+                        !it.invariantSeparatorsPath.contains("/obj/")
+                }
+                .forEach { f ->
+                    val txt = f.readText(Charsets.UTF_8)
+                    assertFalse("FUSE Soviet Clone found in ${f.name}", txt.contains("FUSE Soviet Clone", ignoreCase = true))
+                    assertFalse("5 Engines found in ${f.name}", txt.contains("5 Engines", ignoreCase = true))
+                }
+        }
+
+        // 4. SettingsActivity.kt deduplication checks
+        val settingsSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/settings/SettingsActivity.kt")
+            .readText(Charsets.UTF_8)
+        val controlsStart = settingsSrc.indexOf("SettingsPage.CONTROLS -> {")
+        val controlsEnd = settingsSrc.indexOf("SettingsPage.GAMEPAD -> {", startIndex = controlsStart)
+        assertTrue("SettingsPage.CONTROLS bounds missing", controlsStart >= 0 && controlsEnd > controlsStart)
+        val controlsBody = settingsSrc.substring(controlsStart, controlsEnd)
+        assertFalse("SettingsPage.CONTROLS must not loop SpectrumSystem.entries.forEach", controlsBody.contains("SpectrumSystem.entries.forEach"))
+        assertTrue("SettingsPage.CONTROLS must contain opt_joystick_type", controlsBody.contains("R.string.opt_joystick_type"))
+
+        val videoStart = settingsSrc.indexOf("private fun SettingsVideoPageContent(")
+        val videoEnd = settingsSrc.indexOf("private fun SettingsSystemVideoDialogs(", startIndex = videoStart)
+        assertTrue("SettingsVideoPageContent bounds missing", videoStart >= 0 && videoEnd > videoStart)
+        val videoBody = settingsSrc.substring(videoStart, videoEnd)
+        assertFalse("SettingsVideoPageContent must not duplicate skin_title", videoBody.contains("skin_title"))
+    }
+
+    @Test
+    fun updateReleaseNotesSystemLocaleAndSettingsSubpagesMatchStormDs() {
+        val repoRoot = resolveRepoRoot()
+
+        // 1. Update dialog uses clean UpdateDialogCardShell without nested Surface elevation wrappers
+        val updateSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/update/StormUpdateDialogs.kt")
+            .readText(Charsets.UTF_8)
+        assertFalse("StormUpdateDialogs.kt must not use nested Surface(...) wrappers", updateSrc.contains("Surface("))
+
+        // 2. selectLocalizedReleaseNotes picks the active system locale section cleanly from RELEASE_NOTES.md
+        val fullNotes = File(repoRoot, "RELEASE_NOTES.md").readText(Charsets.UTF_8)
+        val start120 = fullNotes.indexOf("# STORM SPECTRUM 1.2.0")
+        val nextVer = fullNotes.indexOf("\n# STORM SPECTRUM 1.1.0", startIndex = start120.coerceAtLeast(0))
+        assertTrue("Missing 1.2.0 section in RELEASE_NOTES.md", start120 >= 0 && nextVer > start120)
+        val notes120 = fullNotes.substring(start120, nextVer).trim()
+
+        val ruPicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(notes120, java.util.Locale.forLanguageTag("ru-RU"))
+        assertTrue("Russian release notes missing RU text", ruPicked.contains("Единое ядро STORM CORE"))
+        assertFalse("Russian release notes must not leak English section", ruPicked.contains("Unified STORM CORE Engine"))
+
+        val enPicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(notes120, java.util.Locale.ENGLISH)
+        assertTrue("English release notes missing EN text", enPicked.contains("Unified STORM CORE Engine"))
+        assertFalse("English release notes must not leak Russian section", enPicked.contains("Единое ядро STORM CORE"))
+
+        val dePicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(notes120, java.util.Locale.GERMAN)
+        assertTrue("German release notes missing DE text", dePicked.contains("Vereinheitlichter STORM CORE"))
+
+        // 3. RetroAchievementsSettingsContent & Settings sub-pages follow STORM DS iconSpaceReserved=false
+        val raSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/ra/RetroAchievementsUi.kt")
+            .readText(Charsets.UTF_8)
+        val raSetStart = raSrc.indexOf("fun RetroAchievementsSettingsContent(")
+        val raSetEnd = raSrc.indexOf("if (showLoginModal) {", startIndex = raSetStart)
+        assertTrue("RetroAchievementsSettingsContent bounds missing", raSetStart >= 0 && raSetEnd > raSetStart)
+        val raSetBody = raSrc.substring(raSetStart, raSetEnd)
+        assertFalse(
+            "RetroAchievementsSettingsContent must not add an extra RetroAchievements category header",
+            raSetBody.contains("StormDsPreferenceCategory(title = \"RetroAchievements\")"),
+        )
+        assertFalse(
+            "RetroAchievementsSettingsContent rows must not have leading Icons (STORM DS iconSpaceReserved=false)",
+            Regex("""\bicon\s*=\s*Icons\.""").containsMatchIn(raSetBody),
+        )
+
+        val settingsSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/settings/SettingsActivity.kt")
+            .readText(Charsets.UTF_8)
+        val subPagesStart = settingsSrc.indexOf("SettingsPage.SYSTEM -> {")
+        assertTrue("Settings sub-pages marker missing", subPagesStart > 0)
+        val cardCallRegex = Regex("""StormDs(?:Switch|SeekBar)?PreferenceCard\([^)]*\)""", RegexOption.DOT_MATCHES_ALL)
+        val subPageCardWithIcon = cardCallRegex.findAll(settingsSrc.substring(subPagesStart))
+            .firstOrNull { Regex("""\bicon\s*=""").containsMatchIn(it.value) }
+        assertTrue("Settings sub-pages must not pass icon= on cards: ${subPageCardWithIcon?.value}", subPageCardWithIcon == null)
     }
 }

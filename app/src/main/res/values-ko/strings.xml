@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe 및 Jupiter Ace 에뮬레이터</string>
     <string name="about_third_party_licenses">오픈소스 코어 및 라이선스</string>
-    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe 및 오픈소스 라이선스</string>
+    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe 및 라이선스</string>
     <string name="about_version_title">버전</string>
     <string name="accent_amber">앰버 골드</string>
     <string name="accent_blue">딥 사파이어</string>
@@ -122,6 +122,7 @@
     <string name="ctrl_gamepad">게임패드 제어</string>
     <string name="ctrl_gamepad_sub">Bluetooth / USB 컨트롤러 버튼 설정</string>
     <string name="ctrl_overlay_fmt">%s 오버레이 및 버튼</string>
+    <string name="ctrl_per_system_profile">시스템별 프로필: 스킨 및 오버레이</string>
     <string name="ctrl_screen_fmt">%s 화면 크기 및 위치</string>
     <string name="ctrl_skin_fmt">%s 3D 콘솔 스킨</string>
     <string name="ctx_patch">소프트 패치 적용 (IPS / UPS / BPS)</string>
@@ -177,6 +178,7 @@
     <string name="err_zip_no_rom">ZIP 아카이브에 유효한 Spectrum/QL/SAM/Ace 미디어 파일이 없습니다</string>
     <string name="export_backup">설정 백업</string>
     <string name="export_backup_sub">프로필, 스킨, 오버레이를 JSON으로 저장</string>
+    <string name="feature_quick_resume_continue">계속하기</string>
     <string name="feature_quick_resume_from_save">빠른 저장 · %1$s</string>
     <string name="feature_quick_resume_from_save_ready">빠른 저장에서 이어하기</string>
     <string name="feature_quick_resume_last_played">마지막 플레이 · %1$s</string>
@@ -220,7 +222,7 @@
     <string name="input_waiting_sub">게임패드 버튼 또는 키를 누르세요 (뒤로 취소)</string>
     <string name="jit_bytecode">IR 바이트코드</string>
     <string name="jit_interpreter">인터프리터</string>
-    <string name="jit_storm_compiler">STORM-Compiler</string>
+    <string name="jit_storm_compiler">STORM COMPILER</string>
     <string name="jit_storm_turbo">STORM 터보</string>
     <string name="kbd_toggle_compact">전환</string>
     <string name="lang_de">Deutsch</string>
@@ -238,7 +240,7 @@
     <string name="language_section">언어</string>
     <string name="layout_editor_title">레이아웃 편집 - %1$s</string>
     <string name="library_continue_playing">계속 플레이</string>
-    <string name="library_count_fmt">%1$d / %2$d개 게임</string>
+    <string name="library_count_fmt">%d개 게임</string>
     <string name="library_filter_ra">RA</string>
     <string name="library_filter_unplayed">미플레이</string>
     <string name="library_sort_most_played_chip">자주 플레이</string>
@@ -260,7 +262,7 @@
     <string name="opt_balanced">균형 (권장)</string>
     <string name="opt_boot_splash">3D 부팅 스플래시</string>
     <string name="opt_border_mode">화면 테두리</string>
-    <string name="opt_compiler_mode">STORM-Compiler 엔진</string>
+    <string name="opt_compiler_mode">STORM COMPILER 엔진</string>
     <string name="opt_cpu_turbo">CPU 클럭 / 터보</string>
     <string name="opt_device_info_fmt">하드웨어: %1$s | RAM: %2$d MB | 권장: %3$s</string>
     <string name="opt_joystick_type">조이스틱 인터페이스</string>
@@ -471,6 +473,7 @@
     <string name="rom_action_import_save_file">세이브 파일 가져오기</string>
     <string name="rom_action_send_save_file">세이브 파일 보내기</string>
     <string name="rom_action_unfavorite">즐겨찾기에서 제거</string>
+    <string name="rom_all_games">모든 게임</string>
     <string name="rom_browser_search_results">검색 결과</string>
     <string name="rom_cheats_add">추가</string>
     <string name="rom_cheats_code_label">치트 코드 (GameShark / Action Replay / GameGenie)</string>
@@ -518,6 +521,7 @@
     <string name="rom_folders_empty">추가된 ROM 폴더가 없습니다. 아래를 눌러 추가하세요.</string>
     <string name="rom_folders_section">게임 폴더</string>
     <string name="rom_import_save">.SAV 가져오기</string>
+    <string name="rom_info_engine_label">에뮬레이션 엔진</string>
     <string name="rom_info_format">형식</string>
     <string name="rom_info_hardware_label">미디어 하드웨어</string>
     <string name="rom_info_last_played_label">최근 플레이</string>
@@ -607,7 +611,7 @@
     <string name="settings_sub_library">ROM 폴더, 박스아트 커버 및 배지</string>
     <string name="settings_sub_ra">계정, 하드코어 모드 및 오프라인 동기화</string>
     <string name="settings_sub_save_files">자동 저장, 자동 불러오기 및 스냅샷/디스크 저장소</string>
-    <string name="settings_sub_system">STORM-Compiler, BIOS, 머신 모델, 테이프 및 성능</string>
+    <string name="settings_sub_system">STORM COMPILER, BIOS, 머신 모델, 테이프 및 성능</string>
     <string name="settings_sub_video">Vulkan, 셰이더, AMD FSR 및 3D 깊이</string>
     <string name="settings_title">설정</string>
     <string name="sgw_badge_rus">RUS</string>
@@ -733,12 +737,16 @@
     <string name="stats_total_playtime">총 플레이 시간</string>
     <string name="storage_root_section">저장소 디렉터리</string>
     <string name="submodel_auto">자동</string>
+    <string name="sys_cat_core_performance">STORM CORE 및 성능</string>
+    <string name="sys_cat_hardware">하드웨어 모델</string>
+    <string name="sys_cat_rewind_tape">되감기 및 테이프 데크</string>
     <string name="sys_cat_tape">성능, 테이프 및 되감기</string>
     <string name="sys_ff_speed">빨리 감기 속도</string>
     <string name="sys_frame_skip">프레임 건너뛰기</string>
     <string name="sys_rewind_buffer_title">되감기 버퍼 크기</string>
     <string name="sys_rewind_sub">%1$d MB의 되감기 기록 유지</string>
     <string name="sys_run_ahead">입력 선행 처리 (Run-Ahead)</string>
+    <string name="sys_storm_compiler_mode">STORM COMPILER 모드</string>
     <string name="tab_achievements">도전 과제</string>
     <string name="tab_cheats">치트</string>
     <string name="tab_overview">개요</string>

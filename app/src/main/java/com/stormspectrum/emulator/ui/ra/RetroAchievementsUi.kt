@@ -218,7 +218,9 @@ fun RetroAchievementsSettingsContent(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (profile.connected) {
@@ -226,22 +228,14 @@ fun RetroAchievementsSettingsContent(
                 profile = profile,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-        }
-
-        StormDsPreferenceCategory(title = "RetroAchievements")
-
-        if (profile.connected) {
             StormDsPreferenceCard(
                 title = stringResource(R.string.ra_sign_out),
                 summary = stringResource(R.string.ra_connected_as, profile.username),
-                icon = Icons.Filled.Person,
-                iconTint = WatermelonColors.gold,
                 onClick = { showLogoutConfirm = true },
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.ra_refresh_profile),
                 summary = if (busy) stringResource(R.string.ra_loading) else profile.motto.ifBlank { profile.username },
-                icon = Icons.Filled.Refresh,
                 enabled = !busy,
                 onClick = {
                     scope.launch {
@@ -260,67 +254,44 @@ fun RetroAchievementsSettingsContent(
         } else {
             StormDsPreferenceCard(
                 title = stringResource(R.string.ra_login_title),
-                summary = stringResource(R.string.ra_not_connected),
-                icon = Icons.Filled.Person,
-                iconTint = colors.green,
+                summary = stringResource(R.string.ra_not_logged_in),
                 onClick = { showLoginModal = true },
             )
         }
-
-        StormDsPreferenceCard(
-            title = stringResource(R.string.ra_test_connection),
-            summary = stringResource(R.string.ra_test_connection_sub),
-            icon = Icons.Filled.Wifi,
-            onClick = {
-                showTestConnModal = true
-                runConnectionTest()
-            },
-        )
 
         StormDsSwitchPreferenceCard(
             title = stringResource(R.string.ra_enable),
             summary = stringResource(R.string.ra_enable_sub),
             checked = raEnabled,
+            enabled = profile.connected,
             onCheckedChange = {
                 raEnabled = it
                 SpectrumPrefs.setRaEnabled(it)
             },
-            icon = Icons.Filled.EmojiEvents,
         )
 
         StormDsSwitchPreferenceCard(
             title = stringResource(R.string.ra_hardcore),
             summary = stringResource(R.string.ra_hardcore_sub),
             checked = hardcore,
-            onCheckedChange = { wantsHardcore ->
-                if (onHardcoreChanged != null && wantsHardcore) {
-                    onHardcoreChanged.invoke(true)
-                } else {
-                    hardcore = wantsHardcore
-                    SpectrumPrefs.setRaHardcore(wantsHardcore)
-                    if (wantsHardcore) {
-                        richPresence = true
-                        SpectrumPrefs.setRaRichPresence(true)
-                    }
-                    onHardcoreChanged?.invoke(wantsHardcore)
-                }
+            onCheckedChange = {
+                hardcore = it
+                SpectrumPrefs.setRaHardcore(it)
+                onHardcoreChanged?.invoke(it)
             },
-            icon = Icons.Filled.Shield,
-            enabled = raEnabled,
+            enabled = profile.connected && raEnabled,
         )
 
-        if (!hardcore) {
-            StormDsSwitchPreferenceCard(
-                title = stringResource(R.string.ra_rich_presence),
-                summary = stringResource(R.string.ra_rich_presence_sub),
-                checked = richPresence,
-                onCheckedChange = {
-                    richPresence = it
-                    SpectrumPrefs.setRaRichPresence(it)
-                },
-                enabled = raEnabled,
-            )
-        }
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_rich_presence),
+            summary = stringResource(R.string.ra_rich_presence_sub),
+            checked = richPresence,
+            onCheckedChange = {
+                richPresence = it
+                SpectrumPrefs.setRaRichPresence(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
 
         StormDsSwitchPreferenceCard(
             title = stringResource(R.string.ra_unofficial),
@@ -330,7 +301,7 @@ fun RetroAchievementsSettingsContent(
                 unofficial = it
                 SpectrumPrefs.setRaUnofficial(it)
             },
-            enabled = raEnabled,
+            enabled = profile.connected && raEnabled,
         )
 
         StormDsSwitchPreferenceCard(
@@ -341,7 +312,48 @@ fun RetroAchievementsSettingsContent(
                 encore = it
                 SpectrumPrefs.setRaEncore(it)
             },
-            enabled = raEnabled,
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_offline_casual),
+            summary = stringResource(R.string.ra_offline_casual_sub),
+            checked = offlineSoftcore,
+            onCheckedChange = {
+                offlineSoftcore = it
+                SpectrumPrefs.setRaOfflineSoftcore(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_challenge_ind),
+            checked = challengeInd,
+            onCheckedChange = {
+                challengeInd = it
+                SpectrumPrefs.setRaChallengeIndicators(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_progress_ind),
+            checked = progressInd,
+            onCheckedChange = {
+                progressInd = it
+                SpectrumPrefs.setRaProgressIndicators(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_lb_ind),
+            checked = leaderboardInd,
+            onCheckedChange = {
+                leaderboardInd = it
+                SpectrumPrefs.setRaLeaderboardIndicators(it)
+            },
+            enabled = profile.connected && raEnabled,
         )
 
         StormDsPreferenceCategory(title = stringResource(R.string.ra_notif_section))
@@ -379,50 +391,7 @@ fun RetroAchievementsSettingsContent(
             onClick = { showSoundChoice = true },
         )
 
-        StormDsPreferenceCategory(title = stringResource(R.string.ra_progress))
-
-        StormDsSwitchPreferenceCard(
-            title = stringResource(R.string.ra_challenge_ind),
-            checked = challengeInd,
-            onCheckedChange = {
-                challengeInd = it
-                SpectrumPrefs.setRaChallengeIndicators(it)
-            },
-            enabled = raEnabled,
-        )
-
-        StormDsSwitchPreferenceCard(
-            title = stringResource(R.string.ra_progress_ind),
-            checked = progressInd,
-            onCheckedChange = {
-                progressInd = it
-                SpectrumPrefs.setRaProgressIndicators(it)
-            },
-            enabled = raEnabled,
-        )
-
-        StormDsSwitchPreferenceCard(
-            title = stringResource(R.string.ra_lb_ind),
-            checked = leaderboardInd,
-            onCheckedChange = {
-                leaderboardInd = it
-                SpectrumPrefs.setRaLeaderboardIndicators(it)
-            },
-            enabled = raEnabled,
-        )
-
         StormDsPreferenceCategory(title = stringResource(R.string.rom_offline_queue_title))
-
-        StormDsSwitchPreferenceCard(
-            title = stringResource(R.string.ra_offline_casual),
-            summary = stringResource(R.string.ra_offline_casual_sub),
-            checked = offlineSoftcore,
-            onCheckedChange = {
-                offlineSoftcore = it
-                SpectrumPrefs.setRaOfflineSoftcore(it)
-            },
-            enabled = raEnabled,
-        )
 
         StormDsPreferenceCard(
             title = stringResource(R.string.ra_sync_pending),
@@ -431,7 +400,6 @@ fun RetroAchievementsSettingsContent(
             } else {
                 stringResource(R.string.ra_pending_count_fmt, pendingCount)
             },
-            icon = Icons.Filled.CloudSync,
             onClick = {
                 scope.launch {
                     val synced = RetroAchievementsClient.syncPendingSubmissions()
@@ -443,6 +411,15 @@ fun RetroAchievementsSettingsContent(
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
+            },
+        )
+
+        StormDsPreferenceCard(
+            title = stringResource(R.string.ra_test_connection),
+            summary = stringResource(R.string.ra_test_connection_sub),
+            onClick = {
+                showTestConnModal = true
+                runConnectionTest()
             },
         )
     }

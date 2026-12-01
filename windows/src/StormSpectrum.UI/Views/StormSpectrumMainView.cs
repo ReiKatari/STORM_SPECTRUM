@@ -477,7 +477,7 @@ public class StormSpectrumMainView : Grid
 
         try
         {
-            var curVer = AuroraDualMirrorUpdater.TryParseSemanticVersion(SpectrumLoc.AppVersion, out var parsed) ? parsed : new Version(1, 1, 0);
+            var curVer = AuroraDualMirrorUpdater.TryParseSemanticVersion(SpectrumLoc.AppVersion, out var parsed) ? parsed : new Version(1, 2, 0);
             var updater = new AuroraDualMirrorUpdater();
             var res = await updater.CheckStormSpectrumUpdateAsync(curVer, StormSpectrumUiState.Instance.Settings.DefaultUpdateSource);
 
@@ -511,7 +511,7 @@ public class StormSpectrumMainView : Grid
         {
             if (manual && modal != null)
             {
-                var curVer = new Version(1, 1, 0);
+                var curVer = new Version(1, 2, 0);
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     modal.UpdateState(StormUpdateModal.UpdateModalMode.Error, new AuroraUpdateCheckResult(false, curVer, curVer, string.Empty, string.Empty, null, "None", CheckSucceeded: false, ErrorMessage: ex.Message));

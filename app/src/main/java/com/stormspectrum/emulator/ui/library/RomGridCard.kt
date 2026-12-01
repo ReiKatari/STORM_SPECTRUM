@@ -320,7 +320,7 @@ fun RomGridCard(
     var artLoaded by remember(boxArtPath) { mutableStateOf(false) }
     val bgGradient = remember(title) { fallbackGradient(title) }
     val showUpdateBadge = gameUpdate != null && gameUpdate.updateReason != SgwUpdateReason.RUSSIAN_TRANSLATION_AVAILABLE
-    val topBadgeGap = if (showUpdateBadge) 21.dp else 6.dp
+    val topBadgeGap = if (showUpdateBadge) 21.dp else 7.dp
 
     Box(
         modifier = modifier
