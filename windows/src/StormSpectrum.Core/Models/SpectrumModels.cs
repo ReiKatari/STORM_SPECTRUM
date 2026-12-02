@@ -112,8 +112,8 @@ public readonly record struct SpectrumCompilerSnapshot(
     {
         0 => "Interpreter (Cycle-Exact)",
         1 => "Cached Block Interpreter",
-        2 => "Threaded Superinstructions",
-        _ => "STORM COMPILER (Full JIT)",
+        2 => "STORM TURBO",
+        _ => "STORM COMPILER",
     };
 }
 
@@ -128,6 +128,8 @@ public readonly record struct SpectrumTapeSnapshot(
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(SpectrumAppSettings))]
+[JsonSerializable(typeof(PerGameRomConfig))]
+[JsonSerializable(typeof(Dictionary<string, PerGameRomConfig>))]
 [JsonSerializable(typeof(List<SpectrumRomRecord>))]
 [JsonSerializable(typeof(List<SpectrumCheatEntry>))]
 [JsonSerializable(typeof(List<RetroAchievementsQueueItem>))]

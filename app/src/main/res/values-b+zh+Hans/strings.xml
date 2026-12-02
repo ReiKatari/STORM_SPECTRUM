@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="about_app_section">应用程序</string>
     <string name="about_cat_credits">致谢与鸣谢</string>
@@ -98,7 +98,7 @@
     <string name="btn_style_sinclair_rainbow">Sinclair 彩虹</string>
     <string name="btn_style_solar_amber">曜阳琥珀</string>
     <string name="btn_style_spectrum_next">Spectrum Next</string>
-    <string name="btn_style_storm_neon">STORM 霓虹</string>
+    <string name="btn_style_storm_neon">STORM NEON</string>
     <string name="cache_cleared">缓存已清除</string>
     <string name="cancel">取消</string>
     <string name="card_style_3d">3D 盒装封面</string>
@@ -223,7 +223,7 @@
     <string name="jit_bytecode">IR 字节码</string>
     <string name="jit_interpreter">解释器</string>
     <string name="jit_storm_compiler">STORM COMPILER</string>
-    <string name="jit_storm_turbo">STORM 极速模式</string>
+    <string name="jit_storm_turbo">STORM TURBO</string>
     <string name="kbd_toggle_compact">精简 / 完整</string>
     <string name="lang_de">Deutsch</string>
     <string name="lang_en">English</string>
@@ -256,7 +256,7 @@
     <string name="offline_ach_status_no_cache">尚无缓存成就（请先联网启动一次以缓存）</string>
     <string name="offline_ach_status_not_logged_in">登录 RetroAchievements 以缓存成就</string>
     <string name="ok">确定</string>
-    <string name="open_file_btn">打开文件</string>
+    <string name="open_file_btn">打开 ROM 文件...</string>
     <string name="opt_accuracy">高精度模式</string>
     <string name="opt_ay_stereo">AY-3-8910 立体声</string>
     <string name="opt_balanced">均衡模式</string>
@@ -455,12 +455,12 @@
     <string name="ram_status_matches">找到匹配项: %1$d</string>
     <string name="ram_target_value">搜索数值</string>
     <string name="refresh">刷新</string>
-    <string name="refresh_library">刷新</string>
-    <string name="region_europe">欧版</string>
-    <string name="region_japan">日版</string>
-    <string name="region_russia">俄版</string>
-    <string name="region_usa">美版</string>
-    <string name="region_world">世界版</string>
+    <string name="refresh_library">刷新 ROM 列表</string>
+    <string name="region_europe">EUR</string>
+    <string name="region_japan">JPN</string>
+    <string name="region_russia">RUS</string>
+    <string name="region_usa">USA</string>
+    <string name="region_world">WW</string>
     <string name="remove_rom_folder">移除文件夹</string>
     <string name="reset">重置</string>
     <string name="reset_all_done">已重置所有设置</string>
@@ -725,7 +725,7 @@
     <string name="skin_zx_plus2_grey">ZX Spectrum +2 灰色</string>
     <string name="skin_zx_plus3_dark">ZX Spectrum +3 Amstrad</string>
     <string name="skin_zx_smoke_clear">Spectrum 烟熏透明</string>
-    <string name="skin_zx_storm_aurora">STORM 极光 OLED</string>
+    <string name="skin_zx_storm_aurora">STORM AURORA OLED</string>
     <string name="skin_zx_timex_silver">Timex TC2048 银色</string>
     <string name="stats_favorites">收藏游戏</string>
     <string name="stats_most_played">游玩最多</string>
@@ -806,7 +806,7 @@
     <string name="update_channel_beta">测试版</string>
     <string name="update_channel_stable">稳定版</string>
     <string name="update_channel_title">更新通道</string>
-    <string name="update_check_now">立即检查更新</string>
+    <string name="update_check_now">检查更新</string>
     <string name="update_checking">正在检查...</string>
     <string name="update_dialog_current_label">当前</string>
     <string name="update_dialog_new_label">新版</string>
@@ -894,7 +894,7 @@
     <string name="vid_fsr_section">AMD FSR 与帧生成</string>
     <string name="vid_fsr_sharpness">FSR RCAS 锐度</string>
     <string name="vid_gpu_info_title">图形 API 与 GPU 信息</string>
-    <string name="vid_min_gles_fmt">OpenGL ES %1$s (最低 3.0)</string>
+    <string name="vid_min_gles_fmt">OpenGL %1$s (最低 3.0)</string>
     <string name="vid_min_vk_fmt">Vulkan %1$s (最低 1.1)</string>
     <string name="vid_renderer_section">渲染器与图形</string>
     <string name="vid_renderer_title">渲染器</string>
@@ -995,4 +995,53 @@
     <string name="vk_storm_driver_desc">Qualcomm Adreno 6xx/7xx/8xx 统一多 SO 驱动包（STORM GAMES WORLD + GitHub 镜像）。</string>
     <string name="vk_system_driver">系统 Vulkan 驱动</string>
     <string name="vk_vendor_other">其他 / 未知 GPU</string>
+    <string name="sgw_sort_size_asc">大小 (从小到大)</string>
+    <string name="sgw_sort_title_asc">名称 (A-Z)</string>
+    <string name="sgw_sort_title_desc">名称 (Z-A)</string>
+    <string name="sgw_sort_installed_first">已安装优先</string>
+    <string name="opt_lite_desc">最低内存和功耗：4 MB 回溯、Nearest 音频与轻量着色器</string>
+    <string name="opt_balanced_desc">适用于大多数设备的速度、画质与精度推荐平衡</string>
+    <string name="opt_performance_desc">最高帧率优先：轻量滤镜与最低后台负载</string>
+    <string name="opt_accuracy_desc">最高硬件精度：32 MB 回溯、Hermite 音频与精确时序</string>
+    <string name="jit_interpreter_desc">逐周期精确 Z80/Z80N 解释执行，实现最高兼容性</string>
+    <string name="jit_bytecode_desc">将基本块缓存为高速 IR 字节码，实现流畅 50 Hz 运行</string>
+    <string name="jit_storm_turbo_desc">带循环融合与低延迟的多线程超级块执行</string>
+    <string name="jit_storm_compiler_desc">通过 STORM CORE 进行原生 ARM64/x64 JIT 重编译，实现峰值性能</string>
+    <string name="cpu_turbo_native_desc">原版 3.5 MHz Z80 硬件时钟与真实时序</string>
+    <string name="cpu_turbo_7_desc">2 倍频 (7 MHz)：消除大型 3D 与等距视角游戏卡顿</string>
+    <string name="cpu_turbo_14_desc">4 倍频 (14 MHz)：快速加载与丝滑卷轴</string>
+    <string name="cpu_turbo_28_desc">8 倍频 (28 MHz)：ZX Spectrum Next Z80N 加速频率</string>
+    <string name="cpu_turbo_56_desc">16 倍频 (56 MHz)：复杂演示和 BASIC 的极限超频</string>
+    <string name="vid_renderer_opengl_desc">兼容所有 GPU 的通用 OpenGL 后端 (最低 3.0)</string>
+    <string name="vid_renderer_vulkan_desc">默认高速 Vulkan 后端，更低延迟并支持 FSR (最低 1.1)</string>
+    <string name="vid_fsr_q_quality_desc">最高清晰度与细节重建 (3.0x)</string>
+    <string name="vid_fsr_q_balanced_desc">高画质清晰度与均衡 GPU 负载 (2.5x)</string>
+    <string name="vid_fsr_q_performance_desc">速度与清晰超分的最佳平衡 (2.0x)</string>
+    <string name="vid_fsr_q_ultra_desc">轻量 FSR 通道，优先最高帧率 (1.5x)</string>
+    <string name="filter_nearest_desc">无模糊的锐利原始像素</string>
+    <string name="filter_bilinear_desc">柔和的线性纹理平滑</string>
+    <string name="filter_lcd_grid_desc">真实掌机 LCD 像素点阵网格</string>
+    <string name="filter_crt_scanlines_desc">经典 CRT 扫描线与荧光粉辉光</string>
+    <string name="filter_rgb_subpixel_desc">RGB 子像素三元组 LCD 结构滤镜</string>
+    <string name="filter_xbrz_lite_desc">边缘感知像素艺术平滑</string>
+    <string name="filter_sharp_bilinear_desc">非整数缩放下依然保持像素边缘清晰</string>
+    <string name="filter_fsr1_desc">AMD FSR 1.0 空间超分辨率 (EASU + RCAS)</string>
+    <string name="filter_fsr3_desc">AMD FSR 3.0 时域超分辨率 + RCAS</string>
+    <string name="about_graphics_api_title">图形 API</string>
+    <string name="rom_config_sound_chip">AY-3-8912 / YM2149 声音芯片</string>
+    <string name="rom_config_ay_stereo">AY 立体声分离</string>
+    <string name="joy_kempston">Kempston</string>
+    <string name="joy_sinclair1">Sinclair 1 (Interface II)</string>
+    <string name="joy_sinclair2">Sinclair 2 (Interface II)</string>
+    <string name="joy_cursor">Cursor / Protek</string>
+    <string name="joy_fuller">Fuller Box</string>
+    <string name="joy_md3">Mega Drive 三键</string>
+    <string name="pal_rgb_accurate">精准 RGB</string>
+    <string name="pal_pal_composite">PAL 复合视频</string>
+    <string name="pal_ulaplus">ULAplus (64/256 色)</string>
+    <string name="pal_mono_white">单色白 CRT</string>
+    <string name="pal_mono_green">单色绿荧光</string>
+    <string name="pal_mono_amber">单色琥珀荧光</string>
+    <string name="ay_stereo_abc">ABC 立体声</string>
+    <string name="ay_stereo_acb">ACB 立体声</string>
 </resources>

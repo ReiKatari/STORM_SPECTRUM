@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="about_app_section">Application</string>
     <string name="about_cat_credits">Credits et Acknowledgements</string>
@@ -98,7 +98,7 @@
     <string name="btn_style_sinclair_rainbow">Arc-en-ciel Sinclair</string>
     <string name="btn_style_solar_amber">Ambre solaire</string>
     <string name="btn_style_spectrum_next">Spectrum Next</string>
-    <string name="btn_style_storm_neon">STORM Néon</string>
+    <string name="btn_style_storm_neon">STORM NEON</string>
     <string name="cache_cleared">Cache vidé</string>
     <string name="cancel">Annuler</string>
     <string name="card_style_3d">Jaquette 3D</string>
@@ -223,7 +223,7 @@
     <string name="jit_bytecode">Bytecode IR</string>
     <string name="jit_interpreter">Interpréteur</string>
     <string name="jit_storm_compiler">STORM COMPILER</string>
-    <string name="jit_storm_turbo">STORM Turbo</string>
+    <string name="jit_storm_turbo">STORM TURBO</string>
     <string name="kbd_toggle_compact">Compact / Complet</string>
     <string name="lang_de">Deutsch</string>
     <string name="lang_en">English</string>
@@ -256,7 +256,7 @@
     <string name="offline_ach_status_no_cache">Aucun succès en cache (lancez le jeu en ligne une fois)</string>
     <string name="offline_ach_status_not_logged_in">Connectez-vous à RetroAchievements pour mettre en cache les succès</string>
     <string name="ok">OK</string>
-    <string name="open_file_btn">Ouvrir un fichier</string>
+    <string name="open_file_btn">Ouvrir un fichier ROM...</string>
     <string name="opt_accuracy">Haute précision</string>
     <string name="opt_ay_stereo">Stéréo AY-3-8910</string>
     <string name="opt_balanced">Équilibré</string>
@@ -455,12 +455,12 @@
     <string name="ram_status_matches">Correspondances trouvées : %1$d</string>
     <string name="ram_target_value">Valeur recherchée</string>
     <string name="refresh">Actualiser</string>
-    <string name="refresh_library">Actualiser</string>
-    <string name="region_europe">Europe</string>
-    <string name="region_japan">Japon</string>
-    <string name="region_russia">Russie</string>
-    <string name="region_usa">États-Unis</string>
-    <string name="region_world">Monde</string>
+    <string name="refresh_library">Actualiser la liste des ROM</string>
+    <string name="region_europe">EUR</string>
+    <string name="region_japan">JPN</string>
+    <string name="region_russia">RUS</string>
+    <string name="region_usa">USA</string>
+    <string name="region_world">WW</string>
     <string name="remove_rom_folder">Retirer le dossier</string>
     <string name="reset">Réinitialiser</string>
     <string name="reset_all_done">Tous les paramètres ont été réinitialisés</string>
@@ -725,7 +725,7 @@
     <string name="skin_zx_plus2_grey">ZX Spectrum +2 Gris</string>
     <string name="skin_zx_plus3_dark">ZX Spectrum +3 Amstrad</string>
     <string name="skin_zx_smoke_clear">Spectrum Fumé transparent</string>
-    <string name="skin_zx_storm_aurora">STORM Aurora OLED</string>
+    <string name="skin_zx_storm_aurora">STORM AURORA OLED</string>
     <string name="skin_zx_timex_silver">Timex TC2048 Argent</string>
     <string name="stats_favorites">Favoris</string>
     <string name="stats_most_played">Le plus joué</string>
@@ -806,7 +806,7 @@
     <string name="update_channel_beta">Bêta</string>
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_title">Canal de mise a jour</string>
-    <string name="update_check_now">Rechercher des mises à jour</string>
+    <string name="update_check_now">Vérifier les mises à jour</string>
     <string name="update_checking">Vérification...</string>
     <string name="update_dialog_current_label">Actuelle</string>
     <string name="update_dialog_new_label">Nouvelle</string>
@@ -894,7 +894,7 @@
     <string name="vid_fsr_section">AMD FSR et génération d\'images</string>
     <string name="vid_fsr_sharpness">Netteté FSR RCAS</string>
     <string name="vid_gpu_info_title">API graphique et infos GPU</string>
-    <string name="vid_min_gles_fmt">OpenGL ES %1$s (min. 3.0)</string>
+    <string name="vid_min_gles_fmt">OpenGL %1$s (min. 3.0)</string>
     <string name="vid_min_vk_fmt">Vulkan %1$s (min. 1.1)</string>
     <string name="vid_renderer_section">Rendu et graphismes</string>
     <string name="vid_renderer_title">Moteur de rendu</string>
@@ -995,4 +995,53 @@
     <string name="vk_storm_driver_desc">Paquet unifié multi-SO Qualcomm Adreno 6xx/7xx/8xx (STORM GAMES WORLD + GitHub).</string>
     <string name="vk_system_driver">Pilote Vulkan système</string>
     <string name="vk_vendor_other">Autre / GPU inconnu</string>
+    <string name="sgw_sort_size_asc">Taille (croissante)</string>
+    <string name="sgw_sort_title_asc">Nom (A-Z)</string>
+    <string name="sgw_sort_title_desc">Nom (Z-A)</string>
+    <string name="sgw_sort_installed_first">Installés en premier</string>
+    <string name="opt_lite_desc">RAM et batterie minimales : retour 4 Mo, audio Nearest, shaders légers</string>
+    <string name="opt_balanced_desc">Équilibre recommandé entre vitesse, qualité visuelle et précision</string>
+    <string name="opt_performance_desc">Priorité aux FPS maximum : filtres rapides et charge réduite</string>
+    <string name="opt_accuracy_desc">Précision matérielle maximale : retour 32 Mo, audio Hermite et timing exact</string>
+    <string name="jit_interpreter_desc">Décodage Z80/Z80N cycle par cycle pour compatibilité maximale</string>
+    <string name="jit_bytecode_desc">Mise en cache des blocs en bytecode IR rapide pour 50 Hz fluides</string>
+    <string name="jit_storm_turbo_desc">Superblocs threadés avec fusion de boucles et faible latence</string>
+    <string name="jit_storm_compiler_desc">Recompilation JIT native ARM64/x64 via STORM CORE pour vitesse maximale</string>
+    <string name="cpu_turbo_native_desc">Horloge Z80 authentique à 3.5 MHz avec timing original</string>
+    <string name="cpu_turbo_7_desc">Horloge 2x (7 MHz) : supprime les ralentissements en 3D et isométrique</string>
+    <string name="cpu_turbo_14_desc">Horloge 4x (14 MHz) : chargement rapide et défilement fluide</string>
+    <string name="cpu_turbo_28_desc">Horloge 8x (28 MHz) : vitesse turbo ZX Spectrum Next Z80N</string>
+    <string name="cpu_turbo_56_desc">Horloge 16x (56 MHz) : overdrive maximal pour démos et BASIC</string>
+    <string name="vid_renderer_opengl_desc">Backend OpenGL compatible avec tous les GPU (min. 3.0)</string>
+    <string name="vid_renderer_vulkan_desc">Backend Vulkan rapide par défaut avec latence réduite et FSR (min. 1.1)</string>
+    <string name="vid_fsr_q_quality_desc">Netteté et reconstruction de détails maximales (3.0x)</string>
+    <string name="vid_fsr_q_balanced_desc">Haute clarté avec charge GPU équilibrée (2.5x)</string>
+    <string name="vid_fsr_q_performance_desc">Équilibre vitesse et mise à l\'échelle nette (2.0x)</string>
+    <string name="vid_fsr_q_ultra_desc">Priorité FPS maximale avec passe FSR légère (1.5x)</string>
+    <string name="filter_nearest_desc">Pixels nets sans flou</string>
+    <string name="filter_bilinear_desc">Lissage linéaire doux des textures</string>
+    <string name="filter_lcd_grid_desc">Grille matricielle LCD authentique</string>
+    <string name="filter_crt_scanlines_desc">Lignes de balayage CRT classiques et lueur phosphore</string>
+    <string name="filter_rgb_subpixel_desc">Structure LCD triade sous-pixels RGB</string>
+    <string name="filter_xbrz_lite_desc">Lissage intelligent des contours pixel-art</string>
+    <string name="filter_sharp_bilinear_desc">Bords de pixels nets sans scintillement</string>
+    <string name="filter_fsr1_desc">Mise à l\'échelle spatiale AMD FSR 1.0 (EASU + RCAS)</string>
+    <string name="filter_fsr3_desc">Mise à l\'échelle temporelle AMD FSR 3.0 + RCAS</string>
+    <string name="about_graphics_api_title">API graphique</string>
+    <string name="rom_config_sound_chip">Puce sonore AY-3-8912 / YM2149</string>
+    <string name="rom_config_ay_stereo">Séparation stéréo AY</string>
+    <string name="joy_kempston">Kempston</string>
+    <string name="joy_sinclair1">Sinclair 1 (Interface II)</string>
+    <string name="joy_sinclair2">Sinclair 2 (Interface II)</string>
+    <string name="joy_cursor">Cursor / Protek</string>
+    <string name="joy_fuller">Fuller Box</string>
+    <string name="joy_md3">Mega Drive 3 boutons</string>
+    <string name="pal_rgb_accurate">RGB Précis</string>
+    <string name="pal_pal_composite">PAL Composite</string>
+    <string name="pal_ulaplus">ULAplus (64/256 couleurs)</string>
+    <string name="pal_mono_white">Mono Blanc CRT</string>
+    <string name="pal_mono_green">Mono Phosphore Vert</string>
+    <string name="pal_mono_amber">Mono Phosphore Ambre</string>
+    <string name="ay_stereo_abc">ABC Stéréo</string>
+    <string name="ay_stereo_acb">ACB Stéréo</string>
 </resources>

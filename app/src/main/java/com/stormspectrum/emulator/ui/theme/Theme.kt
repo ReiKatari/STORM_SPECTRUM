@@ -57,7 +57,7 @@ enum class Theme(
                 "solar" -> SOLAR
                 "sakura" -> SAKURA
                 "classic_oled", "oled" -> CLASSIC_OLED
-                else -> MIDNIGHT
+                else -> STORM_NIGHT
             }
         }
     }

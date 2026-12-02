@@ -216,7 +216,8 @@ class EmulatorActivity : AppCompatActivity() {
 
         val initCfg = SpectrumPrefs.coreConfigState.value
         showBootSplashState.value = initCfg.showBootSplash
-        val wantVulkan = initCfg.graphicsBackend == 1
+        val wantVulkan = initCfg.graphicsBackend == 1 &&
+            com.stormspectrum.emulator.vulkandriver.VulkanDriverRepository.readGraphicsTelemetry(this).vulkanSupported
         useVulkanState.value = wantVulkan
 
         corePtr = NativeCore.create()
@@ -363,7 +364,7 @@ class EmulatorActivity : AppCompatActivity() {
 
                     // Subtle telemetry badge (STORM CORE + FPS + backend)
                     Text(
-                        text = "STORM CORE | ${fpsState.intValue} FPS | ${if (isVulkan) "Vulkan" else "GLES"}",
+                        text = "STORM CORE | ${fpsState.intValue} FPS | ${if (isVulkan) "Vulkan" else "OpenGL"}",
                         color = Color.White.copy(alpha = 0.55f),
                         fontFamily = WatermelonMono,
                         fontSize = 10.sp,

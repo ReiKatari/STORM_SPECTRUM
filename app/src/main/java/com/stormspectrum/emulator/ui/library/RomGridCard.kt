@@ -115,8 +115,8 @@ private fun mapRegionToFlagAndCode(region: String): Pair<String, String> {
         "FR", "FRA", "FRANCE" -> "\uD83C\uDDEB\uD83C\uDDF7" to "FRA"
         "IT", "ITA", "ITALY" -> "\uD83C\uDDEE\uD83C\uDDF9" to "ITA"
         "ES", "SPA", "SPAIN" -> "\uD83C\uDDEA\uD83C\uDDF8" to "SPA"
-        "WORLD", "WLD" -> "\uD83C\uDF10" to "WLD"
-        else -> "\uD83C\uDF10" to "WLD"
+        "WORLD", "WLD", "WW" -> "\uD83C\uDF10" to "WW"
+        else -> "\uD83C\uDF10" to "WW"
     }
 }
 
@@ -466,7 +466,7 @@ fun RomGridCard(
             }
         }
 
-        // Top badges row: Left (Platform + Region); Right (Star, Version, RA)
+        // Top badges row: Left (Platform + Region, then MOD underneath); Right (Star, Version, RA)
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -475,20 +475,36 @@ fun RomGridCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
-            if (cfg.showPlatformBadge || cfg.showRegionBadge) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.weight(1f).padding(end = 4.dp),
+            if (cfg.showPlatformBadge || cfg.showRegionBadge || modLabel != null || showLegacyRus) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    if (cfg.showPlatformBadge) {
-                        StormCoverPlatformPill(
-                            text = rom.platformLabel,
-                            accent = platformCoverPillColor(rom.systemId),
-                        )
+                    if (cfg.showPlatformBadge || cfg.showRegionBadge) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (cfg.showPlatformBadge) {
+                                StormCoverPlatformPill(
+                                    text = rom.platformLabel,
+                                    accent = platformCoverPillColor(rom.systemId),
+                                )
+                            }
+                            if (cfg.showRegionBadge) {
+                                RegionBadge(flag = regFlag, code = regCode)
+                            }
+                        }
                     }
-                    if (cfg.showRegionBadge) {
-                        RegionBadge(flag = regFlag, code = regCode)
+                    if (modLabel != null) {
+                        StormCoverModPill(text = modLabel, compact = false)
+                    } else if (showLegacyRus) {
+                        StormCoverPlatformPill(
+                            text = stringResource(R.string.sgw_badge_rus),
+                            accent = Color(0xD9059669),
+                        )
                     }
                 }
             } else {
@@ -533,7 +549,7 @@ fun RomGridCard(
         val hoursUnit = stringResource(R.string.unit_hours_short)
         val minutesUnit = stringResource(R.string.unit_minutes_short)
 
-        // Bottom-left: StormCoverModPill + RUS / media tag; when art missing: gradient footer with title + playtime.
+        // Bottom-left: media tag; when art missing: gradient footer with title + playtime.
         if (!artLoaded) {
             Column(
                 modifier = Modifier
@@ -542,23 +558,13 @@ fun RomGridCard(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
                     .padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 7.dp),
             ) {
-                if (modLabel != null || showLegacyRus || (cfg.showHardwareBadges && mediaTag != null)) {
+                if (cfg.showHardwareBadges && mediaTag != null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(bottom = 3.dp),
                     ) {
-                        if (modLabel != null) {
-                            StormCoverModPill(text = modLabel, compact = false)
-                        } else if (showLegacyRus) {
-                            StormCoverPlatformPill(
-                                text = stringResource(R.string.sgw_badge_rus),
-                                accent = Color(0xD9059669),
-                            )
-                        }
-                        if (cfg.showHardwareBadges && mediaTag != null) {
-                            CoverMediaChip(mediaTag)
-                        }
+                        CoverMediaChip(mediaTag)
                     }
                 }
                 Text(
@@ -583,7 +589,7 @@ fun RomGridCard(
                     )
                 }
             }
-        } else if (modLabel != null || showLegacyRus || (cfg.showHardwareBadges && mediaTag != null)) {
+        } else if (cfg.showHardwareBadges && mediaTag != null) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -591,17 +597,7 @@ fun RomGridCard(
                     .align(Alignment.BottomStart)
                     .padding(start = 6.dp, bottom = 6.dp),
             ) {
-                if (modLabel != null) {
-                    StormCoverModPill(text = modLabel, compact = false)
-                } else if (showLegacyRus) {
-                    StormCoverPlatformPill(
-                        text = stringResource(R.string.sgw_badge_rus),
-                        accent = Color(0xD9059669),
-                    )
-                }
-                if (cfg.showHardwareBadges && mediaTag != null) {
-                    CoverMediaChip(mediaTag)
-                }
+                CoverMediaChip(mediaTag)
             }
         }
 

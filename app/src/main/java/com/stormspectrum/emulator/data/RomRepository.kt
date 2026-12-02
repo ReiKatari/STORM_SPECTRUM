@@ -320,29 +320,46 @@ object RomRepository {
         "europe", "eur", "eu", "e", "uk", "gb" -> R.string.region_europe
         "japan", "jpn", "jp", "j" -> R.string.region_japan
         "russia", "rus", "ru" -> R.string.region_russia
-        "world", "ww", "w" -> R.string.region_world
+        "world", "ww", "w", "wld" -> R.string.region_world
         else -> null
     }
 
+    fun canonicalRegionCode(rawRegion: String): String = when (rawRegion.trim().lowercase()) {
+        "usa", "us", "u" -> "USA"
+        "europe", "eur", "eu", "e", "uk", "gb" -> "EUR"
+        "japan", "jpn", "jp", "j" -> "JPN"
+        "russia", "rus", "ru" -> "RUS"
+        "australia", "aus", "au" -> "AUS"
+        "korea", "kor", "kr" -> "KOR"
+        "china", "chn", "cn" -> "CHN"
+        "germany", "ger", "de" -> "GER"
+        "france", "fra", "fr" -> "FRA"
+        "italy", "ita", "it" -> "ITA"
+        "spain", "spa", "es" -> "SPA"
+        "taiwan", "twn", "tw" -> "TWN"
+        "world", "ww", "w", "wld" -> "WW"
+        else -> rawRegion.trim().uppercase().ifBlank { "WW" }
+    }
+
     fun localizeRegion(rawRegion: String): String {
-        val resId = regionRes(rawRegion) ?: return rawRegion
-        return StormSpectrumApplication.appString(resId)
+        val resId = regionRes(rawRegion)
+        return if (resId != null) StormSpectrumApplication.appString(resId) else canonicalRegionCode(rawRegion)
     }
 
     @Composable
     fun localizedRegion(rawRegion: String): String {
-        val resId = regionRes(rawRegion) ?: return rawRegion
-        return stringResource(resId)
+        val resId = regionRes(rawRegion)
+        return if (resId != null) stringResource(resId) else canonicalRegionCode(rawRegion)
     }
 
     private fun detectRegionFallback(fileName: String): String {
         val u = fileName.uppercase()
         return when {
             "(USA" in u || "(U)" in u || "[U]" in u || "[US]" in u -> "USA"
-            "(EUR" in u || "(E)" in u || "(UK)" in u || "[E]" in u || "[EU]" in u -> "Europe"
-            "(JPN" in u || "(JAPAN" in u || "(J)" in u || "[J]" in u || "[JP]" in u -> "Japan"
-            "(RUS" in u || "(RUSSIA" in u || "[RU]" in u || "[RUS]" in u -> "Russia"
-            else -> "World"
+            "(EUR" in u || "(E)" in u || "(UK)" in u || "[E]" in u || "[EU]" in u -> "EUR"
+            "(JPN" in u || "(JAPAN" in u || "(J)" in u || "[J]" in u || "[JP]" in u -> "JPN"
+            "(RUS" in u || "(RUSSIA" in u || "[RU]" in u || "[RUS]" in u -> "RUS"
+            else -> "WW"
         }
     }
 }

@@ -95,23 +95,26 @@ public sealed class SpectrumEmulatorSession : IDisposable
         }
     }
 
-    public unsafe void ApplySettings(SpectrumAppSettings settings, bool hardcoreActive = false)
+    public unsafe void ApplySettings(SpectrumAppSettings settings, bool hardcoreActive = false, string? romKey = null)
     {
         if (_ctx == nint.Zero || !NativeCore.IsAvailable) return;
+
+        string? effKey = !string.IsNullOrWhiteSpace(romKey) ? romKey : (_isRunning ? _activeRomKey : null);
+        PerGameRomConfig? perGame = !string.IsNullOrWhiteSpace(effKey) ? settings.GetPerGameConfig(effKey) : null;
 
         StormSpectrumConfig cfg = default;
         NativeCore.storm_spectrum_get_default_config(&cfg);
 
         cfg.system = (int)(_isRunning ? ActiveSystem : settings.ActiveSystem);
-        cfg.submodel = (int)(_isRunning ? ActiveSubmodel : settings.ActiveSubmodel);
-        cfg.jit_mode = Math.Clamp((int)settings.JitMode, 0, 3);
-        cfg.cpu_turbo_mhz = settings.CpuTurboMhz;
-        cfg.joystick_type = (int)settings.JoystickType;
-        cfg.border_mode = Math.Clamp(settings.BorderMode, 0, 2);
-        cfg.palette_mode = (int)settings.PaletteMode;
-        cfg.video_filter = (int)settings.VideoFilter;
-        cfg.ay_enabled = settings.AyEnabled ? 1 : 0;
-        cfg.ay_stereo_mode = (int)settings.AyStereoMode;
+        cfg.submodel = (int)(_isRunning ? ActiveSubmodel : (perGame?.Submodel ?? settings.ActiveSubmodel));
+        cfg.jit_mode = Math.Clamp((int)(perGame?.JitMode ?? settings.JitMode), 0, 3);
+        cfg.cpu_turbo_mhz = perGame?.CpuTurboMhz ?? settings.CpuTurboMhz;
+        cfg.joystick_type = (int)(perGame?.JoystickType ?? settings.JoystickType);
+        cfg.border_mode = Math.Clamp(perGame?.BorderMode ?? settings.BorderMode, 0, 2);
+        cfg.palette_mode = (int)(perGame?.PaletteMode ?? settings.PaletteMode);
+        cfg.video_filter = (int)(perGame?.VideoFilter ?? settings.VideoFilter);
+        cfg.ay_enabled = (perGame?.AyEnabled ?? settings.AyEnabled) ? 1 : 0;
+        cfg.ay_stereo_mode = (int)(perGame?.AyStereoMode ?? settings.AyStereoMode);
         cfg.turbosound_enabled = settings.TurboSoundEnabled ? 1 : 0;
         cfg.covox_enabled = settings.CovoxEnabled ? 1 : 0;
         cfg.audio_highpass_mode = (int)settings.AudioHighpassMode;
@@ -121,7 +124,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
         cfg.master_volume = Math.Clamp(settings.MasterVolume, 0f, 2f);
         cfg.dynamic_rate_control = settings.DynamicRateControl ? 1 : 0;
         cfg.drc_max_skew = Math.Clamp(settings.DrcMaxSkew, 0.001f, 0.05f);
-        cfg.tape_fast_load = settings.TapeFastLoad ? 1 : 0;
+        cfg.tape_fast_load = (perGame?.TapeFastLoad ?? settings.TapeFastLoad) ? 1 : 0;
         cfg.tape_auto_play = settings.TapeAutoPlay ? 1 : 0;
 
         bool effHardcore = hardcoreActive || _hardcoreMode;
@@ -160,9 +163,12 @@ public sealed class SpectrumEmulatorSession : IDisposable
         _hardcoreMode = raService.IsEnabled && raService.IsHardcoreMode;
         LoadedRaHash = string.Empty;
 
+        string romKey = !string.IsNullOrWhiteSpace(rom.FileName) ? rom.FileName : rom.Title;
+        var perGame = settings.GetPerGameConfig(romKey);
         ActiveSystem = rom.System;
-        ActiveSubmodel = rom.Submodel != StormSpectrumModel.Auto ? rom.Submodel : SpectrumSystems.GetDefaultSubmodel(rom.System);
-        ApplySettings(settings, _hardcoreMode);
+        var chosenSubmodel = perGame?.Submodel ?? (rom.Submodel != StormSpectrumModel.Auto ? rom.Submodel : SpectrumSystems.GetDefaultSubmodel(rom.System));
+        ActiveSubmodel = chosenSubmodel != StormSpectrumModel.Auto ? chosenSubmodel : SpectrumSystems.GetDefaultSubmodel(rom.System);
+        ApplySettings(settings, _hardcoreMode, romKey);
 
         int rc = 0;
         StormSpectrumMediaInfo info = default;

@@ -105,6 +105,26 @@ public enum SpectrumScaleMode
     StretchFill = 2,
 }
 
+public enum StormGraphicsBackend
+{
+    OpenGL = 0,
+    Vulkan = 1,
+}
+
+public sealed class PerGameRomConfig
+{
+    public StormSpectrumModel? Submodel { get; set; }
+    public StormJitMode? JitMode { get; set; }
+    public int? CpuTurboMhz { get; set; }
+    public StormJoystickType? JoystickType { get; set; }
+    public StormVideoFilter? VideoFilter { get; set; }
+    public int? BorderMode { get; set; }
+    public StormPaletteMode? PaletteMode { get; set; }
+    public bool? AyEnabled { get; set; }
+    public StormAyStereoMode? AyStereoMode { get; set; }
+    public bool? TapeFastLoad { get; set; }
+}
+
 public sealed class ScreenRectSettings
 {
     public bool UseCustom { get; set; } = false;
@@ -184,6 +204,7 @@ public sealed class SpectrumAppSettings
     public bool RumbleToXInput { get; set; } = true;
 
     // Video & Shaders
+    public StormGraphicsBackend GraphicsBackend { get; set; } = StormGraphicsBackend.Vulkan;
     public int BorderMode { get; set; } = 1; // 0=None, 1=Normal, 2=Full
     public StormPaletteMode PaletteMode { get; set; } = StormPaletteMode.RgbAccurate;
     public StormVideoFilter VideoFilter { get; set; } = StormVideoFilter.CrtScanlines;
@@ -266,6 +287,24 @@ public sealed class SpectrumAppSettings
     public List<string> RomDirectories { get; set; } = [];
     public List<string> FavoriteRoms { get; set; } = [];
     public List<string> RecentRoms { get; set; } = [];
+    public Dictionary<string, PerGameRomConfig> PerGameConfigs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public PerGameRomConfig? GetPerGameConfig(string? romKey)
+    {
+        if (string.IsNullOrWhiteSpace(romKey)) return null;
+        return PerGameConfigs.TryGetValue(romKey, out var cfg) ? cfg : null;
+    }
+
+    public void SetPerGameConfig(string? romKey, PerGameRomConfig? cfg)
+    {
+        if (string.IsNullOrWhiteSpace(romKey)) return;
+        if (cfg == null)
+        {
+            PerGameConfigs.Remove(romKey);
+            return;
+        }
+        PerGameConfigs[romKey] = cfg;
+    }
 
     public SpectrumConsoleSkin GetSkinForSystem(StormSpectrumSystem system)
     {
@@ -331,6 +370,9 @@ public static class SpectrumSettingsStore
                         loaded.RomDirectories ??= [];
                         loaded.FavoriteRoms ??= [];
                         loaded.RecentRoms ??= [];
+                        loaded.PerGameConfigs = loaded.PerGameConfigs != null
+                            ? new Dictionary<string, PerGameRomConfig>(loaded.PerGameConfigs, StringComparer.OrdinalIgnoreCase)
+                            : new(StringComparer.OrdinalIgnoreCase);
                         if (string.IsNullOrWhiteSpace(loaded.BiosDir))
                         {
                             loaded.BiosDir = StormSpectrumPaths.BiosDirectory;

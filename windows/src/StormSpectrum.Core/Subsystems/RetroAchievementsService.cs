@@ -60,7 +60,7 @@ public sealed class RetroAchievementsService
     private readonly HttpClient _httpClient;
     private readonly List<RetroAchievementsQueueItem> _offlineQueue = [];
     private readonly object _lock = new();
-    private static volatile string s_activeEngineSegment = "storm-core/1.2.0";
+    private static volatile string s_activeEngineSegment = "storm-core/1.3.0";
 
     public string Username { get; set; } = string.Empty;
     public string Token { get; set; } = string.Empty;
@@ -93,7 +93,7 @@ public sealed class RetroAchievementsService
 
     public void SetActiveEngine(string? engineName)
     {
-        const string seg = "storm-core/1.2.0";
+        const string seg = "storm-core/1.3.0";
         if (!string.Equals(s_activeEngineSegment, seg, StringComparison.Ordinal))
         {
             s_activeEngineSegment = seg;
@@ -104,7 +104,7 @@ public sealed class RetroAchievementsService
     public static string BuildUserAgent()
     {
         var osVer = Environment.OSVersion.Version;
-        return $"STORM-SPECTRUM/1.2.0 (Windows {osVer.Major}.{osVer.Minor}) {s_activeEngineSegment}";
+        return $"STORM-SPECTRUM/1.3.0 (Windows {osVer.Major}.{osVer.Minor}) {s_activeEngineSegment}";
     }
 
     private void RefreshDefaultUserAgent()

@@ -107,8 +107,8 @@ public static class SpectrumConsoleSkinRenderer
         new(SpectrumConsoleSkin.JupiterAce4000, "Jupiter Ace 4000", StormSpectrumSystem.JupiterAce, SKColor.Parse("#C9C3B4"), SKColor.Parse("#918A79"), SKColor.Parse("#475569"), SKColor.Parse("#1C1E22"), SKColor.Parse("#0EA5E9"), SKColor.Parse("#14B8A6"), SKColor.Parse("#F8FAFC"), SKColor.Parse("#22C55E"), SpectrumShellForm.JupiterAce, false, false, false, "JUPITER ACE 4000"),
 
         // STORM Aurora Editions (33..34)
-        new(SpectrumConsoleSkin.StormAuroraSpectrum, "STORM Aurora Spectrum", StormSpectrumSystem.ZxSpectrum, SKColor.Parse("#0E1526"), SKColor.Parse("#050810"), SKColor.Parse("#00E5FF"), SKColor.Parse("#070A12"), SKColor.Parse("#00E5FF"), SKColor.Parse("#EC4899"), SKColor.Parse("#E0F2FE"), SKColor.Parse("#00E5FF"), SpectrumShellForm.AuroraNeon, true, false, false, "STORM SPECTRUM AURORA"),
-        new(SpectrumConsoleSkin.StormAuroraCyberNext, "STORM Aurora Cyber Next", StormSpectrumSystem.ZxSpectrumNext, SKColor.Parse("#150B29"), SKColor.Parse("#060312"), SKColor.Parse("#A855F7"), SKColor.Parse("#090516"), SKColor.Parse("#A855F7"), SKColor.Parse("#FACC15"), SKColor.Parse("#F3E8FF"), SKColor.Parse("#A855F7"), SpectrumShellForm.AuroraNeon, true, true, false, "STORM NEXT CYBER"),
+        new(SpectrumConsoleSkin.StormAuroraSpectrum, "STORM AURORA SPECTRUM", StormSpectrumSystem.ZxSpectrum, SKColor.Parse("#0E1526"), SKColor.Parse("#050810"), SKColor.Parse("#00E5FF"), SKColor.Parse("#070A12"), SKColor.Parse("#00E5FF"), SKColor.Parse("#EC4899"), SKColor.Parse("#E0F2FE"), SKColor.Parse("#00E5FF"), SpectrumShellForm.AuroraNeon, true, false, false, "STORM SPECTRUM AURORA"),
+        new(SpectrumConsoleSkin.StormAuroraCyberNext, "STORM AURORA CYBER NEXT", StormSpectrumSystem.ZxSpectrumNext, SKColor.Parse("#150B29"), SKColor.Parse("#060312"), SKColor.Parse("#A855F7"), SKColor.Parse("#090516"), SKColor.Parse("#A855F7"), SKColor.Parse("#FACC15"), SKColor.Parse("#F3E8FF"), SKColor.Parse("#A855F7"), SpectrumShellForm.AuroraNeon, true, true, false, "STORM NEXT CYBER"),
     ];
 
     public static IReadOnlyList<SpectrumSkinPalette> GetPalettesForSystem(StormSpectrumSystem system)

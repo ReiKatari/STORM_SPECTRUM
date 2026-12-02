@@ -183,42 +183,60 @@ fun RomConfigTab(
     }
 
     val jitOptions = listOf(
-        null to "Global",
-        NativeCore.JIT_INTERPRETER to "Interpreter",
-        NativeCore.JIT_CACHED_BLOCK to "Cached Block",
-        NativeCore.JIT_THREADED_SUPER to "Threaded Super",
-        NativeCore.JIT_STORM_COMPILER to "STORM COMPILER",
+        Triple(null, R.string.use_global_setting, null),
+        Triple(NativeCore.JIT_INTERPRETER, R.string.jit_interpreter, R.string.jit_interpreter_desc),
+        Triple(NativeCore.JIT_CACHED_BLOCK, R.string.jit_bytecode, R.string.jit_bytecode_desc),
+        Triple(NativeCore.JIT_THREADED_SUPER, R.string.jit_storm_turbo, R.string.jit_storm_turbo_desc),
+        Triple(NativeCore.JIT_STORM_COMPILER, R.string.jit_storm_compiler, R.string.jit_storm_compiler_desc),
     )
-    val globalJitLabel = jitOptions.firstOrNull { it.first == cfg.jitMode }?.second ?: "STORM COMPILER"
+    val globalJitRes = jitOptions.firstOrNull { it.first == cfg.jitMode }?.second ?: R.string.jit_storm_compiler
+    val globalJitLabel = stringResource(globalJitRes)
     val jitSummary = perGame.jitMode?.let { mode ->
-        jitOptions.firstOrNull { it.first == mode }?.second ?: globalJitLabel
+        val entry = jitOptions.firstOrNull { it.first == mode }
+        if (entry != null) {
+            val t = stringResource(entry.second)
+            val d = entry.third?.let { stringResource(it) }
+            if (d != null) "$t - $d" else t
+        } else globalJitLabel
     } ?: stringResource(R.string.use_global_with_value_fmt, globalJitLabel)
 
     val turboOptions = listOf(
-        null to -1,
-        0 to 0,
-        7 to 7,
-        14 to 14,
-        28 to 28,
-        56 to 56,
+        Triple(null, R.string.use_global_setting, null),
+        Triple(0, R.string.cpu_turbo_native, R.string.cpu_turbo_native_desc),
+        Triple(7, null, R.string.cpu_turbo_7_desc),
+        Triple(14, null, R.string.cpu_turbo_14_desc),
+        Triple(28, null, R.string.cpu_turbo_28_desc),
+        Triple(56, null, R.string.cpu_turbo_56_desc),
     )
+    val nativeTurboLabel = stringResource(R.string.cpu_turbo_native)
     val turboLabelFor: (Int) -> String = { mhz ->
-        if (mhz <= 0) "Native (3.5 MHz)" else "$mhz MHz"
+        if (mhz <= 0) nativeTurboLabel else "$mhz MHz"
     }
-    val turboSummary = perGame.cpuTurboMhz?.let(turboLabelFor)
-        ?: stringResource(R.string.use_global_with_value_fmt, turboLabelFor(cfg.cpuTurboMhz))
+    val turboDescFor: (Int) -> Int = { mhz ->
+        when (mhz) {
+            7 -> R.string.cpu_turbo_7_desc
+            14 -> R.string.cpu_turbo_14_desc
+            28 -> R.string.cpu_turbo_28_desc
+            56 -> R.string.cpu_turbo_56_desc
+            else -> R.string.cpu_turbo_native_desc
+        }
+    }
+    val turboSummary = perGame.cpuTurboMhz?.let { mhz ->
+        "${turboLabelFor(mhz)} - ${stringResource(turboDescFor(mhz))}"
+    } ?: stringResource(R.string.use_global_with_value_fmt, turboLabelFor(cfg.cpuTurboMhz))
 
     val joyOptions = listOf(
-        null to "Global",
-        NativeCore.JOY_TYPE_KEMPSTON to "Kempston",
-        NativeCore.JOY_TYPE_SINCLAIR_1 to "Sinclair 1 (Interface II)",
-        NativeCore.JOY_TYPE_SINCLAIR_2 to "Sinclair 2 (Interface II)",
-        NativeCore.JOY_TYPE_CURSOR to "Cursor / Protek",
-        NativeCore.JOY_TYPE_FULLER to "Fuller Box",
+        null to R.string.use_global_setting,
+        NativeCore.JOY_TYPE_KEMPSTON to R.string.joy_kempston,
+        NativeCore.JOY_TYPE_SINCLAIR_1 to R.string.joy_sinclair1,
+        NativeCore.JOY_TYPE_SINCLAIR_2 to R.string.joy_sinclair2,
+        NativeCore.JOY_TYPE_CURSOR to R.string.joy_cursor,
+        NativeCore.JOY_TYPE_FULLER to R.string.joy_fuller,
     )
-    val globalJoyLabel = joyOptions.firstOrNull { it.first == cfg.joystickType }?.second ?: "Kempston"
+    val globalJoyRes = joyOptions.firstOrNull { it.first == cfg.joystickType }?.second ?: R.string.joy_kempston
+    val globalJoyLabel = stringResource(globalJoyRes)
     val joySummary = perGame.joystickType?.let { jt ->
-        joyOptions.firstOrNull { it.first == jt }?.second ?: globalJoyLabel
+        stringResource(joyOptions.firstOrNull { it.first == jt }?.second ?: globalJoyRes)
     } ?: stringResource(R.string.use_global_with_value_fmt, globalJoyLabel)
 
     @Composable
@@ -232,16 +250,16 @@ fun RomConfigTab(
     }
 
     val filterOptions = listOf(
-        null to R.string.use_global_setting,
-        NativeCore.FILTER_NEAREST to R.string.filter_nearest,
-        NativeCore.FILTER_BILINEAR to R.string.filter_bilinear,
-        NativeCore.FILTER_LCD_GRID to R.string.filter_lcd_grid,
-        NativeCore.FILTER_CRT_SCANLINES to R.string.filter_crt_scanlines,
-        NativeCore.FILTER_RGB_SUBPIXEL to R.string.filter_rgb_subpixel,
-        NativeCore.FILTER_XBRZ_LITE to R.string.filter_xbrz_lite,
-        NativeCore.FILTER_SHARP_BILINEAR to R.string.filter_sharp_bilinear,
-        NativeCore.FILTER_FSR1 to R.string.filter_fsr1,
-        NativeCore.FILTER_FSR3 to R.string.filter_fsr3,
+        Triple(null, R.string.use_global_setting, null),
+        Triple(NativeCore.FILTER_NEAREST, R.string.filter_nearest, R.string.filter_nearest_desc),
+        Triple(NativeCore.FILTER_BILINEAR, R.string.filter_bilinear, R.string.filter_bilinear_desc),
+        Triple(NativeCore.FILTER_LCD_GRID, R.string.filter_lcd_grid, R.string.filter_lcd_grid_desc),
+        Triple(NativeCore.FILTER_CRT_SCANLINES, R.string.filter_crt_scanlines, R.string.filter_crt_scanlines_desc),
+        Triple(NativeCore.FILTER_RGB_SUBPIXEL, R.string.filter_rgb_subpixel, R.string.filter_rgb_subpixel_desc),
+        Triple(NativeCore.FILTER_XBRZ_LITE, R.string.filter_xbrz_lite, R.string.filter_xbrz_lite_desc),
+        Triple(NativeCore.FILTER_SHARP_BILINEAR, R.string.filter_sharp_bilinear, R.string.filter_sharp_bilinear_desc),
+        Triple(NativeCore.FILTER_FSR1, R.string.filter_fsr1, R.string.filter_fsr1_desc),
+        Triple(NativeCore.FILTER_FSR3, R.string.filter_fsr3, R.string.filter_fsr3_desc),
     )
     val globalFilterRes = filterOptions.firstOrNull { it.first == cfg.videoFilter }?.second ?: R.string.filter_crt_scanlines
     val filterSummary = perGame.videoFilter?.let { fid ->
@@ -249,29 +267,29 @@ fun RomConfigTab(
     } ?: stringResource(R.string.use_global_with_value_fmt, stringResource(globalFilterRes))
 
     val borderOptions = listOf(
-        null to "Global",
-        0 to "None (256x192)",
-        1 to "Normal Border",
-        2 to "Full Overscan",
+        null to R.string.use_global_setting,
+        0 to R.string.border_none,
+        1 to R.string.border_normal,
+        2 to R.string.border_full,
     )
-    val globalBorderLabel = borderOptions.firstOrNull { it.first == cfg.borderMode }?.second ?: "Normal Border"
+    val globalBorderRes = borderOptions.firstOrNull { it.first == cfg.borderMode }?.second ?: R.string.border_normal
     val borderSummary = perGame.borderMode?.let { bm ->
-        borderOptions.firstOrNull { it.first == bm }?.second ?: globalBorderLabel
-    } ?: stringResource(R.string.use_global_with_value_fmt, globalBorderLabel)
+        stringResource(borderOptions.firstOrNull { it.first == bm }?.second ?: globalBorderRes)
+    } ?: stringResource(R.string.use_global_with_value_fmt, stringResource(globalBorderRes))
 
     val paletteOptions = listOf(
-        null to "Global",
-        NativeCore.PALETTE_RGB_ACCURATE to "RGB Accurate",
-        NativeCore.PALETTE_PAL_COMPOSITE to "PAL Composite",
-        NativeCore.PALETTE_ULAPLUS to "ULAplus 64-color",
-        NativeCore.PALETTE_MONO_WHITE to "Mono White CRT",
-        NativeCore.PALETTE_MONO_GREEN to "Mono Green Phosphor",
-        NativeCore.PALETTE_MONO_AMBER to "Mono Amber Phosphor",
+        null to R.string.use_global_setting,
+        NativeCore.PALETTE_RGB_ACCURATE to R.string.pal_rgb_accurate,
+        NativeCore.PALETTE_PAL_COMPOSITE to R.string.pal_pal_composite,
+        NativeCore.PALETTE_ULAPLUS to R.string.pal_ulaplus,
+        NativeCore.PALETTE_MONO_WHITE to R.string.pal_mono_white,
+        NativeCore.PALETTE_MONO_GREEN to R.string.pal_mono_green,
+        NativeCore.PALETTE_MONO_AMBER to R.string.pal_mono_amber,
     )
-    val globalPaletteLabel = paletteOptions.firstOrNull { it.first == cfg.paletteMode }?.second ?: "RGB Accurate"
+    val globalPaletteRes = paletteOptions.firstOrNull { it.first == cfg.paletteMode }?.second ?: R.string.pal_rgb_accurate
     val paletteSummary = perGame.paletteMode?.let { pm ->
-        paletteOptions.firstOrNull { it.first == pm }?.second ?: globalPaletteLabel
-    } ?: stringResource(R.string.use_global_with_value_fmt, globalPaletteLabel)
+        stringResource(paletteOptions.firstOrNull { it.first == pm }?.second ?: globalPaletteRes)
+    } ?: stringResource(R.string.use_global_with_value_fmt, stringResource(globalPaletteRes))
 
     val aspectOptions = listOf(
         null to R.string.use_global_setting,
@@ -285,15 +303,15 @@ fun RomConfigTab(
     } ?: stringResource(R.string.use_global_with_value_fmt, stringResource(globalAspectRes))
 
     val ayStereoOptions = listOf(
-        null to "Global",
-        NativeCore.AY_STEREO_ABC to "ABC Stereo",
-        NativeCore.AY_STEREO_ACB to "ACB Stereo",
-        NativeCore.AY_STEREO_MONO to "Mono",
+        null to R.string.use_global_setting,
+        NativeCore.AY_STEREO_ABC to R.string.ay_stereo_abc,
+        NativeCore.AY_STEREO_ACB to R.string.ay_stereo_acb,
+        NativeCore.AY_STEREO_MONO to R.string.ay_stereo_mono,
     )
-    val globalStereoLabel = ayStereoOptions.firstOrNull { it.first == cfg.ayStereoMode }?.second ?: "ABC Stereo"
+    val globalStereoRes = ayStereoOptions.firstOrNull { it.first == cfg.ayStereoMode }?.second ?: R.string.ay_stereo_abc
     val ayStereoSummary = perGame.ayStereoMode?.let { sm ->
-        ayStereoOptions.firstOrNull { it.first == sm }?.second ?: globalStereoLabel
-    } ?: stringResource(R.string.use_global_with_value_fmt, globalStereoLabel)
+        stringResource(ayStereoOptions.firstOrNull { it.first == sm }?.second ?: globalStereoRes)
+    } ?: stringResource(R.string.use_global_with_value_fmt, stringResource(globalStereoRes))
 
     val activeOverridesCount = listOfNotNull(
         perGame.submodelOverride ?: rom.submodelOverride.takeIf { it != NativeCore.MODEL_AUTO },
@@ -442,16 +460,16 @@ fun RomConfigTab(
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.pause_core),
-                summary = "STORM CORE • $jitSummary",
+                summary = "STORM CORE | $jitSummary",
                 onClick = { showJitDialog = true },
             )
             StormDsPreferenceCard(
-                title = "CPU Turbo Clock",
+                title = stringResource(R.string.opt_cpu_turbo),
                 summary = turboSummary,
                 onClick = { showTurboDialog = true },
             )
             StormDsPreferenceCard(
-                title = "Joystick Interface",
+                title = stringResource(R.string.opt_joystick_type),
                 summary = joySummary,
                 onClick = { showJoyDialog = true },
             )
@@ -488,12 +506,12 @@ fun RomConfigTab(
                 onClick = { showVideoFilterDialog = true },
             )
             StormDsPreferenceCard(
-                title = "Border Overscan",
+                title = stringResource(R.string.opt_border_mode),
                 summary = borderSummary,
                 onClick = { showBorderDialog = true },
             )
             StormDsPreferenceCard(
-                title = "Palette Mode",
+                title = stringResource(R.string.opt_palette_mode),
                 summary = paletteSummary,
                 onClick = { showPaletteDialog = true },
             )
@@ -521,12 +539,12 @@ fun RomConfigTab(
         if (showAudio) {
             StormDsPreferenceCategory(title = stringResource(R.string.rom_config_cat_audio))
             StormDsPreferenceCard(
-                title = "AY-3-8912 / YM2149 Sound Chip",
+                title = stringResource(R.string.rom_config_sound_chip),
                 summary = boolTriStateLabel(perGame.ayEnabled, cfg.ayEnabled),
                 onClick = { showAyDialog = true },
             )
             StormDsPreferenceCard(
-                title = "AY Stereo Separation",
+                title = stringResource(R.string.rom_config_ay_stereo),
                 summary = ayStereoSummary,
                 onClick = { showAyStereoDialog = true },
             )
@@ -690,17 +708,19 @@ fun RomConfigTab(
     }
 
     if (showJitDialog) {
-        val opts = jitOptions.map { (id, label) ->
-            id to if (id == null) stringResource(R.string.use_global_setting) else label
-        }
         StormSettingsChoiceDialog(
             title = stringResource(R.string.pause_core),
             subtitle = rom.formattedTitle(cfg.romDisplayNameMode == 1),
             icon = Icons.Filled.Memory,
-            options = opts.map { StormChoiceOption(it.second) },
-            selectedIndex = opts.indexOfFirst { it.first == perGame.jitMode }.coerceAtLeast(0),
+            options = jitOptions.map { (_, titleRes, descRes) ->
+                StormChoiceOption(
+                    title = stringResource(titleRes),
+                    subtitle = descRes?.let { stringResource(it) },
+                )
+            },
+            selectedIndex = jitOptions.indexOfFirst { it.first == perGame.jitMode }.coerceAtLeast(0),
             onSelect = { idx ->
-                val chosen = opts.getOrElse(idx) { opts.first() }.first
+                val chosen = jitOptions.getOrElse(idx) { jitOptions.first() }.first
                 savePerGame { it.copy(jitMode = chosen) }
                 showJitDialog = false
             },
@@ -709,17 +729,23 @@ fun RomConfigTab(
     }
 
     if (showTurboDialog) {
-        val opts = turboOptions.map { (mhz, _) ->
-            mhz to if (mhz == null) stringResource(R.string.use_global_setting) else turboLabelFor(mhz)
-        }
         StormSettingsChoiceDialog(
-            title = "CPU Turbo Clock",
+            title = stringResource(R.string.opt_cpu_turbo),
             subtitle = rom.formattedTitle(cfg.romDisplayNameMode == 1),
             icon = Icons.Filled.Speed,
-            options = opts.map { StormChoiceOption(it.second) },
-            selectedIndex = opts.indexOfFirst { it.first == perGame.cpuTurboMhz }.coerceAtLeast(0),
+            options = turboOptions.map { (mhz, titleRes, descRes) ->
+                StormChoiceOption(
+                    title = when {
+                        mhz == null && titleRes != null -> stringResource(titleRes)
+                        mhz != null -> turboLabelFor(mhz)
+                        else -> ""
+                    },
+                    subtitle = descRes?.let { stringResource(it) },
+                )
+            },
+            selectedIndex = turboOptions.indexOfFirst { it.first == perGame.cpuTurboMhz }.coerceAtLeast(0),
             onSelect = { idx ->
-                val chosen = opts.getOrElse(idx) { opts.first() }.first
+                val chosen = turboOptions.getOrElse(idx) { turboOptions.first() }.first
                 savePerGame { it.copy(cpuTurboMhz = chosen) }
                 showTurboDialog = false
             },
@@ -728,17 +754,14 @@ fun RomConfigTab(
     }
 
     if (showJoyDialog) {
-        val opts = joyOptions.map { (id, label) ->
-            id to if (id == null) stringResource(R.string.use_global_setting) else label
-        }
         StormSettingsChoiceDialog(
-            title = "Joystick Interface",
+            title = stringResource(R.string.opt_joystick_type),
             subtitle = rom.formattedTitle(cfg.romDisplayNameMode == 1),
             icon = Icons.Filled.Gamepad,
-            options = opts.map { StormChoiceOption(it.second) },
-            selectedIndex = opts.indexOfFirst { it.first == perGame.joystickType }.coerceAtLeast(0),
+            options = joyOptions.map { StormChoiceOption(stringResource(it.second)) },
+            selectedIndex = joyOptions.indexOfFirst { it.first == perGame.joystickType }.coerceAtLeast(0),
             onSelect = { idx ->
-                val chosen = opts.getOrElse(idx) { opts.first() }.first
+                val chosen = joyOptions.getOrElse(idx) { joyOptions.first() }.first
                 savePerGame { it.copy(joystickType = chosen) }
                 showJoyDialog = false
             },
@@ -771,7 +794,12 @@ fun RomConfigTab(
             title = stringResource(R.string.vid_builtin_filter),
             subtitle = rom.formattedTitle(cfg.romDisplayNameMode == 1),
             icon = Icons.Filled.Palette,
-            options = filterOptions.map { StormChoiceOption(stringResource(it.second)) },
+            options = filterOptions.map { (_, titleRes, descRes) ->
+                StormChoiceOption(
+                    title = stringResource(titleRes),
+                    subtitle = descRes?.let { stringResource(it) },
+                )
+            },
             selectedIndex = filterOptions.indexOfFirst { it.first == perGame.videoFilter }.coerceAtLeast(0),
             onSelect = { idx ->
                 val chosen = filterOptions.getOrElse(idx) { filterOptions.first() }.first
@@ -783,16 +811,13 @@ fun RomConfigTab(
     }
 
     if (showBorderDialog) {
-        val opts = borderOptions.map { (id, label) ->
-            id to if (id == null) stringResource(R.string.use_global_setting) else label
-        }
         StormSettingsChoiceDialog(
-            title = "Border Overscan",
+            title = stringResource(R.string.opt_border_mode),
             icon = Icons.Filled.AspectRatio,
-            options = opts.map { StormChoiceOption(it.second) },
-            selectedIndex = opts.indexOfFirst { it.first == perGame.borderMode }.coerceAtLeast(0),
+            options = borderOptions.map { StormChoiceOption(stringResource(it.second)) },
+            selectedIndex = borderOptions.indexOfFirst { it.first == perGame.borderMode }.coerceAtLeast(0),
             onSelect = { idx ->
-                val chosen = opts.getOrElse(idx) { opts.first() }.first
+                val chosen = borderOptions.getOrElse(idx) { borderOptions.first() }.first
                 savePerGame { it.copy(borderMode = chosen) }
                 showBorderDialog = false
             },
@@ -801,16 +826,13 @@ fun RomConfigTab(
     }
 
     if (showPaletteDialog) {
-        val opts = paletteOptions.map { (id, label) ->
-            id to if (id == null) stringResource(R.string.use_global_setting) else label
-        }
         StormSettingsChoiceDialog(
-            title = "Palette Mode",
+            title = stringResource(R.string.opt_palette_mode),
             icon = Icons.Filled.Palette,
-            options = opts.map { StormChoiceOption(it.second) },
-            selectedIndex = opts.indexOfFirst { it.first == perGame.paletteMode }.coerceAtLeast(0),
+            options = paletteOptions.map { StormChoiceOption(stringResource(it.second)) },
+            selectedIndex = paletteOptions.indexOfFirst { it.first == perGame.paletteMode }.coerceAtLeast(0),
             onSelect = { idx ->
-                val chosen = opts.getOrElse(idx) { opts.first() }.first
+                val chosen = paletteOptions.getOrElse(idx) { paletteOptions.first() }.first
                 savePerGame { it.copy(paletteMode = chosen) }
                 showPaletteDialog = false
             },
@@ -841,7 +863,7 @@ fun RomConfigTab(
             false to stringResource(R.string.disabled),
         )
         StormSettingsChoiceDialog(
-            title = "AY-3-8912 / YM2149 Sound Chip",
+            title = stringResource(R.string.rom_config_sound_chip),
             icon = Icons.Filled.VolumeUp,
             options = opts.map { StormChoiceOption(it.second) },
             selectedIndex = opts.indexOfFirst { it.first == perGame.ayEnabled }.coerceAtLeast(0),
@@ -855,16 +877,13 @@ fun RomConfigTab(
     }
 
     if (showAyStereoDialog) {
-        val opts = ayStereoOptions.map { (id, label) ->
-            id to if (id == null) stringResource(R.string.use_global_setting) else label
-        }
         StormSettingsChoiceDialog(
-            title = "AY Stereo Separation",
+            title = stringResource(R.string.rom_config_ay_stereo),
             icon = Icons.Filled.GraphicEq,
-            options = opts.map { StormChoiceOption(it.second) },
-            selectedIndex = opts.indexOfFirst { it.first == perGame.ayStereoMode }.coerceAtLeast(0),
+            options = ayStereoOptions.map { StormChoiceOption(stringResource(it.second)) },
+            selectedIndex = ayStereoOptions.indexOfFirst { it.first == perGame.ayStereoMode }.coerceAtLeast(0),
             onSelect = { idx ->
-                val chosen = opts.getOrElse(idx) { opts.first() }.first
+                val chosen = ayStereoOptions.getOrElse(idx) { ayStereoOptions.first() }.first
                 savePerGame { it.copy(ayStereoMode = chosen) }
                 showAyStereoDialog = false
             },

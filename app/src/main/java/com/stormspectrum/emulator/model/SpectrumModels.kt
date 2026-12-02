@@ -444,7 +444,7 @@ data class SpectrumCoreConfig(
     val romDisplayNameMode: Int = 0,
 
     // Graphics, Vulkan, Resolution & Device Optimization
-    val graphicsBackend: Int = 0, // 0 = OpenGL ES, 1 = Vulkan
+    val graphicsBackend: Int = 1, // 0 = OpenGL, 1 = Vulkan (default with safe OpenGL fallback)
     val customVulkanDriverPath: String = "",
     val optimizationProfile: Int = -1, // -1=Auto, 0=Lite, 1=Balanced, 2=Performance, 3=High Accuracy
 

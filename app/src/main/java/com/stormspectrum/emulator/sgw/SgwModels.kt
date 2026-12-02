@@ -6,8 +6,8 @@ import com.stormspectrum.emulator.model.SpectrumSystem
 import kotlinx.serialization.Serializable
 
 enum class SgwPlatform(val platformId: Int, val label: String, val system: SpectrumSystem) {
-    ZX_SPECTRUM(267, "ZX Spectrum", SpectrumSystem.ZX_SPECTRUM),
-    ZX_SPECTRUM_NEXT(369, "ZX Spectrum Next", SpectrumSystem.ZX_SPECTRUM_NEXT),
+    ZX_SPECTRUM(267, "Sinclair ZX Spectrum", SpectrumSystem.ZX_SPECTRUM),
+    ZX_SPECTRUM_NEXT(369, "Sinclair ZX Spectrum Next", SpectrumSystem.ZX_SPECTRUM_NEXT),
     PENTAGON(761, "Pentagon 128", SpectrumSystem.PENTAGON),
     SCORPION(762, "Scorpion ZS-256", SpectrumSystem.SCORPION),
     ATM_TURBO(763, "ATM Turbo", SpectrumSystem.ATM_TURBO),

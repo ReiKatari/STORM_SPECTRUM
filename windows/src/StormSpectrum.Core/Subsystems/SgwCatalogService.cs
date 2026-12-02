@@ -187,7 +187,7 @@ public sealed partial class SgwCatalogService
     public const string SgwHostname = "stormgamesworld.ru";
     public const string SgwAltHostname = "storm-games.world";
     public const string SgwFallbackIp = "87.255.6.63";
-    public const string UserAgentHeader = "STORM-SPECTRUM/1.2.0 (Windows)";
+    public const string UserAgentHeader = "STORM-SPECTRUM/1.3.0 (Windows)";
 
     // Exact 10 LIVE MySQL SGW platform IDs
     public static readonly IReadOnlyDictionary<StormSpectrumSystem, (int PlatformId, string Name)> LivePlatformMap =
@@ -982,7 +982,8 @@ public sealed partial class SgwCatalogService
     public static bool HasRussianTranslationMarker(SpectrumRomRecord rom, SgwInstalledMeta? meta = null)
     {
         if (meta is { IsTranslated: true } || meta is { IsStormTeam: true }) return true;
-        if (string.Equals(rom.Region, "Russia", StringComparison.OrdinalIgnoreCase)) return true;
+        string regNorm = NormalizeRegionTag(rom.Region);
+        if (regNorm == "RU") return true;
         string name = rom.FileName ?? string.Empty;
         string title = rom.Title ?? string.Empty;
         string upper = DashNormalizeRegex().Replace(name, "-").ToUpperInvariant();
@@ -1485,17 +1486,20 @@ public sealed partial class SgwCatalogService
         return NormalizeRegionTag(region) switch
         {
             "US" => "USA",
-            "EU" => "Europe",
-            "UK" => "United Kingdom",
-            "JP" => "Japan",
-            "RU" => "Russia",
-            "AU" => "Australia",
-            "WW" => "World",
-            "ES" => "Spain",
-            "FR" => "France",
-            "DE" => "Germany",
-            "IT" => "Italy",
-            _ => string.IsNullOrWhiteSpace(region) ? "World" : region.Trim()
+            "EU" => "EUR",
+            "UK" => "EUR",
+            "JP" => "JPN",
+            "RU" => "RUS",
+            "AU" => "AUS",
+            "WW" => "WW",
+            "ES" => "SPA",
+            "FR" => "FRA",
+            "DE" => "GER",
+            "IT" => "ITA",
+            "KR" => "KOR",
+            "CN" => "CHN",
+            "TW" => "TWN",
+            _ => string.IsNullOrWhiteSpace(region) ? "WW" : region.Trim().ToUpperInvariant()
         };
     }
 
@@ -1908,10 +1912,13 @@ public sealed partial class SgwCatalogService
             "AUSTRALIA" or "AU" or "AUS" => "AU",
             "WORLD" or "WW" or "WLD" or "W" => "WW",
             "RUSSIA" or "RU" or "RUS" or "R" => "RU",
-            "SPAIN" or "ES" => "ES",
-            "FRANCE" or "FR" => "FR",
-            "GERMANY" or "DE" => "DE",
-            "ITALY" or "IT" => "IT",
+            "SPAIN" or "ES" or "SPA" => "ES",
+            "FRANCE" or "FR" or "FRA" => "FR",
+            "GERMANY" or "DE" or "GER" => "DE",
+            "ITALY" or "IT" or "ITA" => "IT",
+            "KOREA" or "KR" or "KOR" => "KR",
+            "CHINA" or "CN" or "CHN" => "CN",
+            "TAIWAN" or "TW" or "TWN" => "TW",
             var other => other
         };
     }

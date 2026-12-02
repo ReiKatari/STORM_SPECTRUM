@@ -1017,9 +1017,6 @@ private fun WatermelonLibraryHeader(
                         DropdownMenuItem(onClick = { overflowOpen = false; onLaunchRandomRom() }) {
                             Text(stringResource(R.string.menu_random_rom))
                         }
-                        DropdownMenuItem(onClick = { overflowOpen = false; onAddFolder() }) {
-                            Text(stringResource(R.string.add_rom_folder))
-                        }
                         DropdownMenuItem(onClick = { overflowOpen = false; onRefresh() }) {
                             Text(stringResource(R.string.refresh_library))
                         }
@@ -3009,7 +3006,7 @@ private fun ReportProblemDialog(
     val context = LocalContext.current
     val cleanVer = remember {
         val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
-        if (raw == "1.0.0" || raw == "1.1.0" || raw.isBlank()) "1.2.0" else raw
+        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw.isBlank()) "1.3.0" else raw
     }
     val diagnosticsText = remember(romsCount) {
         buildString {

@@ -133,16 +133,7 @@ public class BentoRomCard : AuroraGlassCard
         _platPill.Margin = new Thickness(8, 8, 0, 0);
         artLayer.Children.Add(_platPill);
 
-        // Bottom-left stack: SGW Update Badge + Cover MOD Badge (no duplicate RA icon on boxart)
-        var bottomLeftStack = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            Spacing = 3,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(8, 0, 0, 7)
-        };
-
+        // Top-center SGW Update Pill (aligned to STORM DS)
         _updatePillText = new TextBlock
         {
             Text = SpectrumLoc.T("BadgeUpdatePrefix"),
@@ -158,10 +149,22 @@ public class BentoRomCard : AuroraGlassCard
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5),
             Padding = new Thickness(6, 1),
-            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8, 3, 8, 0),
             Child = _updatePillText
         };
-        bottomLeftStack.Children.Add(_updatePill);
+        artLayer.Children.Add(_updatePill);
+
+        // Bottom-left stack: Cover MOD Badge (no duplicate RA icon on boxart)
+        var bottomLeftStack = new StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            Spacing = 3,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(8, 0, 0, 7)
+        };
 
         string? modTag = RomModTagExtractor.PrimaryModTag(rom);
         if (!string.IsNullOrEmpty(modTag))
@@ -367,14 +370,19 @@ public class BentoRomCard : AuroraGlassCard
     private void RefreshUpdateBadge()
     {
         var upd = StormSpectrumUiState.Instance.GetUpdateForRom(_rom);
-        if (upd == null || upd.Kind == SgwUpdateKind.TranslationAvailable)
+        bool show = upd != null && upd.Kind != SgwUpdateKind.TranslationAvailable;
+        if (!show)
         {
             _updatePill.IsVisible = false;
+            _platPill.Margin = new Thickness(8, 8, 0, 0);
+            _starButton.Margin = new Thickness(0, 6, 6, 0);
             return;
         }
-        _updatePillText.Text = $"{SpectrumLoc.T("BadgeUpdatePrefix")} {upd.RemoteVersion}";
+        _updatePillText.Text = $"{SpectrumLoc.T("BadgeUpdatePrefix")} {upd!.RemoteVersion}";
         ToolTip.SetTip(_updatePill, SpectrumLoc.T("CatalogUpdateTooltip"));
         _updatePill.IsVisible = true;
+        _platPill.Margin = new Thickness(8, 22, 0, 0);
+        _starButton.Margin = new Thickness(0, 20, 6, 0);
     }
 
     private void RefreshBadgesAndCover()
@@ -457,12 +465,20 @@ public class BentoRomCard : AuroraGlassCard
             host.Children.Add(CreateTagBadge("DISK", Color.Parse("#F59E0B"), false));
     }
 
-    public static string ShortRegionCode(string? region) => (region ?? "World").Trim().ToUpperInvariant() switch
+    public static string ShortRegionCode(string? region) => (region ?? "WW").Trim().ToUpperInvariant() switch
     {
-        "RUSSIA" or "RU" or "RUS" => "RU",
-        "EUROPE" or "EU" or "EUR" or "UK" => "EU",
-        "USA" or "US" => "US",
-        "JAPAN" or "JP" => "JP",
+        "RUSSIA" or "RU" or "RUS" or "R" => "RUS",
+        "EUROPE" or "EU" or "EUR" or "E" or "UK" or "GB" or "UNITED KINGDOM" => "EUR",
+        "USA" or "US" or "U" => "USA",
+        "JAPAN" or "JP" or "JPN" or "J" => "JPN",
+        "KOREA" or "KR" or "KOR" => "KOR",
+        "CHINA" or "CN" or "CHN" => "CHN",
+        "GERMANY" or "DE" or "GER" => "GER",
+        "FRANCE" or "FR" or "FRA" => "FRA",
+        "ITALY" or "IT" or "ITA" => "ITA",
+        "SPAIN" or "ES" or "SPA" => "SPA",
+        "AUSTRALIA" or "AU" or "AUS" => "AUS",
+        "TAIWAN" or "TW" or "TWN" => "TWN",
         _ => "WW"
     };
 

@@ -68,7 +68,7 @@ public sealed partial class RomLibraryService
 
     public RomLibraryService()
     {
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.2.0 (Windows)");
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.3.0 (Windows)");
         try
         {
             var initial = SpectrumSettingsStore.Load();
@@ -526,14 +526,14 @@ public sealed partial class RomLibraryService
             return m.Groups[1].Value.ToUpperInvariant() switch
             {
                 "US" or "USA" => "USA",
-                "EU" or "EUR" => "Europe",
-                "JP" or "JPN" => "Japan",
-                "RU" or "RUS" => "Russia",
-                _ => "World"
+                "EU" or "EUR" or "UK" => "EUR",
+                "JP" or "JPN" => "JPN",
+                "RU" or "RUS" => "RUS",
+                _ => "WW"
             };
         }
         if (fileName.Contains("rus", StringComparison.OrdinalIgnoreCase) || fileName.Any(c => c is >= '\u0400' and <= '\u04FF'))
-            return "Russia";
-        return "World";
+            return "RUS";
+        return "WW";
     }
 }

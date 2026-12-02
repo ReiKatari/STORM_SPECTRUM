@@ -47,7 +47,7 @@ tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
 object AppThemeManager {
     const val DEFAULT_ACCENT_KEY = "theme_default"
 
-    val themeState = mutableStateOf(Theme.MIDNIGHT)
+    val themeState = mutableStateOf(Theme.STORM_NIGHT)
     val accentColorState = mutableStateOf(DEFAULT_ACCENT_KEY)
     val cardStyleState = mutableStateOf("3d_boxart")
 
@@ -55,7 +55,7 @@ object AppThemeManager {
 
     fun init(context: Context) {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
-        themeState.value = Theme.fromPreference(prefs.getString("theme", "midnight"))
+        themeState.value = Theme.fromPreference(prefs.getString("theme", "storm_night"))
         accentColorState.value = prefs.getString("theme_accent_color", DEFAULT_ACCENT_KEY) ?: DEFAULT_ACCENT_KEY
         cardStyleState.value = prefs.getString("rom_card_style", "3d_boxart") ?: "3d_boxart"
         applyNightMode(themeState.value)
@@ -64,7 +64,7 @@ object AppThemeManager {
             val l = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
                 when (key) {
                     "theme" -> {
-                        val t = Theme.fromPreference(sp.getString("theme", "midnight"))
+                        val t = Theme.fromPreference(sp.getString("theme", "storm_night"))
                         themeState.value = t
                         applyNightMode(t)
                     }

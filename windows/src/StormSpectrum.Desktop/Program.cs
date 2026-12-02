@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Storm.AuroraFluid.Kit.Icons;
 using Storm.AuroraFluid.Kit.Platform;
 using Storm.AuroraFluid.Kit.Themes;
+using StormSpectrum.Core.Configuration;
 using StormSpectrum.Core.Engine;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Native;
@@ -57,17 +58,32 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp()
     {
+        var backend = StormGraphicsBackend.Vulkan;
+        try
+        {
+            backend = SpectrumSettingsStore.Load().GraphicsBackend;
+        }
+        catch { }
+
+        Win32RenderingMode[] renderModes = backend == StormGraphicsBackend.OpenGL
+            ? [
+                Win32RenderingMode.AngleEgl,
+                Win32RenderingMode.Wgl,
+                Win32RenderingMode.Vulkan,
+                Win32RenderingMode.Software
+            ]
+            : [
+                Win32RenderingMode.Vulkan,
+                Win32RenderingMode.AngleEgl,
+                Win32RenderingMode.Wgl,
+                Win32RenderingMode.Software
+            ];
+
         var builder = AppBuilder.Configure<StormSpectrumApp>()
             .UsePlatformDetect()
             .With(new Win32PlatformOptions
             {
-                RenderingMode =
-                [
-                    Win32RenderingMode.Vulkan,
-                    Win32RenderingMode.AngleEgl,
-                    Win32RenderingMode.Wgl,
-                    Win32RenderingMode.Software
-                ],
+                RenderingMode = renderModes,
                 CompositionMode =
                 [
                     Win32CompositionMode.WinUIComposition,
@@ -76,7 +92,10 @@ internal static class Program
                 ]
             });
 
-        return AuroraGpuBootstrap.ConfigureAuroraGpu(builder);
+        return AuroraGpuBootstrap.ConfigureAuroraGpu(builder, opts =>
+        {
+            opts.PreferVulkan = backend == StormGraphicsBackend.Vulkan;
+        });
     }
 
     private static int RunSmokeTest()

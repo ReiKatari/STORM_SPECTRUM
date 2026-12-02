@@ -10,10 +10,13 @@ using Avalonia.Threading;
 using Storm.AuroraFluid.Kit.Controls;
 using Storm.AuroraFluid.Kit.Icons;
 using Storm.AuroraFluid.Kit.Services;
+using StormSpectrum.Core.Configuration;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Models;
+using StormSpectrum.Core.Native;
 using StormSpectrum.Core.Paths;
 using StormSpectrum.Core.Subsystems;
+using StormSpectrum.Core.Systems;
 using StormSpectrum.UI.Common;
 using StormSpectrum.UI.Views.Bento;
 
@@ -78,6 +81,7 @@ public class RomDetailsModal : AuroraGlassCard
         AddTabHeader(1, AuroraIconKind.CheatMatrix, SpectrumLoc.T("InspectorBtnCheats"));
         AddTabHeader(2, AuroraIconKind.TrophyCrown, SpectrumLoc.T("RomDetailsTabAchievements"));
         AddTabHeader(3, AuroraIconKind.SaveSlotRibbon, SpectrumLoc.T("RomDetailsTabSaves"));
+        AddTabHeader(4, AuroraIconKind.SettingsCore, SpectrumLoc.T("RomDetailsTabConfig"));
         mainGrid.Children.Add(_tabBar);
         Grid.SetRow(_tabBar, 1);
 
@@ -89,12 +93,13 @@ public class RomDetailsModal : AuroraGlassCard
 
         SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(() =>
         {
-            if (_tabLabels.Count >= 4)
+            if (_tabLabels.Count >= 5)
             {
                 _tabLabels[0].Text = SpectrumLoc.T("RomDetailsTabInfo");
                 _tabLabels[1].Text = SpectrumLoc.T("InspectorBtnCheats");
                 _tabLabels[2].Text = SpectrumLoc.T("RomDetailsTabAchievements");
                 _tabLabels[3].Text = SpectrumLoc.T("RomDetailsTabSaves");
+                _tabLabels[4].Text = SpectrumLoc.T("RomDetailsTabConfig");
             }
             LoadTab(_selectedTab);
         });
@@ -159,6 +164,7 @@ public class RomDetailsModal : AuroraGlassCard
             case 1: BuildCheatsTab(stack); break;
             case 2: BuildAchievementsTab(stack); break;
             case 3: BuildSavesTab(stack); break;
+            case 4: BuildConfigTab(stack); break;
         }
         scroll.Content = stack;
         _tabContent.Content = scroll;
@@ -627,5 +633,283 @@ public class RomDetailsModal : AuroraGlassCard
         g.Children.Add(vt);
         Grid.SetColumn(vt, 1);
         return g;
+    }
+
+    private void BuildConfigTab(StackPanel stack)
+    {
+        var ui = StormSpectrumUiState.Instance;
+        var s = ui.Settings;
+        string romKey = !string.IsNullOrWhiteSpace(_rom.FileName) ? _rom.FileName : _rom.Title;
+        var existing = s.GetPerGameConfig(romKey);
+        var working = existing == null
+            ? new PerGameRomConfig()
+            : new PerGameRomConfig
+            {
+                Submodel = existing.Submodel,
+                JitMode = existing.JitMode,
+                CpuTurboMhz = existing.CpuTurboMhz,
+                JoystickType = existing.JoystickType,
+                VideoFilter = existing.VideoFilter,
+                BorderMode = existing.BorderMode,
+                PaletteMode = existing.PaletteMode,
+                AyEnabled = existing.AyEnabled,
+                AyStereoMode = existing.AyStereoMode,
+                TapeFastLoad = existing.TapeFastLoad
+            };
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("RomConfigHeader"),
+            FontSize = 13,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.PrimaryText
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("RomConfigSub"),
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+
+        string globalLbl = SpectrumLoc.T("RomConfigUseGlobal");
+
+        ComboBox AddComboRow(string label, string[] items, int selectedIdx, Action<int> onPick, TextBlock? liveDesc = null)
+        {
+            var rowStack = new StackPanel { Spacing = 3, Margin = new Thickness(0, 2) };
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*"), ColumnSpacing = 8 };
+            g.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 11.5,
+                Foreground = StormThemeBrushes.SecondaryText,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            var cb = new ComboBox
+            {
+                ItemsSource = items,
+                SelectedIndex = Math.Clamp(selectedIdx, 0, Math.Max(0, items.Length - 1)),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                FontSize = 11.5
+            };
+            cb.SelectionChanged += (_, _) =>
+            {
+                if (cb.SelectedIndex >= 0) onPick(cb.SelectedIndex);
+            };
+            g.Children.Add(cb);
+            Grid.SetColumn(cb, 1);
+            rowStack.Children.Add(g);
+            if (liveDesc != null)
+            {
+                liveDesc.Margin = new Thickness(198, 0, 0, 2);
+                rowStack.Children.Add(liveDesc);
+            }
+            stack.Children.Add(rowStack);
+            return cb;
+        }
+
+        // Submodel
+        var submodels = SpectrumSystems.Get(_rom.System).Submodels;
+        if (submodels.Length > 0)
+        {
+            var subItems = new[] { globalLbl }.Concat(submodels.Select(m => m.DisplayName)).ToArray();
+            int subIdx = working.Submodel.HasValue
+                ? Array.FindIndex(submodels, m => m.Model == working.Submodel.Value) + 1
+                : 0;
+            AddComboRow(SpectrumLoc.T("SetSubmodel"), subItems, Math.Max(0, subIdx), idx =>
+            {
+                working.Submodel = idx == 0 ? null : submodels[idx - 1].Model;
+            });
+        }
+
+        // JIT Mode with live description
+        string[] jitNames =
+        [
+            globalLbl,
+            SpectrumLoc.T("JitModeInterp"),
+            SpectrumLoc.T("JitModeCached"),
+            SpectrumLoc.T("JitModeTurbo"),
+            SpectrumLoc.T("JitModeCompiler")
+        ];
+        string[] jitDescs =
+        [
+            string.Empty,
+            SpectrumLoc.T("JitModeInterpDesc"),
+            SpectrumLoc.T("JitModeCachedDesc"),
+            SpectrumLoc.T("JitModeTurboDesc"),
+            SpectrumLoc.T("JitModeCompilerDesc")
+        ];
+        var jitDescLbl = new TextBlock { FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
+        int jitIdx = working.JitMode.HasValue ? (int)working.JitMode.Value + 1 : 0;
+        jitDescLbl.Text = jitDescs[Math.Clamp(jitIdx, 0, jitDescs.Length - 1)];
+        jitDescLbl.IsVisible = !string.IsNullOrEmpty(jitDescLbl.Text);
+        AddComboRow(SpectrumLoc.T("JitModeCompiler"), jitNames, jitIdx, idx =>
+        {
+            working.JitMode = idx == 0 ? null : (StormJitMode)(idx - 1);
+            jitDescLbl.Text = jitDescs[Math.Clamp(idx, 0, jitDescs.Length - 1)];
+            jitDescLbl.IsVisible = !string.IsNullOrEmpty(jitDescLbl.Text);
+        }, jitDescLbl);
+
+        // CPU Turbo MHz with live description
+        int[] turboVals = [0, 7, 14, 28, 56];
+        string[] turboNames =
+        [
+            globalLbl,
+            SpectrumLoc.T("CpuTurboNative"),
+            SpectrumLoc.T("CpuTurbo7"),
+            SpectrumLoc.T("CpuTurbo14"),
+            SpectrumLoc.T("CpuTurbo28"),
+            SpectrumLoc.T("CpuTurbo56")
+        ];
+        string[] turboDescs =
+        [
+            string.Empty,
+            SpectrumLoc.T("CpuTurboNativeDesc"),
+            SpectrumLoc.T("CpuTurbo7Desc"),
+            SpectrumLoc.T("CpuTurbo14Desc"),
+            SpectrumLoc.T("CpuTurbo28Desc"),
+            SpectrumLoc.T("CpuTurbo56Desc")
+        ];
+        var turboDescLbl = new TextBlock { FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
+        int turboIdx = working.CpuTurboMhz.HasValue ? Math.Max(0, Array.IndexOf(turboVals, working.CpuTurboMhz.Value)) + 1 : 0;
+        turboDescLbl.Text = turboDescs[Math.Clamp(turboIdx, 0, turboDescs.Length - 1)];
+        turboDescLbl.IsVisible = !string.IsNullOrEmpty(turboDescLbl.Text);
+        AddComboRow(SpectrumLoc.T("SetCpuTurbo"), turboNames, turboIdx, idx =>
+        {
+            working.CpuTurboMhz = idx == 0 ? null : turboVals[idx - 1];
+            turboDescLbl.Text = turboDescs[Math.Clamp(idx, 0, turboDescs.Length - 1)];
+            turboDescLbl.IsVisible = !string.IsNullOrEmpty(turboDescLbl.Text);
+        }, turboDescLbl);
+
+        // Joystick
+        string[] joyNames = [globalLbl, "Kempston", "Sinclair 1", "Sinclair 2", "Cursor (Protek)", "Fuller", "Mega Drive 3-Btn"];
+        int joyIdx = working.JoystickType.HasValue ? (int)working.JoystickType.Value + 1 : 0;
+        AddComboRow(SpectrumLoc.T("SetJoystickType"), joyNames, joyIdx, idx =>
+        {
+            working.JoystickType = idx == 0 ? null : (StormJoystickType)(idx - 1);
+        });
+
+        // Video Filter with live description
+        string[] filterNames =
+        [
+            globalLbl,
+            SpectrumLoc.T("FilterNearest"),
+            SpectrumLoc.T("FilterBilinear"),
+            SpectrumLoc.T("FilterLcdGrid"),
+            SpectrumLoc.T("FilterRgbSubpixel"),
+            SpectrumLoc.T("FilterXbrzLite"),
+            SpectrumLoc.T("FilterCrtScanlines"),
+            SpectrumLoc.T("FilterSharpBilinear"),
+            SpectrumLoc.T("FilterFsr1"),
+            SpectrumLoc.T("FilterFsr3")
+        ];
+        string[] filterDescs =
+        [
+            string.Empty,
+            SpectrumLoc.T("FilterNearestDesc"),
+            SpectrumLoc.T("FilterBilinearDesc"),
+            SpectrumLoc.T("FilterLcdGridDesc"),
+            SpectrumLoc.T("FilterRgbSubpixelDesc"),
+            SpectrumLoc.T("FilterXbrzLiteDesc"),
+            SpectrumLoc.T("FilterCrtScanlinesDesc"),
+            SpectrumLoc.T("FilterSharpBilinearDesc"),
+            SpectrumLoc.T("FilterFsr1Desc"),
+            SpectrumLoc.T("FilterFsr3Desc")
+        ];
+        var filterDescLbl = new TextBlock { FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
+        int filterIdx = working.VideoFilter.HasValue ? (int)working.VideoFilter.Value + 1 : 0;
+        filterDescLbl.Text = filterDescs[Math.Clamp(filterIdx, 0, filterDescs.Length - 1)];
+        filterDescLbl.IsVisible = !string.IsNullOrEmpty(filterDescLbl.Text);
+        AddComboRow(SpectrumLoc.T("SetVideoFilter"), filterNames, filterIdx, idx =>
+        {
+            working.VideoFilter = idx == 0 ? null : (StormVideoFilter)(idx - 1);
+            filterDescLbl.Text = filterDescs[Math.Clamp(idx, 0, filterDescs.Length - 1)];
+            filterDescLbl.IsVisible = !string.IsNullOrEmpty(filterDescLbl.Text);
+        }, filterDescLbl);
+
+        // Border Mode
+        string[] borderNames = [globalLbl, SpectrumLoc.T("BorderNormal"), SpectrumLoc.T("BorderCompact"), SpectrumLoc.T("BorderNone")];
+        int borderIdx = working.BorderMode.HasValue ? working.BorderMode.Value + 1 : 0;
+        AddComboRow(SpectrumLoc.T("SetBorderMode"), borderNames, borderIdx, idx =>
+        {
+            working.BorderMode = idx == 0 ? null : idx - 1;
+        });
+
+        // Palette Mode
+        string[] palNames =
+        [
+            globalLbl,
+            SpectrumLoc.T("PaletteRgb"),
+            SpectrumLoc.T("PalettePalComposite"),
+            SpectrumLoc.T("PaletteUlaPlus"),
+            SpectrumLoc.T("PaletteMonoWhite"),
+            SpectrumLoc.T("PaletteMonoGreen"),
+            SpectrumLoc.T("PaletteMonoAmber")
+        ];
+        int palIdx = working.PaletteMode.HasValue ? (int)working.PaletteMode.Value + 1 : 0;
+        AddComboRow(SpectrumLoc.T("SetPaletteMode"), palNames, palIdx, idx =>
+        {
+            working.PaletteMode = idx == 0 ? null : (StormPaletteMode)(idx - 1);
+        });
+
+        // AY Sound
+        string[] boolOpts = [globalLbl, SpectrumLoc.T("CommonEnabled"), SpectrumLoc.T("CommonDisabled")];
+        int ayIdx = working.AyEnabled.HasValue ? (working.AyEnabled.Value ? 1 : 2) : 0;
+        AddComboRow(SpectrumLoc.T("SetAyEnabled"), boolOpts, ayIdx, idx =>
+        {
+            working.AyEnabled = idx == 0 ? null : (idx == 1);
+        });
+
+        // AY Stereo
+        string[] stereoOpts = [globalLbl, "ABC", "ACB", "Mono"];
+        int stereoIdx = working.AyStereoMode.HasValue ? (int)working.AyStereoMode.Value + 1 : 0;
+        AddComboRow(SpectrumLoc.T("SetAyStereo"), stereoOpts, stereoIdx, idx =>
+        {
+            working.AyStereoMode = idx == 0 ? null : (StormAyStereoMode)(idx - 1);
+        });
+
+        // Fast Tape Load
+        int tapeIdx = working.TapeFastLoad.HasValue ? (working.TapeFastLoad.Value ? 1 : 2) : 0;
+        AddComboRow(SpectrumLoc.T("SetTapeFastLoad"), boolOpts, tapeIdx, idx =>
+        {
+            working.TapeFastLoad = idx == 0 ? null : (idx == 1);
+        });
+
+        // Save + Reset buttons
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 12, 0, 4) };
+        var saveBtn = new AuroraVolumetricButton
+        {
+            IsHero = true,
+            Height = 34,
+            Padding = new Thickness(16, 4),
+            Content = new TextBlock { Text = SpectrumLoc.T("RomConfigSaveBtn"), FontSize = 12, FontWeight = FontWeight.Bold, Foreground = Brushes.White }
+        };
+        saveBtn.Click += (_, _) =>
+        {
+            bool hasAny = working.Submodel.HasValue || working.JitMode.HasValue || working.CpuTurboMhz.HasValue ||
+                          working.JoystickType.HasValue || working.VideoFilter.HasValue || working.BorderMode.HasValue ||
+                          working.PaletteMode.HasValue || working.AyEnabled.HasValue || working.AyStereoMode.HasValue ||
+                          working.TapeFastLoad.HasValue;
+            s.SetPerGameConfig(romKey, hasAny ? working : null);
+            ui.SaveAndApplySettings();
+            ui.NotifyStatus(SpectrumLoc.T("RomConfigSavedMsg"));
+        };
+        var resetBtn = new AuroraVolumetricButton
+        {
+            Height = 34,
+            Padding = new Thickness(14, 4),
+            Content = new TextBlock { Text = SpectrumLoc.T("RomConfigResetBtn"), FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText }
+        };
+        resetBtn.Click += (_, _) =>
+        {
+            s.SetPerGameConfig(romKey, null);
+            ui.SaveAndApplySettings();
+            ui.NotifyStatus(SpectrumLoc.T("RomConfigResetMsg"));
+            LoadTab(4);
+        };
+        btnRow.Children.Add(saveBtn);
+        btnRow.Children.Add(resetBtn);
+        stack.Children.Add(btnRow);
     }
 }

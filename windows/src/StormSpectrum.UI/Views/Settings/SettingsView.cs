@@ -453,9 +453,42 @@ public class SettingsView : UserControl
         if (!searchMode)
             AddSectionHeading(0, SpectrumLoc.T("SetSectionVideoTitle"), SpectrumLoc.T("SetSectionVideoSub"));
 
+        // Graphics Renderer (strictly OpenGL / Vulkan, Vulkan default) + Device GPU API Info
+        var rendererPanel = new StackPanel { Spacing = 6 };
+        string[] rendererDescs = [SpectrumLoc.T("RendererOpenGlDesc"), SpectrumLoc.T("RendererVulkanDesc")];
+        var rendererDescTxt = new TextBlock
+        {
+            Text = rendererDescs[Math.Clamp((int)s.GraphicsBackend, 0, 1)],
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
+        var gpuApiTxt = new TextBlock
+        {
+            Text = FormatGpuApiInfoText(s.GraphicsBackend),
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.Parse("#38BDF8")),
+            TextWrapping = TextWrapping.Wrap
+        };
+        var rendererCombo = CreateEnumCombo(
+            [SpectrumLoc.T("RendererOpenGl"), SpectrumLoc.T("RendererVulkan")],
+            Math.Clamp((int)s.GraphicsBackend, 0, 1),
+            idx =>
+            {
+                s.GraphicsBackend = (StormGraphicsBackend)idx;
+                rendererDescTxt.Text = rendererDescs[idx];
+                gpuApiTxt.Text = FormatGpuApiInfoText(s.GraphicsBackend);
+                ui.SaveAndApplySettings();
+            });
+        rendererPanel.Children.Add(rendererCombo);
+        rendererPanel.Children.Add(rendererDescTxt);
+        rendererPanel.Children.Add(gpuApiTxt);
+        AddSettingRow(0, "renderer graphics api opengl vulkan gpu backend", SpectrumLoc.T("SetRenderer"), SpectrumLoc.T("SetRendererSub"), rendererPanel);
+
         // Resolution Scale & Upscaler
         var resCombo = CreateEnumCombo(
-            ["1x Native", "2x HD", "3x Full HD", "4x Ultra 4K"],
+            [SpectrumLoc.T("ResScale1x"), SpectrumLoc.T("ResScale2x"), SpectrumLoc.T("ResScale3x"), SpectrumLoc.T("ResScale4x")],
             Math.Clamp(s.ResolutionScale - 1, 0, 3),
             idx =>
             {
@@ -465,7 +498,7 @@ public class SettingsView : UserControl
         AddSettingRow(0, "resolution scale 1x 2x 3x 4x hd 4k", SpectrumLoc.T("SetResScale"), SpectrumLoc.T("SetResScaleSub"), resCombo);
 
         var upscaleCombo = CreateEnumCombo(
-            ["None", "xBRZ", "ScaleEPX", "MMPX Pixel Art", "LCD HD", "CRT HD"],
+            [SpectrumLoc.T("UpscaleNone"), SpectrumLoc.T("UpscaleXbrz"), SpectrumLoc.T("UpscaleScaleEpx"), SpectrumLoc.T("UpscaleMmpx"), SpectrumLoc.T("UpscaleLcdHd"), SpectrumLoc.T("UpscaleCrtHd")],
             (int)s.UpscaleMode,
             idx =>
             {
@@ -488,7 +521,7 @@ public class SettingsView : UserControl
         // Spectrum RGB Palette Mode + Swatch strip
         var palettePanel = new StackPanel { Spacing = 8 };
         var paletteCombo = CreateEnumCombo(
-            ["RGB Accurate", "PAL Composite", "ULAplus Enhanced", "Mono Paper White", "Mono Phosphor Green", "Mono Amber CRT"],
+            [SpectrumLoc.T("PaletteRgb"), SpectrumLoc.T("PalettePalComposite"), SpectrumLoc.T("PaletteUlaPlus"), SpectrumLoc.T("PaletteMonoWhite"), SpectrumLoc.T("PaletteMonoGreen"), SpectrumLoc.T("PaletteMonoAmber")],
             (int)s.PaletteMode,
             idx =>
             {
@@ -533,28 +566,71 @@ public class SettingsView : UserControl
                 }));
         }
 
+        string[] filterDescs =
+        [
+            SpectrumLoc.T("FilterNearestDesc"),
+            SpectrumLoc.T("FilterBilinearDesc"),
+            SpectrumLoc.T("FilterLcdGridDesc"),
+            SpectrumLoc.T("FilterRgbSubpixelDesc"),
+            SpectrumLoc.T("FilterXbrzLiteDesc"),
+            SpectrumLoc.T("FilterCrtScanlinesDesc"),
+            SpectrumLoc.T("FilterSharpBilinearDesc"),
+            SpectrumLoc.T("FilterFsr1Desc"),
+            SpectrumLoc.T("FilterFsr3Desc")
+        ];
+        var filterDescTxt = new TextBlock
+        {
+            Text = filterDescs[Math.Clamp((int)s.VideoFilter, 0, filterDescs.Length - 1)],
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
         var filterCombo = CreateEnumCombo(
-            ["Nearest Pixel", "Bilinear Smooth", "LCD Grid", "RGB Subpixel", "xBRZ Lite", "CRT Scanlines", "Sharp Bilinear", "AMD FSR 1.0", "AMD FSR 3.0"],
+            [
+                SpectrumLoc.T("FilterNearest"),
+                SpectrumLoc.T("FilterBilinear"),
+                SpectrumLoc.T("FilterLcdGrid"),
+                SpectrumLoc.T("FilterRgbSubpixel"),
+                SpectrumLoc.T("FilterXbrzLite"),
+                SpectrumLoc.T("FilterCrtScanlines"),
+                SpectrumLoc.T("FilterSharpBilinear"),
+                SpectrumLoc.T("FilterFsr1"),
+                SpectrumLoc.T("FilterFsr3")
+            ],
             (int)s.VideoFilter,
             idx =>
             {
                 s.VideoFilter = (StormVideoFilter)idx;
+                filterDescTxt.Text = filterDescs[Math.Clamp(idx, 0, filterDescs.Length - 1)];
                 ui.SaveAndApplySettings();
             });
         filterCombo.IsEnabled = !isLite;
         filterCardPanel.Children.Add(filterCombo);
+        filterCardPanel.Children.Add(filterDescTxt);
         AddSettingRow(0, "shader filter nearest bilinear lcd crt xbrz fsr1 fsr3", SpectrumLoc.T("SetVideoFilter"), SpectrumLoc.T("SetVideoFilterSub"), filterCardPanel);
 
         // FSR Quality & Sharpness
+        var fsrQualPanel = new StackPanel { Spacing = 6 };
+        string[] fsrQualDescs = [SpectrumLoc.T("FsrQualUltraDesc"), SpectrumLoc.T("FsrQualQualityDesc"), SpectrumLoc.T("FsrQualBalancedDesc"), SpectrumLoc.T("FsrQualPerfDesc")];
+        var fsrQualDescTxt = new TextBlock
+        {
+            Text = fsrQualDescs[Math.Clamp(s.FsrQualityMode, 0, 3)],
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
         var fsrQual = CreateEnumCombo(
-            ["Ultra Quality", "Quality", "Balanced", "Performance"],
+            [SpectrumLoc.T("FsrQualUltra"), SpectrumLoc.T("FsrQualQuality"), SpectrumLoc.T("FsrQualBalanced"), SpectrumLoc.T("FsrQualPerf")],
             Math.Clamp(s.FsrQualityMode, 0, 3),
             idx =>
             {
                 s.FsrQualityMode = idx;
+                fsrQualDescTxt.Text = fsrQualDescs[Math.Clamp(idx, 0, 3)];
                 ui.SaveAndApplySettings();
             });
-        AddSettingRow(0, "fsr quality mode sharpness", SpectrumLoc.T("SetFsrQuality"), SpectrumLoc.T("SetFsrQualitySub"), fsrQual);
+        fsrQualPanel.Children.Add(fsrQual);
+        fsrQualPanel.Children.Add(fsrQualDescTxt);
+        AddSettingRow(0, "fsr quality mode sharpness", SpectrumLoc.T("SetFsrQuality"), SpectrumLoc.T("SetFsrQualitySub"), fsrQualPanel);
 
         AddSettingRow(0, "fsr sharpness slider", SpectrumLoc.T("SetFsrSharpness"), SpectrumLoc.T("SetFsrSharpnessSub"),
             CreateSliderWithValue(s.FsrSharpness, 0, 100, v => $"{(int)v}%", v =>
@@ -579,8 +655,17 @@ public class SettingsView : UserControl
         depthStrengthCtrl.IsEnabled = s.Depth3dMode != 0;
         depthStrengthCtrl.Opacity = s.Depth3dMode != 0 ? 1.0 : 0.48;
 
+        var depthPanel = new StackPanel { Spacing = 6 };
+        string[] depthDescs = [SpectrumLoc.T("Depth3dOffDesc"), SpectrumLoc.T("Depth3dParallaxDesc"), SpectrumLoc.T("Depth3dAnaglyphDesc"), SpectrumLoc.T("Depth3dSbsDesc")];
+        var depthDescTxt = new TextBlock
+        {
+            Text = depthDescs[Math.Clamp(s.Depth3dMode, 0, 3)],
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
         var depthCombo = CreateEnumCombo(
-            ["Off", "Parallax Hologram", "Red-Cyan Anaglyph 3D", "Side-by-Side 3D"],
+            [SpectrumLoc.T("Depth3dOff"), SpectrumLoc.T("Depth3dParallax"), SpectrumLoc.T("Depth3dAnaglyph"), SpectrumLoc.T("Depth3dSbs")],
             Math.Clamp(s.Depth3dMode, 0, 3),
             idx =>
             {
@@ -588,9 +673,12 @@ public class SettingsView : UserControl
                 bool active = idx != 0;
                 depthStrengthCtrl.IsEnabled = active;
                 depthStrengthCtrl.Opacity = active ? 1.0 : 0.48;
+                depthDescTxt.Text = depthDescs[Math.Clamp(idx, 0, 3)];
                 ui.SaveAndApplySettings();
             });
-        AddSettingRow(0, "3d depth parallax hologram anaglyph sbs", SpectrumLoc.T("SetDepth3d"), SpectrumLoc.T("SetDepth3dSub"), depthCombo);
+        depthPanel.Children.Add(depthCombo);
+        depthPanel.Children.Add(depthDescTxt);
+        AddSettingRow(0, "3d depth parallax hologram anaglyph sbs", SpectrumLoc.T("SetDepth3d"), SpectrumLoc.T("SetDepth3dSub"), depthPanel);
 
         AddSettingRow(0, "3d depth strength intensity", SpectrumLoc.T("SetDepth3dStrength"), SpectrumLoc.T("SetDepth3dStrengthSub"), depthStrengthCtrl);
 
@@ -1088,18 +1176,39 @@ public class SettingsView : UserControl
         if (!searchMode)
             AddGroupHeader(4, LocOrFallback("SetGroupCoreCompiler", "STORM CORE & STORM COMPILER"), LocOrFallback("SetGroupCoreCompilerSub", "Unified core execution, Z80/Z80N JIT compiler, CPU turbo & rewind"));
 
-        // STORM COMPILER JIT Mode + Live Telemetry
-        var jitPanel = new StackPanel { Spacing = 8 };
+        // STORM COMPILER JIT Mode + Live Description & Telemetry
+        var jitPanel = new StackPanel { Spacing = 6 };
+        string[] jitDescs =
+        [
+            SpectrumLoc.T("JitModeInterpDesc"),
+            SpectrumLoc.T("JitModeCachedDesc"),
+            SpectrumLoc.T("JitModeTurboDesc"),
+            SpectrumLoc.T("JitModeCompilerDesc")
+        ];
+        var jitDescTxt = new TextBlock
+        {
+            Text = jitDescs[Math.Clamp((int)s.JitMode, 0, 3)],
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
         var jitCombo = CreateEnumCombo(
-            ["0 - Z80 Interpreter (Cycle Exact)", "1 - Cached Block", "2 - Threaded Superblock", "3 - STORM COMPILER Native x64 JIT"],
+            [
+                SpectrumLoc.T("JitModeInterp"),
+                SpectrumLoc.T("JitModeCached"),
+                SpectrumLoc.T("JitModeTurbo"),
+                SpectrumLoc.T("JitModeCompiler")
+            ],
             Math.Clamp((int)s.JitMode, 0, 3),
             idx =>
             {
                 s.JitMode = (StormJitMode)idx;
+                jitDescTxt.Text = jitDescs[Math.Clamp(idx, 0, 3)];
                 ui.SaveAndApplySettings();
                 UpdateLiveTelemetry();
             });
         jitPanel.Children.Add(jitCombo);
+        jitPanel.Children.Add(jitDescTxt);
         _jitModeReadout = new TextBlock
         {
             Text = SpectrumLoc.Format("SetJitCurrentFmt", FormatJitModeName(s.JitMode)),
@@ -1116,31 +1225,79 @@ public class SettingsView : UserControl
         };
         jitPanel.Children.Add(_jitModeReadout);
         jitPanel.Children.Add(_jitStatsReadout);
-        AddSettingRow(4, "storm core storm compiler jit z80 z80n cpu interpreter superblock telemetry", "STORM COMPILER (Z80/Z80N JIT)", SpectrumLoc.T("SetJitModeSub"), jitPanel);
+        AddSettingRow(4, "storm core storm compiler storm turbo jit z80 z80n cpu interpreter superblock telemetry", "STORM COMPILER (Z80/Z80N JIT)", SpectrumLoc.T("SetJitModeSub"), jitPanel);
 
-        // CPU Turbo MHz
+        // CPU Turbo MHz + Live Description
         int[] turboValues = [0, 7, 14, 28, 56];
         int turboIdx = Math.Max(0, Array.IndexOf(turboValues, s.CpuTurboMhz));
+        string[] turboDescs =
+        [
+            SpectrumLoc.T("CpuTurboNativeDesc"),
+            SpectrumLoc.T("CpuTurbo7Desc"),
+            SpectrumLoc.T("CpuTurbo14Desc"),
+            SpectrumLoc.T("CpuTurbo28Desc"),
+            SpectrumLoc.T("CpuTurbo56Desc")
+        ];
+        var turboPanel = new StackPanel { Spacing = 6 };
+        var turboDescTxt = new TextBlock
+        {
+            Text = turboDescs[Math.Clamp(turboIdx, 0, 4)],
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
         var turboCombo = CreateEnumCombo(
-            ["Standard (3.5 / 3.58 MHz)", "7 MHz Turbo (2x)", "14 MHz Turbo (4x)", "28 MHz Turbo (8x)", "56 MHz Ultra (16x)"],
+            [
+                SpectrumLoc.T("CpuTurboNative"),
+                SpectrumLoc.T("CpuTurbo7"),
+                SpectrumLoc.T("CpuTurbo14"),
+                SpectrumLoc.T("CpuTurbo28"),
+                SpectrumLoc.T("CpuTurbo56")
+            ],
             turboIdx,
             idx =>
             {
                 s.CpuTurboMhz = turboValues[idx];
+                turboDescTxt.Text = turboDescs[Math.Clamp(idx, 0, 4)];
                 ui.SaveAndApplySettings();
             });
-        AddSettingRow(4, "cpu turbo mhz clock speed 7 14 28 56", SpectrumLoc.T("SetCpuTurbo"), SpectrumLoc.T("SetCpuTurboSub"), turboCombo);
+        turboPanel.Children.Add(turboCombo);
+        turboPanel.Children.Add(turboDescTxt);
+        AddSettingRow(4, "cpu turbo mhz clock speed 7 14 28 56", SpectrumLoc.T("SetCpuTurbo"), SpectrumLoc.T("SetCpuTurboSub"), turboPanel);
 
-        // Optimization Profile
+        // Optimization Profile + Live Description
+        string[] optDescs =
+        [
+            SpectrumLoc.T("OptLiteDesc"),
+            SpectrumLoc.T("OptBalancedDesc"),
+            SpectrumLoc.T("OptPerformanceDesc"),
+            SpectrumLoc.T("OptAccuracyDesc")
+        ];
+        var optPanel = new StackPanel { Spacing = 6 };
+        var optDescTxt = new TextBlock
+        {
+            Text = optDescs[Math.Clamp((int)s.OptimizationProfile, 0, 3)],
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
         var optCombo = CreateEnumCombo(
-            ["Lite (Low Battery / Integrated GPU)", "Balanced", "Performance", "High Accuracy"],
+            [
+                SpectrumLoc.T("OptLite"),
+                SpectrumLoc.T("OptBalanced"),
+                SpectrumLoc.T("OptPerformance"),
+                SpectrumLoc.T("OptAccuracy")
+            ],
             (int)s.OptimizationProfile,
             idx =>
             {
                 s.OptimizationProfile = (StormOptimizationProfile)idx;
+                optDescTxt.Text = optDescs[Math.Clamp(idx, 0, 3)];
                 ui.SaveAndApplySettings();
             });
-        AddSettingRow(4, "optimization profile lite balanced performance accuracy", SpectrumLoc.T("SetOptProfile"), SpectrumLoc.T("SetOptProfileSub"), optCombo);
+        optPanel.Children.Add(optCombo);
+        optPanel.Children.Add(optDescTxt);
+        AddSettingRow(4, "optimization profile lite balanced performance accuracy", SpectrumLoc.T("SetOptProfile"), SpectrumLoc.T("SetOptProfileSub"), optPanel);
 
         // Rewind + Fast Forward
         AddSettingRow(4, "rewind time travel buffer", SpectrumLoc.T("SetRewindEnabled"), SpectrumLoc.T("SetRewindEnabledSub"),
@@ -1671,7 +1828,29 @@ public class SettingsView : UserControl
         aboutWrap.Children.Add(privBtn);
         aboutWrap.Children.Add(licBtn);
 
-        AddSettingRow(6, "about version 1.2.0 github license privacy", "STORM SPECTRUM 1.2.0", SpectrumLoc.T("SetAboutSub"), aboutWrap);
+        var aboutStack = new StackPanel { Spacing = 8 };
+        aboutStack.Children.Add(new TextBlock
+        {
+            Text = $"{SpectrumLoc.T("GpuApiInfoLabel")}: {FormatGpuApiInfoText(s.GraphicsBackend)}",
+            FontSize = 11.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.Parse("#38BDF8")),
+            TextWrapping = TextWrapping.Wrap
+        });
+        aboutStack.Children.Add(aboutWrap);
+
+        AddSettingRow(6, "about version 1.3.0 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+    }
+
+    private static string FormatGpuApiInfoText(StormGraphicsBackend backend)
+    {
+        var api = AuroraGpuBootstrap.ProbeDeviceGpuApis();
+        string active = backend == StormGraphicsBackend.Vulkan
+            ? SpectrumLoc.T("RendererVulkan")
+            : SpectrumLoc.T("RendererOpenGl");
+        return api.VulkanSupported
+            ? SpectrumLoc.Format("GpuApiInfoFormat", active, api.OpenGlVersion, api.VulkanVersion)
+            : SpectrumLoc.Format("GpuApiVulkanUnsupportedFmt", active, api.OpenGlVersion);
     }
 
     private static void OpenRepoDoc(string fileName, string fallbackUrl)
@@ -1700,10 +1879,10 @@ public class SettingsView : UserControl
 
     private static string FormatJitModeName(StormJitMode mode) => mode switch
     {
-        StormJitMode.Interpreter => "Interpreter (Cycle-Exact)",
-        StormJitMode.CachedBlock => "Cached Block Interpreter",
-        StormJitMode.ThreadedSuper => "Threaded Superblock",
-        _ => "STORM COMPILER Native x64 JIT",
+        StormJitMode.Interpreter => SpectrumLoc.T("JitModeInterp"),
+        StormJitMode.CachedBlock => SpectrumLoc.T("JitModeCached"),
+        StormJitMode.ThreadedSuper => SpectrumLoc.T("JitModeTurbo"),
+        _ => SpectrumLoc.T("JitModeCompiler"),
     };
 
     private static string LocOrFallback(string key, string fallback)
