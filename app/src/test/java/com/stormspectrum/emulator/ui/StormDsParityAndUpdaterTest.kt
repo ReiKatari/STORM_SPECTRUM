@@ -158,7 +158,7 @@ class StormDsParityAndUpdaterTest {
             assertTrue("Expected >= 3 skins for $sys", skins.size >= 3)
         }
         assertEquals(34, SpectrumSkinId.entries.size)
-        assertEquals(10, ButtonThemeManager.STYLES.size)
+        assertTrue("Expected >= 16 button styles", ButtonThemeManager.STYLES.size >= 16)
         assertEquals(10, NativeCore.SYS_COUNT)
         assertTrue(NativeCore.MODEL_SPEC_48K != 0)
         assertTrue(NativeCore.MODEL_NEXT_ISSUE4 != 0)
@@ -481,5 +481,134 @@ class StormDsParityAndUpdaterTest {
         val subPageCardWithIcon = cardCallRegex.findAll(settingsSrc.substring(subPagesStart))
             .firstOrNull { Regex("""\bicon\s*=""").containsMatchIn(it.value) }
         assertTrue("Settings sub-pages must not pass icon= on cards: ${subPageCardWithIcon?.value}", subPageCardWithIcon == null)
+    }
+
+    @Test
+    fun stormSpectrum140ParitySgwPauseOverlayAndHud() {
+        val repoRoot = resolveRepoRoot()
+
+        // 1. EmulatorActivity.kt must NOT contain unconditional top-right "STORM CORE | " telemetry HUD
+        val emulatorSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/EmulatorActivity.kt")
+            .readText(Charsets.UTF_8)
+        assertFalse(
+            "EmulatorActivity.kt must not contain unconditional 'STORM CORE | ' telemetry text",
+            emulatorSrc.contains("STORM CORE | "),
+        )
+        assertTrue(
+            "EmulatorActivity.kt must wire onScreenshotClick = { captureScreenshot() }",
+            emulatorSrc.contains("onScreenshotClick = { captureScreenshot() }"),
+        )
+
+        // 2. SgwModels.kt contains all 10 exact live SGW site platform names
+        val sgwModelsSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/sgw/SgwModels.kt")
+            .readText(Charsets.UTF_8)
+        val expected10Platforms = listOf(
+            "Sinclair ZX Spectrum",
+            "Sinclair ZX Spectrum Next",
+            "Pentagon 128",
+            "Scorpion ZS-256",
+            "ATM Turbo",
+            "Sinclair ZX80",
+            "Sinclair ZX81",
+            "Sinclair QL",
+            "MGT SAM Coupe",
+            "Jupiter Ace",
+        )
+        expected10Platforms.forEach { name ->
+            assertTrue("Missing SGW platform '$name' in SgwModels.kt", sgwModelsSrc.contains(name))
+        }
+
+        // 3. StormGamesWorldScreen.kt renders all 10 SgwPlatform.entries chips cleanly without short badge codes or ellipsis on platform chips/pills
+        val sgwScreenSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt")
+            .readText(Charsets.UTF_8)
+        assertTrue("StormGamesWorldScreen.kt must iterate SgwPlatform.entries", sgwScreenSrc.contains("SgwPlatform.entries"))
+        assertTrue("StormGamesWorldScreen.kt must use SgwFullPlatformPill", sgwScreenSrc.contains("SgwFullPlatformPill("))
+        listOf("\"P128\"", "\"ZS256\"", "\"NEXT\"").forEach { badge ->
+            assertFalse("Short badge code $badge must not exist in StormGamesWorldScreen.kt", sgwScreenSrc.contains(badge))
+        }
+        val chipStart = sgwScreenSrc.indexOf("private fun SgwFilterChip(")
+        val chipEnd = sgwScreenSrc.indexOf("private fun SgwGlobalDownloadBar(", startIndex = chipStart)
+        assertTrue("SgwFilterChip bounds missing", chipStart >= 0 && chipEnd > chipStart)
+        assertFalse(
+            "SgwFilterChip must not truncate platform names with TextOverflow.Ellipsis",
+            sgwScreenSrc.substring(chipStart, chipEnd).contains("TextOverflow.Ellipsis"),
+        )
+        val pillStart = sgwScreenSrc.indexOf("private fun SgwFullPlatformPill(")
+        assertTrue("SgwFullPlatformPill missing", pillStart >= 0)
+        assertFalse(
+            "SgwFullPlatformPill must not truncate platform names with TextOverflow.Ellipsis",
+            sgwScreenSrc.substring(pillStart, (pillStart + 700).coerceAtMost(sgwScreenSrc.length)).contains("TextOverflow.Ellipsis"),
+        )
+
+        // 4. SgwStoreView.cs sets chip.IsVisible = true for all 10 platforms and renders full game.PlatformName on cards
+        val sgwWinSrc = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Sections/SgwStoreView.cs")
+            .readText(Charsets.UTF_8)
+        assertTrue("SgwStoreView.cs must set chip.IsVisible = true", sgwWinSrc.contains("chip.IsVisible = true"))
+        assertTrue("SgwStoreView.cs must render game.PlatformName on cards", sgwWinSrc.contains("game.PlatformName"))
+
+        // 5. Android PauseMenuOverlay.kt and Windows EmulationPauseOverlay.cs parity
+        val pauseKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/PauseMenuOverlay.kt")
+            .readText(Charsets.UTF_8)
+        listOf(
+            "PauseMenuCustomizationStore",
+            "PauseMenuCustomizerDialog",
+            "UnifiedBackButton",
+            "StormDsSwitch",
+            "PauseOptionTile",
+        ).forEach { sym ->
+            assertTrue("Missing $sym in PauseMenuOverlay.kt", pauseKt.contains(sym))
+        }
+        val pauseCs = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Emulation/EmulationPauseOverlay.cs")
+            .readText(Charsets.UTF_8)
+        listOf(
+            "UniformGrid { Columns = 4 }",
+            "UniformGrid { Columns = 2 }",
+            "ResumeRequested",
+            "StopRequested",
+        ).forEach { sym ->
+            assertTrue("Missing $sym in EmulationPauseOverlay.cs", pauseCs.contains(sym))
+        }
+
+        // 6. VirtualGamepadOverlay.kt modern 3D controls & ButtonThemeManager >= 16 styles
+        val vgpSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay/VirtualGamepadOverlay.kt")
+            .readText(Charsets.UTF_8)
+        listOf(
+            "Modern3DDpad",
+            "ModernAnalogStick",
+            "ConcaveCircleButton",
+            "PillButton",
+            "ShoulderButton",
+            "FloatingQuickActionButton",
+        ).forEach { sym ->
+            assertTrue("Missing $sym in VirtualGamepadOverlay.kt", vgpSrc.contains(sym))
+        }
+        assertTrue("ButtonThemeManager.STYLES must define at least 16 styles", ButtonThemeManager.STYLES.size >= 16)
+    }
+
+    @Test
+    fun addendum3DShellOffByDefaultAndZeroOverlapScreenSettings() {
+        val repoRoot = resolveRepoRoot()
+
+        // 1. Android 3D Console Shell defaults to OFF
+        val defaultCfg = com.stormspectrum.emulator.model.SpectrumCoreConfig()
+        assertFalse("Android SpectrumCoreConfig().showConsoleSkin must default to false", defaultCfg.showConsoleSkin)
+
+        // 2. Windows Enable3DConsoleShell defaults to OFF and is checked first in ShouldHideSkinForScreen
+        val winSettings = File(repoRoot, "windows/src/StormSpectrum.Core/Configuration/SpectrumSettings.cs").readText(Charsets.UTF_8)
+        assertTrue(
+            "Windows SpectrumAppSettings must declare Enable3DConsoleShell = false",
+            winSettings.contains("Enable3DConsoleShell { get; set; } = false;"),
+        )
+        val winRenderer = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Emulation/SpectrumConsoleSkinRenderer.cs").readText(Charsets.UTF_8)
+        assertTrue(
+            "Windows SpectrumConsoleSkinRenderer must hide skin when !settings.Enable3DConsoleShell",
+            winRenderer.contains("if (!settings.Enable3DConsoleShell) return true;"),
+        )
+
+        // 3. LayoutEditorActivity uses non-overlapping StormDsDialogScaffold + LiveMiniScreenPreviewCard and natural slider heights
+        val editorSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay/LayoutEditorActivity.kt").readText(Charsets.UTF_8)
+        assertFalse("LayoutEditorActivity must not clip Slider with .height(26.dp)", editorSrc.contains(".height(26.dp)"))
+        assertTrue("LayoutEditorActivity must use LiveMiniScreenPreviewCard", editorSrc.contains("LiveMiniScreenPreviewCard"))
+        assertTrue("LayoutEditorActivity must support dockable toolbarAtBottom", editorSrc.contains("toolbarAtBottom"))
     }
 }

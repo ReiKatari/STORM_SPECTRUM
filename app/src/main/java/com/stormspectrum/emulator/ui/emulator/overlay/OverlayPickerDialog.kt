@@ -1,6 +1,5 @@
 package com.stormspectrum.emulator.ui.emulator.overlay
 
-import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,12 +42,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
@@ -56,10 +59,13 @@ import com.stormspectrum.emulator.data.RetroArchShaderPreset
 import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
+import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormDsSwitch
+import com.stormspectrum.emulator.ui.settings.InterlockInlineHint
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
+import com.stormspectrum.emulator.ui.theme.Theme
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +93,14 @@ private fun OverlayLayoutPreset.labelRes(): Int = when (this) {
     OverlayLayoutPreset.CUSTOM -> R.string.preset_custom
 }
 
+private fun SpectrumJoystickMode.labelRes(): Int = when (this) {
+    SpectrumJoystickMode.KEMPSTON -> R.string.joy_kempston
+    SpectrumJoystickMode.SINCLAIR_1 -> R.string.joy_sinclair1
+    SpectrumJoystickMode.SINCLAIR_2 -> R.string.joy_sinclair2
+    SpectrumJoystickMode.CURSOR -> R.string.joy_cursor
+    SpectrumJoystickMode.QAOP_SPACE -> R.string.joy_qaop_space
+}
+
 @Composable
 fun OverlayPickerDialog(
     initialSystem: SpectrumSystem,
@@ -98,14 +112,19 @@ fun OverlayPickerDialog(
     val scope = rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(initialSystem) }
 
+    val coreCfg by SpectrumPrefs.coreConfigState
     val profile = SpectrumPrefs.overlayStates[activeTab] ?: SpectrumPrefs.defaultOverlayFor(activeTab)
     val currentPreset = OverlayLayoutPreset.fromKey(profile.layoutPreset)
-    var shaderListRefresh by remember { mutableIntStateOf(0) }
-    val shaderPresets = remember(shaderListRefresh) { ShaderRepository.listPresets(context) }
+    val selectedStyle = remember(profile.buttonStyle) { ButtonThemeManager.resolve(profile.buttonStyle) }
+    val selectedJoyMode = SpectrumJoystickMode.fromId(profile.joystickProtocol)
 
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { ShaderRepository.ensureExtracted(context) }
-        shaderListRefresh++
+    var shaderListRefresh by remember { mutableIntStateOf(0) }
+    var shaderPresets by remember { mutableStateOf<List<RetroArchShaderPreset>>(emptyList()) }
+
+    LaunchedEffect(shaderListRefresh) {
+        shaderPresets = withContext(Dispatchers.IO) {
+            ShaderRepository.listPresets(context)
+        }
     }
 
     val importShaderLauncher = rememberLauncherForActivityResult(
@@ -117,8 +136,11 @@ fun OverlayPickerDialog(
                 val name = doc?.name ?: "custom.slangp"
                 val imported = ShaderRepository.importCustomShader(context, uri, name)
                 if (imported != null) {
+                    SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = imported.path) }
+                    runCatching { NativeCore.setLibrashaderPreset(imported.path) }
+                    onShaderChanged?.invoke(activeTab, imported.path)
                     shaderListRefresh++
-                    Toast.makeText(context, context.getString(R.string.shader_import_success, name), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.shader_import_success, imported.name), Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, context.getString(R.string.shader_import_failed), Toast.LENGTH_SHORT).show()
                 }
@@ -131,62 +153,222 @@ fun OverlayPickerDialog(
         title = stringResource(R.string.overlay_title),
         subtitle = stringResource(R.string.overlay_subtitle),
         icon = Icons.Filled.Gamepad,
+        iconTint = colors.green,
         maxWidth = 760.dp,
         maxHeightFraction = 0.85f,
+        showBottomBackButton = true,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(10.dp))
 
-            // 10-System Switcher
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // Scrollable 10-System Switcher
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 0.dp),
+        ) {
+            SpectrumSystem.entries.forEach { sys ->
+                val selected = sys == activeTab
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) colors.green else colors.surface2)
+                        .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
+                        .clickable { activeTab = sys }
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    SpectrumSystem.entries.forEach { sys ->
-                        val active = activeTab == sys
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) colors.green else colors.surface2)
-                                .border(1.dp, if (active) colors.green else colors.line, RoundedCornerShape(10.dp))
-                                .clickable { activeTab = sys }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                        ) {
-                            Text(
-                                text = sys.label,
-                                color = if (active) colors.onAccent else colors.text2,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp,
-                            )
+                    Text(
+                        text = sys.label,
+                        color = if (selected) colors.onAccent else colors.text,
+                        fontFamily = WatermelonMono,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Live Preview Swatch Card of Selected Theme
+            ThemePreviewSwatchCard(
+                style = selectedStyle,
+                systemLabel = activeTab.label,
+                opacityPercent = profile.opacityPercent,
+            )
+
+            // Open Interactive Screen Size + Position + Buttons Editor
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.green)
+                    .clickable {
+                        val intent = LayoutEditorActivity.createIntent(context, activeTab)
+                        context.startActivity(intent)
+                    }
+                    .padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.OpenWith, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.overlay_open_layout_editor_desc, activeTab.label),
+                        color = colors.onAccent,
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // 1-Tap Screen Display Mode Presets
+            SectionTitle(stringResource(R.string.ctrl_screen_fmt, activeTab.label))
+            val curScr = profile.portraitScreen
+            val screenPresets = listOf(
+                0 to R.string.screen_preset_skin,
+                1 to R.string.screen_preset_max,
+                2 to R.string.screen_preset_fullscreen,
+                3 to R.string.screen_preset_integer,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                screenPresets.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        pair.forEach { (presetId, labelRes) ->
+                            val selected = !curScr.useCustom && curScr.screenPreset == presetId
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) colors.green else colors.surface2)
+                                    .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        SpectrumPrefs.updateOverlayProfile(activeTab) { p ->
+                                            p.copy(
+                                                portraitScreen = p.portraitScreen.copy(
+                                                    useCustom = false,
+                                                    screenPreset = presetId,
+                                                    aspectMode = if (presetId == 2) 2 else if (presetId == 3) 1 else 0,
+                                                ),
+                                                landscapeScreen = p.landscapeScreen.copy(
+                                                    useCustom = false,
+                                                    screenPreset = presetId,
+                                                    aspectMode = if (presetId == 2) 2 else if (presetId == 3) 1 else 0,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    color = if (selected) colors.onAccent else colors.text,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
+            }
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 510.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                ) {
-                    // Button Theme Style
-                    SectionTitle(stringResource(R.string.overlay_section_button_style))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ToggleLine(
+                title = stringResource(R.string.opt_show_console_skin),
+                checked = coreCfg.showConsoleSkin,
+                onToggle = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = c) } },
+            )
+
+            ToggleLine(
+                title = stringResource(R.string.screen_hide_skin_fs),
+                checked = curScr.hideSkinInFullscreen,
+                onToggle = { c ->
+                    SpectrumPrefs.updateOverlayProfile(activeTab) { p ->
+                        p.copy(
+                            portraitScreen = p.portraitScreen.copy(hideSkinInFullscreen = c),
+                            landscapeScreen = p.landscapeScreen.copy(hideSkinInFullscreen = c),
+                        )
+                    }
+                },
+            )
+
+            // 5 Layout Preset Chips
+            SectionTitle(stringResource(R.string.overlay_section_layout))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                OverlayLayoutPreset.entries.forEach { preset ->
+                    val selected = currentPreset == preset
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) colors.green else colors.surface2)
+                            .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
+                            .clickable {
+                                val nextScale = when (preset) {
+                                    OverlayLayoutPreset.COMPACT_MINIMAL -> 86
+                                    OverlayLayoutPreset.WIDE_GRIP -> 108
+                                    else -> 100
+                                }
+                                val nextAlpha = when (preset) {
+                                    OverlayLayoutPreset.FLOATING_GLASS -> 64
+                                    else -> profile.opacityPercent
+                                }
+                                SpectrumPrefs.updateOverlayProfile(activeTab) {
+                                    it.copy(
+                                        layoutPreset = preset.key,
+                                        scalePercent = nextScale,
+                                        opacityPercent = nextAlpha,
+                                    )
+                                }
+                            }
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        ButtonThemeManager.STYLES.forEach { st ->
-                            val selected = profile.buttonStyle == st.key
+                        Text(
+                            text = stringResource(preset.labelRes()),
+                            color = if (selected) colors.onAccent else colors.text,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            // 16 Button Theme Chips
+            SectionTitle(stringResource(R.string.overlay_section_button_style))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ButtonThemeManager.STYLES.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        pair.forEach { st ->
+                            val selected = profile.buttonStyle.equals(st.key, ignoreCase = true)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) colors.greenDim else colors.surface2)
                                     .border(
@@ -197,233 +379,467 @@ fun OverlayPickerDialog(
                                     .clickable {
                                         SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(buttonStyle = st.key) }
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(st.fire1Top, st.fire2Top)))
-                                        .border(1.dp, st.dpadBorder, CircleShape),
-                                )
-                                Spacer(Modifier.width(7.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.verticalGradient(listOf(st.fire1Top, st.fire1Bottom)))
+                                            .border(1.dp, st.glow, CircleShape),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.verticalGradient(listOf(st.fire2Top, st.fire2Bottom)))
+                                            .border(1.dp, st.glow, CircleShape),
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = st.localizedLabel(),
                                     color = if (selected) colors.green else colors.text,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                if (selected) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
+                                }
                             }
                         }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
+                }
+            }
 
-                    // Layout Presets + Editor launch
-                    SectionTitle(stringResource(R.string.overlay_section_layout))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Touch Joystick Protocol Selector
+            SectionTitle(stringResource(R.string.overlay_section_joy_protocol))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                SpectrumJoystickMode.entries.forEach { mode ->
+                    val selected = selectedJoyMode == mode
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                    ) {
-                        OverlayLayoutPreset.entries.forEach { preset ->
-                            val selected = currentPreset == preset
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) colors.green else colors.surface2)
-                                    .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        val nextScale = when (preset) {
-                                            OverlayLayoutPreset.COMPACT_MINIMAL -> 85
-                                            OverlayLayoutPreset.WIDE_GRIP -> 110
-                                            else -> 100
-                                        }
-                                        val nextAlpha = when (preset) {
-                                            OverlayLayoutPreset.FLOATING_GLASS -> 62
-                                            else -> profile.opacityPercent
-                                        }
-                                        SpectrumPrefs.updateOverlayProfile(activeTab) {
-                                            it.copy(
-                                                layoutPreset = preset.key,
-                                                scalePercent = nextScale,
-                                                opacityPercent = nextAlpha,
-                                            )
-                                        }
-                                    }
-                                    .padding(horizontal = 11.dp, vertical = 7.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(preset.labelRes()),
-                                    color = if (selected) colors.onAccent else colors.text2,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.greenDim)
-                            .border(1.dp, colors.green.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) colors.green else colors.surface2)
+                            .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
                             .clickable {
-                                val intent = LayoutEditorActivity.createIntent(context, activeTab)
-                                context.startActivity(intent)
+                                SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(joystickProtocol = mode.id) }
                             }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                            .padding(start = 11.dp, end = 11.dp, top = 8.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.OpenWith, contentDescription = null, tint = colors.green, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.overlay_open_layout_editor),
-                                color = colors.text,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                            )
-                            Text(
-                                text = stringResource(R.string.overlay_open_layout_editor_desc, activeTab.label),
-                                color = colors.text2,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    }
-
-                    // Geometry & Behavior
-                    SectionTitle(stringResource(R.string.overlay_section_tuning))
-                    SliderRow(
-                        label = stringResource(R.string.overlay_opacity),
-                        valueText = "${profile.opacityPercent}%",
-                        value = profile.opacityPercent.toFloat(),
-                        range = 15f..100f,
-                        onChange = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(opacityPercent = v.toInt()) } },
-                    )
-                    SliderRow(
-                        label = stringResource(R.string.overlay_button_scale),
-                        valueText = "${profile.scalePercent}%",
-                        value = profile.scalePercent.toFloat(),
-                        range = 65f..145f,
-                        onChange = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(scalePercent = v.toInt()) } },
-                    )
-                    ToggleLine(
-                        title = stringResource(R.string.overlay_analog_stick),
-                        checked = profile.useAnalogStick,
-                        onToggle = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(useAnalogStick = v) } },
-                    )
-                    ToggleLine(
-                        title = stringResource(R.string.overlay_separate_fire),
-                        checked = profile.separateFireButtons,
-                        onToggle = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(separateFireButtons = v) } },
-                    )
-                    if (!profile.separateFireButtons) {
-                        SliderRow(
-                            label = stringResource(R.string.overlay_fire_spacing),
-                            valueText = "${profile.fireSpacingPercent}%",
-                            value = profile.fireSpacingPercent.toFloat(),
-                            range = 110f..220f,
-                            onChange = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(fireSpacingPercent = v.toInt()) } },
+                        Text(
+                            text = stringResource(mode.labelRes()),
+                            color = if (selected) colors.onAccent else colors.text,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
                         )
                     }
-                    ToggleLine(
-                        title = stringResource(R.string.overlay_show_kbd_btn),
-                        checked = profile.showKeyboardBtn,
-                        onToggle = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showKeyboardBtn = v) } },
-                    )
-                    ToggleLine(
-                        title = stringResource(R.string.overlay_show_tape_btn),
-                        checked = profile.showTapeBtn,
-                        onToggle = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showTapeBtn = v) } },
-                    )
-                    ToggleLine(
-                        title = stringResource(R.string.overlay_haptics),
-                        checked = profile.hapticsEnabled,
-                        onToggle = { v -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(hapticsEnabled = v) } },
-                    )
+                }
+            }
 
-                    // Built-in Shader & Video Filter
-                    SectionTitle(stringResource(R.string.overlay_section_video_filter))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                    ) {
-                        SHADER_OPTIONS.forEach { (filterId, labelRes) ->
-                            val selected = profile.shaderOverlay == filterId
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) colors.green else colors.surface2)
-                                    .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(shaderOverlay = filterId) }
-                                        SpectrumPrefs.updateCoreConfig { it.copy(videoFilter = filterId) }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(labelRes),
-                                    color = if (selected) colors.onAccent else colors.text2,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
+            // Sliders: Scale, Opacity, Fire Spacing
+            SectionTitle(stringResource(R.string.overlay_section_tuning))
+            SliderRow(
+                label = stringResource(R.string.overlay_button_scale),
+                valueText = "${profile.scalePercent}%",
+                value = profile.scalePercent.toFloat(),
+                range = 70f..145f,
+                onChange = { v ->
+                    SpectrumPrefs.updateOverlayProfile(activeTab) {
+                        it.copy(scalePercent = v.toInt().coerceIn(70, 145))
                     }
+                },
+            )
+            SliderRow(
+                label = stringResource(R.string.overlay_opacity),
+                valueText = "${profile.opacityPercent}%",
+                value = profile.opacityPercent.toFloat(),
+                range = 20f..100f,
+                onChange = { v ->
+                    SpectrumPrefs.updateOverlayProfile(activeTab) {
+                        it.copy(opacityPercent = v.toInt().coerceIn(20, 100))
+                    }
+                },
+            )
+            if (!profile.separateFireButtons) {
+                SliderRow(
+                    label = stringResource(R.string.overlay_fire_spacing),
+                    valueText = "${profile.fireSpacingPercent}%",
+                    value = profile.fireSpacingPercent.toFloat(),
+                    range = 100f..180f,
+                    onChange = { v ->
+                        SpectrumPrefs.updateOverlayProfile(activeTab) {
+                            it.copy(fireSpacingPercent = v.toInt().coerceIn(100, 180))
+                        }
+                    },
+                )
+            }
 
-                    // RetroArch librashader preset (.slangp)
+            // Behavior Toggles
+            ToggleLine(
+                title = stringResource(R.string.overlay_analog_stick),
+                checked = profile.useAnalogStick,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(useAnalogStick = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_separate_fire),
+                checked = profile.separateFireButtons,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(separateFireButtons = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_turbo_fire),
+                checked = profile.turboFireEnabled,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(turboFireEnabled = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_ff_hold_mode),
+                checked = profile.fastForwardHoldMode,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(fastForwardHoldMode = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_haptics),
+                checked = profile.hapticsEnabled,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(hapticsEnabled = c) } },
+            )
+
+            // Button Visibility Toggles
+            SectionTitle(stringResource(R.string.overlay_section_visibility))
+            ToggleLine(
+                title = stringResource(R.string.overlay_quick_strip),
+                checked = profile.showQuickStrip,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showQuickStrip = c) } },
+            )
+            if (profile.showQuickStrip) {
+                ToggleLine(
+                    title = stringResource(R.string.qbtn_menu),
+                    checked = profile.showMenuBtn,
+                    onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showMenuBtn = c) } },
+                )
+                ToggleLine(
+                    title = stringResource(R.string.act_rewind),
+                    checked = profile.showRewindBtn,
+                    onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showRewindBtn = c) } },
+                )
+                ToggleLine(
+                    title = stringResource(R.string.act_fast_forward),
+                    checked = profile.showFastForwardBtn,
+                    onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showFastForwardBtn = c) } },
+                )
+                ToggleLine(
+                    title = stringResource(R.string.act_quick_save),
+                    checked = profile.showQuickSaveBtn,
+                    onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showQuickSaveBtn = c) } },
+                )
+                ToggleLine(
+                    title = stringResource(R.string.act_quick_load),
+                    checked = profile.showQuickLoadBtn,
+                    onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showQuickLoadBtn = c) } },
+                )
+            }
+            ToggleLine(
+                title = stringResource(R.string.overlay_show_kbd_btn),
+                checked = profile.showKeyboardBtn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showKeyboardBtn = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_show_tape_btn),
+                checked = profile.showTapeBtn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showTapeBtn = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_show_jump_btn),
+                checked = profile.showJumpBtn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showJumpBtn = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_show_turbo_btn),
+                checked = profile.showTurboBtn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showTurboBtn = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.overlay_show_screenshot_btn),
+                checked = profile.showScreenshotBtn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showScreenshotBtn = c) } },
+            )
+
+            // RetroArch librashader preset (.slangp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SectionTitle(stringResource(R.string.overlay_section_slangp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.greenDim)
+                        .border(1.dp, colors.green.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .clickable { importShaderLauncher.launch(arrayOf("*/*")) }
+                        .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.shader_import_btn), color = colors.green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                shaderPresets.forEach { preset: RetroArchShaderPreset ->
+                    val selected = profile.retroArchShaderPath == preset.path
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        SectionTitle(stringResource(R.string.overlay_section_slangp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.surface2)
-                                .border(1.dp, colors.line, RoundedCornerShape(8.dp))
-                                .clickable { importShaderLauncher.launch(arrayOf("*/*")) }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.shader_import_btn), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        shaderPresets.forEach { preset: RetroArchShaderPreset ->
-                            val selected = profile.retroArchShaderPath == preset.path
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) colors.greenDim else colors.surface2)
-                                    .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = preset.path) }
-                                        onShaderChanged?.invoke(activeTab, preset.path)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(preset.localizedName(), color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(preset.localizedDescription(), color = colors.text2, fontSize = 10.sp)
-                                }
-                                if (selected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = colors.green, modifier = Modifier.size(18.dp))
-                                }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) colors.greenDim else colors.surface2)
+                            .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
+                            .clickable {
+                                SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = preset.path) }
+                                runCatching { NativeCore.setLibrashaderPreset(preset.path) }
+                                onShaderChanged?.invoke(activeTab, preset.path)
                             }
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(preset.localizedName(), color = if (selected) colors.green else colors.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(preset.localizedDescription(), color = colors.text2, fontSize = 10.sp)
+                        }
+                        if (selected) {
+                            Icon(Icons.Filled.Check, contentDescription = null, tint = colors.green, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
+
+            // Built-in Video Filter & Upscaler
+            val slangpActive = profile.retroArchShaderPath.isNotBlank()
+            val isMaxPerf = SpectrumPrefs.getEffectiveOptimizationProfile() == NativeCore.OPT_PERFORMANCE ||
+                SpectrumPrefs.coreConfigState.value.optimizationProfile == NativeCore.OPT_PERFORMANCE
+            SectionTitle(stringResource(R.string.overlay_section_video_filter))
+            if (slangpActive) {
+                InterlockInlineHint(
+                    message = stringResource(R.string.video_interlock_locked_by_slangp),
+                    actionLabel = stringResource(R.string.video_interlock_clear_slangp),
+                    isWarning = true,
+                    onAction = {
+                        SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = "") }
+                        runCatching { NativeCore.setLibrashaderPreset("") }
+                        onShaderChanged?.invoke(activeTab, "")
+                    },
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SHADER_OPTIONS.forEach { (mode, titleRes) ->
+                    val selected = profile.shaderOverlay == mode
+                    val lockedByMaxPerf = mode == NativeCore.FILTER_FSR3 && isMaxPerf
+                    val rowEnabled = !slangpActive && !lockedByMaxPerf
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (rowEnabled) 1f else 0.48f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) colors.greenDim else colors.surface2)
+                            .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
+                            .clickable(enabled = rowEnabled) {
+                                SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(shaderOverlay = mode, retroArchShaderPath = "") }
+                                SpectrumPrefs.updateCoreConfig { it.copy(videoFilter = mode) }
+                                runCatching { NativeCore.setLibrashaderPreset("") }
+                                onShaderChanged?.invoke(activeTab, "")
+                            }
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    ) {
+                        Text(stringResource(titleRes), color = if (selected) colors.green else colors.text, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                        if (lockedByMaxPerf && !slangpActive) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0xFFF59E0B).copy(alpha = 0.2f))
+                                    .padding(start = 5.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
+                            ) {
+                                Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(10.dp))
+                                Text(
+                                    text = stringResource(R.string.video_interlock_locked_by_max_perf_tag),
+                                    color = Color(0xFFF59E0B),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        } else if (selected) {
+                            Icon(Icons.Filled.Check, contentDescription = null, tint = colors.green, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            // Per-System UI Theme Selector
+            SectionTitle(stringResource(R.string.overlay_system_theme_fmt, activeTab.label))
+            val themeChoices = listOf("" to stringResource(R.string.theme_follow_app)) + Theme.entries.map { it.preferenceValue to it.displayName }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                themeChoices.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        pair.forEach { (key, label) ->
+                            val selected = profile.uiThemeKey == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) colors.green else colors.surface2)
+                                    .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
+                                    .clickable { SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(uiThemeKey = key) } }
+                                    .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) colors.onAccent else colors.text,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePreviewSwatchCard(
+    style: SpectrumButtonStyle,
+    systemLabel: String,
+    opacityPercent: Int,
+) {
+    val colors = watermelon
+    val previewAlpha = (opacityPercent.coerceIn(20, 100) / 100f)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF0A0F1D), Color(0xFF05070D))))
+            .border(1.2.dp, style.glow.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "${stringResource(R.string.overlay_theme_preview)} - $systemLabel",
+                color = Color(0xFF94A3B8),
+                fontFamily = WatermelonMono,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = style.localizedLabel(),
+                color = style.glow,
+                fontFamily = SpaceGrotesk,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(previewAlpha),
+        ) {
+            // Mini D-Pad + KBD preview
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(style.dpadBgTop, style.dpadBgBottom)))
+                        .border(1.5.dp, style.dpadBorder, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("+", color = style.labelColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.verticalGradient(listOf(style.auxTop, style.auxBottom)))
+                        .border(1.dp, style.glow.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("KBD", color = style.labelColor, fontFamily = WatermelonMono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Mini SPACE / ENTER pills
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("SPC", "ENT").forEach { pill ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(style.pillBg)
+                            .border(1.dp, style.dpadBorder, RoundedCornerShape(20.dp))
+                            .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                    ) {
+                        Text(pill, color = style.labelColor, fontFamily = WatermelonMono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Mini F2 / F1 buttons
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(style.fire2Top, style.fire2Bottom)))
+                        .border(1.3.dp, style.glow, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("F2", color = style.labelColor, fontFamily = SpaceGrotesk, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(style.fire1Top, style.fire1Bottom)))
+                        .border(1.5.dp, style.glow, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("F1", color = style.labelColor, fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .clip(CircleShape)
+                .background(Brush.horizontalGradient(listOf(colors.green.copy(alpha = 0.2f), style.glow, colors.green.copy(alpha = 0.2f)))),
+        )
     }
 }
 
@@ -433,7 +849,7 @@ private fun SectionTitle(text: String) {
         text = text.uppercase(),
         color = watermelon.text2,
         fontFamily = WatermelonMono,
-        fontSize = 10.sp,
+        fontSize = 10.5.sp,
         fontWeight = FontWeight.Bold,
     )
 }
@@ -447,22 +863,48 @@ private fun SliderRow(
     onChange: (Float) -> Unit,
 ) {
     val colors = watermelon
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surface2)
+            .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Row(
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(label, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Text(valueText, color = colors.green, fontFamily = WatermelonMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = label,
+                color = colors.text,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 0.dp, end = 8.dp, top = 0.dp, bottom = 0.dp),
+            )
+            Text(
+                text = valueText,
+                color = colors.green,
+                fontFamily = WatermelonMono,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onChange,
             valueRange = range,
+            modifier = Modifier.fillMaxWidth(),
             colors = SliderDefaults.colors(
                 thumbColor = colors.green,
                 activeTrackColor = colors.green,
-                inactiveTrackColor = colors.surface2,
+                inactiveTrackColor = colors.surface3,
             ),
         )
     }
@@ -479,13 +921,22 @@ private fun ToggleLine(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 42.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(watermelon.surface2)
             .border(1.dp, watermelon.line, RoundedCornerShape(10.dp))
             .clickable { onToggle(!checked) }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
     ) {
-        Text(title, color = watermelon.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = title,
+            color = watermelon.text,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 0.dp, end = 8.dp, top = 0.dp, bottom = 0.dp),
+        )
         StormDsSwitch(checked = checked, onCheckedChange = onToggle)
     }
 }

@@ -285,6 +285,10 @@ public class SingleScreenSessionView : Grid
         {
             _fpsOverlayPill.IsVisible = state.ShowFpsOverlay;
         });
+        state.SettingsChanged += () => Dispatcher.UIThread.Post(() =>
+        {
+            _fpsOverlayPill.IsVisible = state.ShowFpsOverlay;
+        });
         state.StateChanged += () => Dispatcher.UIThread.Post(SyncPauseOverlayState);
         state.FullscreenChanged += OnFullscreenChanged;
         SpectrumLoc.LanguageChanged += _ => OnLocaleChanged();
@@ -470,6 +474,7 @@ public class SingleScreenSessionView : Grid
         }
         SpectrumConsoleSkin next = idx < 0 ? palettes[0].Skin : (idx == palettes.Count - 1 ? SpectrumConsoleSkin.None : palettes[idx + 1].Skin);
         state.Settings.SetSkinForSystem(sys, next);
+        state.Settings.Enable3DConsoleShell = next != SpectrumConsoleSkin.None;
         state.SaveSettings();
         state.NotifySkinOrOverlayChanged();
         state.NotifyStatus($"Skin: {SpectrumConsoleSkinRenderer.GetPalette(next).DisplayName}");

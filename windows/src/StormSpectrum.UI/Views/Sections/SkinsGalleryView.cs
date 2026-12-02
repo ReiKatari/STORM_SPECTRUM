@@ -100,6 +100,38 @@ public class SkinsGalleryView : Grid
         var currentSkin = s.GetSkinForSystem(_selectedSystem);
         var palettes = SpectrumConsoleSkinRenderer.GetPalettesForSystem(_selectedSystem);
 
+        // 0. Master 3D Console Shell Toggle
+        var masterCard = new AuroraGlassCard { Padding = new Thickness(16), SpotlightEnabled = true };
+        var masterGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        var masterText = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        masterText.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("SetEnable3DShell"),
+            FontSize = 13,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.PrimaryText
+        });
+        masterText.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("SetEnable3DShellSub"),
+            FontSize = 11.5,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        });
+        masterGrid.Children.Add(masterText);
+        var masterToggle = new ToggleSwitch { IsChecked = s.Enable3DConsoleShell, VerticalAlignment = VerticalAlignment.Center };
+        masterToggle.IsCheckedChanged += (_, _) =>
+        {
+            s.Enable3DConsoleShell = masterToggle.IsChecked == true;
+            StormSpectrumUiState.Instance.SaveSettings();
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+            RefreshBody();
+        };
+        masterGrid.Children.Add(masterToggle);
+        Grid.SetColumn(masterToggle, 1);
+        masterCard.Content = masterGrid;
+        _bodyStack.Children.Add(masterCard);
+
         // 1. 3D Chassis Skin Catalog (all 34 Spectrum 3D skins)
         var skinCard = new AuroraGlassCard { Padding = new Thickness(16), SpotlightEnabled = true };
         var skinStack = new StackPanel { Spacing = 10 };
@@ -112,19 +144,23 @@ public class SkinsGalleryView : Grid
         });
 
         var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
-        wrap.Children.Add(CreateSkinTile(SpectrumConsoleSkinRenderer.GetPalette(SpectrumConsoleSkin.None), currentSkin == SpectrumConsoleSkin.None, () =>
+        wrap.Children.Add(CreateSkinTile(SpectrumConsoleSkinRenderer.GetPalette(SpectrumConsoleSkin.None), !s.Enable3DConsoleShell || currentSkin == SpectrumConsoleSkin.None, () =>
         {
             s.SetSkinForSystem(_selectedSystem, SpectrumConsoleSkin.None);
+            s.Enable3DConsoleShell = false;
+            StormSpectrumUiState.Instance.SaveSettings();
             StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
             RefreshBody();
         }));
 
         foreach (var pal in palettes)
         {
-            bool active = pal.Skin == currentSkin;
+            bool active = s.Enable3DConsoleShell && pal.Skin == currentSkin;
             wrap.Children.Add(CreateSkinTile(pal, active, () =>
             {
                 s.SetSkinForSystem(_selectedSystem, pal.Skin);
+                s.Enable3DConsoleShell = true;
+                StormSpectrumUiState.Instance.SaveSettings();
                 StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
                 RefreshBody();
             }));

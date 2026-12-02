@@ -1,3 +1,84 @@
+# STORM SPECTRUM 1.4.0
+
+## Русский
+- **3D-корпус по желанию и чистые настройки экрана:** 3D-корпус консоли по умолчанию полностью выключен (включается переключателем в настройках и меню паузы), а настройки геометрии экрана открываются в отдельном окне без перекрытия кнопок и полей.
+- **Паритет каталога STORM GAMES WORLD (`10` платформ):** все чипы фильтров и бейджи на карточках (`Игры`, `Переводы`, `Обновления`) на Android и Windows отображают полные канонические названия систем без сокращений (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`).
+- **Переработанное меню паузы (`Android` и `Windows`):** карусель и 4-слотовая сетка быстрых сохранений, двухколоночная сетка действий, счётчик длительности сессии, подтверждение сброса/выхода и редактор порядка и видимости пунктов меню паузы.
+- **3D сенсорный геймпад, 16+ тем и редактор раскладки:** объёмный D-Pad, аналоговый стик, вогнутые кнопки, 16+ стилей оформления (`48K Резиновые клавиши`, `128K Радиатор`, `Scorpion Сталь`, `Sinclair QL Microdrive`, `SAM Coupe Маджента`, `Сакура`), быстрый скриншот, турбо-огонь `15 Гц`, протокол `QAOP + Пробел` и редактор геометрии экрана.
+- **Чистый полноэкранный режим и 100% перевод (`11` языков):** убрана навязчивая строка телеметрии `STORM CORE` поверх игры и добавлена полная локализация всех новых экранов на `11` языков.
+
+## English
+- **3D Shell Opt-In & Zero-Overlap Screen Settings:** the 3D console shell is disabled by default on both Android and Windows (toggleable in Settings and Pause Menu), and Screen Geometry settings now open in a clean scrollable dialog with zero overlapping buttons or fields.
+- **STORM GAMES WORLD 10-Platform Parity (`Android` & `Windows`):** filter chips and card badges across Games, Translations, and Updates now display full canonical system names (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) with zero abbreviated tags.
+- **Redesigned Pause Menu (`Android` & `Windows`):** 4-slot quick save grid/carousel, 2-column action tiles, live session duration counter, soft/hard reset and exit confirmations, and a customizer dialog for reordering and toggling pause menu items.
+- **3D Virtual Gamepad, 16+ Button Themes & Visual Layout Editor:** sculpted 3D D-Pad, analog stick, concave buttons, 16+ hardware styles (`48K Rubber Key`, `128K Toastrack`, `Scorpion Steel`, `Sinclair QL Microdrive`, `SAM Coupe Magenta`, `Sakura Blossom`), quick screenshot button, `15 Hz` turbo auto-pulse, `QAOP + Space` protocol, and per-orientation screen geometry editor.
+- **Clean Gameplay Viewport & Full 11-Language Localization:** removed unconditional top-right `STORM CORE` debug telemetry over gameplay and translated all new UI strings across all `11` languages.
+
+## Deutsch
+- **3D-Gehäuse optional & überlappungsfreie Bildschirmeinstellungen:** das 3D-Konsolengehäuse ist standardmäßig deaktiviert (in den Einstellungen aktivierbar) und die Bildschirmgeometrie wird jetzt in einem klaren Dialog ohne überlappende Schaltflächen geöffnet.
+- **STORM GAMES WORLD 10-Plattform-Parität (`Android` & `Windows`):** Filter-Chips und Karten-Badges in allen Tabs zeigen jetzt die vollständigen kanonischen Systemnamen (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) ohne Abkürzungen.
+- **Neues Pausenmenü (`Android` & `Windows`):** 4-Slot-Schnellspeicherraster, 2-spaltige Aktionskacheln, Sitzungsdauer-Anzeige, Soft-/Hard-Reset-Bestätigung sowie Anpassungsdialog für Reihenfolge und Sichtbarkeit der Menüpunkte.
+- **3D-Touch-Gamepad, 16+ Themen & Layout-Editor:** 3D-Steuerkreuz, Analogstick, konkave Tasten, 16+ Tastenstile (`48K Gummitasten`, `128K Kühlrippen`, `Scorpion Stahl`, `Sinclair QL Microdrive`, `SAM Coupe Magenta`, `Kirschblüte`), Schnell-Screenshot-Taste, `15 Hz` Turbo-Feuer, `QAOP + Leertaste` und visueller Bildschirmgeometrie-Editor.
+- **Sauberes Spielbild & 11-Sprachen-Parität:** störende `STORM CORE`-Telemetriezeile im Spiel entfernt und alle neuen Oberflächentexte vollständig in `11` Sprachen übersetzt.
+
+## Français
+- **Coque 3D optionnelle et réglages d'écran sans chevauchement :** la coque 3D est désactivée par défaut sur Android et Windows, et les paramètres d'écran s'ouvrent désormais dans une fenêtre dédiée sans aucun chevauchement de boutons ou de champs.
+- **Parité STORM GAMES WORLD sur 10 plateformes (`Android` & `Windows`) :** les puces de filtre et badges affichent les noms complets des systèmes (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) sans abréviation dans tous les onglets.
+- **Menu pause repensé (`Android` & `Windows`) :** grille/carrousel de 4 emplacements de sauvegarde rapide, tuiles d'action à 2 colonnes, minuteur de session, confirmation de réinitialisation/sortie et éditeur d'ordre et de visibilité des options.
+- **Manette tactile 3D, 16+ thèmes & éditeur de disposition :** croix directionnelle 3D, stick analogique, boutons concaves, 16+ styles matériels (`48K Touches gomme`, `128K Radiateur`, `Scorpion Acier`, `Sinclair QL Microdrive`, `SAM Coupe Magenta`, `Fleur de cerisier`), capture d'écran rapide, tir turbo `15 Hz`, `QAOP + Espace` et géométrie d'écran ajustable.
+- **Affichage en jeu épuré & 11 langues complètes :** suppression de la télémétrie `STORM CORE` superposée en jeu et traduction complète des nouvelles chaînes dans les `11` langues.
+
+## Español
+- **Carcasa 3D opcional y ajustes de pantalla sin solapamientos:** la carcasa 3D está desactivada por defecto en Android y Windows, y la geometría de pantalla ahora se abre en un diálogo limpio sin botones ni campos superpuestos.
+- **Paridad STORM GAMES WORLD en 10 plataformas (`Android` y `Windows`):** los filtros y etiquetas muestran los nombres completos de cada sistema (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) sin abreviaturas en todas las pestañas.
+- **Menú de pausa rediseñado (`Android` y `Windows`):** cuadrícula/carrusel de 4 ranuras de guardado rápido, mosaicos de acción en 2 columnas, duración de sesión, confirmación de reinicio/salida y editor de orden y visibilidad de opciones.
+- **Mando táctil 3D, 16+ estilos y editor visual de diseño:** cruceta 3D, stick analógico, botones cóncavos, 16+ temas (`48K Teclas de goma`, `128K Radiador`, `Scorpion Acero`, `Sinclair QL Microdrive`, `SAM Coupe Magenta`, `Flor de cerezo`), botón rápido de captura, disparo turbo `15 Hz`, protocolo `QAOP + Espacio` y editor de geometría de pantalla.
+- **Pantalla de juego limpia y 11 idiomas completos:** eliminada la telemetría fija `STORM CORE` durante la partida y añadidas todas las traducciones nuevas en los `11` idiomas.
+
+## Italiano
+- **Scocca 3D opzionale e impostazioni schermo senza sovrapposizioni:** la scocca 3D è disattivata per impostazione predefinita su Android e Windows e la geometria schermo si apre ora in una finestra dedicata senza elementi sovrapposti.
+- **Parità STORM GAMES WORLD su 10 piattaforme (`Android` e `Windows`):** i filtri e i badge delle schede mostrano i nomi completi dei sistemi (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) senza abbreviazioni in tutte le schede.
+- **Menu pausa rinnovato (`Android` e `Windows`):** griglia/carosello a 4 slot di salvataggio rapido, riquadri azione a 2 colonne, durata della sessione, conferma di reset/uscita e personalizzatore di ordine e visibilità delle voci.
+- **Gamepad touch 3D, 16+ stili ed editor di layout:** D-Pad 3D, stick analogico, pulsanti concavi, 16+ temi (`48K Tasti in gomma`, `128K Dissipatore`, `Scorpion Acciaio`, `Sinclair QL Microdrive`, `SAM Coupe Magenta`, `Fiore di ciliegio`), screenshot rapido, fuoco turbo `15 Hz`, protocollo `QAOP + Spazio` ed editor della geometria schermo.
+- **Schermo di gioco pulito e 11 lingue complete:** rimossa la telemetria fissa `STORM CORE` sopra il gioco e completata la traduzione in tutte le `11` lingue.
+
+## Português (Brasil)
+- **Carcaça 3D opcional e configurações de tela sem sobreposição:** a carcaça 3D vem desativada por padrão no Android e no Windows, e a geometria de tela agora abre em um diálogo dedicado sem botões ou campos sobrepostos.
+- **Paridade STORM GAMES WORLD em 10 plataformas (`Android` e `Windows`):** filtros e emblemas dos cartões exibem os nomes completos dos sistemas (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) sem abreviações em todas as abas.
+- **Menu de pausa redesenhado (`Android` e `Windows`):** grade/carrossel de 4 slots de salvamento rápido, blocos de ação em 2 colunas, cronômetro de sessão, confirmação de reinício/saída e personalizador de ordem e visibilidade.
+- **Gamepad tátil 3D, 16+ estilos e editor visual de layout:** direcional 3D, analógico, botões côncavos, 16+ temas (`48K Teclas de borracha`, `128K Dissipador`, `Scorpion Aço`, `Sinclair QL Microdrive`, `SAM Coupe Magenta`, `Flor de cerejeira`), captura rápida de tela, disparo turbo `15 Hz`, protocolo `QAOP + Espaço` e editor de geometria da tela.
+- **Tela limpa durante o jogo e 11 idiomas completos:** removida a telemetria fixa `STORM CORE` sobre o jogo e concluída a localização completa nos `11` idiomas.
+
+## 日本語
+- **3D本体シェル既定オフと重なりのない画面設定:** Android と Windows で 3D 本体シェルを既定オフ（設定・ポーズメニューから切替可能）とし、画面ジオメトリ設定はボタンやスライダーが重ならない専用ダイアログになりました。
+- **STORM GAMES WORLD 10機種パリティ (`Android` / `Windows`):** ゲーム・翻訳・アップデートの全タブで、省略表記を使わずに 10 機種の正式名称 (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) を表示します。
+- **新デザインの一時停止メニュー (`Android` / `Windows`):** 4スロットのクイックセーブ、2列アクションタイル、セッション時間表示、リセット/終了確認、項目順と表示切り替えのカスタマイズ機能を追加しました。
+- **3Dタッチゲームパッド・16種類以上のテーマ・配置エディター:** 立体3D十字キー、アナログスティック、凹型ボタン、16種類以上のテーマ (`48K ゴムキー`, `128K トーストラック`, `Scorpion スチール`, `Sinclair QL Microdrive`, `SAM Coupe マゼンタ`, `桜の花`)、クイックスクリーンショット、`15 Hz` 連射ターボ、`QAOP + スペース` 方式、画面ジオメトリ調整を搭載。
+- **ゲーム画面のテレメトリ非表示と全11言語完全対応:** プレイ画面上の常時 `STORM CORE` デバッグ表示を削除し、全 `11` 言語で新UIを完全翻訳しました。
+
+## 简体中文
+- **3D 主机外壳默认关闭与无重叠屏幕设置:** Android 与 Windows 端 3D 外壳默认关闭（可在设置与暂停菜单中随时开启），屏幕几何设置改用独立清晰弹窗，按钮与滑块互不遮挡。
+- **STORM GAMES WORLD 全 10 平台一致显示 (`Android` 与 `Windows`)：** 游戏、汉化与更新标签页中的筛选标签和卡片徽章现已完整展示 10 款系统名称 (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`)，不再使用缩写代码。
+- **全新暂停菜单 (`Android` 与 `Windows`)：** 新增 4 槽位快速存档网格/轮播、双列功能磁贴、会话时长计时、软/硬重置与退出确认，以及可自定义菜单顺序和显示状态的编辑器。
+- **3D 触控手柄、16+ 主题与可视化布局编辑器：** 立体 3D 十字键、模拟摇杆、凹面按键、16+ 硬件风格主题 (`48K 橡胶按键`, `128K 散热片经典款`, `Scorpion 钢铁质感`, `Sinclair QL Microdrive`, `SAM Coupe 品红`, `樱花绽放`)、快捷截图按键、`15 Hz` 连发、`QAOP + 空格键` 协议及屏幕几何位置调整。
+- **纯净游戏画面与全 11 种语言完整本地化：** 移除游戏画面右上角常驻的 `STORM CORE` 调试文本，并完成全部 `11` 种语言的新增界面翻译。
+
+## 한국어
+- **3D 콘솔 쉘 기본 끔 및 겹침 없는 화면 설정:** Android 및 Windows에서 3D 쉘을 기본 비활성화(설정과 일시정지 메뉴에서 활성화 가능)하고 화면 설정을 버튼과 슬라이더가 겹치지 않는 전용 대화 상자로 개선했습니다.
+- **STORM GAMES WORLD 10개 플랫폼 완벽 일치 (`Android` 및 `Windows`):** 게임, 번역, 업데이트 탭 전반의 필터 칩과 카드 배지에 축약어 없이 전체 시스템 이름 (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`)을 표시합니다.
+- **개편된 일시 정지 메뉴 (`Android` 및 `Windows`):** 4슬롯 빠른 저장 그리드/캐러셀, 2열 액션 타일, 세션 시간 표시, 소프트/하드 리셋 및 종료 확인, 메뉴 항목 순서 및 표시 사용자 지정을 지원합니다.
+- **3D 터치 게임패드, 16개 이상의 테마 및 레이아웃 편집기:** 입체 3D 방향키, 아날로그 스틱, 오목 버튼, 16개 이상의 스타일 (`48K 고무 키`, `128K 토스트랙`, `Scorpion 스틸`, `Sinclair QL Microdrive`, `SAM Coupe 마젠타`, `벚꽃`), 빠른 스크린샷 버튼, `15 Hz` 터보 연사, `QAOP + 스페이스` 프로토콜 및 화면 기하학 편집을 제공합니다.
+- **깔끔한 게임 화면과 11개 언어 완전 지원:** 게임 화면 상단의 상시 `STORM CORE` 텔레메트리 문구를 제거하고 모든 신규 UI를 `11`개 언어로 번역했습니다.
+
+## हिन्दी
+- **3D शेल डिफ़ॉल्ट बंद और बिना ओवरलैप स्क्रीन सेटिंग्स:** Android और Windows पर 3D कंसोल शेल डिफ़ॉल्ट रूप से बंद है (सेटिंग्स से चालू किया जा सकता है), और स्क्रीन ज्यामिति सेटिंग्स अब बिना बटन व स्लाइडर ओवरलैप वाले साफ़ संवाद में खुलती हैं।
+- **STORM GAMES WORLD 10-प्लेटफ़ॉर्म समानता (`Android` और `Windows`):** गेम्स, अनुवाद और अपडेट टैब में फ़िल्टर चिप्स और कार्ड बैज बिना संक्षिप्त कोड के सभी 10 पूर्ण सिस्टम नाम (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) दिखाते हैं।
+- **नया पॉज़ मेनू (`Android` और `Windows`):** 4-स्लॉट क्विक सेव ग्रिड/कैरोसेल, 2-कॉलम एक्शन टाइलें, सत्र अवधि टाइमर, सॉफ्ट/हार्ड रीसेट व निकास पुष्टि, और मेनू आइटम क्रम व दृश्यता संपादक।
+- **3D टच गेमपैड, 16+ बटन थीम और लेआउट संपादक:** 3D डी-पैड, एनालॉग स्टिक, अवतल बटन, 16+ स्टाइल (`48K रबर कुंजी`, `128K टोस्टरैक`, `Scorpion स्टील`, `Sinclair QL Microdrive`, `SAM Coupe मैजेंटा`, `सकुरा ब्लॉसम`), त्वरित स्क्रीनशॉट बटन, `15 Hz` टर्बो फायर, `QAOP + स्पेस` प्रोटोकॉल और स्क्रीन ज्यामिति संपादक।
+- **साफ़ गेमप्ले स्क्रीन और पूर्ण 11-भाषा अनुवाद:** गेमप्ले के ऊपर स्थायी `STORM CORE` टेलीमेट्री पंक्ति हटा दी गई और सभी नए UI टेक्स्ट `11` भाषाओं में अनुवादित किए गए।
+
+---
+
 # STORM SPECTRUM 1.2.0
 
 ## Русский

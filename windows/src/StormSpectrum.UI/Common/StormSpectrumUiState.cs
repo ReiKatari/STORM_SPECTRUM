@@ -68,7 +68,7 @@ public sealed class StormSpectrumUiState
 
     // UI-only preferences persisted AOT-safely outside unowned SpectrumSettings.cs
     public bool CloseToTrayEnabled { get; private set; } = true;
-    public bool ShowFpsOverlay { get; private set; }
+    public bool ShowFpsOverlay { get; private set; } = false;
 
     private static string UiPrefsPath => Path.Combine(StormSpectrumPaths.ConfigDirectory, "ui_prefs.ini");
 

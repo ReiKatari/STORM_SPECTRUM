@@ -6,7 +6,7 @@
 
 ### Unified Sinclair & ZX-Family Multi-System Emulator (`Android` & `Windows x64`)
 
-[![Version](https://img.shields.io/badge/Version-1.2.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
+[![Version](https://img.shields.io/badge/Version-1.4.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Platform](https://img.shields.io/badge/Platforms-Android%20%7C%20Windows%20x64-00E5FF?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Catalog](https://img.shields.io/badge/Catalog-STORM%20GAMES%20WORLD-8B5CF6?style=for-the-badge)](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 [![License](https://img.shields.io/badge/License-GPLv2%2B%20%2F%20MPL--2.0-10B981?style=for-the-badge)](LICENSE)
@@ -47,6 +47,16 @@
 
 ---
 
+## Что нового в версии 1.4.0
+- **3D-корпус по желанию и чистые настройки экрана:** 3D-корпус консоли по умолчанию полностью выключен (включается переключателем в настройках и меню паузы), а настройки геометрии экрана открываются в отдельном окне без перекрытия кнопок и полей.
+
+- **Паритет каталога STORM GAMES WORLD по всем 10 платформам:** точные названия систем без обрезки и сокращений (`Sinclair ZX Spectrum`, `Sinclair ZX Spectrum Next`, `Pentagon 128`, `Scorpion ZS-256`, `ATM Turbo`, `Sinclair ZX80`, `Sinclair ZX81`, `Sinclair QL`, `MGT SAM Coupe`, `Jupiter Ace`) на Android и Windows во всех вкладках (`Игры`, `Переводы`, `Обновления`).
+- **Обновлённое меню паузы (`Android` и `Windows`):** 4-слотовая сетка быстрых сохранений (`Slot 1-4`), 2-колоночные карточки действий, таймер сессии и настраиваемый список пунктов (`PauseMenuCustomizerDialog`) с сохранением порядка и видимости.
+- **Новый 3D сенсорный геймпад, темы и редактор раскладки:** объёмный D-Pad (`Modern3DDpad`), аналоговый стик (`ModernAnalogStick`), вогнутые кнопки (`ConcaveCircleButton`), 16+ аппаратных тем кнопок (`48K Rubber Key`, `128K Toastrack`, `Scorpion Steel`, `Sinclair QL Microdrive`, `SAM Coupe Magenta`, `Sakura Blossom`), кнопка быстрого скриншота, режим турбо-огня `15 Hz`, выбор протокола (`QAOP + Space` и др.) и визуальный редактор геометрии экрана и кнопок.
+- **Чистый экран игры без лишней телеметрии:** убрана постоянная верхняя строка отладочной телеметрии `STORM CORE | ` и завершена 100% локализация на 11 языках.
+
+---
+
 ## Что нового в версии 1.2.0
 
 - **Единое высокоскоростное ядро STORM CORE:** таблица преобразования цветов RGB565 LUT, нулевые аллокации кадрового буфера, сжатие перемотки XOR-RLE, быстрый апскейлер и быстрые сохранения с контрольной суммой CRC32.
@@ -67,7 +77,7 @@
 
 ## Downloads & Build Artifacts
 
-Grab signed releases for **Android** (`STORM_SPECTRUM_1.2.0.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_1.2.0_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_1.2.0_Setup.exe`) from:
+Grab signed releases for **Android** (`STORM_SPECTRUM_1.4.0.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_1.4.0_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_1.4.0_Setup.exe`) from:
 - [GitHub Releases](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 - [STORM GAMES WORLD](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 

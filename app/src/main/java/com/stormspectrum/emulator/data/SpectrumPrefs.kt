@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager
 import com.stormspectrum.emulator.model.AppOrientation
 import com.stormspectrum.emulator.model.CheatItem
 import com.stormspectrum.emulator.model.OrientationControlsLayout
+import com.stormspectrum.emulator.model.OverlayLayoutPreset
 import com.stormspectrum.emulator.model.PerGameSpectrumConfig
 import com.stormspectrum.emulator.model.PhysicalAction
 import com.stormspectrum.emulator.model.PlayStatsSnapshot
@@ -69,7 +70,7 @@ object SpectrumPrefs {
     }
 
     fun defaultOverlayFor(system: SpectrumSystem): SystemOverlayProfile = SystemOverlayProfile(
-        layoutVersion = 1,
+        layoutVersion = 2,
         buttonStyle = "storm_neon",
         shaderOverlay = NativeCore.FILTER_CRT_SCANLINES,
         showKeyboardBtn = true,
@@ -252,7 +253,22 @@ object SpectrumPrefs {
         val raw = prefs.getString(overlayPrefKey(system), null)
         if (!raw.isNullOrBlank()) {
             val decoded = runCatching { json.decodeFromString<SystemOverlayProfile>(raw) }.getOrNull()
-            if (decoded != null) return decoded
+            if (decoded != null) {
+                if (decoded.layoutVersion < 2) {
+                    val migrated = if (!decoded.layoutPreset.equals(OverlayLayoutPreset.CUSTOM.key, ignoreCase = true)) {
+                        decoded.copy(
+                            layoutVersion = 2,
+                            portraitControls = OrientationControlsLayout.defaultPortrait(),
+                            landscapeControls = OrientationControlsLayout.defaultLandscape(),
+                        )
+                    } else {
+                        decoded.copy(layoutVersion = 2)
+                    }
+                    prefs.edit().putString(overlayPrefKey(system), json.encodeToString(migrated)).apply()
+                    return migrated
+                }
+                return decoded
+            }
         }
         return defaultOverlayFor(system)
     }

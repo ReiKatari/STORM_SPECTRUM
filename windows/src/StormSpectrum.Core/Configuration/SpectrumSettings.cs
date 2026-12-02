@@ -245,6 +245,7 @@ public sealed class SpectrumAppSettings
         [(int)StormSpectrumSystem.SamCoupe] = SpectrumConsoleSkin.SamCoupe512K,
         [(int)StormSpectrumSystem.JupiterAce] = SpectrumConsoleSkin.JupiterAce3K,
     };
+    public bool Enable3DConsoleShell { get; set; } = false;
     public bool SkinNightDimming { get; set; } = false;
 
     public Dictionary<int, SystemOverlayProfile> SystemOverlays { get; set; } = new();

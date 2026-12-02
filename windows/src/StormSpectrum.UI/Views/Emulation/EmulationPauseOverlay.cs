@@ -2,7 +2,6 @@
 // Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
 
 using System.IO;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -27,26 +26,35 @@ using StormSpectrum.UI.Common;
 namespace StormSpectrum.UI.Views.Emulation;
 
 /// <summary>
-/// Full STORM DS In-Game Quick Pause & Live Tuning Overlay:
-/// 0: Savestate Slots (10 PNG thumbnail slots)
-/// 1: Tape & Disk Manager
-/// 2: 3D Hardware Skins & Overlays
-/// 3: Video & STORM COMPILER JIT 0..3 Telemetry
-/// 4: Audio AY-3-8912 / TurboSound / Covox
-/// 5: POKEs, Live RAM Cheat Finder & Patcher
-/// 6: RetroAchievements Session
+/// 1:1 STORM DS Translucent Aurora Pause & Live-Tuning Overlay (ESC).
+/// Features Header + Hero Resume, 4-column Slot 1..4 Quick Save Cards,
+/// 2-column Action Tiles with inline sub-views (Tape/Disk, Keyboard, 34 3D Skins,
+/// Video/CRT/Shaders/FSR/3D, Audio Mixer, POKE/RAM Finder, RetroAchievements, Reset),
+/// and Bottom Row (Rewind + Exit to Library).
 /// </summary>
 public class EmulationPauseOverlay : Border
 {
+    private enum PauseSubView
+    {
+        Main = 0,
+        TapeDisk = 1,
+        Skins = 2,
+        Video = 3,
+        Audio = 4,
+        RamCheats = 5,
+        RetroAchievements = 6,
+        Reset = 7,
+    }
+
     private readonly StackPanel _bodyPanel;
-    private readonly WrapPanel _tabBar;
     private readonly TextBlock _bannerGameTitle;
     private readonly TextBlock _pausedBadgeLabel;
     private readonly TextBlock _bannerTelemetry;
     private readonly TextBlock _resumeBtnLabel;
-    private readonly List<(int Index, Border Card, TextBlock Label, Func<string> TextFactory)> _tabs = [];
+    private readonly TextBlock _rewindBtnLabel;
+    private readonly TextBlock _exitBtnLabel;
 
-    private int _activeTab;
+    private PauseSubView _activeSubView = PauseSubView.Main;
     private StormMemoryRegion _ramRegion = StormMemoryRegion.MainRam;
     private int _ramValSize = 1;
     private string _ramSearchInput = "3";
@@ -65,49 +73,55 @@ public class EmulationPauseOverlay : Border
 
     public EmulationPauseOverlay()
     {
-        Background = new SolidColorBrush(Color.FromArgb(222, 7, 10, 18));
+        Background = new SolidColorBrush(Color.FromArgb(200, 4, 6, 12));
         HorizontalAlignment = HorizontalAlignment.Stretch;
         VerticalAlignment = VerticalAlignment.Stretch;
-        Padding = new Thickness(24, 16);
+        Padding = new Thickness(20, 16);
 
-        var card = new AuroraGlassCard
+        var centerCard = new AuroraGlassCard
         {
-            MaxWidth = 840,
+            MaxWidth = 560,
             MaxHeight = 680,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(22, 18),
+            Padding = new Thickness(24, 20),
             SpotlightEnabled = true
         };
 
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
 
         // Header
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Margin = new Thickness(0, 0, 0, 10) };
-        var titleStack = new StackPanel { Spacing = 4 };
+        var headerRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 12
+        };
+        var titleStack = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
         var titleRow = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
         _bannerGameTitle = new TextBlock
         {
             Text = "STORM SPECTRUM",
-            FontSize = 17,
-            FontWeight = FontWeight.Black,
+            FontSize = 16,
+            FontWeight = FontWeight.Bold,
             Foreground = StormThemeBrushes.PrimaryText,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 10, 2)
+            Margin = new Thickness(0, 0, 8, 2)
         };
         _pausedBadgeLabel = new TextBlock
         {
             Text = SpectrumLoc.T("PauseBadge"),
-            FontSize = 10,
+            FontSize = 9.5,
             FontWeight = FontWeight.Black,
             Foreground = Brushes.White
         };
         var pausedBadge = new Border
         {
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(5),
             Background = new SolidColorBrush(Color.Parse("#EF4444")),
-            Padding = new Thickness(8, 2),
+            Padding = new Thickness(7, 2),
             VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 2),
             Child = _pausedBadgeLabel
         };
         titleRow.Children.Add(_bannerGameTitle);
@@ -117,44 +131,57 @@ public class EmulationPauseOverlay : Border
         _bannerTelemetry = new TextBlock
         {
             Text = SpectrumLoc.T("PauseEscResume"),
-            FontSize = 11.5,
+            FontSize = 11,
             Foreground = StormThemeBrushes.SecondaryText,
             TextWrapping = TextWrapping.Wrap
         };
         titleStack.Children.Add(_bannerTelemetry);
-        header.Children.Add(titleStack);
+        headerRow.Children.Add(titleStack);
 
-        var resumeBtn = new AuroraVolumetricButton { IsHero = true, Height = 36, MinWidth = 140, Padding = new Thickness(16, 0) };
+        var resumeBtn = new AuroraVolumetricButton
+        {
+            IsHero = true,
+            Height = 36,
+            MinWidth = 140,
+            Padding = new Thickness(14, 0)
+        };
         _resumeBtnLabel = new TextBlock
         {
             Text = SpectrumLoc.T("PauseBtnResume"),
-            FontSize = 12.5,
+            FontSize = 12,
             FontWeight = FontWeight.Bold,
             Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        resumeBtn.Content = _resumeBtnLabel;
+        resumeBtn.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new AuroraVectorIcon { Kind = AuroraIconKind.PlayPrism, Size = 14, VerticalAlignment = VerticalAlignment.Center },
+                _resumeBtnLabel
+            }
+        };
         resumeBtn.Click += (_, _) => ResumeRequested?.Invoke();
-        header.Children.Add(resumeBtn);
+        headerRow.Children.Add(resumeBtn);
         Grid.SetColumn(resumeBtn, 1);
-        root.Children.Add(header);
+        root.Children.Add(headerRow);
 
-        // Tabs (WrapPanel - zero horizontal scrolling)
-        _tabBar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-        AddTab(0, () => SpectrumLoc.T("PauseTabSlots"));
-        AddTab(1, () => SpectrumLoc.T("PauseTabTapeDisk"));
-        AddTab(2, () => SpectrumLoc.T("PauseTabSkins"));
-        AddTab(3, () => SpectrumLoc.T("PauseTabVideo"));
-        AddTab(4, () => SpectrumLoc.T("PauseTabAudio"));
-        AddTab(5, () => SpectrumLoc.T("PauseTabRam"));
-        AddTab(6, () => "RetroAchievements");
-        root.Children.Add(_tabBar);
-        Grid.SetRow(_tabBar, 1);
+        var divider = new Border
+        {
+            Height = 1,
+            Background = StormThemeBrushes.SubtleBorder,
+            Margin = new Thickness(0, 12, 0, 12)
+        };
+        root.Children.Add(divider);
+        Grid.SetRow(divider, 1);
 
         var scroll = new ScrollViewer
         {
-            Padding = new Thickness(0, 0, 10, 0),
+            Padding = new Thickness(0, 0, 4, 0),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
@@ -163,54 +190,90 @@ public class EmulationPauseOverlay : Border
         root.Children.Add(scroll);
         Grid.SetRow(scroll, 2);
 
-        // Bottom Action Bar
-        var bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 12, 0, 0), ColumnSpacing = 8 };
-        var leftBottom = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-
-        var rwBtn = CreateActionPill(SpectrumLoc.T("PauseBtnRewind"), Color.Parse("#38BDF8"), () =>
+        // Bottom Row (1:1 STORM DS: Rewind on left, Exit to Library AuroraVolumetricButton on right)
+        var bottomRow = new Grid
         {
-            if (StormSpectrumUiState.Instance.Emulator.IsHardcoreMode)
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+
+        var rewindBtn = new Button
+        {
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(2, 4),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _rewindBtnLabel = new TextBlock
+        {
+            Text = SpectrumLoc.T("PauseBtnRewind"),
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(Color.Parse("#94A3B8")),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        rewindBtn.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Children =
             {
-                StormSpectrumUiState.Instance.NotifyStatus(SpectrumLoc.T("RaHardcoreRewindBlocked"));
+                new AuroraVectorIcon { Kind = AuroraIconKind.RewindVortex, Size = 15, VerticalAlignment = VerticalAlignment.Center },
+                _rewindBtnLabel
+            }
+        };
+        rewindBtn.Click += (_, _) =>
+        {
+            var st = StormSpectrumUiState.Instance;
+            if (st.Emulator.IsHardcoreMode || !st.RetroAchievements.IsFeatureAllowedInCurrentMode("rewind"))
+            {
+                st.NotifyStatus(SpectrumLoc.T("RaHardcoreRewindBlocked"));
                 return;
             }
             if (RewindRequested != null) RewindRequested.Invoke();
-            else StormSpectrumUiState.Instance.Emulator.RewindStep();
-        });
-        leftBottom.Children.Add(rwBtn);
+            else st.Emulator.RewindStep();
+        };
+        bottomRow.Children.Add(rewindBtn);
 
-        var resetBtn = CreateActionPill(SpectrumLoc.T("PauseBtnReset"), Color.Parse("#F59E0B"), () =>
+        var exitBtn = new AuroraVolumetricButton
         {
-            if (ResetRequested != null) ResetRequested.Invoke();
-            else
+            Height = 32,
+            MinWidth = 160,
+            Padding = new Thickness(12, 2)
+        };
+        _exitBtnLabel = new TextBlock
+        {
+            Text = SpectrumLoc.T("PauseBtnExitLibrary"),
+            FontSize = 11.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.Parse("#EF4444")),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        exitBtn.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
             {
-                StormSpectrumUiState.Instance.Emulator.Reset(false);
-                ResumeRequested?.Invoke();
+                new AuroraVectorIcon { Kind = AuroraIconKind.StopOctagon, Size = 13, VerticalAlignment = VerticalAlignment.Center },
+                _exitBtnLabel
             }
-        });
-        leftBottom.Children.Add(resetBtn);
-
-        var hardResetBtn = CreateActionPill(SpectrumLoc.T("PauseBtnHardReset"), Color.Parse("#D97706"), () =>
-        {
-            StormSpectrumUiState.Instance.Emulator.Reset(true);
-            ResumeRequested?.Invoke();
-        });
-        leftBottom.Children.Add(hardResetBtn);
-
-        bottom.Children.Add(leftBottom);
-
-        var stopBtn = CreateActionPill(SpectrumLoc.T("PauseBtnStop"), Color.Parse("#EF4444"), () =>
+        };
+        exitBtn.Click += (_, _) =>
         {
             if (StopRequested != null) StopRequested.Invoke();
             else StormSpectrumUiState.Instance.StopEmulation();
-        });
-        bottom.Children.Add(stopBtn);
-        Grid.SetColumn(stopBtn, 1);
-        root.Children.Add(bottom);
-        Grid.SetRow(bottom, 3);
+        };
+        bottomRow.Children.Add(exitBtn);
+        Grid.SetColumn(exitBtn, 1);
 
-        card.Content = root;
-        Child = card;
+        root.Children.Add(bottomRow);
+        Grid.SetRow(bottomRow, 3);
+
+        centerCard.Content = root;
+        Child = centerCard;
 
         SpectrumLoc.LanguageChanged += OnLanguageChanged;
         AuroraThemeManager.Instance.ThemeChanged += OnThemeChanged;
@@ -221,7 +284,7 @@ public class EmulationPauseOverlay : Border
         };
     }
 
-    private void OnThemeChanged(AuroraThemeDefinition _) => Dispatcher.UIThread.Post(RefreshOverlay);
+    private void OnThemeChanged(AuroraThemeDefinition _) => Dispatcher.UIThread.Post(RebuildCurrentView);
 
     private void OnLanguageChanged(string _) => OnLocaleChanged();
 
@@ -231,12 +294,21 @@ public class EmulationPauseOverlay : Border
         {
             _pausedBadgeLabel.Text = SpectrumLoc.T("PauseBadge");
             _resumeBtnLabel.Text = SpectrumLoc.T("PauseBtnResume");
-            foreach (var t in _tabs) t.Label.Text = t.TextFactory();
-            RefreshOverlay();
+            _rewindBtnLabel.Text = SpectrumLoc.T("PauseBtnRewind");
+            _exitBtnLabel.Text = SpectrumLoc.T("PauseBtnExitLibrary");
+            RefreshHeaderTelemetry();
+            RebuildCurrentView();
         });
     }
 
     public void RefreshOverlay()
+    {
+        _activeSubView = PauseSubView.Main;
+        RefreshHeaderTelemetry();
+        RebuildCurrentView();
+    }
+
+    private void RefreshHeaderTelemetry()
     {
         var state = StormSpectrumUiState.Instance;
         var rom = state.ActiveEmulationRom ?? state.SelectedRom;
@@ -245,188 +317,218 @@ public class EmulationPauseOverlay : Border
 
         var m = state.LastMetrics;
         string hc = state.Emulator.IsHardcoreMode ? " | HARDCORE 2x" : string.Empty;
-        string engName = string.IsNullOrWhiteSpace(state.Emulator.ActiveEngineName) ||
-                         !state.Emulator.ActiveEngineName.Contains("STORM", StringComparison.OrdinalIgnoreCase)
-            ? "STORM CORE"
-            : state.Emulator.ActiveEngineName.Trim();
-        _bannerTelemetry.Text = $"{SpectrumLoc.T("PauseEscResume")} | {sysName} ({engName}) | {m.MeasuredFps:F1} FPS | {m.Compiler.EstimatedMhz:F1} MHz{hc}";
-
-        UpdateTabVisuals();
-        BuildTabContent(_activeTab);
+        _bannerTelemetry.Text = $"{SpectrumLoc.T("PauseEscResume")} | {sysName} | {m.MeasuredFps:F1} FPS{hc}";
     }
 
-    private void AddTab(int idx, Func<string> textFactory)
+    private void OpenSubView(PauseSubView view)
     {
-        var lbl = new TextBlock
-        {
-            Text = textFactory(),
-            FontSize = 11.5,
-            FontWeight = FontWeight.Bold,
-            Foreground = StormThemeBrushes.SecondaryText
-        };
-        var tab = new Border
-        {
-            Margin = new Thickness(0, 0, 6, 6),
-            Padding = new Thickness(12, 6),
-            CornerRadius = new CornerRadius(9),
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = lbl
-        };
-        tab.PointerPressed += (_, e) =>
-        {
-            e.Handled = true;
-            AuroraTactileFeedbackService.Instance.PlayClick();
-            _activeTab = idx;
-            UpdateTabVisuals();
-            BuildTabContent(idx);
-        };
-        _tabs.Add((idx, tab, lbl, textFactory));
-        _tabBar.Children.Add(tab);
+        _activeSubView = view;
+        RebuildCurrentView();
     }
 
-    private static Color GetActiveAccent()
-        => AuroraThemeManager.ResolveAccentColors(AuroraThemeManager.Instance.CurrentTheme, AuroraThemeManager.Instance.CurrentAccentOverride).Primary;
-
-    private void UpdateTabVisuals()
-    {
-        Color acc = GetActiveAccent();
-        foreach (var (idx, card, lbl, _) in _tabs)
-        {
-            bool active = idx == _activeTab;
-            card.Background = active ? new SolidColorBrush(Color.FromArgb(46, acc.R, acc.G, acc.B)) : StormThemeBrushes.RowSurface;
-            card.BorderBrush = active ? new SolidColorBrush(Color.FromArgb(165, acc.R, acc.G, acc.B)) : StormThemeBrushes.SubtleBorder;
-            lbl.Foreground = active ? StormThemeBrushes.PrimaryText : StormThemeBrushes.SecondaryText;
-        }
-    }
-
-    private void BuildTabContent(int tab)
+    private void RebuildCurrentView()
     {
         _bodyPanel.Children.Clear();
         var state = StormSpectrumUiState.Instance;
-        var emu = state.Emulator;
-        var s = state.Settings;
 
-        switch (tab)
+        if (_activeSubView == PauseSubView.Main)
         {
-            case 0: BuildSlotsTab(state); break;
-            case 1: BuildTapeDiskTab(state); break;
-            case 2: BuildSkinsTab(state); break;
-            case 3: BuildVideoJitTab(state); break;
-            case 4: BuildAudioTab(state); break;
-            case 5: BuildRamCheatTab(state); break;
-            case 6: BuildRetroAchievementsTab(state); break;
+            BuildMainPauseView(state);
+            return;
+        }
+
+        string title = _activeSubView switch
+        {
+            PauseSubView.TapeDisk => SpectrumLoc.T("PauseTabTapeDisk"),
+            PauseSubView.Skins => SpectrumLoc.T("TabSkins"),
+            PauseSubView.Video => SpectrumLoc.T("TabVideo"),
+            PauseSubView.Audio => SpectrumLoc.T("TabAudio"),
+            PauseSubView.RamCheats => SpectrumLoc.T("PauseTabCheats"),
+            PauseSubView.RetroAchievements => SpectrumLoc.T("PauseTabRA"),
+            PauseSubView.Reset => SpectrumLoc.T("PauseTileResetTitle"),
+            _ => string.Empty
+        };
+        AddSubViewBackHeader(title);
+
+        switch (_activeSubView)
+        {
+            case PauseSubView.TapeDisk: BuildTapeDiskSubView(state); break;
+            case PauseSubView.Skins: BuildSkinsSubView(state); break;
+            case PauseSubView.Video: BuildVideoSubView(state); break;
+            case PauseSubView.Audio: BuildAudioSubView(state); break;
+            case PauseSubView.RamCheats: BuildRamCheatSubView(state); break;
+            case PauseSubView.RetroAchievements: BuildRetroAchievementsSubView(state); break;
+            case PauseSubView.Reset: BuildResetSubView(state); break;
         }
     }
 
+    private void AddSubViewBackHeader(string title)
+    {
+        var bar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 12,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+
+        var backBtn = CreateActionPill($"<- {SpectrumLoc.T("PauseBtnBack")}", Color.Parse("#38BDF8"), () => OpenSubView(PauseSubView.Main));
+        backBtn.Margin = new Thickness(0);
+        bar.Children.Add(backBtn);
+
+        var titleLbl = new TextBlock
+        {
+            Text = title,
+            FontSize = 13.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.PrimaryText,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        bar.Children.Add(titleLbl);
+        Grid.SetColumn(titleLbl, 1);
+
+        _bodyPanel.Children.Add(bar);
+        _bodyPanel.Children.Add(new Border { Height = 1, Background = StormThemeBrushes.SubtleBorder });
+    }
+
     // =========================================================================
-    // Tab 0: 10 Savestate Slots with PNG Previews
+    // Main View: 4-column Slot 1..4 Cards + 2-column 8 Action Tiles
     // =========================================================================
-    private void BuildSlotsTab(StormSpectrumUiState state)
+    private void BuildMainPauseView(StormSpectrumUiState state)
     {
         var emu = state.Emulator;
-        if (emu.IsHardcoreMode)
+        bool hardcore = emu.IsHardcoreMode || !state.RetroAchievements.IsFeatureAllowedInCurrentMode("loadstate");
+
+        _bodyPanel.Children.Add(new TextBlock
         {
-            _bodyPanel.Children.Add(CreateNoticeBanner(
-                SpectrumLoc.T("PauseHardcoreLoadLocked"),
-                Color.Parse("#F59E0B")));
-        }
+            Text = SpectrumLoc.T("InspectorQuickSlots"),
+            FontSize = 10,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.BodyText
+        });
 
-        var grid = new UniformGrid { Columns = 2 };
-        for (int slot = 0; slot < 10; slot++)
+        var slotsGrid = new UniformGrid { Columns = 4 };
+        for (int i = 0; i < 4; i++)
         {
-            int slotNum = slot;
-            string statePath = StormSpectrumPaths.GetSaveStateFilePath(emu.ActiveRomKey, slotNum);
-            string previewPath = StormSpectrumPaths.GetSaveStateThumbnailPath(emu.ActiveRomKey, slotNum);
-            bool exists = File.Exists(statePath);
+            int slot = i;
+            string statePath = StormSpectrumPaths.GetSaveStateFilePath(emu.ActiveRomKey, slot);
+            bool exists = !string.IsNullOrWhiteSpace(emu.ActiveRomKey) && File.Exists(statePath);
 
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("72,*,Auto"), ColumnSpacing = 10 };
-            var thumbBorder = new Border
+            var card = new Border
             {
-                Width = 72,
-                Height = 52,
-                CornerRadius = new CornerRadius(7),
-                ClipToBounds = true,
-                Background = StormThemeBrushes.CardSurface,
-                BorderBrush = StormThemeBrushes.SubtleBorder,
-                BorderThickness = new Thickness(1)
-            };
-            if (File.Exists(previewPath))
-            {
-                try
-                {
-                    using var fs = File.OpenRead(previewPath);
-                    thumbBorder.Child = new Image { Source = new Bitmap(fs), Stretch = Stretch.UniformToFill };
-                }
-                catch { }
-            }
-            else
-            {
-                thumbBorder.Child = new TextBlock
-                {
-                    Text = $"#{slotNum}",
-                    FontSize = 13,
-                    FontWeight = FontWeight.Black,
-                    Foreground = StormThemeBrushes.SecondaryText,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-            }
-            row.Children.Add(thumbBorder);
-
-            string infoText = exists
-                ? $"{File.GetLastWriteTime(statePath):dd.MM HH:mm:ss} ({new FileInfo(statePath).Length / 1024.0:F0} KB)"
-                : SpectrumLoc.T("SlotEmpty");
-            var meta = new StackPanel
-            {
-                Spacing = 2,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children =
-                {
-                    new TextBlock { Text = SpectrumLoc.Format("SlotTitleFmt", slotNum), FontSize = 12.5, FontWeight = FontWeight.Bold, Foreground = StormThemeBrushes.PrimaryText },
-                    new TextBlock { Text = infoText, FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText }
-                }
-            };
-            row.Children.Add(meta);
-            Grid.SetColumn(meta, 1);
-
-            var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            btns.Children.Add(CreateMiniBtn(SpectrumLoc.T("SlotBtnSave"), Color.Parse("#10B981"), () =>
-            {
-                if (SaveSlotRequested != null) SaveSlotRequested.Invoke(slotNum);
-                else emu.SaveState(slotNum);
-                BuildTabContent(0);
-            }));
-            if (exists && !emu.IsHardcoreMode)
-            {
-                btns.Children.Add(CreateMiniBtn(SpectrumLoc.T("SlotBtnLoad"), Color.Parse("#38BDF8"), () =>
-                {
-                    if (LoadSlotRequested != null) LoadSlotRequested.Invoke(slotNum);
-                    else emu.LoadState(slotNum);
-                    ResumeRequested?.Invoke();
-                }));
-            }
-            row.Children.Add(btns);
-            Grid.SetColumn(btns, 2);
-
-            grid.Children.Add(new Border
-            {
-                Margin = new Thickness(0, 0, 8, 8),
-                Padding = new Thickness(10, 8),
-                CornerRadius = new CornerRadius(10),
+                Margin = new Thickness(3),
+                Padding = new Thickness(6),
                 Background = StormThemeBrushes.RowSurface,
-                BorderBrush = exists ? new SolidColorBrush(Color.FromArgb(95, 16, 185, 129)) : StormThemeBrushes.SubtleBorder,
+                BorderBrush = exists ? new SolidColorBrush(Color.FromArgb(110, 16, 185, 129)) : StormThemeBrushes.SubtleBorder,
                 BorderThickness = new Thickness(1),
-                Child = row
+                CornerRadius = new CornerRadius(8)
+            };
+
+            var sPanel = new StackPanel { Spacing = 4 };
+            sPanel.Children.Add(new TextBlock
+            {
+                Text = SpectrumLoc.Format("SlotNumberFmt", slot + 1),
+                FontSize = 11,
+                FontWeight = FontWeight.Bold,
+                Foreground = StormThemeBrushes.PrimaryText,
+                HorizontalAlignment = HorizontalAlignment.Center
             });
+
+            var btnRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 4 };
+            var saveBtn = CreateMiniSlotButton(SpectrumLoc.T("SlotBtnSave"), Color.Parse("#10B981"), () =>
+            {
+                if (SaveSlotRequested != null) SaveSlotRequested.Invoke(slot);
+                else emu.SaveState(slot);
+                RebuildCurrentView();
+            });
+            var loadBtn = CreateMiniSlotButton(SpectrumLoc.T("SlotBtnLoad"), Color.Parse("#38BDF8"), () =>
+            {
+                if (emu.IsHardcoreMode || !state.RetroAchievements.IsFeatureAllowedInCurrentMode("loadstate"))
+                {
+                    state.NotifyStatus(SpectrumLoc.T("PauseHardcoreLoadLocked"));
+                    return;
+                }
+                if (LoadSlotRequested != null) LoadSlotRequested.Invoke(slot);
+                else emu.LoadState(slot);
+                ResumeRequested?.Invoke();
+            });
+            if (hardcore)
+            {
+                loadBtn.Opacity = 0.45;
+            }
+            btnRow.Children.Add(saveBtn);
+            btnRow.Children.Add(loadBtn);
+            Grid.SetColumn(loadBtn, 1);
+
+            sPanel.Children.Add(btnRow);
+            card.Child = sPanel;
+            slotsGrid.Children.Add(card);
         }
-        _bodyPanel.Children.Add(grid);
+        _bodyPanel.Children.Add(slotsGrid);
+
+        // 2-column UniformGrid of 8 clean action tiles
+        var tilesGrid = new UniformGrid { Columns = 2 };
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.PlayPrism,
+            SpectrumLoc.T("PauseTabTapeDisk"),
+            SpectrumLoc.T("PauseTileTapeDiskSub"),
+            () => OpenSubView(PauseSubView.TapeDisk)));
+
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.DualScreenLayout,
+            SpectrumLoc.T("BindToggleKeyboard"),
+            SpectrumLoc.T("PauseTileKeyboardSub"),
+            () =>
+            {
+                state.Settings.VirtualKeyboardVisible = !state.Settings.VirtualKeyboardVisible;
+                state.SaveAndApplySettings();
+                state.NotifySkinOrOverlayChanged();
+                ResumeRequested?.Invoke();
+            }));
+
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.ThemePalette,
+            SpectrumLoc.T("TabSkins"),
+            SpectrumLoc.T("PauseTileSkinsSub"),
+            () => OpenSubView(PauseSubView.Skins)));
+
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.ShaderPrism,
+            SpectrumLoc.T("TabVideo"),
+            SpectrumLoc.T("PauseTileVideoSub"),
+            () => OpenSubView(PauseSubView.Video)));
+
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.AudioWaveDsp,
+            SpectrumLoc.T("TabAudio"),
+            SpectrumLoc.T("PauseTileAudioSub"),
+            () => OpenSubView(PauseSubView.Audio)));
+
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.CheatMatrix,
+            SpectrumLoc.T("PauseTabCheats"),
+            SpectrumLoc.T("PauseTileCheatsSub"),
+            () => OpenSubView(PauseSubView.RamCheats)));
+
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.TrophyCrown,
+            SpectrumLoc.T("PauseTabRA"),
+            SpectrumLoc.T("PauseTileRaSub"),
+            () => OpenSubView(PauseSubView.RetroAchievements)));
+
+        tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.ResetCycle,
+            SpectrumLoc.T("PauseTileResetTitle"),
+            SpectrumLoc.T("PauseTileResetSub"),
+            () => OpenSubView(PauseSubView.Reset)));
+
+        _bodyPanel.Children.Add(tilesGrid);
     }
 
     // =========================================================================
-    // Tab 1: Tape Deck & Floppy Disk Drives
+    // Sub-view 1: Tape & Disk Deck
     // =========================================================================
-    private void BuildTapeDiskTab(StormSpectrumUiState state)
+    private void BuildTapeDiskSubView(StormSpectrumUiState state)
     {
         var emu = state.Emulator;
         var tape = emu.GetTapeStatus();
@@ -438,20 +540,20 @@ public class EmulationPauseOverlay : Border
         _bodyPanel.Children.Add(CreateNoticeBanner(statusLine, tape.Playing ? Color.Parse("#10B981") : Color.Parse("#38BDF8")));
 
         var tapeWrap = new WrapPanel { Orientation = Orientation.Horizontal };
-        tapeWrap.Children.Add(CreateActionPill(SpectrumLoc.T("TapePlay"), Color.Parse("#10B981"), () => { emu.TapePlay(); BuildTabContent(1); }));
-        tapeWrap.Children.Add(CreateActionPill(SpectrumLoc.T("TapeStop"), Color.Parse("#EF4444"), () => { emu.TapeStop(); BuildTabContent(1); }));
-        tapeWrap.Children.Add(CreateActionPill(SpectrumLoc.T("TapeRewind"), Color.Parse("#F59E0B"), () => { emu.TapeRewind(); BuildTabContent(1); }));
+        tapeWrap.Children.Add(CreateActionPill(SpectrumLoc.T("TapePlay"), Color.Parse("#10B981"), () => { emu.TapePlay(); RebuildCurrentView(); }));
+        tapeWrap.Children.Add(CreateActionPill(SpectrumLoc.T("TapeStop"), Color.Parse("#EF4444"), () => { emu.TapeStop(); RebuildCurrentView(); }));
+        tapeWrap.Children.Add(CreateActionPill(SpectrumLoc.T("TapeRewind"), Color.Parse("#F59E0B"), () => { emu.TapeRewind(); RebuildCurrentView(); }));
         if (tape.Present && tape.TotalBlocks > 1)
         {
             tapeWrap.Children.Add(CreateActionPill("< Block", Color.Parse("#38BDF8"), () =>
             {
                 emu.TapeSelectBlock(Math.Max(0, tape.CurrentBlock - 1));
-                BuildTabContent(1);
+                RebuildCurrentView();
             }));
             tapeWrap.Children.Add(CreateActionPill("Block >", Color.Parse("#38BDF8"), () =>
             {
                 emu.TapeSelectBlock(Math.Min(tape.TotalBlocks - 1, tape.CurrentBlock + 1));
-                BuildTabContent(1);
+                RebuildCurrentView();
             }));
         }
         _bodyPanel.Children.Add(tapeWrap);
@@ -466,50 +568,85 @@ public class EmulationPauseOverlay : Border
         var fastChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("SetTapeFastLoad"), IsChecked = state.Settings.TapeFastLoad };
         fastChk.IsCheckedChanged += (_, v) => { state.Settings.TapeFastLoad = v; state.SaveAndApplySettings(); };
         _bodyPanel.Children.Add(fastChk);
+
+        var deckChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioShowTapeDeckChk"), IsChecked = state.Settings.TapeDeckOverlayVisible };
+        deckChk.IsCheckedChanged += (_, v) => { state.Settings.TapeDeckOverlayVisible = v; state.SaveAndApplySettings(); state.NotifySkinOrOverlayChanged(); };
+        _bodyPanel.Children.Add(deckChk);
     }
 
     // =========================================================================
-    // Tab 2: 3D Hardware Skins & Overlays
+    // Sub-view 3: 3D Console Skins (All 34 Skins)
     // =========================================================================
-    private void BuildSkinsTab(StormSpectrumUiState state)
+    private void BuildSkinsSubView(StormSpectrumUiState state)
     {
         var emu = state.Emulator;
         var s = state.Settings;
-        var palettes = SpectrumConsoleSkinRenderer.GetPalettesForSystem(emu.ActiveSystem);
         var current = s.GetSkinForSystem(emu.ActiveSystem);
+        var sysPalettes = SpectrumConsoleSkinRenderer.GetPalettesForSystem(emu.ActiveSystem);
+        var sysSet = sysPalettes.Select(p => p.Skin).ToHashSet();
+
+        var shellChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("SetEnable3DShell"), IsChecked = s.Enable3DConsoleShell };
+        shellChk.IsCheckedChanged += (_, v) =>
+        {
+            s.Enable3DConsoleShell = v;
+            state.SaveSettings();
+            state.NotifySkinOrOverlayChanged();
+            RebuildCurrentView();
+        };
+        _bodyPanel.Children.Add(shellChk);
 
         var toggles = new WrapPanel { Orientation = Orientation.Horizontal };
+        var dimChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("SkinsNightDimming"), IsChecked = s.SkinNightDimming };
+        dimChk.IsCheckedChanged += (_, v) => { s.SkinNightDimming = v; state.SaveAndApplySettings(); state.NotifySkinOrOverlayChanged(); };
         var vkChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("HudKeyboardBtn"), IsChecked = s.VirtualKeyboardVisible };
         vkChk.IsCheckedChanged += (_, v) => { s.VirtualKeyboardVisible = v; state.SaveAndApplySettings(); state.NotifySkinOrOverlayChanged(); };
-        var tdChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("HudTapeBtn"), IsChecked = s.TapeDeckOverlayVisible };
-        tdChk.IsCheckedChanged += (_, v) => { s.TapeDeckOverlayVisible = v; state.SaveAndApplySettings(); state.NotifySkinOrOverlayChanged(); };
-        toggles.Children.Add(vkChk);
+        toggles.Children.Add(dimChk);
         toggles.Children.Add(new Border { Width = 14 });
-        toggles.Children.Add(tdChk);
+        toggles.Children.Add(vkChk);
         _bodyPanel.Children.Add(toggles);
 
-        var grid = new WrapPanel { Orientation = Orientation.Horizontal };
-        grid.Children.Add(CreateMiniSkinCard(SpectrumLoc.T("SkinNone"), null, current == SpectrumConsoleSkin.None, () =>
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PauseActiveSystemSkinsHeader")));
+        var sysGrid = new WrapPanel { Orientation = Orientation.Horizontal };
+        sysGrid.Children.Add(CreateMiniSkinCard(SpectrumLoc.T("SkinNone"), null, !s.Enable3DConsoleShell || current == SpectrumConsoleSkin.None, () =>
         {
             s.SetSkinForSystem(emu.ActiveSystem, SpectrumConsoleSkin.None);
-            state.SaveAndApplySettings();
+            s.Enable3DConsoleShell = false;
+            state.SaveSettings();
             state.NotifySkinOrOverlayChanged();
-            BuildTabContent(2);
+            RebuildCurrentView();
         }));
-
-        foreach (var pal in palettes)
+        foreach (var pal in sysPalettes)
         {
-            var thumb = SpectrumConsoleSkinRenderer.RenderMiniThumbnail(pal, 132, 82);
+            var thumb = SpectrumConsoleSkinRenderer.RenderMiniThumbnail(pal, 136, 78);
             var pCopy = pal;
-            grid.Children.Add(CreateMiniSkinCard(pal.DisplayName, thumb, current == pal.Skin, () =>
+            sysGrid.Children.Add(CreateMiniSkinCard(pal.DisplayName, thumb, s.Enable3DConsoleShell && current == pal.Skin, () =>
             {
                 s.SetSkinForSystem(emu.ActiveSystem, pCopy.Skin);
-                state.SaveAndApplySettings();
+                s.Enable3DConsoleShell = true;
+                state.SaveSettings();
                 state.NotifySkinOrOverlayChanged();
-                BuildTabContent(2);
+                RebuildCurrentView();
             }));
         }
-        _bodyPanel.Children.Add(grid);
+        _bodyPanel.Children.Add(sysGrid);
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PauseAllSkinsHeader")));
+        var allGrid = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var pal in SpectrumConsoleSkinRenderer.AllPalettes)
+        {
+            if (sysSet.Contains(pal.Skin)) continue;
+            var thumb = SpectrumConsoleSkinRenderer.RenderMiniThumbnail(pal, 136, 78);
+            var pCopy = pal;
+            allGrid.Children.Add(CreateMiniSkinCard(pal.DisplayName, thumb, s.Enable3DConsoleShell && current == pal.Skin, () =>
+            {
+                s.SetSkinForSystem(emu.ActiveSystem, pCopy.Skin);
+                s.Enable3DConsoleShell = true;
+                state.SaveSettings();
+                state.NotifySkinOrOverlayChanged();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(allGrid);
     }
 
     private static Border CreateMiniSkinCard(string title, WriteableBitmap? preview, bool active, Action onClick)
@@ -517,10 +654,10 @@ public class EmulationPauseOverlay : Border
         Color acc = GetActiveAccent();
         var b = new Border
         {
-            Width = 146,
+            Width = 152,
             Margin = new Thickness(0, 0, 8, 8),
-            Padding = new Thickness(7),
-            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(6),
+            CornerRadius = new CornerRadius(9),
             Background = active ? new SolidColorBrush(Color.FromArgb(42, acc.R, acc.G, acc.B)) : StormThemeBrushes.RowSurface,
             BorderBrush = active ? new SolidColorBrush(acc) : StormThemeBrushes.SubtleBorder,
             BorderThickness = new Thickness(active ? 1.8 : 1),
@@ -532,18 +669,18 @@ public class EmulationPauseOverlay : Border
                 {
                     new Border
                     {
-                        Height = 76,
-                        CornerRadius = new CornerRadius(7),
+                        Height = 72,
+                        CornerRadius = new CornerRadius(6),
                         ClipToBounds = true,
                         Background = new SolidColorBrush(Color.FromRgb(12, 16, 28)),
                         Child = preview != null
                             ? new Image { Source = preview, Stretch = Stretch.UniformToFill }
-                            : new TextBlock { Text = "100%", FontSize = 14, FontWeight = FontWeight.Black, Foreground = StormThemeBrushes.SecondaryText, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                            : new TextBlock { Text = "100%", FontSize = 13, FontWeight = FontWeight.Black, Foreground = StormThemeBrushes.SecondaryText, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
                     },
                     new TextBlock
                     {
                         Text = title,
-                        FontSize = 11,
+                        FontSize = 10.5,
                         FontWeight = active ? FontWeight.Bold : FontWeight.SemiBold,
                         Foreground = StormThemeBrushes.PrimaryText,
                         TextTrimming = TextTrimming.CharacterEllipsis
@@ -551,14 +688,19 @@ public class EmulationPauseOverlay : Border
                 }
             }
         };
-        b.PointerPressed += (_, e) => { e.Handled = true; onClick(); };
+        b.PointerPressed += (_, e) =>
+        {
+            e.Handled = true;
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            onClick();
+        };
         return b;
     }
 
     // =========================================================================
-    // Tab 3: Video & STORM COMPILER JIT 0..3 Telemetry
+    // Sub-view 4: Video, Aspect, CRT, Shaders, FSR, 3D Depth & JIT
     // =========================================================================
-    private void BuildVideoJitTab(StormSpectrumUiState state)
+    private void BuildVideoSubView(StormSpectrumUiState state)
     {
         var emu = state.Emulator;
         var s = state.Settings;
@@ -567,6 +709,131 @@ public class EmulationPauseOverlay : Border
         _bodyPanel.Children.Add(CreateNoticeBanner(
             $"STORM COMPILER: {StormCompilerTelemetry.FormatTelemetryLine(stats)}",
             Color.Parse("#38BDF8")));
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetScaleMode")));
+        var scaleRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        (SpectrumScaleMode Mode, string Label)[] scaleOpts =
+        [
+            (SpectrumScaleMode.AspectFit, SpectrumLoc.T("ScaleFit")),
+            (SpectrumScaleMode.IntegerPixelPerfect, SpectrumLoc.T("ScaleInteger")),
+            (SpectrumScaleMode.StretchFill, SpectrumLoc.T("ScaleStretch")),
+        ];
+        foreach (var opt in scaleOpts)
+        {
+            var mCopy = opt.Mode;
+            scaleRow.Children.Add(CreateActionPill(opt.Label, s.ScaleMode == mCopy ? Color.Parse("#38BDF8") : Color.Parse("#475569"), () =>
+            {
+                s.ScaleMode = mCopy;
+                state.SaveAndApplySettings();
+                state.NotifySkinOrOverlayChanged();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(scaleRow);
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetVideoFilter")));
+        var filterRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        (StormVideoFilter Filter, string Label)[] filterOpts =
+        [
+            (StormVideoFilter.Nearest, SpectrumLoc.T("FilterNearest")),
+            (StormVideoFilter.Bilinear, SpectrumLoc.T("FilterBilinear")),
+            (StormVideoFilter.LcdGrid, SpectrumLoc.T("FilterLcdGrid")),
+            (StormVideoFilter.RgbSubpixel, SpectrumLoc.T("FilterRgbSubpixel")),
+            (StormVideoFilter.XbrzLite, SpectrumLoc.T("FilterXbrzLite")),
+            (StormVideoFilter.CrtScanlines, SpectrumLoc.T("FilterCrtScanlines")),
+            (StormVideoFilter.SharpBilinear, SpectrumLoc.T("FilterSharpBilinear")),
+            (StormVideoFilter.Fsr1, SpectrumLoc.T("FilterFsr1")),
+            (StormVideoFilter.Fsr3, SpectrumLoc.T("FilterFsr3")),
+        ];
+        foreach (var opt in filterOpts)
+        {
+            var fCopy = opt.Filter;
+            filterRow.Children.Add(CreateActionPill(opt.Label, s.VideoFilter == fCopy ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
+            {
+                s.VideoFilter = fCopy;
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(filterRow);
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetFsrQuality")));
+        var fsrQualRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        string[] fsrQualLabels = [SpectrumLoc.T("FsrQualUltra"), SpectrumLoc.T("FsrQualQuality"), SpectrumLoc.T("FsrQualBalanced"), SpectrumLoc.T("FsrQualPerf")];
+        for (int i = 0; i < fsrQualLabels.Length; i++)
+        {
+            int idx = i;
+            fsrQualRow.Children.Add(CreateActionPill(fsrQualLabels[i], s.FsrQualityMode == idx ? Color.Parse("#06B6D4") : Color.Parse("#475569"), () =>
+            {
+                s.FsrQualityMode = idx;
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(fsrQualRow);
+
+        _bodyPanel.Children.Add(BuildMiniSlider(SpectrumLoc.T("SetFsrSharpness"), s.FsrSharpness, 0, 100, v =>
+        {
+            s.FsrSharpness = (int)Math.Round(v);
+            state.SaveAndApplySettings();
+        }));
+
+        var fgChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("SetFrameGen"), IsChecked = s.FrameGeneration };
+        fgChk.IsCheckedChanged += (_, v) => { s.FrameGeneration = v; state.SaveAndApplySettings(); };
+        _bodyPanel.Children.Add(fgChk);
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetDepth3d")));
+        var depthRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        string[] depthLabels = [SpectrumLoc.T("Depth3dOff"), SpectrumLoc.T("Depth3dParallax"), SpectrumLoc.T("Depth3dAnaglyph"), SpectrumLoc.T("Depth3dSbs")];
+        for (int i = 0; i < depthLabels.Length; i++)
+        {
+            int idx = i;
+            depthRow.Children.Add(CreateActionPill(depthLabels[i], s.Depth3dMode == idx ? Color.Parse("#8B5CF6") : Color.Parse("#475569"), () =>
+            {
+                s.Depth3dMode = idx;
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(depthRow);
+
+        var depthSlider = BuildMiniSlider(SpectrumLoc.T("SetDepth3dStrength"), s.Depth3dStrength, 25, 100, v =>
+        {
+            s.Depth3dStrength = (int)Math.Round(v);
+            state.SaveAndApplySettings();
+        });
+        depthSlider.IsEnabled = s.Depth3dMode != 0;
+        depthSlider.Opacity = s.Depth3dMode != 0 ? 1.0 : 0.48;
+        _bodyPanel.Children.Add(depthSlider);
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetBorderMode")));
+        var borderRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        string[] borders = [SpectrumLoc.T("BorderNormal"), SpectrumLoc.T("BorderCompact"), SpectrumLoc.T("BorderNone")];
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            borderRow.Children.Add(CreateActionPill(borders[i], s.BorderMode == i ? Color.Parse("#06B6D4") : Color.Parse("#475569"), () =>
+            {
+                s.BorderMode = idx;
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(borderRow);
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetPaletteMode")));
+        var palRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (StormPaletteMode pm in Enum.GetValues<StormPaletteMode>())
+        {
+            var pmCopy = pm;
+            palRow.Children.Add(CreateActionPill(pm.ToString(), s.PaletteMode == pmCopy ? Color.Parse("#8B5CF6") : Color.Parse("#475569"), () =>
+            {
+                s.PaletteMode = pmCopy;
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(palRow);
 
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PauseJitHeader")));
         var jitRow = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -580,66 +847,22 @@ public class EmulationPauseOverlay : Border
                 StormJitMode.ThreadedSuper => "Superblock",
                 _ => "STORM COMPILER",
             };
+            var jmCopy = jm;
             jitRow.Children.Add(CreateActionPill($"{(int)jm}: {jmLabel}", sel ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
             {
-                s.JitMode = jm;
-                emu.SetCompilerMode(jm);
+                s.JitMode = jmCopy;
+                emu.SetCompilerMode(jmCopy);
                 state.SaveAndApplySettings();
-                BuildTabContent(3);
+                RebuildCurrentView();
             }));
         }
         _bodyPanel.Children.Add(jitRow);
-
-        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetBorderMode")));
-        var borderRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        string[] borders = [SpectrumLoc.T("BorderNormal"), SpectrumLoc.T("BorderCompact"), SpectrumLoc.T("BorderNone")];
-        for (int i = 0; i < 3; i++)
-        {
-            int idx = i;
-            borderRow.Children.Add(CreateActionPill(borders[i], s.BorderMode == i ? Color.Parse("#06B6D4") : Color.Parse("#475569"), () =>
-            {
-                s.BorderMode = idx;
-                state.SaveAndApplySettings();
-                BuildTabContent(3);
-            }));
-        }
-        _bodyPanel.Children.Add(borderRow);
-
-        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetPaletteMode")));
-        var palRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (StormPaletteMode pm in Enum.GetValues<StormPaletteMode>())
-        {
-            palRow.Children.Add(CreateActionPill(pm.ToString(), s.PaletteMode == pm ? Color.Parse("#8B5CF6") : Color.Parse("#475569"), () =>
-            {
-                s.PaletteMode = pm;
-                state.SaveAndApplySettings();
-                BuildTabContent(3);
-            }));
-        }
-        _bodyPanel.Children.Add(palRow);
-
-        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetVideoFilter")));
-        var filterRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (StormVideoFilter vf in Enum.GetValues<StormVideoFilter>())
-        {
-            filterRow.Children.Add(CreateActionPill(vf.ToString(), s.VideoFilter == vf ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
-            {
-                s.VideoFilter = vf;
-                state.SaveAndApplySettings();
-                BuildTabContent(3);
-            }));
-        }
-        _bodyPanel.Children.Add(filterRow);
-
-        var fgChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("SetFrameGen"), IsChecked = s.FrameGeneration };
-        fgChk.IsCheckedChanged += (_, v) => { s.FrameGeneration = v; state.SaveAndApplySettings(); };
-        _bodyPanel.Children.Add(fgChk);
     }
 
     // =========================================================================
-    // Tab 4: Audio Mixer (Beeper / AY-3-8912 / TurboSound / Covox)
+    // Sub-view 5: Audio Mixer (Beeper / AY-3-8912 / TurboSound / Covox)
     // =========================================================================
-    private void BuildAudioTab(StormSpectrumUiState state)
+    private void BuildAudioSubView(StormSpectrumUiState state)
     {
         var s = state.Settings;
 
@@ -682,20 +905,21 @@ public class EmulationPauseOverlay : Border
         _bodyPanel.Children.Add(stereoLabel);
         foreach (StormAyStereoMode sm in Enum.GetValues<StormAyStereoMode>())
         {
-            stereoRow.Children.Add(CreateActionPill($"AY {sm}", s.AyStereoMode == sm ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
+            var smCopy = sm;
+            stereoRow.Children.Add(CreateActionPill($"AY {sm}", s.AyStereoMode == smCopy ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
             {
-                s.AyStereoMode = sm;
+                s.AyStereoMode = smCopy;
                 state.SaveAndApplySettings();
-                BuildTabContent(4);
+                RebuildCurrentView();
             }));
         }
         _bodyPanel.Children.Add(stereoRow);
     }
 
     // =========================================================================
-    // Tab 5: POKEs, Live RAM Cheat Finder & Patcher
+    // Sub-view 6: POKEs, Live RAM Cheat Finder & Patcher
     // =========================================================================
-    private void BuildRamCheatTab(StormSpectrumUiState state)
+    private void BuildRamCheatSubView(StormSpectrumUiState state)
     {
         var emu = state.Emulator;
         if (emu.IsHardcoreMode)
@@ -706,15 +930,13 @@ public class EmulationPauseOverlay : Border
             return;
         }
 
-        // POKE Editor
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PausePokesTitle")));
-        var nameBox = new TextBox { PlaceholderText = "POKE name", Text = _pokeNameInput, Width = 190 };
+        var nameBox = new TextBox { PlaceholderText = "POKE name", Text = _pokeNameInput, Width = 180, Margin = new Thickness(0, 0, 8, 6) };
         nameBox.TextChanged += (_, _) => _pokeNameInput = nameBox.Text ?? string.Empty;
-        var codeBox = new TextBox { PlaceholderText = "POKE 35899,0 or 35899:0", Text = _pokeCodeInput, Width = 190 };
+        var codeBox = new TextBox { PlaceholderText = "POKE 35899,0 or 35899:0", Text = _pokeCodeInput, Width = 180, Margin = new Thickness(0, 0, 8, 6) };
         codeBox.TextChanged += (_, _) => _pokeCodeInput = codeBox.Text ?? string.Empty;
+
         var addPokeRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        nameBox.Margin = new Thickness(0, 0, 8, 6);
-        codeBox.Margin = new Thickness(0, 0, 8, 6);
         addPokeRow.Children.Add(nameBox);
         addPokeRow.Children.Add(codeBox);
         addPokeRow.Children.Add(CreateActionPill(SpectrumLoc.T("PokeBtnAdd"), Color.Parse("#10B981"), () =>
@@ -730,7 +952,7 @@ public class EmulationPauseOverlay : Border
                 state.Cheats.ApplyToNative(emu.NativeContext, true);
                 _pokeNameInput = string.Empty;
                 _pokeCodeInput = string.Empty;
-                BuildTabContent(5);
+                RebuildCurrentView();
             }
         }));
         addPokeRow.Children.Add(CreateActionPill(SpectrumLoc.T("PatchBtnFile"), Color.Parse("#8B5CF6"), () => _ = ApplyPatchFileAsync()));
@@ -753,14 +975,13 @@ public class EmulationPauseOverlay : Border
             {
                 state.Cheats.RemoveCheat(idx, emu.ActiveRomKey);
                 state.Cheats.ApplyToNative(emu.NativeContext, true);
-                BuildTabContent(5);
+                RebuildCurrentView();
             });
             row.Children.Add(del);
             Grid.SetColumn(del, 1);
             _bodyPanel.Children.Add(row);
         }
 
-        // RAM Cheat Finder
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("RamFinderTitle")));
         var regRow = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (StormMemoryRegion reg in new[] { StormMemoryRegion.MainRam, StormMemoryRegion.ExtRam, StormMemoryRegion.Vram, StormMemoryRegion.SystemBus })
@@ -786,9 +1007,9 @@ public class EmulationPauseOverlay : Border
         _bodyPanel.Children.Add(regRow);
 
         var filterRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        var valBox = new TextBox { PlaceholderText = "Value", Text = _ramSearchInput, Width = 96, Margin = new Thickness(0, 0, 8, 6) };
+        var valBox = new TextBox { PlaceholderText = "Value", Text = _ramSearchInput, Width = 92, Margin = new Thickness(0, 0, 8, 6) };
         valBox.TextChanged += (_, _) => _ramSearchInput = valBox.Text ?? string.Empty;
-        var writeBox = new TextBox { PlaceholderText = "Write", Text = _ramWriteInput, Width = 96, Margin = new Thickness(0, 0, 8, 6) };
+        var writeBox = new TextBox { PlaceholderText = "Write", Text = _ramWriteInput, Width = 92, Margin = new Thickness(0, 0, 8, 6) };
         writeBox.TextChanged += (_, _) => _ramWriteInput = writeBox.Text ?? string.Empty;
         filterRow.Children.Add(valBox);
         filterRow.Children.Add(writeBox);
@@ -833,7 +1054,7 @@ public class EmulationPauseOverlay : Border
                 {
                     _ramStatusMsg = SpectrumLoc.Format("RamWroteFmt", written, hexAddr);
                     FetchRamHits(emu.NativeContext);
-                    BuildTabContent(5);
+                    RebuildCurrentView();
                 }
             });
             g.Children.Add(wBtn);
@@ -843,13 +1064,91 @@ public class EmulationPauseOverlay : Border
         }
     }
 
+    // =========================================================================
+    // Sub-view 7: RetroAchievements
+    // =========================================================================
+    private void BuildRetroAchievementsSubView(StormSpectrumUiState state)
+    {
+        var emu = state.Emulator;
+        var ra = state.RetroAchievements;
+        bool hc = emu.IsHardcoreMode;
+
+        _bodyPanel.Children.Add(CreateNoticeBanner(
+            hc ? SpectrumLoc.T("RaUiModeHardcoreLong") : SpectrumLoc.T("RaUiModeCasualLong"),
+            hc ? Color.Parse("#FBBF24") : Color.Parse("#38BDF8")));
+
+        string summary = ra.IsLoggedIn
+            ? $"{ra.Username} | Hash: {(string.IsNullOrWhiteSpace(emu.LoadedRaHash) ? "-" : emu.LoadedRaHash)}"
+            : SpectrumLoc.T("RaNotSignedIn");
+        _bodyPanel.Children.Add(new TextBlock
+        {
+            Text = summary,
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = StormThemeBrushes.PrimaryText,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        if (!string.IsNullOrWhiteSpace(emu.CurrentRichPresence))
+        {
+            _bodyPanel.Children.Add(new TextBlock
+            {
+                Text = emu.CurrentRichPresence,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.Parse("#FBBF24")),
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        _bodyPanel.Children.Add(CreateActionPill(
+            hc ? SpectrumLoc.T("RaSwitchToSoftcore") : SpectrumLoc.T("RaSwitchToHardcore"),
+            hc ? Color.Parse("#38BDF8") : Color.Parse("#F59E0B"),
+            () =>
+            {
+                state.SetHardcoreModeFromUi(!hc);
+                RefreshHeaderTelemetry();
+                RebuildCurrentView();
+            }));
+    }
+
+    // =========================================================================
+    // Sub-view 8: Soft / Hard Reset
+    // =========================================================================
+    private void BuildResetSubView(StormSpectrumUiState state)
+    {
+        var resetGrid = new UniformGrid { Columns = 2 };
+        resetGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.ResetCycle,
+            SpectrumLoc.T("PauseBtnReset"),
+            SpectrumLoc.T("PauseSoftResetDesc"),
+            () =>
+            {
+                if (ResetRequested != null) ResetRequested.Invoke();
+                else
+                {
+                    state.Emulator.Reset(false);
+                    ResumeRequested?.Invoke();
+                }
+            }));
+        resetGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.WarningAmber,
+            SpectrumLoc.T("PauseBtnHardReset"),
+            SpectrumLoc.T("PauseHardResetDesc"),
+            () =>
+            {
+                state.Emulator.Reset(true);
+                ResumeRequested?.Invoke();
+            }));
+        _bodyPanel.Children.Add(resetGrid);
+    }
+
     private void ResetRamSearch(nint ctx)
     {
         if (ctx == nint.Zero || !NativeCore.IsAvailable) return;
         int cnt = NativeCore.storm_spectrum_mem_search_reset(ctx, (int)_ramRegion, _ramValSize);
         _ramHits.Clear();
         _ramStatusMsg = SpectrumLoc.Format("RamMatchesFmt", cnt);
-        BuildTabContent(5);
+        RebuildCurrentView();
     }
 
     private unsafe void FilterRamSearch(nint ctx, StormSearchCmp cmp)
@@ -859,7 +1158,7 @@ public class EmulationPauseOverlay : Border
         int cnt = NativeCore.storm_spectrum_mem_search_filter(ctx, (int)cmp, val);
         _ramStatusMsg = SpectrumLoc.Format("RamMatchesFmt", cnt);
         FetchRamHits(ctx);
-        BuildTabContent(5);
+        RebuildCurrentView();
     }
 
     private unsafe void FetchRamHits(nint ctx)
@@ -906,52 +1205,6 @@ public class EmulationPauseOverlay : Border
         }
     }
 
-    // =========================================================================
-    // Tab 6: RetroAchievements
-    // =========================================================================
-    private void BuildRetroAchievementsTab(StormSpectrumUiState state)
-    {
-        var emu = state.Emulator;
-        var ra = state.RetroAchievements;
-        bool hc = emu.IsHardcoreMode;
-
-        _bodyPanel.Children.Add(CreateNoticeBanner(
-            hc ? "HARDCORE MODE (2x Points) | Rewind, POKEs & State Loads locked" : "SOFTCORE MODE | Standard Achievements",
-            hc ? Color.Parse("#FBBF24") : Color.Parse("#38BDF8")));
-
-        string summary = ra.IsLoggedIn
-            ? $"{ra.Username} | Hash: {(string.IsNullOrWhiteSpace(emu.LoadedRaHash) ? "-" : emu.LoadedRaHash)}"
-            : SpectrumLoc.T("RaNotSignedIn");
-        _bodyPanel.Children.Add(new TextBlock
-        {
-            Text = summary,
-            FontSize = 12.5,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = StormThemeBrushes.PrimaryText,
-            TextWrapping = TextWrapping.Wrap
-        });
-
-        if (!string.IsNullOrWhiteSpace(emu.CurrentRichPresence))
-        {
-            _bodyPanel.Children.Add(new TextBlock
-            {
-                Text = emu.CurrentRichPresence,
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.Parse("#FBBF24")),
-                TextWrapping = TextWrapping.Wrap
-            });
-        }
-
-        _bodyPanel.Children.Add(CreateActionPill(
-            hc ? SpectrumLoc.T("RaSwitchToSoftcore") : SpectrumLoc.T("RaSwitchToHardcore"),
-            hc ? Color.Parse("#38BDF8") : Color.Parse("#F59E0B"),
-            () =>
-            {
-                state.SetHardcoreModeFromUi(!hc);
-                BuildTabContent(6);
-            }));
-    }
-
     private async Task PickDiskAsync(int drive)
     {
         var top = TopLevel.GetTopLevel(this);
@@ -967,6 +1220,84 @@ public class EmulationPauseOverlay : Border
             bool ok = StormSpectrumUiState.Instance.Emulator.InsertDisk(drive, path);
             StormSpectrumUiState.Instance.NotifyStatus(ok ? $"Disk {(drive == 0 ? "A" : "B")}: {Path.GetFileName(path)}" : "Disk load error");
         }
+    }
+
+    private static Color GetActiveAccent()
+        => AuroraThemeManager.ResolveAccentColors(AuroraThemeManager.Instance.CurrentTheme, AuroraThemeManager.Instance.CurrentAccentOverride).Primary;
+
+    private static Button CreateMiniSlotButton(string text, Color accent, Action onClick)
+    {
+        var btn = new Button
+        {
+            Height = 24,
+            Padding = new Thickness(4, 1),
+            Background = new SolidColorBrush(Color.FromArgb(45, accent.R, accent.G, accent.B)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(120, accent.R, accent.G, accent.B)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Content = new TextBlock { Text = text, FontSize = 9.5, FontWeight = FontWeight.Bold, Foreground = StormThemeBrushes.PrimaryText }
+        };
+        btn.Click += (_, _) =>
+        {
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            onClick();
+        };
+        return btn;
+    }
+
+    private static Border CreateActionTile(AuroraIconKind icon, string title, string sub, Action onClick)
+    {
+        var border = new Border
+        {
+            Margin = new Thickness(4),
+            Padding = new Thickness(8, 7),
+            CornerRadius = new CornerRadius(8),
+            Background = StormThemeBrushes.RowSurface,
+            BorderBrush = StormThemeBrushes.SubtleBorder,
+            BorderThickness = new Thickness(1),
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        row.Children.Add(new AuroraVectorIcon
+        {
+            Kind = icon,
+            Size = 18,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        });
+
+        var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
+        textStack.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 11,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.PrimaryText,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        textStack.Children.Add(new TextBlock
+        {
+            Text = sub,
+            FontSize = 9.5,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        row.Children.Add(textStack);
+        Grid.SetColumn(textStack, 1);
+
+        border.Child = row;
+        border.PointerPressed += (_, e) =>
+        {
+            e.Handled = true;
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            onClick();
+        };
+        return border;
     }
 
     private static TextBlock CreateLabel(string text) => new()
@@ -1006,7 +1337,7 @@ public class EmulationPauseOverlay : Border
             Spacing = 10,
             Children =
             {
-                new TextBlock { Text = label, FontSize = 12, Foreground = StormThemeBrushes.PrimaryText, MinWidth = 140, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = label, FontSize = 11.5, Foreground = StormThemeBrushes.PrimaryText, MinWidth = 140, VerticalAlignment = VerticalAlignment.Center },
                 sl,
                 valText
             }
@@ -1017,9 +1348,9 @@ public class EmulationPauseOverlay : Border
     {
         var b = new Border
         {
-            Height = 30,
+            Height = 29,
             Margin = new Thickness(0, 0, 6, 6),
-            Padding = new Thickness(12, 0),
+            Padding = new Thickness(11, 0),
             CornerRadius = new CornerRadius(8),
             Background = new SolidColorBrush(Color.FromArgb(52, c.R, c.G, c.B)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(150, c.R, c.G, c.B)),
@@ -1028,7 +1359,7 @@ public class EmulationPauseOverlay : Border
             Child = new TextBlock
             {
                 Text = text,
-                FontSize = 11.5,
+                FontSize = 11,
                 FontWeight = FontWeight.Bold,
                 Foreground = StormThemeBrushes.PrimaryText,
                 VerticalAlignment = VerticalAlignment.Center

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -38,7 +37,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -80,7 +78,6 @@ import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
 import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
 import com.stormspectrum.emulator.ui.theme.Theme
-import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.vulkandriver.VulkanDriverManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -245,10 +242,11 @@ class EmulatorActivity : AppCompatActivity() {
                     togglePause(true)
                 }
 
+                val coreCfg = SpectrumPrefs.coreConfigState.value
                 val skinKey = SpectrumPrefs.skinStates[activeSystem] ?: SpectrumPrefs.defaultSkinFor(activeSystem)
                 val skinDim = SpectrumPrefs.skinDimmingStates[activeSystem] ?: 100
-                val skinId = remember(skinKey, activeSystem) { SpectrumSkinId.fromKey(skinKey, activeSystem) }
-                val coreCfg = SpectrumPrefs.coreConfigState.value
+                val rawSkinId = remember(skinKey, activeSystem) { SpectrumSkinId.fromKey(skinKey, activeSystem) }
+                val skinId = if (coreCfg.showConsoleSkin) rawSkinId else SpectrumSkinId.NONE
                 val isVulkan by useVulkanState
                 val isPaused by pausedState
                 val isFastForward by fastForwardState
@@ -340,6 +338,7 @@ class EmulatorActivity : AppCompatActivity() {
                         },
                         onQuickSaveClick = { saveToSlot(SpectrumPrefs.getActiveQuickSlot()) },
                         onQuickLoadClick = { loadFromSlot(SpectrumPrefs.getActiveQuickSlot()) },
+                        onScreenshotClick = { captureScreenshot() },
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -361,22 +360,6 @@ class EmulatorActivity : AppCompatActivity() {
                             onClose = { keyboardVisibleState.value = false },
                         )
                     }
-
-                    // Subtle telemetry badge (STORM CORE + FPS + backend)
-                    Text(
-                        text = "STORM CORE | ${fpsState.intValue} FPS | ${if (isVulkan) "Vulkan" else "OpenGL"}",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontFamily = WatermelonMono,
-                        fontSize = 10.sp,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .stormTopSystemBarPadding()
-                            .stormHorizontalSafePadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.4f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
 
                     // RA Banners
                     raSessionState.value?.let { sess ->

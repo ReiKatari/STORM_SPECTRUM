@@ -1,75 +1,167 @@
 package com.stormspectrum.emulator.ui.emulator.overlay
 
-import android.view.HapticFeedbackConstants
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.MotionEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Icon
+import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import com.stormspectrum.emulator.model.OrientationControlsLayout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.stormspectrum.emulator.model.OverlayLayoutPreset
+import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.model.SystemOverlayProfile
+import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
+import com.stormspectrum.emulator.ui.theme.WatermelonMono
+import kotlinx.coroutines.delay
 import ru.stormgames.spectrum.NativeCore
+import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.sin
+import kotlin.math.roundToInt
 
-private enum class HitTarget {
-    NONE,
-    DPAD,
-    FIRE1,
-    FIRE2,
-    ENTER,
-    SPACE,
-    KEYBOARD_TOGGLE,
-    TAPE_QUICK,
-    MENU,
+private const val MASK_UP = 1 shl 0
+private const val MASK_DOWN = 1 shl 1
+private const val MASK_LEFT = 1 shl 2
+private const val MASK_RIGHT = 1 shl 3
+private const val MASK_FIRE1 = 1 shl 4
+private const val MASK_FIRE2 = 1 shl 5
+private const val MASK_JUMP = 1 shl 6
+private const val MASK_TURBO = 1 shl 7
+private const val MASK_ENTER = 1 shl 8
+private const val MASK_SPACE = 1 shl 9
+private const val MASK_KBD = 1 shl 10
+private const val MASK_TAPE = 1 shl 11
+private const val DPAD_DIRECTION_MASK = MASK_UP or MASK_DOWN or MASK_LEFT or MASK_RIGHT
+
+private fun resolveVibrator(context: Context): Vibrator? = runCatching {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+}.getOrNull()
+
+private fun triggerHapticTick(vibrator: Vibrator?, enabled: Boolean) {
+    if (!enabled || vibrator == null) return
+    runCatching {
+        if (vibrator.hasVibrator()) {
+            vibrator.vibrate(VibrationEffect.createOneShot(14L, 90))
+        }
+    }
+}
+
+private enum class QuickActionId {
     REWIND,
     FAST_FORWARD,
     QUICK_SAVE,
     QUICK_LOAD,
+    MENU,
+    SCREENSHOT,
 }
 
-private data class ControlRects(
+private data class ResolvedControlRects(
     val dpadCenter: Offset,
     val dpadRadius: Float,
-    val fire1Center: Offset,
-    val fire2Center: Offset,
-    val fireRadius: Float,
-    val enterCenter: Offset,
+    val btnFire1Center: Offset,
+    val btnFire1Radius: Float,
+    val btnFire2Center: Offset,
+    val btnFire2Radius: Float,
+    val btnJumpCenter: Offset,
+    val btnJumpRadius: Float,
+    val btnTurboCenter: Offset,
+    val btnTurboRadius: Float,
     val spaceCenter: Offset,
+    val enterCenter: Offset,
     val pillW: Float,
     val pillH: Float,
-    val kbdToggleCenter: Offset,
-    val tapeQuickCenter: Offset,
-    val auxW: Float,
-    val auxH: Float,
+    val kbdCenter: Offset,
+    val tapeCenter: Offset,
+    val shoulderW: Float,
+    val shoulderH: Float,
     val menuCenter: Offset,
     val rewindCenter: Offset,
-    val ffCenter: Offset,
-    val qsCenter: Offset,
-    val qlCenter: Offset,
-    val quickRadius: Float,
+    val fastForwardCenter: Offset,
+    val quickSaveCenter: Offset,
+    val quickLoadCenter: Offset,
+    val screenshotCenter: Offset,
+    val quickBtnRadius: Float,
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -88,498 +180,1704 @@ fun VirtualGamepadOverlay(
     onFastForwardToggle: () -> Unit,
     onQuickSaveClick: () -> Unit,
     onQuickLoadClick: () -> Unit,
+    onScreenshotClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val vibrator = remember(context) { resolveVibrator(context) }
     val style = remember(profile.buttonStyle) { ButtonThemeManager.resolve(profile.buttonStyle) }
-    val alpha = (profile.opacityPercent.coerceIn(15, 100) / 100f)
-    val baseScale = (profile.scalePercent.coerceIn(65, 145) / 100f)
-    val view = LocalView.current
-    val density = LocalDensity.current
+    val preset = OverlayLayoutPreset.fromKey(profile.layoutPreset)
+    val baseAlpha = (profile.opacityPercent.coerceIn(20, 100) / 100f)
+    val effectiveAlpha = if (preset == OverlayLayoutPreset.FLOATING_GLASS) {
+        (baseAlpha * 0.84f).coerceIn(0.20f, 0.92f)
+    } else {
+        baseAlpha
+    }
+    val baseScale = (profile.scalePercent.coerceIn(70, 145) / 100f)
+    val showTapeButton = profile.showTapeBtn && system.hasTapeDeck
 
-    var activeJoyMask by remember { mutableIntStateOf(0) }
-    var activeAuxKeys by remember { mutableIntStateOf(0) } // bit 0=ENTER, bit 1=SPACE
-    var stickVector by remember { mutableStateOf(Offset.Zero) }
-    val pointerTargets = remember { HashMap<Int, HitTarget>() }
-    val pointerStickVecs = remember { HashMap<Int, Offset>() }
+    var rawTouchMask by remember { mutableIntStateOf(0) }
+    val pointerButtons = remember { mutableMapOf<Int, Int>() }
+    val quickBounds = remember { mutableStateMapOf<QuickActionId, Rect>() }
+    val pointerQuickButtons = remember { mutableMapOf<Int, QuickActionId>() }
+    val quickCallbacks = remember { mutableMapOf<QuickActionId, () -> Unit>() }
 
-    BoxWithConstraints(modifier = modifier) {
-        val wPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-        val hPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val isLandscape = wPx > hPx
-        val layout: OrientationControlsLayout = if (isLandscape) profile.landscapeControls else profile.portraitControls
+    var stickDx by remember { mutableFloatStateOf(0f) }
+    var stickDy by remember { mutableFloatStateOf(0f) }
+    var stickPointerId by remember { mutableIntStateOf(-1) }
+    val stickDxProvider = remember { { stickDx } }
+    val stickDyProvider = remember { { stickDy } }
 
-        val rects = remember(wPx, hPx, isLandscape, layout, baseScale, profile.separateFireButtons, profile.fireSpacingPercent) {
-            val minDim = minOf(wPx, hPx)
-            val dpadRadius = (minDim * 0.165f * baseScale * layout.dpadPos.scale).coerceIn(58f, 180f)
-            val fireRadius = (minDim * 0.082f * baseScale * layout.fireClusterPos.scale).coerceIn(30f, 92f)
-            val pillW = (minDim * 0.175f * baseScale).coerceIn(62f, 145f)
-            val pillH = (pillW * 0.42f).coerceIn(28f, 56f)
-            val auxW = (minDim * 0.155f * baseScale).coerceIn(54f, 128f)
-            val auxH = (auxW * 0.46f).coerceIn(26f, 52f)
-            val quickRadius = (minDim * 0.045f * baseScale).coerceIn(19f, 40f)
+    // Turbo Fire Auto-Pulse (~15 Hz) without blocking touch tracking
+    val turboButtonHeld = (rawTouchMask and MASK_TURBO) != 0
+    val fire1Held = (rawTouchMask and MASK_FIRE1) != 0
+    val turboActive = turboButtonHeld || (profile.turboFireEnabled && fire1Held)
+    var turboPulseOn by remember { mutableStateOf(false) }
 
-            val (f1Center, f2Center) = if (profile.separateFireButtons) {
-                Offset(wPx * layout.btnFire1Pos.xFraction, hPx * layout.btnFire1Pos.yFraction) to
-                    Offset(wPx * layout.btnFire2Pos.xFraction, hPx * layout.btnFire2Pos.yFraction)
+    LaunchedEffect(turboActive) {
+        if (!turboActive) {
+            turboPulseOn = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            turboPulseOn = true
+            delay(33L)
+            turboPulseOn = false
+            delay(33L)
+        }
+    }
+
+    val visualMask = if (turboActive) {
+        if (turboPulseOn) rawTouchMask or MASK_FIRE1 else rawTouchMask and MASK_FIRE1.inv()
+    } else {
+        rawTouchMask
+    }
+    val visualMaskProvider = rememberUpdatedState(visualMask)
+    val touchMaskProvider = remember { { visualMaskProvider.value } }
+
+    // Sync joystick protocol & keyboard keys to NativeCore cleanly
+    val latestOnJoy by rememberUpdatedState(onJoystickMaskChanged)
+    val latestOnKey by rememberUpdatedState(onKeyEvent)
+    var lastSentJoyMask by remember { mutableIntStateOf(0) }
+    val lastSentVkeys = remember { mutableSetOf<Int>() }
+
+    LaunchedEffect(rawTouchMask, turboActive, turboPulseOn, profile.joystickProtocol) {
+        val upPressed = ((rawTouchMask and MASK_UP) != 0) || ((rawTouchMask and MASK_JUMP) != 0)
+        val downPressed = (rawTouchMask and MASK_DOWN) != 0
+        val leftPressed = (rawTouchMask and MASK_LEFT) != 0
+        val rightPressed = (rawTouchMask and MASK_RIGHT) != 0
+        val fire1Pressed = if (turboActive) turboPulseOn else (rawTouchMask and MASK_FIRE1) != 0
+        val fire2Pressed = (rawTouchMask and MASK_FIRE2) != 0
+
+        val mode = SpectrumJoystickMode.fromId(profile.joystickProtocol)
+        val desiredJoyMask = if (mode == SpectrumJoystickMode.KEMPSTON) {
+            var m = 0
+            if (upPressed) m = m or NativeCore.JOY_UP
+            if (downPressed) m = m or NativeCore.JOY_DOWN
+            if (leftPressed) m = m or NativeCore.JOY_LEFT
+            if (rightPressed) m = m or NativeCore.JOY_RIGHT
+            if (fire1Pressed) m = m or NativeCore.JOY_FIRE1
+            if (fire2Pressed) m = m or NativeCore.JOY_FIRE2
+            m
+        } else {
+            0
+        }
+
+        val desiredVkeys = buildSet {
+            if ((rawTouchMask and MASK_ENTER) != 0) add(NativeCore.VKEY_ENTER)
+            if ((rawTouchMask and MASK_SPACE) != 0) add(NativeCore.VKEY_SPACE)
+            when (mode) {
+                SpectrumJoystickMode.KEMPSTON -> Unit
+                SpectrumJoystickMode.SINCLAIR_1 -> {
+                    if (leftPressed) add(NativeCore.VKEY_6)
+                    if (rightPressed) add(NativeCore.VKEY_7)
+                    if (downPressed) add(NativeCore.VKEY_8)
+                    if (upPressed) add(NativeCore.VKEY_9)
+                    if (fire1Pressed) add(NativeCore.VKEY_0)
+                    if (fire2Pressed) add(NativeCore.VKEY_SPACE)
+                }
+                SpectrumJoystickMode.SINCLAIR_2 -> {
+                    if (leftPressed) add(NativeCore.VKEY_1)
+                    if (rightPressed) add(NativeCore.VKEY_2)
+                    if (downPressed) add(NativeCore.VKEY_3)
+                    if (upPressed) add(NativeCore.VKEY_4)
+                    if (fire1Pressed) add(NativeCore.VKEY_5)
+                    if (fire2Pressed) add(NativeCore.VKEY_SPACE)
+                }
+                SpectrumJoystickMode.CURSOR -> {
+                    if (leftPressed) add(NativeCore.VKEY_5)
+                    if (downPressed) add(NativeCore.VKEY_6)
+                    if (upPressed) add(NativeCore.VKEY_7)
+                    if (rightPressed) add(NativeCore.VKEY_8)
+                    if (fire1Pressed) add(NativeCore.VKEY_0)
+                    if (fire2Pressed) add(NativeCore.VKEY_SPACE)
+                }
+                SpectrumJoystickMode.QAOP_SPACE -> {
+                    if (upPressed) add(NativeCore.VKEY_Q)
+                    if (downPressed) add(NativeCore.VKEY_A)
+                    if (leftPressed) add(NativeCore.VKEY_O)
+                    if (rightPressed) add(NativeCore.VKEY_P)
+                    if (fire1Pressed) add(NativeCore.VKEY_SPACE)
+                    if (fire2Pressed) add(NativeCore.VKEY_M)
+                }
+            }
+        }
+
+        if (desiredJoyMask != lastSentJoyMask) {
+            lastSentJoyMask = desiredJoyMask
+            latestOnJoy(desiredJoyMask)
+        }
+        for (vk in lastSentVkeys) {
+            if (vk !in desiredVkeys) latestOnKey(vk, false)
+        }
+        for (vk in desiredVkeys) {
+            if (vk !in lastSentVkeys) latestOnKey(vk, true)
+        }
+        lastSentVkeys.clear()
+        lastSentVkeys.addAll(desiredVkeys)
+    }
+
+    // Fast-Forward Hold vs Toggle tracking
+    val latestFastForwardActive by rememberUpdatedState(fastForwardActive)
+    val latestHoldMode by rememberUpdatedState(profile.fastForwardHoldMode)
+    val latestOnFfToggle by rememberUpdatedState(onFastForwardToggle)
+    var ffHeldLocally by remember { mutableStateOf(false) }
+
+    fun handleFfPressStart() {
+        triggerHapticTick(vibrator, profile.hapticsEnabled)
+        if (latestHoldMode) {
+            ffHeldLocally = true
+            if (!latestFastForwardActive) latestOnFfToggle()
+        } else {
+            latestOnFfToggle()
+        }
+    }
+
+    fun handleFfPressEnd() {
+        if (ffHeldLocally) {
+            ffHeldLocally = false
+            if (latestHoldMode && latestFastForwardActive) latestOnFfToggle()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (lastSentJoyMask != 0) {
+                lastSentJoyMask = 0
+                latestOnJoy(0)
+            }
+            if (lastSentVkeys.isNotEmpty()) {
+                for (vk in lastSentVkeys) latestOnKey(vk, false)
+                lastSentVkeys.clear()
+            }
+            if (ffHeldLocally && latestFastForwardActive) {
+                ffHeldLocally = false
+                latestOnFfToggle()
+            }
+        }
+    }
+
+    val latestOnToggleKeyboard by rememberUpdatedState(onToggleKeyboard)
+    val latestOnOpenTapeDeck by rememberUpdatedState(onOpenTapeDeck)
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val h = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val isLandscape = w > h
+        val layout = if (isLandscape) profile.landscapeControls else profile.portraitControls
+
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val safeCutout = WindowInsets.displayCutout
+        val safeLeftPx = safeCutout.getLeft(density, layoutDirection).toFloat()
+        val safeTopPx = safeCutout.getTop(density).toFloat()
+        val safeRightPx = safeCutout.getRight(density, layoutDirection).toFloat()
+        val safeBottomPx = safeCutout.getBottom(density).toFloat()
+
+        val rects = remember(
+            w, h, isLandscape, preset, profile, baseScale, layout,
+            safeLeftPx, safeTopPx, safeRightPx, safeBottomPx,
+        ) {
+            val minDim = minOf(w, h)
+            val dpadR = (minDim * 0.175f * baseScale * layout.dpadPos.scale).coerceIn(88f, 215f)
+            val fireR = (minDim * 0.092f * baseScale * layout.fireClusterPos.scale).coerceIn(50f, 114f)
+            val f1R = if (profile.separateFireButtons) {
+                (minDim * 0.092f * baseScale * layout.btnFire1Pos.scale).coerceIn(50f, 114f)
             } else {
-                val cluster = Offset(wPx * layout.fireClusterPos.xFraction, hPx * layout.fireClusterPos.yFraction)
-                val spacingMul = (profile.fireSpacingPercent.coerceIn(100, 180) / 100f)
-                val offX = fireRadius * 1.15f * spacingMul
-                val offY = fireRadius * 0.62f * spacingMul
-                Offset(cluster.x + offX, cluster.y - offY) to Offset(cluster.x - offX, cluster.y + offY)
+                fireR
             }
-
-            ControlRects(
-                dpadCenter = Offset(wPx * layout.dpadPos.xFraction, hPx * layout.dpadPos.yFraction),
-                dpadRadius = dpadRadius,
-                fire1Center = f1Center,
-                fire2Center = f2Center,
-                fireRadius = fireRadius,
-                enterCenter = Offset(wPx * layout.enterPos.xFraction, hPx * layout.enterPos.yFraction),
-                spaceCenter = Offset(wPx * layout.spacePos.xFraction, hPx * layout.spacePos.yFraction),
-                pillW = pillW,
-                pillH = pillH,
-                kbdToggleCenter = Offset(wPx * layout.keyboardTogglePos.xFraction, hPx * layout.keyboardTogglePos.yFraction),
-                tapeQuickCenter = Offset(wPx * layout.tapeQuickPos.xFraction, hPx * layout.tapeQuickPos.yFraction),
-                auxW = auxW,
-                auxH = auxH,
-                menuCenter = Offset(wPx * layout.menuBtnPos.xFraction, hPx * layout.menuBtnPos.yFraction),
-                rewindCenter = Offset(wPx * layout.rewindBtnPos.xFraction, hPx * layout.rewindBtnPos.yFraction),
-                ffCenter = Offset(wPx * layout.fastForwardBtnPos.xFraction, hPx * layout.fastForwardBtnPos.yFraction),
-                qsCenter = Offset(wPx * layout.quickSaveBtnPos.xFraction, hPx * layout.quickSaveBtnPos.yFraction),
-                qlCenter = Offset(wPx * layout.quickLoadBtnPos.xFraction, hPx * layout.quickLoadBtnPos.yFraction),
-                quickRadius = quickRadius,
-            )
-        }
-
-        fun hitTest(pt: Offset): HitTarget {
-            if (hypot(pt.x - rects.dpadCenter.x, pt.y - rects.dpadCenter.y) <= rects.dpadRadius * 1.25f) return HitTarget.DPAD
-            if (hypot(pt.x - rects.fire1Center.x, pt.y - rects.fire1Center.y) <= rects.fireRadius * 1.22f) return HitTarget.FIRE1
-            if (hypot(pt.x - rects.fire2Center.x, pt.y - rects.fire2Center.y) <= rects.fireRadius * 1.22f) return HitTarget.FIRE2
-            if (kotlin.math.abs(pt.x - rects.enterCenter.x) <= rects.pillW * 0.62f && kotlin.math.abs(pt.y - rects.enterCenter.y) <= rects.pillH * 0.72f) return HitTarget.ENTER
-            if (kotlin.math.abs(pt.x - rects.spaceCenter.x) <= rects.pillW * 0.62f && kotlin.math.abs(pt.y - rects.spaceCenter.y) <= rects.pillH * 0.72f) return HitTarget.SPACE
-            if (profile.showKeyboardBtn && kotlin.math.abs(pt.x - rects.kbdToggleCenter.x) <= rects.auxW * 0.62f && kotlin.math.abs(pt.y - rects.kbdToggleCenter.y) <= rects.auxH * 0.72f) return HitTarget.KEYBOARD_TOGGLE
-            if (profile.showTapeBtn && system.hasTapeDeck && kotlin.math.abs(pt.x - rects.tapeQuickCenter.x) <= rects.auxW * 0.62f && kotlin.math.abs(pt.y - rects.tapeQuickCenter.y) <= rects.auxH * 0.72f) return HitTarget.TAPE_QUICK
-            if (profile.showQuickStrip) {
-                if (profile.showMenuBtn && hypot(pt.x - rects.menuCenter.x, pt.y - rects.menuCenter.y) <= rects.quickRadius * 1.45f) return HitTarget.MENU
-                if (profile.showRewindBtn && hypot(pt.x - rects.rewindCenter.x, pt.y - rects.rewindCenter.y) <= rects.quickRadius * 1.45f) return HitTarget.REWIND
-                if (profile.showFastForwardBtn && hypot(pt.x - rects.ffCenter.x, pt.y - rects.ffCenter.y) <= rects.quickRadius * 1.45f) return HitTarget.FAST_FORWARD
-                if (profile.showQuickSaveBtn && hypot(pt.x - rects.qsCenter.x, pt.y - rects.qsCenter.y) <= rects.quickRadius * 1.45f) return HitTarget.QUICK_SAVE
-                if (profile.showQuickLoadBtn && hypot(pt.x - rects.qlCenter.x, pt.y - rects.qlCenter.y) <= rects.quickRadius * 1.45f) return HitTarget.QUICK_LOAD
+            val f2R = if (profile.separateFireButtons) {
+                (minDim * 0.092f * baseScale * layout.btnFire2Pos.scale).coerceIn(50f, 114f)
+            } else {
+                fireR
             }
-            return HitTarget.NONE
-        }
+            val pillW = (minDim * 0.165f * baseScale).coerceIn(104f, 190f)
+            val pillH = pillW * 0.40f
+            val shW = (minDim * 0.240f * baseScale).coerceIn(140f, 275f)
+            val shH = shW * 0.40f
+            val jumpR = (fireR * 0.84f * layout.btnJumpPos.scale).coerceIn(42f, 98f)
+            val turboR = (fireR * 0.84f * layout.btnTurboPos.scale).coerceIn(42f, 98f)
+            val qBtnR = (minDim * 0.052f * baseScale).coerceIn(36f, 64f)
 
-        fun recomputeInputs(event: MotionEvent) {
-            var nextJoy = 0
-            var nextAux = 0
-            var newStick = Offset.Zero
+            val dpadC: Offset
+            val fireBase: Offset
+            val spaceC: Offset
+            val enterC: Offset
+            val kbdC: Offset
+            val tapeC: Offset
 
-            for (i in 0 until event.pointerCount) {
-                val pid = event.getPointerId(i)
-                val target = pointerTargets[pid] ?: continue
-                val pt = Offset(event.getX(i), event.getY(i))
-                when (target) {
-                    HitTarget.DPAD -> {
-                        val dx = pt.x - rects.dpadCenter.x
-                        val dy = pt.y - rects.dpadCenter.y
-                        val dist = hypot(dx, dy)
-                        if (dist > rects.dpadRadius * 0.18f) {
-                            val clamped = (dist / rects.dpadRadius).coerceAtMost(1f)
-                            val ang = atan2(dy, dx)
-                            newStick = Offset(cos(ang) * clamped, sin(ang) * clamped)
-                            val deg = Math.toDegrees(ang.toDouble())
-                            if (deg in -67.5..67.5) nextJoy = nextJoy or NativeCore.JOY_RIGHT
-                            if (deg >= 112.5 || deg <= -112.5) nextJoy = nextJoy or NativeCore.JOY_LEFT
-                            if (deg in 22.5..157.5) nextJoy = nextJoy or NativeCore.JOY_DOWN
-                            if (deg in -157.5..-22.5) nextJoy = nextJoy or NativeCore.JOY_UP
-                        }
-                    }
-                    HitTarget.FIRE1 -> nextJoy = nextJoy or NativeCore.JOY_FIRE1
-                    HitTarget.FIRE2 -> nextJoy = nextJoy or NativeCore.JOY_FIRE2
-                    HitTarget.ENTER -> nextAux = nextAux or 1
-                    HitTarget.SPACE -> nextAux = nextAux or 2
-                    else -> Unit
+            when (preset) {
+                OverlayLayoutPreset.CUSTOM, OverlayLayoutPreset.CLASSIC_ARCADE -> {
+                    dpadC = Offset(w * layout.dpadPos.xFraction, h * layout.dpadPos.yFraction)
+                    fireBase = Offset(w * layout.fireClusterPos.xFraction, h * layout.fireClusterPos.yFraction)
+                    spaceC = Offset(w * layout.spacePos.xFraction, h * layout.spacePos.yFraction)
+                    enterC = Offset(w * layout.enterPos.xFraction, h * layout.enterPos.yFraction)
+                    kbdC = Offset(w * layout.keyboardTogglePos.xFraction, h * layout.keyboardTogglePos.yFraction)
+                    tapeC = Offset(w * layout.tapeQuickPos.xFraction, h * layout.tapeQuickPos.yFraction)
+                }
+                OverlayLayoutPreset.WIDE_GRIP -> {
+                    dpadC = Offset(w * (if (isLandscape) 0.095f else 0.170f), h * (if (isLandscape) 0.605f else 0.740f))
+                    fireBase = Offset(w * (if (isLandscape) 0.905f else 0.830f), h * (if (isLandscape) 0.605f else 0.740f))
+                    spaceC = Offset(w * (if (isLandscape) 0.095f else 0.330f), h * (if (isLandscape) 0.905f else 0.922f))
+                    enterC = Offset(w * (if (isLandscape) 0.905f else 0.670f), h * (if (isLandscape) 0.905f else 0.922f))
+                    kbdC = Offset(w * (if (isLandscape) 0.095f else 0.170f), h * (if (isLandscape) 0.335f else 0.560f))
+                    tapeC = Offset(w * (if (isLandscape) 0.905f else 0.830f), h * (if (isLandscape) 0.335f else 0.560f))
+                }
+                OverlayLayoutPreset.COMPACT_MINIMAL -> {
+                    dpadC = Offset(w * (if (isLandscape) 0.105f else 0.185f), h * (if (isLandscape) 0.635f else 0.760f))
+                    fireBase = Offset(w * (if (isLandscape) 0.895f else 0.815f), h * (if (isLandscape) 0.635f else 0.760f))
+                    spaceC = Offset(w * (if (isLandscape) 0.105f else 0.340f), h * (if (isLandscape) 0.915f else 0.930f))
+                    enterC = Offset(w * (if (isLandscape) 0.895f else 0.660f), h * (if (isLandscape) 0.915f else 0.930f))
+                    kbdC = Offset(w * (if (isLandscape) 0.105f else 0.185f), h * (if (isLandscape) 0.365f else 0.580f))
+                    tapeC = Offset(w * (if (isLandscape) 0.895f else 0.815f), h * (if (isLandscape) 0.365f else 0.580f))
+                }
+                OverlayLayoutPreset.FLOATING_GLASS -> {
+                    dpadC = Offset(w * (if (isLandscape) 0.110f else 0.190f), h * (if (isLandscape) 0.610f else 0.745f))
+                    fireBase = Offset(w * (if (isLandscape) 0.890f else 0.810f), h * (if (isLandscape) 0.610f else 0.745f))
+                    spaceC = Offset(w * (if (isLandscape) 0.110f else 0.335f), h * (if (isLandscape) 0.900f else 0.920f))
+                    enterC = Offset(w * (if (isLandscape) 0.890f else 0.665f), h * (if (isLandscape) 0.900f else 0.920f))
+                    kbdC = Offset(w * (if (isLandscape) 0.110f else 0.190f), h * (if (isLandscape) 0.340f else 0.565f))
+                    tapeC = Offset(w * (if (isLandscape) 0.890f else 0.810f), h * (if (isLandscape) 0.340f else 0.565f))
                 }
             }
 
-            if (nextJoy != activeJoyMask) {
-                activeJoyMask = nextJoy
-                onJoystickMaskChanged(nextJoy)
+            fun clampCircle(pt: Offset, r: Float, pad: Float = 8f): Offset {
+                val minX = safeLeftPx + r + pad
+                val maxX = (w - safeRightPx - r - pad).coerceAtLeast(minX)
+                val minY = safeTopPx + r + pad
+                val maxY = (h - safeBottomPx - r - pad).coerceAtLeast(minY)
+                return Offset(pt.x.coerceIn(minX, maxX), pt.y.coerceIn(minY, maxY))
             }
-            if ((nextAux and 1) != (activeAuxKeys and 1)) {
-                onKeyEvent(NativeCore.VKEY_ENTER, (nextAux and 1) != 0)
+
+            fun clampBox(pt: Offset, halfW: Float, halfH: Float, pad: Float = 8f): Offset {
+                val minX = safeLeftPx + halfW + pad
+                val maxX = (w - safeRightPx - halfW - pad).coerceAtLeast(minX)
+                val minY = safeTopPx + halfH + pad
+                val maxY = (h - safeBottomPx - halfH - pad).coerceAtLeast(minY)
+                return Offset(pt.x.coerceIn(minX, maxX), pt.y.coerceIn(minY, maxY))
             }
-            if ((nextAux and 2) != (activeAuxKeys and 2)) {
-                onKeyEvent(NativeCore.VKEY_SPACE, (nextAux and 2) != 0)
+
+            val btnFire1: Offset
+            val btnFire2: Offset
+            if (profile.separateFireButtons) {
+                btnFire1 = clampCircle(Offset(w * layout.btnFire1Pos.xFraction, h * layout.btnFire1Pos.yFraction), f1R)
+                btnFire2 = clampCircle(Offset(w * layout.btnFire2Pos.xFraction, h * layout.btnFire2Pos.yFraction), f2R)
+            } else {
+                val spacingFactor = (profile.fireSpacingPercent.coerceIn(100, 180) / 100f)
+                val halfDist = fireR * 1.12f * spacingFactor
+                val dx = halfDist * 0.86f
+                val dy = halfDist * 0.51f
+                val minBaseX = safeLeftPx + fireR + dx + 10f
+                val maxBaseX = (w - safeRightPx - fireR - dx - 10f).coerceAtLeast(minBaseX)
+                val clampedBaseX = fireBase.x.coerceIn(minBaseX, maxBaseX)
+                btnFire2 = clampCircle(Offset(clampedBaseX - dx, fireBase.y + dy), fireR)
+                btnFire1 = clampCircle(Offset(clampedBaseX + dx, fireBase.y - dy), fireR)
             }
-            activeAuxKeys = nextAux
-            stickVector = newStick
+
+            fun clampQuick(xf: Float, yf: Float): Offset = clampCircle(Offset(w * xf, h * yf), qBtnR, 6f)
+
+            ResolvedControlRects(
+                dpadCenter = clampCircle(dpadC, dpadR),
+                dpadRadius = dpadR,
+                btnFire1Center = btnFire1,
+                btnFire1Radius = f1R,
+                btnFire2Center = btnFire2,
+                btnFire2Radius = f2R,
+                btnJumpCenter = clampCircle(Offset(w * layout.btnJumpPos.xFraction, h * layout.btnJumpPos.yFraction), jumpR),
+                btnJumpRadius = jumpR,
+                btnTurboCenter = clampCircle(Offset(w * layout.btnTurboPos.xFraction, h * layout.btnTurboPos.yFraction), turboR),
+                btnTurboRadius = turboR,
+                spaceCenter = clampBox(spaceC, pillW * 0.55f, pillH, 6f),
+                enterCenter = clampBox(enterC, pillW * 0.55f, pillH, 6f),
+                pillW = pillW,
+                pillH = pillH,
+                kbdCenter = clampBox(kbdC, shW * 0.50f, shH * 0.50f, 8f),
+                tapeCenter = clampBox(tapeC, shW * 0.50f, shH * 0.50f, 8f),
+                shoulderW = shW,
+                shoulderH = shH,
+                menuCenter = clampQuick(layout.menuBtnPos.xFraction, layout.menuBtnPos.yFraction),
+                rewindCenter = clampQuick(layout.rewindBtnPos.xFraction, layout.rewindBtnPos.yFraction),
+                fastForwardCenter = clampQuick(layout.fastForwardBtnPos.xFraction, layout.fastForwardBtnPos.yFraction),
+                quickSaveCenter = clampQuick(layout.quickSaveBtnPos.xFraction, layout.quickSaveBtnPos.yFraction),
+                quickLoadCenter = clampQuick(layout.quickLoadBtnPos.xFraction, layout.quickLoadBtnPos.yFraction),
+                screenshotCenter = clampQuick(layout.screenshotBtnPos.xFraction, layout.screenshotBtnPos.yFraction),
+                quickBtnRadius = qBtnR,
+            )
         }
 
-        Canvas(
+        fun resolveDirectionalMask(dx: Float, dy: Float): Int {
+            val dist = hypot(dx, dy)
+            if (profile.useAnalogStick) {
+                val deadzone = rects.dpadRadius * 0.14f
+                if (dist < deadzone) return 0
+                var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+                if (angle < 0.0) angle += 360.0
+                return when {
+                    angle >= 337.5 || angle < 22.5 -> MASK_RIGHT
+                    angle < 67.5 -> MASK_RIGHT or MASK_DOWN
+                    angle < 112.5 -> MASK_DOWN
+                    angle < 157.5 -> MASK_DOWN or MASK_LEFT
+                    angle < 202.5 -> MASK_LEFT
+                    angle < 247.5 -> MASK_LEFT or MASK_UP
+                    angle < 292.5 -> MASK_UP
+                    else -> MASK_UP or MASK_RIGHT
+                }
+            }
+            val dead = rects.dpadRadius * 0.22f
+            var mask = 0
+            if (dx < -dead) mask = mask or MASK_LEFT
+            if (dx > dead) mask = mask or MASK_RIGHT
+            if (dy < -dead) mask = mask or MASK_UP
+            if (dy > dead) mask = mask or MASK_DOWN
+            return mask
+        }
+
+        fun updateStickDisplacement(dx: Float, dy: Float) {
+            val maxTravel = rects.dpadRadius * 0.44f
+            val dist = hypot(dx, dy)
+            if (dist > maxTravel && dist > 0.001f) {
+                val s = maxTravel / dist
+                stickDx = dx * s
+                stickDy = dy * s
+            } else {
+                stickDx = dx
+                stickDy = dy
+            }
+        }
+
+        fun resolveNonDpadMaskAt(pt: Offset): Int {
+            fun distSqTo(c: Offset): Float {
+                val cx = pt.x - c.x
+                val cy = pt.y - c.y
+                return cx * cx + cy * cy
+            }
+            val f1HitR2 = (rects.btnFire1Radius * 1.16f) * (rects.btnFire1Radius * 1.16f)
+            val f2HitR2 = (rects.btnFire2Radius * 1.16f) * (rects.btnFire2Radius * 1.16f)
+            val d1 = distSqTo(rects.btnFire1Center)
+            val d2 = distSqTo(rects.btnFire2Center)
+            if (d1 <= f1HitR2 && d2 <= f2HitR2) {
+                return if (d1 <= d2) MASK_FIRE1 else MASK_FIRE2
+            }
+            if (d1 <= f1HitR2) return MASK_FIRE1
+            if (d2 <= f2HitR2) return MASK_FIRE2
+
+            if (profile.showJumpBtn) {
+                val jR2 = (rects.btnJumpRadius * 1.16f) * (rects.btnJumpRadius * 1.16f)
+                if (distSqTo(rects.btnJumpCenter) <= jR2) return MASK_JUMP
+            }
+            if (profile.showTurboBtn) {
+                val tR2 = (rects.btnTurboRadius * 1.16f) * (rects.btnTurboRadius * 1.16f)
+                if (distSqTo(rects.btnTurboCenter) <= tR2) return MASK_TURBO
+            }
+
+            fun insideRect(c: Offset, rw: Float, rh: Float): Boolean =
+                abs(pt.x - c.x) <= rw * 0.60f && abs(pt.y - c.y) <= rh * 0.85f
+
+            if (insideRect(rects.spaceCenter, rects.pillW, rects.pillH)) return MASK_SPACE
+            if (insideRect(rects.enterCenter, rects.pillW, rects.pillH)) return MASK_ENTER
+            if (profile.showKeyboardBtn && insideRect(rects.kbdCenter, rects.shoulderW, rects.shoulderH)) return MASK_KBD
+            if (showTapeButton && insideRect(rects.tapeCenter, rects.shoulderW, rects.shoulderH)) return MASK_TAPE
+            return 0
+        }
+
+        fun isInsideDpadArea(pt: Offset, radiusMultiplier: Float = 1.25f): Boolean {
+            val dx = pt.x - rects.dpadCenter.x
+            val dy = pt.y - rects.dpadCenter.y
+            val hitR = rects.dpadRadius * radiusMultiplier
+            return dx * dx + dy * dy <= hitR * hitR
+        }
+
+        fun dispatchQuickActionAt(pt: Offset): QuickActionId? {
+            for ((id, rect) in quickBounds) {
+                if (rect.contains(pt)) {
+                    if (id == QuickActionId.FAST_FORWARD && latestHoldMode) {
+                        handleFfPressStart()
+                    } else {
+                        quickCallbacks[id]?.invoke()
+                    }
+                    return id
+                }
+            }
+            return null
+        }
+
+        // Multi-touch surface capturing all physical-style virtual buttons
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInteropFilter { event ->
-                    val action = event.actionMasked
-                    val idx = event.actionIndex
+                .alpha(effectiveAlpha)
+                .pointerInteropFilter { ev ->
+                    val action = ev.actionMasked
+                    val idx = ev.actionIndex
+                    var changed = false
                     when (action) {
                         MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                            val pid = event.getPointerId(idx)
-                            val pt = Offset(event.getX(idx), event.getY(idx))
-                            val target = hitTest(pt)
-                            if (target == HitTarget.NONE) {
-                                return@pointerInteropFilter false
+                            val pid = ev.getPointerId(idx)
+                            val pt = Offset(ev.getX(idx), ev.getY(idx))
+                            val quickId = dispatchQuickActionAt(pt)
+                            if (quickId != null) {
+                                pointerQuickButtons[pid] = quickId
+                            } else if (stickPointerId == -1 && isInsideDpadArea(pt, 1.25f)) {
+                                stickPointerId = pid
+                                val dx = pt.x - rects.dpadCenter.x
+                                val dy = pt.y - rects.dpadCenter.y
+                                updateStickDisplacement(dx, dy)
+                                pointerButtons[pid] = resolveDirectionalMask(dx, dy)
+                                changed = true
+                            } else {
+                                val mask = resolveNonDpadMaskAt(pt)
+                                if (mask != 0) {
+                                    pointerButtons[pid] = mask
+                                    if (mask == MASK_KBD) {
+                                        triggerHapticTick(vibrator, profile.hapticsEnabled)
+                                        latestOnToggleKeyboard()
+                                    } else if (mask == MASK_TAPE) {
+                                        triggerHapticTick(vibrator, profile.hapticsEnabled)
+                                        latestOnOpenTapeDeck()
+                                    }
+                                    changed = true
+                                }
                             }
-                            pointerTargets[pid] = target
-                            if (profile.hapticsEnabled) {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            }
-                            when (target) {
-                                HitTarget.KEYBOARD_TOGGLE -> onToggleKeyboard()
-                                HitTarget.TAPE_QUICK -> onOpenTapeDeck()
-                                HitTarget.MENU -> onMenuClick()
-                                HitTarget.REWIND -> onRewindClick()
-                                HitTarget.FAST_FORWARD -> onFastForwardToggle()
-                                HitTarget.QUICK_SAVE -> onQuickSaveClick()
-                                HitTarget.QUICK_LOAD -> onQuickLoadClick()
-                                else -> recomputeInputs(event)
-                            }
-                            true
                         }
                         MotionEvent.ACTION_MOVE -> {
-                            if (pointerTargets.isEmpty()) return@pointerInteropFilter false
-                            recomputeInputs(event)
-                            true
-                        }
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                            val pid = event.getPointerId(idx)
-                            val had = pointerTargets.remove(pid) != null
-                            pointerStickVecs.remove(pid)
-                            if (had) {
-                                val remaining = MotionEvent.obtain(event)
-                                pointerTargets.keys.toList()
-                                // Recompute excluding lifted pointer
-                                var nextJoy = 0
-                                var nextAux = 0
-                                var newStick = Offset.Zero
-                                for (i in 0 until event.pointerCount) {
-                                    if (i == idx) continue
-                                    val opid = event.getPointerId(i)
-                                    val t = pointerTargets[opid] ?: continue
-                                    val pt = Offset(event.getX(i), event.getY(i))
-                                    when (t) {
-                                        HitTarget.DPAD -> {
-                                            val dx = pt.x - rects.dpadCenter.x
-                                            val dy = pt.y - rects.dpadCenter.y
-                                            val dist = hypot(dx, dy)
-                                            if (dist > rects.dpadRadius * 0.18f) {
-                                                val ang = atan2(dy, dx)
-                                                val clamped = (dist / rects.dpadRadius).coerceAtMost(1f)
-                                                newStick = Offset(cos(ang) * clamped, sin(ang) * clamped)
-                                                val deg = Math.toDegrees(ang.toDouble())
-                                                if (deg in -67.5..67.5) nextJoy = nextJoy or NativeCore.JOY_RIGHT
-                                                if (deg >= 112.5 || deg <= -112.5) nextJoy = nextJoy or NativeCore.JOY_LEFT
-                                                if (deg in 22.5..157.5) nextJoy = nextJoy or NativeCore.JOY_DOWN
-                                                if (deg in -157.5..-22.5) nextJoy = nextJoy or NativeCore.JOY_UP
-                                            }
+                            for (i in 0 until ev.pointerCount) {
+                                val pid = ev.getPointerId(i)
+                                if (pid in pointerQuickButtons) continue
+                                val pt = Offset(ev.getX(i), ev.getY(i))
+                                if (pid == stickPointerId) {
+                                    val dx = pt.x - rects.dpadCenter.x
+                                    val dy = pt.y - rects.dpadCenter.y
+                                    if (profile.useAnalogStick || isInsideDpadArea(pt, 1.32f)) {
+                                        updateStickDisplacement(dx, dy)
+                                        val mask = resolveDirectionalMask(dx, dy)
+                                        val prev = pointerButtons[pid] ?: 0
+                                        if (mask != prev) {
+                                            pointerButtons[pid] = mask
+                                            changed = true
                                         }
-                                        HitTarget.FIRE1 -> nextJoy = nextJoy or NativeCore.JOY_FIRE1
-                                        HitTarget.FIRE2 -> nextJoy = nextJoy or NativeCore.JOY_FIRE2
-                                        HitTarget.ENTER -> nextAux = nextAux or 1
-                                        HitTarget.SPACE -> nextAux = nextAux or 2
-                                        else -> Unit
+                                    } else {
+                                        stickPointerId = -1
+                                        stickDx = 0f
+                                        stickDy = 0f
+                                        val mask = resolveNonDpadMaskAt(pt)
+                                        val prev = pointerButtons[pid] ?: 0
+                                        if (mask != prev) {
+                                            if (mask == 0) pointerButtons.remove(pid) else pointerButtons[pid] = mask
+                                            changed = true
+                                        }
+                                    }
+                                } else if (stickPointerId == -1 && isInsideDpadArea(pt, 1.25f)) {
+                                    stickPointerId = pid
+                                    val dx = pt.x - rects.dpadCenter.x
+                                    val dy = pt.y - rects.dpadCenter.y
+                                    updateStickDisplacement(dx, dy)
+                                    val mask = resolveDirectionalMask(dx, dy)
+                                    val prev = pointerButtons[pid] ?: 0
+                                    if (mask != prev) {
+                                        pointerButtons[pid] = mask
+                                        changed = true
+                                    }
+                                } else {
+                                    val prev = pointerButtons[pid] ?: 0
+                                    if (prev == MASK_KBD || prev == MASK_TAPE) continue
+                                    val mask = resolveNonDpadMaskAt(pt)
+                                    val sanitized = if (mask == MASK_KBD || mask == MASK_TAPE) 0 else mask
+                                    if (sanitized != prev) {
+                                        if (sanitized == 0) pointerButtons.remove(pid) else pointerButtons[pid] = sanitized
+                                        changed = true
                                     }
                                 }
-                                remaining.recycle()
-                                if (nextJoy != activeJoyMask) {
-                                    activeJoyMask = nextJoy
-                                    onJoystickMaskChanged(nextJoy)
-                                }
-                                if ((nextAux and 1) != (activeAuxKeys and 1)) {
-                                    onKeyEvent(NativeCore.VKEY_ENTER, (nextAux and 1) != 0)
-                                }
-                                if ((nextAux and 2) != (activeAuxKeys and 2)) {
-                                    onKeyEvent(NativeCore.VKEY_SPACE, (nextAux and 2) != 0)
-                                }
-                                activeAuxKeys = nextAux
-                                stickVector = newStick
                             }
-                            had
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                            val pid = ev.getPointerId(idx)
+                            val removedQuick = pointerQuickButtons.remove(pid)
+                            if (removedQuick == QuickActionId.FAST_FORWARD) {
+                                handleFfPressEnd()
+                            }
+                            if (pid == stickPointerId) {
+                                stickPointerId = -1
+                                stickDx = 0f
+                                stickDy = 0f
+                            }
+                            if (pointerButtons.remove(pid) != null) changed = true
                         }
                         MotionEvent.ACTION_CANCEL -> {
-                            pointerTargets.clear()
-                            pointerStickVecs.clear()
-                            if (activeJoyMask != 0) {
-                                activeJoyMask = 0
-                                onJoystickMaskChanged(0)
+                            if (pointerQuickButtons.values.any { it == QuickActionId.FAST_FORWARD }) {
+                                handleFfPressEnd()
                             }
-                            if ((activeAuxKeys and 1) != 0) onKeyEvent(NativeCore.VKEY_ENTER, false)
-                            if ((activeAuxKeys and 2) != 0) onKeyEvent(NativeCore.VKEY_SPACE, false)
-                            activeAuxKeys = 0
-                            stickVector = Offset.Zero
-                            true
+                            pointerQuickButtons.clear()
+                            stickPointerId = -1
+                            stickDx = 0f
+                            stickDy = 0f
+                            if (pointerButtons.isNotEmpty()) {
+                                pointerButtons.clear()
+                                changed = true
+                            }
                         }
-                        else -> false
                     }
+                    if (changed) {
+                        var combined = 0
+                        for (m in pointerButtons.values) combined = combined or m
+                        val prevCombined = rawTouchMask
+                        if (combined != prevCombined) {
+                            val newlyPressed = (combined and prevCombined.inv()) and (MASK_KBD or MASK_TAPE).inv()
+                            if (newlyPressed != 0) {
+                                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                            }
+                            rawTouchMask = combined
+                        }
+                    }
+                    pointerButtons.isNotEmpty() || stickPointerId != -1 || pointerQuickButtons.isNotEmpty()
                 },
         ) {
-            // 1. D-Pad or Analog Stick
             if (profile.useAnalogStick) {
-                drawCircle(
-                    color = style.dpadBgBottom.copy(alpha = alpha * 0.72f),
-                    radius = rects.dpadRadius,
+                ModernAnalogStick(
                     center = rects.dpadCenter,
-                )
-                drawCircle(
-                    color = style.dpadBorder.copy(alpha = alpha),
                     radius = rects.dpadRadius,
-                    center = rects.dpadCenter,
-                    style = Stroke(width = 2.5f),
-                )
-                val knobCenter = Offset(
-                    rects.dpadCenter.x + stickVector.x * rects.dpadRadius * 0.45f,
-                    rects.dpadCenter.y + stickVector.y * rects.dpadRadius * 0.45f,
-                )
-                drawCircle(
-                    brush = Brush.verticalGradient(listOf(style.dpadBgTop.copy(alpha = alpha), style.dpadBgBottom.copy(alpha = alpha))),
-                    radius = rects.dpadRadius * 0.46f,
-                    center = knobCenter,
-                )
-                drawCircle(
-                    color = style.glow.copy(alpha = alpha),
-                    radius = rects.dpadRadius * 0.46f,
-                    center = knobCenter,
-                    style = Stroke(width = 2f),
+                    stickDxProvider = stickDxProvider,
+                    stickDyProvider = stickDyProvider,
+                    style = style,
+                    touchMaskProvider = touchMaskProvider,
                 )
             } else {
-                drawDpadCross(rects.dpadCenter, rects.dpadRadius, activeJoyMask, style, alpha)
+                Modern3DDpad(
+                    center = rects.dpadCenter,
+                    radius = rects.dpadRadius,
+                    style = style,
+                    touchMaskProvider = touchMaskProvider,
+                )
             }
 
-            // 2. Fire 1 & Fire 2 Buttons
-            drawActionCircle(
-                center = rects.fire1Center,
-                radius = rects.fireRadius,
-                pressed = (activeJoyMask and NativeCore.JOY_FIRE1) != 0,
-                topColor = style.fire1Top,
-                bottomColor = style.fire1Bottom,
-                borderColor = style.glow,
-                label = "F1",
-                labelColor = style.labelColor,
-                alpha = alpha,
-            )
-            drawActionCircle(
-                center = rects.fire2Center,
-                radius = rects.fireRadius * 0.90f,
-                pressed = (activeJoyMask and NativeCore.JOY_FIRE2) != 0,
+            ConcaveCircleButton(
+                label = "F2",
+                center = rects.btnFire2Center,
+                radius = rects.btnFire2Radius,
                 topColor = style.fire2Top,
                 bottomColor = style.fire2Bottom,
-                borderColor = style.glow,
-                label = "F2",
-                labelColor = style.labelColor,
-                alpha = alpha,
+                borderGlow = style.glow,
+                textColor = style.labelColor,
+                keyBit = MASK_FIRE2,
+                touchMaskProvider = touchMaskProvider,
+                fontSize = 16.sp,
+            )
+            ConcaveCircleButton(
+                label = "F1",
+                center = rects.btnFire1Center,
+                radius = rects.btnFire1Radius,
+                topColor = style.fire1Top,
+                bottomColor = style.fire1Bottom,
+                borderGlow = style.glow,
+                textColor = style.labelColor,
+                keyBit = MASK_FIRE1,
+                touchMaskProvider = touchMaskProvider,
+                fontSize = 17.sp,
             )
 
-            // 3. Space & Enter Pills
-            drawPillButton(
-                center = rects.spaceCenter,
-                w = rects.pillW,
-                h = rects.pillH,
-                pressed = (activeAuxKeys and 2) != 0,
-                bgColor = style.pillBg,
-                borderColor = style.dpadBorder,
+            if (profile.showJumpBtn) {
+                ConcaveCircleButton(
+                    label = "JMP",
+                    center = rects.btnJumpCenter,
+                    radius = rects.btnJumpRadius,
+                    topColor = style.jumpTop,
+                    bottomColor = style.jumpBottom,
+                    borderGlow = style.glow,
+                    textColor = style.labelColor,
+                    keyBit = MASK_JUMP,
+                    touchMaskProvider = touchMaskProvider,
+                    fontSize = 12.5.sp,
+                )
+            }
+
+            if (profile.showTurboBtn) {
+                ConcaveCircleButton(
+                    label = "TRB",
+                    center = rects.btnTurboCenter,
+                    radius = rects.btnTurboRadius,
+                    topColor = style.turboTop,
+                    bottomColor = style.turboBottom,
+                    borderGlow = style.glow,
+                    textColor = style.labelColor,
+                    keyBit = MASK_TURBO,
+                    touchMaskProvider = touchMaskProvider,
+                    fontSize = 12.5.sp,
+                )
+            }
+
+            PillButton(
                 label = "SPACE",
-                labelColor = style.labelColor,
-                alpha = alpha,
-            )
-            drawPillButton(
-                center = rects.enterCenter,
-                w = rects.pillW,
-                h = rects.pillH,
-                pressed = (activeAuxKeys and 1) != 0,
+                center = rects.spaceCenter,
+                widthPx = rects.pillW,
+                heightPx = rects.pillH,
                 bgColor = style.pillBg,
                 borderColor = style.dpadBorder,
+                glowColor = style.glow,
+                textColor = style.labelColor,
+                keyBit = MASK_SPACE,
+                touchMaskProvider = touchMaskProvider,
+            )
+            PillButton(
                 label = "ENTER",
-                labelColor = style.labelColor,
-                alpha = alpha,
+                center = rects.enterCenter,
+                widthPx = rects.pillW,
+                heightPx = rects.pillH,
+                bgColor = style.pillBg,
+                borderColor = style.dpadBorder,
+                glowColor = style.glow,
+                textColor = style.labelColor,
+                keyBit = MASK_ENTER,
+                touchMaskProvider = touchMaskProvider,
             )
 
-            // 4. Keyboard Toggle & Tape Quick
             if (profile.showKeyboardBtn) {
-                drawPillButton(
-                    center = rects.kbdToggleCenter,
-                    w = rects.auxW,
-                    h = rects.auxH,
-                    pressed = keyboardVisible,
-                    bgColor = if (keyboardVisible) style.fire1Top else style.auxTop,
-                    borderColor = style.glow,
+                ShoulderButton(
                     label = "KBD",
-                    labelColor = style.labelColor,
-                    alpha = alpha,
+                    isLeft = true,
+                    center = rects.kbdCenter,
+                    widthPx = rects.shoulderW,
+                    heightPx = rects.shoulderH,
+                    topColor = style.auxTop,
+                    bottomColor = style.auxBottom,
+                    borderGlow = style.glow,
+                    textColor = style.labelColor,
+                    keyBit = MASK_KBD,
+                    isActiveGlow = keyboardVisible,
+                    touchMaskProvider = touchMaskProvider,
                 )
             }
-            if (profile.showTapeBtn && system.hasTapeDeck) {
-                drawPillButton(
-                    center = rects.tapeQuickCenter,
-                    w = rects.auxW,
-                    h = rects.auxH,
-                    pressed = false,
-                    bgColor = style.auxTop,
-                    borderColor = style.dpadBorder,
+            if (showTapeButton) {
+                ShoulderButton(
                     label = "TAPE",
-                    labelColor = style.labelColor,
-                    alpha = alpha,
+                    isLeft = false,
+                    center = rects.tapeCenter,
+                    widthPx = rects.shoulderW,
+                    heightPx = rects.shoulderH,
+                    topColor = style.auxTop,
+                    bottomColor = style.auxBottom,
+                    borderGlow = style.glow,
+                    textColor = style.labelColor,
+                    keyBit = MASK_TAPE,
+                    isActiveGlow = false,
+                    touchMaskProvider = touchMaskProvider,
                 )
             }
+        }
 
-            // 5. Top Quick Action Strip
-            if (profile.showQuickStrip) {
-                if (profile.showRewindBtn) drawQuickBadge(rects.rewindCenter, rects.quickRadius, "RW", false, style, alpha)
-                if (profile.showFastForwardBtn) drawQuickBadge(rects.ffCenter, rects.quickRadius, "FF", fastForwardActive, style, alpha)
-                if (profile.showMenuBtn) drawQuickBadge(rects.menuCenter, rects.quickRadius, "MENU", false, style, alpha)
-                if (profile.showQuickSaveBtn) drawQuickBadge(rects.qsCenter, rects.quickRadius, "QS", false, style, alpha)
-                if (profile.showQuickLoadBtn) drawQuickBadge(rects.qlCenter, rects.quickRadius, "QL", false, style, alpha)
+        // Independent Floating Quick Action Buttons
+        val showAnyQuick = profile.showQuickStrip
+        if (showAnyQuick && profile.showRewindBtn) {
+            val cb = {
+                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                onRewindClick()
             }
+            quickCallbacks[QuickActionId.REWIND] = cb
+            FloatingQuickActionButton(
+                icon = Icons.Filled.History,
+                center = rects.rewindCenter,
+                radiusPx = rects.quickBtnRadius,
+                accent = Color(0xFF94A3B8),
+                borderGlow = style.glow,
+                active = false,
+                alpha = effectiveAlpha,
+                onBoundsChanged = { quickBounds[QuickActionId.REWIND] = it },
+                onClick = cb,
+            )
+        } else {
+            quickBounds.remove(QuickActionId.REWIND)
+            quickCallbacks.remove(QuickActionId.REWIND)
+        }
+
+        if (showAnyQuick && profile.showFastForwardBtn) {
+            val cb = {
+                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                onFastForwardToggle()
+            }
+            quickCallbacks[QuickActionId.FAST_FORWARD] = cb
+            FloatingQuickActionButton(
+                icon = Icons.Filled.FastForward,
+                center = rects.fastForwardCenter,
+                radiusPx = rects.quickBtnRadius,
+                accent = style.glow,
+                borderGlow = style.glow,
+                active = fastForwardActive,
+                alpha = effectiveAlpha,
+                holdMode = profile.fastForwardHoldMode,
+                onPressStart = ::handleFfPressStart,
+                onPressEnd = ::handleFfPressEnd,
+                onBoundsChanged = { quickBounds[QuickActionId.FAST_FORWARD] = it },
+                onClick = cb,
+            )
+        } else {
+            quickBounds.remove(QuickActionId.FAST_FORWARD)
+            quickCallbacks.remove(QuickActionId.FAST_FORWARD)
+        }
+
+        if (showAnyQuick && profile.showQuickSaveBtn) {
+            val cb = {
+                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                onQuickSaveClick()
+            }
+            quickCallbacks[QuickActionId.QUICK_SAVE] = cb
+            FloatingQuickActionButton(
+                icon = Icons.Filled.Save,
+                center = rects.quickSaveCenter,
+                radiusPx = rects.quickBtnRadius,
+                accent = Color(0xFF38BDF8),
+                borderGlow = style.glow,
+                active = false,
+                alpha = effectiveAlpha,
+                onBoundsChanged = { quickBounds[QuickActionId.QUICK_SAVE] = it },
+                onClick = cb,
+            )
+        } else {
+            quickBounds.remove(QuickActionId.QUICK_SAVE)
+            quickCallbacks.remove(QuickActionId.QUICK_SAVE)
+        }
+
+        if (showAnyQuick && profile.showQuickLoadBtn) {
+            val cb = {
+                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                onQuickLoadClick()
+            }
+            quickCallbacks[QuickActionId.QUICK_LOAD] = cb
+            FloatingQuickActionButton(
+                icon = Icons.Filled.Upload,
+                center = rects.quickLoadCenter,
+                radiusPx = rects.quickBtnRadius,
+                accent = Color(0xFFA855F7),
+                borderGlow = style.glow,
+                active = false,
+                alpha = effectiveAlpha,
+                onBoundsChanged = { quickBounds[QuickActionId.QUICK_LOAD] = it },
+                onClick = cb,
+            )
+        } else {
+            quickBounds.remove(QuickActionId.QUICK_LOAD)
+            quickCallbacks.remove(QuickActionId.QUICK_LOAD)
+        }
+
+        if (profile.showScreenshotBtn) {
+            val cb = {
+                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                onScreenshotClick()
+            }
+            quickCallbacks[QuickActionId.SCREENSHOT] = cb
+            FloatingQuickActionButton(
+                icon = Icons.Filled.CameraAlt,
+                center = rects.screenshotCenter,
+                radiusPx = rects.quickBtnRadius,
+                accent = Color(0xFF22C55E),
+                borderGlow = style.glow,
+                active = false,
+                alpha = effectiveAlpha,
+                onBoundsChanged = { quickBounds[QuickActionId.SCREENSHOT] = it },
+                onClick = cb,
+            )
+        } else {
+            quickBounds.remove(QuickActionId.SCREENSHOT)
+            quickCallbacks.remove(QuickActionId.SCREENSHOT)
+        }
+
+        if (profile.showMenuBtn || !showAnyQuick) {
+            val cb = {
+                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                onMenuClick()
+            }
+            quickCallbacks[QuickActionId.MENU] = cb
+            FloatingQuickActionButton(
+                icon = Icons.Filled.Menu,
+                center = rects.menuCenter,
+                radiusPx = rects.quickBtnRadius,
+                accent = Color.White,
+                borderGlow = style.glow,
+                active = false,
+                alpha = effectiveAlpha.coerceAtLeast(0.55f),
+                onBoundsChanged = { quickBounds[QuickActionId.MENU] = it },
+                onClick = cb,
+            )
+        } else {
+            quickBounds.remove(QuickActionId.MENU)
+            quickCallbacks.remove(QuickActionId.MENU)
         }
     }
 }
 
-private fun DrawScope.drawDpadCross(
-    center: Offset,
-    radius: Float,
-    mask: Int,
-    style: SpectrumButtonStyle,
-    alpha: Float,
-) {
-    val armW = radius * 0.62f
-    val halfArm = armW * 0.5f
-    drawRoundRect(
-        brush = Brush.verticalGradient(listOf(style.dpadBgTop.copy(alpha = alpha), style.dpadBgBottom.copy(alpha = alpha))),
-        topLeft = Offset(center.x - radius, center.y - halfArm),
-        size = Size(radius * 2f, armW),
-        cornerRadius = CornerRadius(12f, 12f),
-    )
-    drawRoundRect(
-        brush = Brush.verticalGradient(listOf(style.dpadBgTop.copy(alpha = alpha), style.dpadBgBottom.copy(alpha = alpha))),
-        topLeft = Offset(center.x - halfArm, center.y - radius),
-        size = Size(armW, radius * 2f),
-        cornerRadius = CornerRadius(12f, 12f),
-    )
-    drawRoundRect(
-        color = style.dpadBorder.copy(alpha = alpha * 0.85f),
-        topLeft = Offset(center.x - radius, center.y - halfArm),
-        size = Size(radius * 2f, armW),
-        cornerRadius = CornerRadius(12f, 12f),
-        style = Stroke(width = 1.8f),
-    )
-    drawRoundRect(
-        color = style.dpadBorder.copy(alpha = alpha * 0.85f),
-        topLeft = Offset(center.x - halfArm, center.y - radius),
-        size = Size(armW, radius * 2f),
-        cornerRadius = CornerRadius(12f, 12f),
-        style = Stroke(width = 1.8f),
-    )
-    if ((mask and NativeCore.JOY_UP) != 0) drawCircle(style.glow.copy(alpha = alpha * 0.7f), radius * 0.22f, Offset(center.x, center.y - radius * 0.6f))
-    if ((mask and NativeCore.JOY_DOWN) != 0) drawCircle(style.glow.copy(alpha = alpha * 0.7f), radius * 0.22f, Offset(center.x, center.y + radius * 0.6f))
-    if ((mask and NativeCore.JOY_LEFT) != 0) drawCircle(style.glow.copy(alpha = alpha * 0.7f), radius * 0.22f, Offset(center.x - radius * 0.6f, center.y))
-    if ((mask and NativeCore.JOY_RIGHT) != 0) drawCircle(style.glow.copy(alpha = alpha * 0.7f), radius * 0.22f, Offset(center.x + radius * 0.6f, center.y))
-    drawCircle(Color.Black.copy(alpha = alpha * 0.32f), radius * 0.22f, center)
+private fun buildUnifiedCrossPath(
+    cx: Float,
+    cy: Float,
+    armWidth: Float,
+    armLen: Float,
+    outerCornerRadius: Float,
+    innerFilletRadius: Float,
+): Path {
+    val hw = armWidth * 0.5f
+    val hl = armLen * 0.5f
+    val maxCorner = (hl - hw) * 0.45f
+    val rOut = outerCornerRadius.coerceIn(1f, minOf(hw * 0.85f, maxCorner))
+    val rIn = innerFilletRadius.coerceIn(1f, (hl - hw - rOut).coerceAtLeast(1f))
+
+    val x0 = cx - hl
+    val x1 = cx - hw
+    val x2 = cx + hw
+    val x3 = cx + hl
+    val y0 = cy - hl
+    val y1 = cy - hw
+    val y2 = cy + hw
+    val y3 = cy + hl
+
+    return Path().apply {
+        moveTo(x1 + rOut, y0)
+        lineTo(x2 - rOut, y0)
+        quadraticTo(x2, y0, x2, y0 + rOut)
+        lineTo(x2, y1 - rIn)
+        quadraticTo(x2, y1, x2 + rIn, y1)
+        lineTo(x3 - rOut, y1)
+        quadraticTo(x3, y1, x3, y1 + rOut)
+        lineTo(x3, y2 - rOut)
+        quadraticTo(x3, y2, x3 - rOut, y2)
+        lineTo(x2 + rIn, y2)
+        quadraticTo(x2, y2, x2, y2 + rIn)
+        lineTo(x2, y3 - rOut)
+        quadraticTo(x2, y3, x2 - rOut, y3)
+        lineTo(x1 + rOut, y3)
+        quadraticTo(x1, y3, x1, y3 - rOut)
+        lineTo(x1, y2 + rIn)
+        quadraticTo(x1, y2, x1 - rIn, y2)
+        lineTo(x0 + rOut, y2)
+        quadraticTo(x0, y2, x0, y2 - rOut)
+        lineTo(x0, y1 + rOut)
+        quadraticTo(x0, y1, x0 + rOut, y1)
+        lineTo(x1 - rIn, y1)
+        quadraticTo(x1, y1, x1, y1 - rIn)
+        lineTo(x1, y0 + rOut)
+        quadraticTo(x1, y0, x1 + rOut, y0)
+        close()
+    }
 }
 
-private fun DrawScope.drawActionCircle(
+@Composable
+private fun Modern3DDpad(
     center: Offset,
     radius: Float,
-    pressed: Boolean,
+    style: SpectrumButtonStyle,
+    touchMaskProvider: () -> Int,
+) {
+    val density = LocalDensity.current
+    val upPressed by remember { derivedStateOf { (touchMaskProvider() and MASK_UP) != 0 } }
+    val downPressed by remember { derivedStateOf { (touchMaskProvider() and MASK_DOWN) != 0 } }
+    val leftPressed by remember { derivedStateOf { (touchMaskProvider() and MASK_LEFT) != 0 } }
+    val rightPressed by remember { derivedStateOf { (touchMaskProvider() and MASK_RIGHT) != 0 } }
+
+    val dpadSpring = remember { spring<Float>(stiffness = 900f, dampingRatio = 0.70f) }
+    val upAnim by animateFloatAsState(if (upPressed) 1f else 0f, dpadSpring, label = "dpadUp")
+    val downAnim by animateFloatAsState(if (downPressed) 1f else 0f, dpadSpring, label = "dpadDown")
+    val leftAnim by animateFloatAsState(if (leftPressed) 1f else 0f, dpadSpring, label = "dpadLeft")
+    val rightAnim by animateFloatAsState(if (rightPressed) 1f else 0f, dpadSpring, label = "dpadRight")
+
+    val wellR = radius * 1.04f
+    val armWidth = radius * 0.56f
+    val armLen = radius * 1.78f
+    val outerCornerR = armWidth * 0.22f
+    val innerFilletR = armWidth * 0.16f
+    val centerDimpleRadius = armWidth * 0.34f
+    val crossBoxHalf = radius * 1.15f
+    val crossBoxDp = with(density) { (crossBoxHalf * 2f).toDp() }
+    val normalStrokePx = with(density) { 1.5.dp.toPx() }
+    val pressedStrokePx = with(density) { 2.4.dp.toPx() }
+
+    val wellBrush = remember(center, wellR, style) {
+        Brush.radialGradient(
+            colors = listOf(
+                Color(0xBB05070D),
+                style.dpadBgBottom.copy(alpha = 0.56f),
+                style.dpadBgBottom.copy(alpha = 0.34f),
+            ),
+            center = center,
+            radius = wellR,
+        )
+    }
+    val crossBodyBrush = remember(crossBoxHalf, armLen, style) {
+        Brush.verticalGradient(
+            colors = listOf(style.dpadBgTop, style.dpadBgBottom),
+            startY = crossBoxHalf - armLen * 0.5f,
+            endY = crossBoxHalf + armLen * 0.5f,
+        )
+    }
+    val crossPathLocal = remember(crossBoxHalf, armWidth, armLen, outerCornerR, innerFilletR) {
+        buildUnifiedCrossPath(
+            cx = crossBoxHalf,
+            cy = crossBoxHalf,
+            armWidth = armWidth,
+            armLen = armLen,
+            outerCornerRadius = outerCornerR,
+            innerFilletRadius = innerFilletR,
+        )
+    }
+    val baseChevronColor = remember(style) { style.labelColor.copy(alpha = 0.44f) }
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val tiltX = rightAnim - leftAnim
+        val tiltY = downAnim - upAnim
+        val press = maxOf(upAnim, downAnim, leftAnim, rightAnim)
+
+        drawCircle(brush = wellBrush, radius = wellR, center = center)
+        drawCircle(
+            color = lerp(style.dpadBorder.copy(alpha = 0.48f), style.glow.copy(alpha = 0.72f), press * 0.45f),
+            radius = wellR,
+            center = center,
+            style = Stroke(width = 2.4f),
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.12f),
+            radius = wellR - 2.4f,
+            center = center,
+            style = Stroke(width = 1.2f),
+        )
+
+        val shadowOffset = Offset(
+            x = -tiltX * 3.4f,
+            y = 4.2f * (1f - 0.35f * press) - tiltY * 2.6f,
+        )
+        val shadowPath = buildUnifiedCrossPath(
+            cx = center.x + shadowOffset.x,
+            cy = center.y + shadowOffset.y,
+            armWidth = armWidth,
+            armLen = armLen,
+            outerCornerRadius = outerCornerR,
+            innerFilletRadius = innerFilletR,
+        )
+        drawPath(
+            path = shadowPath,
+            color = Color.Black.copy(alpha = 0.58f - 0.10f * press),
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    (center.x - crossBoxHalf).roundToInt(),
+                    (center.y - crossBoxHalf).roundToInt(),
+                )
+            }
+            .size(crossBoxDp)
+            .graphicsLayer {
+                val press = maxOf(upAnim, downAnim, leftAnim, rightAnim)
+                cameraDistance = 12f * this.density
+                rotationX = (upAnim - downAnim) * 12f
+                rotationY = (rightAnim - leftAnim) * 12f
+                val s = 1f - 0.045f * press
+                scaleX = s
+                scaleY = s
+                translationX = (rightAnim - leftAnim) * 2.5f
+                translationY = 2.4f * press + (downAnim - upAnim) * 2.5f
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(crossBoxHalf, crossBoxHalf)
+            val tiltX = rightAnim - leftAnim
+            val tiltY = downAnim - upAnim
+            val press = maxOf(upAnim, downAnim, leftAnim, rightAnim)
+            val halfArmL = armLen * 0.5f
+            val armDist = armLen * 0.33f
+            val chevronWidth = armWidth * 0.30f
+            val chevronDepth = armWidth * 0.16f
+
+            clipPath(crossPathLocal) {
+                drawPath(path = crossPathLocal, brush = crossBodyBrush)
+
+                if (press > 0.005f) {
+                    val vecMag = hypot(tiltX, tiltY).coerceAtLeast(0.001f)
+                    val nx = tiltX / vecMag
+                    val ny = tiltY / vecMag
+                    val span = halfArmL * 0.92f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.16f * press),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.24f * press),
+                            ),
+                            start = Offset(c.x - nx * span, c.y - ny * span),
+                            end = Offset(c.x + nx * span, c.y + ny * span),
+                        ),
+                        size = size,
+                    )
+
+                    val glowCenter = Offset(
+                        c.x + tiltX * halfArmL * 0.56f,
+                        c.y + tiltY * halfArmL * 0.56f,
+                    )
+                    val glowR = armLen * 0.58f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                style.glow.copy(alpha = 0.44f * press),
+                                style.glow.copy(alpha = 0.14f * press),
+                                Color.Transparent,
+                            ),
+                            center = glowCenter,
+                            radius = glowR,
+                        ),
+                        radius = glowR,
+                        center = glowCenter,
+                    )
+                }
+
+                fun drawArmDepression(anim: Float, armCenter: Offset) {
+                    if (anim <= 0.005f) return
+                    val r = armWidth * 0.72f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                style.glow.copy(alpha = 0.24f * anim),
+                                Color.Transparent,
+                            ),
+                            center = armCenter,
+                            radius = r,
+                        ),
+                        radius = r,
+                        center = armCenter,
+                    )
+                }
+                drawArmDepression(upAnim, Offset(c.x, c.y - armDist))
+                drawArmDepression(downAnim, Offset(c.x, c.y + armDist))
+                drawArmDepression(leftAnim, Offset(c.x - armDist, c.y))
+                drawArmDepression(rightAnim, Offset(c.x + armDist, c.y))
+
+                val topRimAlpha = (0.24f + 0.12f * downAnim - 0.10f * upAnim).coerceIn(0.08f, 0.36f)
+                drawLine(
+                    color = Color.White.copy(alpha = topRimAlpha),
+                    start = Offset(c.x - armWidth * 0.32f, c.y - halfArmL + 2f),
+                    end = Offset(c.x + armWidth * 0.32f, c.y - halfArmL + 2f),
+                    strokeWidth = 2f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = (0.18f + 0.08f * rightAnim).coerceAtMost(0.28f)),
+                    start = Offset(c.x - halfArmL + armWidth * 0.16f, c.y - armWidth * 0.5f + 2f),
+                    end = Offset(c.x - armWidth * 0.5f - innerFilletR, c.y - armWidth * 0.5f + 2f),
+                    strokeWidth = 1.6f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = (0.18f + 0.08f * leftAnim).coerceAtMost(0.28f)),
+                    start = Offset(c.x + armWidth * 0.5f + innerFilletR, c.y - armWidth * 0.5f + 2f),
+                    end = Offset(c.x + halfArmL - armWidth * 0.16f, c.y - armWidth * 0.5f + 2f),
+                    strokeWidth = 1.6f,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            val borderCol = lerp(style.dpadBorder.copy(alpha = 0.62f), style.glow, press)
+            val borderW = normalStrokePx + (pressedStrokePx - normalStrokePx) * press
+            drawPath(
+                path = crossPathLocal,
+                color = borderCol,
+                style = Stroke(width = borderW, join = StrokeJoin.Round),
+            )
+
+            fun drawMoldedChevron(anim: Float, armCenter: Offset, dirX: Float, dirY: Float) {
+                val px = -dirY
+                val py = dirX
+                val recessedCenter = Offset(
+                    armCenter.x + dirX * (1.2f * anim),
+                    armCenter.y + dirY * (1.2f * anim) + 1.1f * anim,
+                )
+                val tip = Offset(recessedCenter.x + dirX * chevronDepth, recessedCenter.y + dirY * chevronDepth)
+                val leftWing = Offset(
+                    recessedCenter.x - dirX * chevronDepth * 0.55f + px * chevronWidth * 0.5f,
+                    recessedCenter.y - dirY * chevronDepth * 0.55f + py * chevronWidth * 0.5f,
+                )
+                val rightWing = Offset(
+                    recessedCenter.x - dirX * chevronDepth * 0.55f - px * chevronWidth * 0.5f,
+                    recessedCenter.y - dirY * chevronDepth * 0.55f - py * chevronWidth * 0.5f,
+                )
+                val ribPath = Path().apply {
+                    moveTo(leftWing.x, leftWing.y)
+                    lineTo(tip.x, tip.y)
+                    lineTo(rightWing.x, rightWing.y)
+                }
+                val shadowPath = Path().apply {
+                    moveTo(leftWing.x, leftWing.y + 1.2f)
+                    lineTo(tip.x, tip.y + 1.2f)
+                    lineTo(rightWing.x, rightWing.y + 1.2f)
+                }
+                drawPath(
+                    path = shadowPath,
+                    color = Color.Black.copy(alpha = 0.42f * (1f - 0.35f * anim)),
+                    style = Stroke(width = 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = ribPath,
+                    color = lerp(baseChevronColor, style.glow, anim),
+                    style = Stroke(width = 2.1f + 0.7f * anim, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            drawMoldedChevron(upAnim, Offset(c.x, c.y - armDist), 0f, -1f)
+            drawMoldedChevron(downAnim, Offset(c.x, c.y + armDist), 0f, 1f)
+            drawMoldedChevron(leftAnim, Offset(c.x - armDist, c.y), -1f, 0f)
+            drawMoldedChevron(rightAnim, Offset(c.x + armDist, c.y), 1f, 0f)
+
+            val dimpleFocus = Offset(
+                c.x - tiltX * centerDimpleRadius * 0.22f,
+                c.y + 1.5f - tiltY * centerDimpleRadius * 0.22f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.48f),
+                        style.dpadBgBottom.copy(alpha = 0.76f),
+                    ),
+                    center = dimpleFocus,
+                    radius = centerDimpleRadius,
+                ),
+                radius = centerDimpleRadius,
+                center = c,
+            )
+            val specOffset = Offset(
+                c.x + tiltX * centerDimpleRadius * 0.26f,
+                c.y - centerDimpleRadius * 0.22f + tiltY * centerDimpleRadius * 0.26f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.20f + 0.08f * press),
+                        Color.Transparent,
+                    ),
+                    center = specOffset,
+                    radius = centerDimpleRadius * 0.75f,
+                ),
+                radius = centerDimpleRadius,
+                center = c,
+            )
+            drawCircle(
+                color = lerp(Color.White.copy(alpha = 0.14f), style.glow.copy(alpha = 0.36f), press * 0.5f),
+                radius = centerDimpleRadius,
+                center = c,
+                style = Stroke(width = 1.2f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModernAnalogStick(
+    center: Offset,
+    radius: Float,
+    stickDxProvider: () -> Float,
+    stickDyProvider: () -> Float,
+    style: SpectrumButtonStyle,
+    touchMaskProvider: () -> Int,
+) {
+    val targetDx = stickDxProvider()
+    val targetDy = stickDyProvider()
+    val stickSpring = remember { spring<Float>(stiffness = 680f, dampingRatio = 0.68f) }
+    val animDx by animateFloatAsState(targetDx, stickSpring, label = "stickDx")
+    val animDy by animateFloatAsState(targetDy, stickSpring, label = "stickDy")
+
+    val isDeflected by remember(radius) {
+        derivedStateOf {
+            hypot(stickDxProvider(), stickDyProvider()) > radius * 0.06f ||
+                (touchMaskProvider() and DPAD_DIRECTION_MASK) != 0
+        }
+    }
+    val activeGlowAnim by animateFloatAsState(
+        targetValue = if (isDeflected) 1f else 0f,
+        animationSpec = spring(stiffness = 680f, dampingRatio = 0.72f),
+        label = "stickActiveGlow",
+    )
+
+    val socketR = radius * 0.98f
+    val thumbR = radius * 0.52f
+
+    val socketWellBrush = remember(center, socketR, style) {
+        Brush.radialGradient(
+            colors = listOf(
+                Color(0xCC04060B),
+                style.dpadBgBottom.copy(alpha = 0.66f),
+                style.dpadBgBottom.copy(alpha = 0.34f),
+            ),
+            center = center,
+            radius = socketR,
+        )
+    }
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawCircle(brush = socketWellBrush, radius = socketR, center = center)
+        drawCircle(
+            color = lerp(style.dpadBorder.copy(alpha = 0.52f), style.glow.copy(alpha = 0.85f), activeGlowAnim * 0.55f),
+            radius = socketR,
+            center = center,
+            style = Stroke(width = 2.4f),
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.10f),
+            radius = socketR - 3f,
+            center = center,
+            style = Stroke(width = 1.1f),
+        )
+
+        val tickInner = socketR * 0.82f
+        val tickOuter = socketR * 0.94f
+        val tickColor = style.dpadBorder.copy(alpha = 0.68f)
+        drawLine(tickColor, Offset(center.x, center.y - tickInner), Offset(center.x, center.y - tickOuter), strokeWidth = 2.4f, cap = StrokeCap.Round)
+        drawLine(tickColor, Offset(center.x, center.y + tickInner), Offset(center.x, center.y + tickOuter), strokeWidth = 2.4f, cap = StrokeCap.Round)
+        drawLine(tickColor, Offset(center.x - tickInner, center.y), Offset(center.x - tickOuter, center.y), strokeWidth = 2.4f, cap = StrokeCap.Round)
+        drawLine(tickColor, Offset(center.x + tickInner, center.y), Offset(center.x + tickOuter, center.y), strokeWidth = 2.4f, cap = StrokeCap.Round)
+
+        val deflDist = hypot(animDx, animDy)
+        if (activeGlowAnim > 0.02f && deflDist > 1f) {
+            val nx = animDx / deflDist
+            val ny = animDy / deflDist
+            val rimGlowCenter = Offset(center.x + nx * socketR * 0.88f, center.y + ny * socketR * 0.88f)
+            val rimGlowR = socketR * 0.62f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(style.glow.copy(alpha = 0.42f * activeGlowAnim), Color.Transparent),
+                    center = rimGlowCenter,
+                    radius = rimGlowR,
+                ),
+                radius = rimGlowR,
+                center = rimGlowCenter,
+            )
+        }
+
+        val thumbCenter = Offset(center.x + animDx, center.y + animDy)
+        val shadowCenter = Offset(thumbCenter.x + animDx * 0.14f, thumbCenter.y + 5f + animDy * 0.14f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent),
+                center = shadowCenter,
+                radius = thumbR * 1.15f,
+            ),
+            radius = thumbR * 1.15f,
+            center = shadowCenter,
+        )
+
+        if (activeGlowAnim > 0.01f) {
+            val auraR = thumbR * (1.08f + 0.12f * activeGlowAnim)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(style.glow.copy(alpha = 0.40f * activeGlowAnim), Color.Transparent),
+                    center = thumbCenter,
+                    radius = auraR,
+                ),
+                radius = auraR,
+                center = thumbCenter,
+            )
+        }
+
+        drawCircle(
+            brush = Brush.verticalGradient(
+                colors = listOf(style.dpadBgTop, style.dpadBgBottom),
+                startY = thumbCenter.y - thumbR,
+                endY = thumbCenter.y + thumbR,
+            ),
+            radius = thumbR,
+            center = thumbCenter,
+        )
+        drawCircle(
+            color = lerp(style.dpadBorder.copy(alpha = 0.72f), style.glow, activeGlowAnim),
+            radius = thumbR,
+            center = thumbCenter,
+            style = Stroke(width = 2.0f + 1.0f * activeGlowAnim),
+        )
+        drawArc(
+            color = Color.White.copy(alpha = 0.30f),
+            startAngle = 210f,
+            sweepAngle = 120f,
+            useCenter = false,
+            topLeft = Offset(thumbCenter.x - thumbR + 2f, thumbCenter.y - thumbR + 2f),
+            size = Size((thumbR - 2f) * 2f, (thumbR - 2f) * 2f),
+            style = Stroke(width = 2.2f, cap = StrokeCap.Round),
+        )
+
+        val dishR = thumbR * 0.66f
+        drawCircle(
+            brush = Brush.verticalGradient(
+                colors = listOf(style.dpadBgBottom, style.dpadBgTop.copy(alpha = 0.92f)),
+                startY = thumbCenter.y - dishR,
+                endY = thumbCenter.y + dishR,
+            ),
+            radius = dishR,
+            center = thumbCenter,
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.14f),
+            radius = dishR,
+            center = thumbCenter,
+            style = Stroke(width = 1.2f),
+        )
+
+        val gripR = thumbR * 0.24f
+        drawCircle(
+            color = lerp(style.dpadBorder.copy(alpha = 0.45f), style.glow.copy(alpha = 0.90f), activeGlowAnim),
+            radius = gripR,
+            center = thumbCenter,
+            style = Stroke(width = 1.8f),
+        )
+    }
+}
+
+@Composable
+private fun FloatingQuickActionButton(
+    icon: ImageVector,
+    center: Offset,
+    radiusPx: Float,
+    accent: Color,
+    borderGlow: Color,
+    active: Boolean,
+    alpha: Float,
+    holdMode: Boolean = false,
+    onPressStart: (() -> Unit)? = null,
+    onPressEnd: (() -> Unit)? = null,
+    onBoundsChanged: (Rect) -> Unit,
+    onClick: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val diameterDp = with(density) { (radiusPx * 2f).toDp() }
+    val iconDp = with(density) { (radiusPx * 1.05f).toDp() }
+    val interactionSource = remember { MutableInteractionSource() }
+    val clickPressed by interactionSource.collectIsPressedAsState()
+    var touchHeld by remember { mutableStateOf(false) }
+    val isPressed = clickPressed || touchHeld
+
+    val pressAnim by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = spring(stiffness = 900f, dampingRatio = 0.68f),
+        label = "quickBtnPress",
+    )
+    val bgBrush = remember(active, accent) {
+        Brush.verticalGradient(
+            if (active) {
+                listOf(accent.copy(alpha = 0.42f), Color(0xDD0A0E1A))
+            } else {
+                listOf(Color(0xCC161C2E), Color(0xCC090C14))
+            },
+        )
+    }
+
+    val latestPressStart by rememberUpdatedState(onPressStart)
+    val latestPressEnd by rememberUpdatedState(onPressEnd)
+
+    val touchModifier = if (holdMode && onPressStart != null && onPressEnd != null) {
+        Modifier.pointerInput(holdMode) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                touchHeld = true
+                latestPressStart?.invoke()
+                waitForUpOrCancellation()
+                touchHeld = false
+                latestPressEnd?.invoke()
+            }
+        }
+    } else {
+        Modifier.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    }
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((center.x - radiusPx).roundToInt(), (center.y - radiusPx).roundToInt()) }
+            .size(diameterDp)
+            .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInParent()) }
+            .graphicsLayer {
+                val s = 1f - 0.13f * pressAnim
+                scaleX = s
+                scaleY = s
+            }
+            .drawBehind {
+                if (pressAnim > 0.01f) {
+                    val ringR = radiusPx * (1.05f + 0.28f * pressAnim)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.42f * pressAnim), Color.Transparent),
+                            center = Offset(radiusPx, radiusPx),
+                            radius = ringR,
+                        ),
+                        radius = ringR,
+                    )
+                }
+            }
+            .alpha(if (active) 1f else alpha.coerceIn(0.45f, 0.96f))
+            .shadow(if (active) 10.dp else 4.dp, CircleShape, spotColor = if (active) accent else borderGlow)
+            .clip(CircleShape)
+            .background(bgBrush)
+            .border(
+                width = if (active || isPressed) 1.8.dp else 1.1.dp,
+                color = if (active || isPressed) accent else borderGlow.copy(alpha = 0.55f),
+                shape = CircleShape,
+            )
+            .then(touchModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active || isPressed) accent else Color.White,
+            modifier = Modifier.size(iconDp),
+        )
+    }
+}
+
+@Composable
+private fun ConcaveCircleButton(
+    label: String,
+    center: Offset,
+    radius: Float,
     topColor: Color,
     bottomColor: Color,
-    borderColor: Color,
-    label: String,
-    labelColor: Color,
-    alpha: Float,
+    borderGlow: Color,
+    textColor: Color,
+    keyBit: Int,
+    touchMaskProvider: () -> Int,
+    fontSize: TextUnit = 16.sp,
 ) {
-    val drawR = if (pressed) radius * 0.92f else radius
-    drawCircle(
-        brush = Brush.verticalGradient(listOf(topColor.copy(alpha = alpha), bottomColor.copy(alpha = alpha))),
-        radius = drawR,
-        center = center,
+    val density = LocalDensity.current
+    val diameterDp = with(density) { (radius * 2f).toDp() }
+    val pressed by remember(keyBit) { derivedStateOf { (touchMaskProvider() and keyBit) != 0 } }
+    val pressAnim by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(stiffness = 900f, dampingRatio = 0.70f),
+        label = "circlePress_$label",
     )
-    drawCircle(
-        color = if (pressed) Color.White.copy(alpha = alpha) else borderColor.copy(alpha = alpha * 0.85f),
-        radius = drawR,
-        center = center,
-        style = Stroke(width = if (pressed) 3f else 2f),
-    )
-    drawCenteredText(label, center, drawR * 0.55f, labelColor.copy(alpha = alpha))
+    val normalStrokePx = with(density) { 1.6.dp.toPx() }
+    val pressedStrokePx = with(density) { 2.7.dp.toPx() }
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((center.x - radius).roundToInt(), (center.y - radius).roundToInt()) }
+            .size(diameterDp)
+            .graphicsLayer {
+                val s = 1f - 0.11f * pressAnim
+                scaleX = s
+                scaleY = s
+                translationY = 3.5f * pressAnim
+            }
+            .drawBehind {
+                val glowR = radius * (1.16f + 0.16f * pressAnim)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(borderGlow.copy(alpha = 0.22f + 0.34f * pressAnim), Color.Transparent),
+                        center = Offset(radius, radius),
+                        radius = glowR,
+                    ),
+                    radius = glowR,
+                )
+                val gradTop = lerp(topColor, bottomColor, pressAnim * 0.72f)
+                val gradBottom = lerp(bottomColor, topColor, pressAnim * 0.50f)
+                drawCircle(
+                    brush = Brush.verticalGradient(listOf(gradTop, gradBottom), startY = 0f, endY = radius * 2f),
+                    radius = radius,
+                )
+                drawArc(
+                    color = Color.White.copy(alpha = 0.28f * (1f - 0.45f * pressAnim)),
+                    startAngle = 210f,
+                    sweepAngle = 120f,
+                    useCenter = false,
+                    topLeft = Offset(3f, 3f),
+                    size = Size((radius - 3f) * 2f, (radius - 3f) * 2f),
+                    style = Stroke(width = 2.4f, cap = StrokeCap.Round),
+                )
+                val borderCol = lerp(borderGlow.copy(alpha = 0.72f), borderGlow, pressAnim)
+                val strokeW = normalStrokePx + (pressedStrokePx - normalStrokePx) * pressAnim
+                drawCircle(
+                    color = borderCol,
+                    radius = radius - 1f,
+                    style = Stroke(width = strokeW),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontFamily = SpaceGrotesk,
+            fontSize = fontSize,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
 }
 
-private fun DrawScope.drawPillButton(
+@Composable
+private fun PillButton(
+    label: String,
     center: Offset,
-    w: Float,
-    h: Float,
-    pressed: Boolean,
+    widthPx: Float,
+    heightPx: Float,
     bgColor: Color,
     borderColor: Color,
-    label: String,
-    labelColor: Color,
-    alpha: Float,
+    glowColor: Color,
+    textColor: Color,
+    keyBit: Int,
+    touchMaskProvider: () -> Int,
 ) {
-    val topLeft = Offset(center.x - w / 2f, center.y - h / 2f)
-    drawRoundRect(
-        color = bgColor.copy(alpha = alpha * (if (pressed) 0.98f else 0.82f)),
-        topLeft = topLeft,
-        size = Size(w, h),
-        cornerRadius = CornerRadius(h / 2f, h / 2f),
+    val density = LocalDensity.current
+    val wDp = with(density) { widthPx.toDp() }
+    val hDp = with(density) { heightPx.toDp() }
+    val pressed by remember(keyBit) { derivedStateOf { (touchMaskProvider() and keyBit) != 0 } }
+    val pressAnim by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(stiffness = 900f, dampingRatio = 0.70f),
+        label = "pillPress_$label",
     )
-    drawRoundRect(
-        color = if (pressed) Color.White.copy(alpha = alpha) else borderColor.copy(alpha = alpha * 0.8f),
-        topLeft = topLeft,
-        size = Size(w, h),
-        cornerRadius = CornerRadius(h / 2f, h / 2f),
-        style = Stroke(width = if (pressed) 2.5f else 1.6f),
-    )
-    drawCenteredText(label, center, h * 0.42f, labelColor.copy(alpha = alpha))
-}
+    val corner = remember(heightPx) { CornerRadius(heightPx / 2f, heightPx / 2f) }
+    val normalStroke = with(density) { 1.2.dp.toPx() }
+    val pressedStroke = with(density) { 2.0.dp.toPx() }
 
-private fun DrawScope.drawQuickBadge(
-    center: Offset,
-    radius: Float,
-    label: String,
-    active: Boolean,
-    style: SpectrumButtonStyle,
-    alpha: Float,
-) {
-    drawCircle(
-        color = (if (active) style.glow else style.pillBg).copy(alpha = alpha * 0.85f),
-        radius = radius,
-        center = center,
-    )
-    drawCircle(
-        color = style.glow.copy(alpha = alpha * 0.85f),
-        radius = radius,
-        center = center,
-        style = Stroke(width = 1.5f),
-    )
-    drawCenteredText(label, center, radius * 0.54f, style.labelColor.copy(alpha = alpha))
-}
-
-private fun DrawScope.drawCenteredText(
-    text: String,
-    center: Offset,
-    textSizePx: Float,
-    color: Color,
-) {
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = android.graphics.Color.argb(
-            (color.alpha * 255).toInt(),
-            (color.red * 255).toInt(),
-            (color.green * 255).toInt(),
-            (color.blue * 255).toInt(),
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((center.x - widthPx / 2f).roundToInt(), (center.y - heightPx / 2f).roundToInt()) }
+            .size(wDp, hDp)
+            .rotate(-10f)
+            .graphicsLayer {
+                val s = 1f - 0.10f * pressAnim
+                scaleX = s
+                scaleY = s
+                translationY = 2.5f * pressAnim
+            }
+            .drawBehind {
+                if (pressAnim > 0.01f) {
+                    val glowR = widthPx * 0.62f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor.copy(alpha = 0.34f * pressAnim), Color.Transparent),
+                            center = Offset(widthPx * 0.5f, heightPx * 0.5f),
+                            radius = glowR,
+                        ),
+                        radius = glowR,
+                    )
+                }
+                val fillCol = lerp(bgColor, glowColor.copy(alpha = 0.55f), pressAnim)
+                val strokeCol = lerp(borderColor.copy(alpha = 0.85f), glowColor, pressAnim)
+                drawRoundRect(color = fillCol, cornerRadius = corner)
+                drawRoundRect(
+                    color = strokeCol,
+                    cornerRadius = corner,
+                    style = Stroke(width = normalStroke + (pressedStroke - normalStroke) * pressAnim),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontFamily = WatermelonMono,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
         )
-        textSize = textSizePx.coerceIn(14f, 44f)
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-        textAlign = android.graphics.Paint.Align.CENTER
     }
-    val fm = paint.fontMetrics
-    val baseline = center.y - (fm.ascent + fm.descent) / 2f
-    drawContext.canvas.nativeCanvas.drawText(text, center.x, baseline, paint)
+}
+
+@Composable
+private fun ShoulderButton(
+    label: String,
+    isLeft: Boolean,
+    center: Offset,
+    widthPx: Float,
+    heightPx: Float,
+    topColor: Color,
+    bottomColor: Color,
+    borderGlow: Color,
+    textColor: Color,
+    keyBit: Int,
+    isActiveGlow: Boolean,
+    touchMaskProvider: () -> Int,
+) {
+    val density = LocalDensity.current
+    val wDp = with(density) { widthPx.toDp() }
+    val hDp = with(density) { heightPx.toDp() }
+    val pressed by remember(keyBit) { derivedStateOf { (touchMaskProvider() and keyBit) != 0 } }
+    val pressAnim by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(stiffness = 900f, dampingRatio = 0.70f),
+        label = "shoulderPress_$label",
+    )
+    val normalStrokePx = with(density) { 1.5.dp.toPx() }
+    val pressedStrokePx = with(density) { 2.5.dp.toPx() }
+
+    val bumperPath = remember(isLeft, widthPx, heightPx) {
+        val outerTopR = heightPx * 0.72f
+        val innerTopR = heightPx * 0.28f
+        val bottomR = heightPx * 0.26f
+        val tl = if (isLeft) outerTopR else innerTopR
+        val tr = if (isLeft) innerTopR else outerTopR
+        Path().apply {
+            addRoundRect(
+                RoundRect(
+                    rect = Rect(0f, 0f, widthPx, heightPx),
+                    topLeft = CornerRadius(tl, tl),
+                    topRight = CornerRadius(tr, tr),
+                    bottomRight = CornerRadius(bottomR, bottomR),
+                    bottomLeft = CornerRadius(bottomR, bottomR),
+                ),
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((center.x - widthPx / 2f).roundToInt(), (center.y - heightPx / 2f).roundToInt()) }
+            .size(wDp, hDp)
+            .graphicsLayer {
+                val s = 1f - 0.08f * pressAnim
+                scaleX = s
+                scaleY = s
+                translationY = 4f * pressAnim
+            }
+            .drawBehind {
+                val glowFactor = if (isActiveGlow) maxOf(pressAnim, 0.55f) else pressAnim
+                if (glowFactor > 0.01f) {
+                    val glowR = widthPx * 0.60f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(borderGlow.copy(alpha = 0.36f * glowFactor), Color.Transparent),
+                            center = Offset(widthPx * 0.5f, heightPx * 0.5f),
+                            radius = glowR,
+                        ),
+                        radius = glowR,
+                    )
+                }
+                val gradTop = lerp(topColor, bottomColor, pressAnim * 0.65f)
+                val gradBottom = lerp(bottomColor, borderGlow.copy(alpha = 0.45f), glowFactor * 0.40f)
+                drawPath(
+                    path = bumperPath,
+                    brush = Brush.verticalGradient(listOf(gradTop, gradBottom), startY = 0f, endY = heightPx),
+                )
+                val lipLeft = if (isLeft) heightPx * 0.48f else heightPx * 0.22f
+                val lipRight = widthPx - (if (isLeft) heightPx * 0.22f else heightPx * 0.48f)
+                drawLine(
+                    color = Color.White.copy(alpha = 0.26f * (1f - 0.4f * pressAnim)),
+                    start = Offset(lipLeft, 2.5f),
+                    end = Offset(lipRight, 2.5f),
+                    strokeWidth = 2.0f,
+                    cap = StrokeCap.Round,
+                )
+                drawPath(
+                    path = bumperPath,
+                    color = lerp(borderGlow.copy(alpha = 0.72f), borderGlow, glowFactor),
+                    style = Stroke(
+                        width = normalStrokePx + (pressedStrokePx - normalStrokePx) * glowFactor,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontFamily = SpaceGrotesk,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
 }

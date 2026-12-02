@@ -100,7 +100,7 @@ import com.stormspectrum.emulator.ui.common.StormBottomBackBar
 import com.stormspectrum.emulator.ui.common.StormBoxArtAspectRatio
 import com.stormspectrum.emulator.ui.common.StormColorPill
 import com.stormspectrum.emulator.ui.common.StormCoverModPill
-import com.stormspectrum.emulator.ui.common.StormCoverPlatformPill
+import com.stormspectrum.emulator.ui.common.platformCoverPillColor
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormPillPalette
 import com.stormspectrum.emulator.ui.common.WatermelonRowSeparator
@@ -206,13 +206,20 @@ fun StormGamesWorldScreen(
 
     val rawItemsForTab = remember(snapshot, selectedTab, selectedPlatform, installedRoms, installedMetaByUri) {
         when (selectedTab) {
-            SgwStoreTab.UPDATES -> snapshot.updates.map { upd ->
-                SgwDisplayItem(
-                    key = "upd_${upd.localRom.uriString}_${upd.remoteEntry.entryKey}",
-                    entry = upd.remoteEntry,
-                    installStatus = SgwEntryStatus.UPDATE_AVAILABLE,
-                    updateCandidate = upd,
-                )
+            SgwStoreTab.UPDATES -> {
+                val baseUpdates = if (selectedPlatform == null) {
+                    snapshot.updates
+                } else {
+                    snapshot.updates.filter { it.remoteEntry.platform == selectedPlatform }
+                }
+                baseUpdates.map { upd ->
+                    SgwDisplayItem(
+                        key = "upd_${upd.localRom.uriString}_${upd.remoteEntry.entryKey}",
+                        entry = upd.remoteEntry,
+                        installStatus = SgwEntryStatus.UPDATE_AVAILABLE,
+                        updateCandidate = upd,
+                    )
+                }
             }
             else -> {
                 val baseList = when (selectedTab) {
@@ -502,34 +509,37 @@ fun StormGamesWorldScreen(
                 }
             }
 
-            if (selectedTab != SgwStoreTab.UPDATES) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item {
-                        SgwFilterChip(
-                            label = "${stringResource(R.string.sgw_filter_all)} ($totalCatalogCount)",
-                            selected = selectedPlatform == null,
-                            onClick = { onSelectPlatform(null) },
-                        )
+            val allPlatformCount = when (selectedTab) {
+                SgwStoreTab.CATALOG -> totalCatalogCount
+                SgwStoreTab.TRANSLATIONS -> snapshot.translations.size
+                SgwStoreTab.UPDATES -> snapshot.updates.size
+            }
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item {
+                    SgwFilterChip(
+                        label = "${stringResource(R.string.sgw_filter_all)} ($allPlatformCount)",
+                        selected = selectedPlatform == null,
+                        onClick = { onSelectPlatform(null) },
+                    )
+                }
+                items(SgwPlatform.entries) { plat ->
+                    val cnt = when (selectedTab) {
+                        SgwStoreTab.CATALOG -> snapshot.gamesByPlatform[plat]?.size ?: 0
+                        SgwStoreTab.TRANSLATIONS -> snapshot.translations.count { it.platform == plat }
+                        SgwStoreTab.UPDATES -> snapshot.updates.count { it.remoteEntry.platform == plat }
                     }
-                    items(SgwPlatform.entries) { plat ->
-                        val cnt = if (selectedTab == SgwStoreTab.CATALOG) {
-                            snapshot.gamesByPlatform[plat]?.size ?: 0
-                        } else {
-                            snapshot.translations.count { it.platform == plat }
-                        }
-                        SgwFilterChip(
-                            label = "${plat.label} ($cnt)",
-                            selected = selectedPlatform == plat,
-                            onClick = { onSelectPlatform(if (selectedPlatform == plat) null else plat) },
-                        )
-                    }
+                    SgwFilterChip(
+                        label = "${plat.label} ($cnt)",
+                        selected = selectedPlatform == plat,
+                        onClick = { onSelectPlatform(if (selectedPlatform == plat) null else plat) },
+                    )
                 }
             }
 
@@ -989,7 +999,6 @@ private fun SgwGameCard(
         else -> colors.line
     }
 
-    val (platShort, platAccent) = platformShortBadge(entry.platform, pills)
     val modTag = remember(entry.fileName, entry.title) {
         RomModTagExtractor.extractModTags(entry.fileName, entry.title).firstOrNull()
     }
@@ -1004,7 +1013,7 @@ private fun SgwGameCard(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Left: Region-matched Box Art + Platform corner pill (STORM DS exact style)
+        // Left: Region-matched Box Art + Mod corner pill
         Box(
             modifier = Modifier
                 .width(64.dp)
@@ -1017,13 +1026,6 @@ private fun SgwGameCard(
                 onResolveCover = onResolveCover,
                 isUpdate = installStatus == SgwEntryStatus.UPDATE_AVAILABLE,
                 modifier = Modifier.fillMaxSize(),
-            )
-            StormCoverPlatformPill(
-                text = platShort,
-                accent = platAccent,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(3.dp),
             )
             if (!modTag.isNullOrBlank()) {
                 StormCoverModPill(
@@ -1054,11 +1056,12 @@ private fun SgwGameCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            // Row 1: Version, Translation Version / CodeName, File Size
+            // Row 1: Full Platform Name, Version, Translation Version / CodeName, File Size
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                SgwFullPlatformPill(platform = entry.platform)
                 val versionBadgeText = if (updateCandidate != null && !localVerClean.isNullOrBlank()) {
                     "$localVerClean -> $remoteVerClean"
                 } else {
@@ -1296,7 +1299,6 @@ private fun SgwSelectedDetailsCard(
     val cleanTransVer = entry.translationVersion?.let(SgwVersionMatcher::stripVersionPrefix).orEmpty()
     val copyTarget = entry.serialId?.takeIf { it.isNotBlank() }
         ?: entry.codeName?.takeIf { it.isNotBlank() }
-    val (platShort, platAccent) = platformShortBadge(entry.platform, pills)
     val detailsModTag = remember(entry.fileName, entry.title) {
         RomModTagExtractor.extractModTags(entry.fileName, entry.title).firstOrNull()
     }
@@ -1327,13 +1329,6 @@ private fun SgwSelectedDetailsCard(
                     onResolveCover = onResolveCover,
                     isUpdate = item.installStatus == SgwEntryStatus.UPDATE_AVAILABLE,
                     modifier = Modifier.fillMaxSize(),
-                )
-                StormCoverPlatformPill(
-                    text = platShort,
-                    accent = platAccent,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(3.dp),
                 )
                 if (!detailsModTag.isNullOrBlank()) {
                     StormCoverModPill(
@@ -1454,12 +1449,7 @@ private fun SgwSelectedDetailsCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    StormColorPill(
-                        text = entry.platform.label,
-                        bg = com.stormspectrum.emulator.ui.common.platformCoverPillColor(entry.platform.system.sysId),
-                        textColor = Color.White,
-                        fontSize = 9.5.sp,
-                    )
+                    SgwFullPlatformPill(platform = entry.platform)
                     if (copyTarget != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1683,6 +1673,7 @@ private fun SgwFilterChip(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = 11.5.sp,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -1932,17 +1923,25 @@ private fun SgwEmptyState(
     }
 }
 
-private fun platformShortBadge(platform: SgwPlatform, @Suppress("UNUSED_PARAMETER") pills: StormPillPalette): Pair<String, Color> = when (platform) {
-    SgwPlatform.ZX_SPECTRUM -> "ZX" to Color(0xD90284C7)
-    SgwPlatform.ZX_SPECTRUM_NEXT -> "NEXT" to Color(0xD906B6D4)
-    SgwPlatform.PENTAGON -> "P128" to Color(0xD9DC2626)
-    SgwPlatform.SCORPION -> "ZS256" to Color(0xD9D97706)
-    SgwPlatform.ATM_TURBO -> "ATM" to Color(0xD9059669)
-    SgwPlatform.ZX80 -> "ZX80" to Color(0xD9475569)
-    SgwPlatform.ZX81 -> "ZX81" to Color(0xD9334155)
-    SgwPlatform.SINCLAIR_QL -> "QL" to Color(0xD97C3AED)
-    SgwPlatform.SAM_COUPE -> "SAM" to Color(0xD9DB2777)
-    SgwPlatform.JUPITER_ACE -> "ACE" to Color(0xD965A30D)
+@Composable
+private fun SgwFullPlatformPill(platform: SgwPlatform) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(platformCoverPillColor(platform.system.sysId))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = platform.label,
+            color = Color.White,
+            fontFamily = Manrope,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.5.sp,
+            lineHeight = 12.sp,
+            maxLines = 2,
+            softWrap = true,
+        )
+    }
 }
 
 @Composable

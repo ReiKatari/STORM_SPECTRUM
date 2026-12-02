@@ -127,7 +127,7 @@ public class BentoHardwareCard : AuroraGlassCard
             return SpectrumLoc.T("BentoCoreNotLoaded");
         string ver = NativeCore.GetVersionString();
         return string.IsNullOrWhiteSpace(ver) || ver.StartsWith("1.1.", StringComparison.Ordinal)
-            ? "STORM CORE 1.3.0"
+            ? "STORM CORE 1.4.0"
             : $"STORM CORE {ver}";
     }
 

@@ -2,7 +2,6 @@ package com.stormspectrum.emulator.ui.emulator.overlay
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -11,7 +10,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,21 +32,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.Slider
 import androidx.compose.material.SliderDefaults
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,16 +64,20 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,8 +88,13 @@ import com.stormspectrum.emulator.model.OrientationControlsLayout
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
 import com.stormspectrum.emulator.model.ScreenRectConfig
 import com.stormspectrum.emulator.model.SpectrumSystem
-import com.stormspectrum.emulator.ui.common.StormBottomBackBar
+import com.stormspectrum.emulator.model.SystemOverlayProfile
+import com.stormspectrum.emulator.ui.common.StormBackButtonBottomPadding
+import com.stormspectrum.emulator.ui.common.StormDialogImmersiveEffect
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
+import com.stormspectrum.emulator.ui.common.StormDsSwitch
+import com.stormspectrum.emulator.ui.common.StormModalBackBarReservedHeight
+import com.stormspectrum.emulator.ui.common.UnifiedBackButton
 import com.stormspectrum.emulator.ui.common.stormBottomSystemBarPadding
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
@@ -88,22 +107,26 @@ import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class DragTarget {
-    DPAD,
-    FIRE_CLUSTER,
-    FIRE1,
-    FIRE2,
-    ENTER,
-    SPACE,
-    KBD_TOGGLE,
-    TAPE_QUICK,
-    MENU,
-    REWIND,
-    FAST_FORWARD,
-    QUICK_SAVE,
-    QUICK_LOAD,
+private enum class EditorControlTarget(val displayTag: String) {
+    DPAD("D-PAD"),
+    FIRE_CLUSTER("F1 / F2"),
+    FIRE1("F1"),
+    FIRE2("F2"),
+    JUMP("JMP"),
+    TURBO("TRB"),
+    SPACE("SPACE"),
+    ENTER("ENTER"),
+    KBD("KBD"),
+    TAPE("TAPE"),
+    REWIND("REWIND"),
+    FAST_FORWARD("FF"),
+    QUICK_SAVE("QSAVE"),
+    QUICK_LOAD("QLOAD"),
+    SCREENSHOT("SHOT"),
+    MENU("MENU"),
 }
 
 class LayoutEditorActivity : AppCompatActivity() {
@@ -113,499 +136,1514 @@ class LayoutEditorActivity : AppCompatActivity() {
         fun createIntent(context: Context, system: SpectrumSystem): Intent =
             Intent(context, LayoutEditorActivity::class.java).apply {
                 putExtra(EXTRA_SYS_ID, system.sysId)
+                putExtra("system", system.name)
             }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportActionBar?.hide()
         SpectrumPrefs.init(this)
         AppThemeManager.init(this)
-        AppOrientationManager.applyToActivity(this)
+        if (AppOrientationManager.isLocked()) {
+            AppOrientationManager.applyToActivity(this)
+        }
         AppThemeManager.applyEdgeToEdgeTheme(this)
-        AppThemeManager.applyImmersiveFullscreen(this)
-        val initialSys = SpectrumSystem.fromSysId(intent.getIntExtra(EXTRA_SYS_ID, SpectrumSystem.ZX_SPECTRUM.sysId))
+
+        val sysByName = intent.getStringExtra("system")?.let { name ->
+            runCatching { SpectrumSystem.valueOf(name) }.getOrNull()
+        }
+        val initialSystem = sysByName ?: SpectrumSystem.fromSysId(
+            intent.getIntExtra(EXTRA_SYS_ID, SpectrumSystem.ZX_SPECTRUM.sysId),
+        )
 
         setContent {
             StormWatermelonTheme {
                 LayoutEditorScreen(
-                    initialSystem = initialSys,
-                    onExit = { finish() },
+                    initialSystem = initialSystem,
+                    onDone = { finish() },
                 )
             }
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (AppOrientationManager.isLocked()) {
+            AppOrientationManager.applyToActivity(this)
+        }
+        AppThemeManager.applyImmersiveFullscreen(this)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            AppThemeManager.applyImmersiveFullscreen(this)
-        }
+        if (hasFocus) AppThemeManager.applyImmersiveFullscreen(this)
     }
+}
+
+private const val GRID_SNAP_STEP = 0.025f
+
+private fun snapFraction(v: Float, enabled: Boolean, min: Float, max: Float): Float {
+    val snapped = if (enabled) (v / GRID_SNAP_STEP).roundToInt() * GRID_SNAP_STEP else v
+    return snapped.coerceIn(min, max)
 }
 
 @Composable
 private fun LayoutEditorScreen(
     initialSystem: SpectrumSystem,
-    onExit: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val colors = watermelon
     var activeSystem by remember { mutableStateOf(initialSystem) }
-    val profile = SpectrumPrefs.overlayStates[activeSystem] ?: SpectrumPrefs.defaultOverlayFor(activeSystem)
-    val skinId = SpectrumSkinId.fromKey(SpectrumPrefs.skinStates[activeSystem], activeSystem)
-    val skinDimming = SpectrumPrefs.skinDimmingStates[activeSystem] ?: 100
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    val undoStack = remember(activeSystem, isLandscape) { mutableStateListOf<Pair<OrientationControlsLayout, ScreenRectConfig>>() }
-    var snapGrid by remember { mutableStateOf(true) }
-    var selectedTarget by remember { mutableStateOf(DragTarget.DPAD) }
-    var toolsCollapsed by remember { mutableStateOf(false) }
+    val initialSnapshots = remember {
+        SpectrumSystem.entries.associateWith { SpectrumPrefs.getOverlayProfile(it) }
+    }
+    var draftProfiles by remember { mutableStateOf(initialSnapshots) }
+    val undoStack = remember { mutableStateListOf<Pair<SpectrumSystem, SystemOverlayProfile>>() }
+    var panelExpanded by remember { mutableStateOf(false) }
+    var toolbarAtBottom by remember { mutableStateOf(false) }
+    var snapToGrid by remember { mutableStateOf(false) }
+    val coreCfg by SpectrumPrefs.coreConfigState
+    var liveTestMode by remember { mutableStateOf(false) }
+    var livePressedLabel by remember { mutableStateOf<String?>(null) }
+    var selectedTarget by remember { mutableStateOf(EditorControlTarget.DPAD) }
     var showExitConfirm by remember { mutableStateOf(false) }
+    var showResetAllConfirm by remember { mutableStateOf(false) }
+
+    val profile = draftProfiles[activeSystem] ?: SpectrumPrefs.getOverlayProfile(activeSystem)
+    val hasUnsavedChanges = remember(draftProfiles, initialSnapshots) {
+        SpectrumSystem.entries.any { draftProfiles[it] != initialSnapshots[it] }
+    }
+
+    fun pushUndoSnapshot() {
+        if (undoStack.size >= 40) undoStack.removeAt(0)
+        undoStack.add(activeSystem to profile)
+    }
+
+    fun setDraftProfile(next: SystemOverlayProfile, recordUndo: Boolean = true) {
+        if (next == profile) return
+        if (recordUndo) pushUndoSnapshot()
+        draftProfiles = draftProfiles + (activeSystem to next)
+    }
+
+    fun saveAllAndExit() {
+        SpectrumSystem.entries.forEach { sys ->
+            val draft = draftProfiles[sys]
+            if (draft != null && draft != initialSnapshots[sys]) {
+                SpectrumPrefs.saveOverlayProfile(sys, draft)
+            }
+        }
+        onDone()
+    }
 
     fun requestExit() {
-        if (undoStack.isNotEmpty()) {
+        if (hasUnsavedChanges) {
             showExitConfirm = true
         } else {
-            onExit()
+            onDone()
         }
     }
 
     BackHandler(onBack = ::requestExit)
 
-    val layout = if (isLandscape) profile.landscapeControls else profile.portraitControls
-    val screenCfg = if (isLandscape) profile.landscapeScreen else profile.portraitScreen
-
-    fun pushUndo() {
-        undoStack.add(layout to screenCfg)
-        if (undoStack.size > 30) undoStack.removeAt(0)
-    }
-
-    fun updateLayout(transform: (OrientationControlsLayout) -> OrientationControlsLayout) {
-        SpectrumPrefs.updateOverlayProfile(activeSystem) { cur ->
-            val updated = transform(if (isLandscape) cur.landscapeControls else cur.portraitControls)
-            if (isLandscape) {
-                cur.copy(layoutPreset = OverlayLayoutPreset.CUSTOM.key, landscapeControls = updated)
-            } else {
-                cur.copy(layoutPreset = OverlayLayoutPreset.CUSTOM.key, portraitControls = updated)
-            }
-        }
-    }
-
-    fun updateScreen(transform: (ScreenRectConfig) -> ScreenRectConfig) {
-        SpectrumPrefs.updateOverlayProfile(activeSystem) { cur ->
-            val updated = transform(if (isLandscape) cur.landscapeScreen else cur.portraitScreen)
-            if (isLandscape) cur.copy(landscapeScreen = updated) else cur.copy(portraitScreen = updated)
-        }
-    }
-
-    fun snap(v: Float): Float = if (snapGrid) (v * 40f).roundToInt() / 40f else v
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF07090F)),
+            .background(Color(0xFF05070E)),
     ) {
+        val w = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val h = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val isLandscape = w > h
         val density = LocalDensity.current
-        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
-        val vp = remember(widthPx, heightPx, activeSystem, skinId, screenCfg) {
-            computeGameViewportRect(
-                containerW = widthPx.toInt(),
-                containerH = heightPx.toInt(),
-                system = activeSystem,
-                skinId = skinId,
-                aspectMode = screenCfg.aspectMode,
-                nativeW = activeSystem.defaultWidth,
-                nativeH = activeSystem.defaultHeight,
-                customScreen = screenCfg,
-            )
+        val currentScreenCfg = if (isLandscape) profile.landscapeScreen else profile.portraitScreen
+        val currentControls = if (isLandscape) profile.landscapeControls else profile.portraitControls
+
+        fun updateScreenCfg(recordUndo: Boolean = true, transform: (ScreenRectConfig) -> ScreenRectConfig) {
+            val nextCfg = transform(currentScreenCfg)
+            val next = if (isLandscape) {
+                profile.copy(landscapeScreen = nextCfg)
+            } else {
+                profile.copy(portraitScreen = nextCfg)
+            }
+            setDraftProfile(next, recordUndo = recordUndo)
         }
 
-        // Background skin preview
-        ConsoleSkinOverlayView(
+        fun updateControls(recordUndo: Boolean = true, transform: (OrientationControlsLayout) -> OrientationControlsLayout) {
+            val nextCtrl = transform(currentControls)
+            val next = if (isLandscape) {
+                profile.copy(layoutPreset = OverlayLayoutPreset.CUSTOM.key, landscapeControls = nextCtrl)
+            } else {
+                profile.copy(layoutPreset = OverlayLayoutPreset.CUSTOM.key, portraitControls = nextCtrl)
+            }
+            setDraftProfile(next, recordUndo = recordUndo)
+        }
+
+        fun getTargetPos(t: EditorControlTarget): CustomControlPos = when (t) {
+            EditorControlTarget.DPAD -> currentControls.dpadPos
+            EditorControlTarget.FIRE_CLUSTER -> currentControls.fireClusterPos
+            EditorControlTarget.FIRE1 -> currentControls.btnFire1Pos
+            EditorControlTarget.FIRE2 -> currentControls.btnFire2Pos
+            EditorControlTarget.JUMP -> currentControls.btnJumpPos
+            EditorControlTarget.TURBO -> currentControls.btnTurboPos
+            EditorControlTarget.SPACE -> currentControls.spacePos
+            EditorControlTarget.ENTER -> currentControls.enterPos
+            EditorControlTarget.KBD -> currentControls.keyboardTogglePos
+            EditorControlTarget.TAPE -> currentControls.tapeQuickPos
+            EditorControlTarget.REWIND -> currentControls.rewindBtnPos
+            EditorControlTarget.FAST_FORWARD -> currentControls.fastForwardBtnPos
+            EditorControlTarget.QUICK_SAVE -> currentControls.quickSaveBtnPos
+            EditorControlTarget.QUICK_LOAD -> currentControls.quickLoadBtnPos
+            EditorControlTarget.SCREENSHOT -> currentControls.screenshotBtnPos
+            EditorControlTarget.MENU -> currentControls.menuBtnPos
+        }
+
+        fun setTargetPos(t: EditorControlTarget, nextPos: CustomControlPos, recordUndo: Boolean = false) {
+            updateControls(recordUndo = recordUndo) { c ->
+                when (t) {
+                    EditorControlTarget.DPAD -> c.copy(dpadPos = nextPos)
+                    EditorControlTarget.FIRE_CLUSTER -> c.copy(fireClusterPos = nextPos)
+                    EditorControlTarget.FIRE1 -> c.copy(btnFire1Pos = nextPos)
+                    EditorControlTarget.FIRE2 -> c.copy(btnFire2Pos = nextPos)
+                    EditorControlTarget.JUMP -> c.copy(btnJumpPos = nextPos)
+                    EditorControlTarget.TURBO -> c.copy(btnTurboPos = nextPos)
+                    EditorControlTarget.SPACE -> c.copy(spacePos = nextPos)
+                    EditorControlTarget.ENTER -> c.copy(enterPos = nextPos)
+                    EditorControlTarget.KBD -> c.copy(keyboardTogglePos = nextPos)
+                    EditorControlTarget.TAPE -> c.copy(tapeQuickPos = nextPos)
+                    EditorControlTarget.REWIND -> c.copy(rewindBtnPos = nextPos)
+                    EditorControlTarget.FAST_FORWARD -> c.copy(fastForwardBtnPos = nextPos)
+                    EditorControlTarget.QUICK_SAVE -> c.copy(quickSaveBtnPos = nextPos)
+                    EditorControlTarget.QUICK_LOAD -> c.copy(quickLoadBtnPos = nextPos)
+                    EditorControlTarget.SCREENSHOT -> c.copy(screenshotBtnPos = nextPos)
+                    EditorControlTarget.MENU -> c.copy(menuBtnPos = nextPos)
+                }
+            }
+        }
+
+        val rawSkinId = SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(activeSystem), activeSystem)
+        val skinId = if (coreCfg.showConsoleSkin) rawSkinId else SpectrumSkinId.NONE
+        val viewportRect = computeGameViewportRect(
+            containerW = w.roundToInt(),
+            containerH = h.roundToInt(),
+            system = activeSystem,
             skinId = skinId,
-            screenRect = vp,
-            dimmingPercent = skinDimming,
-            modifier = Modifier.fillMaxSize(),
+            aspectMode = currentScreenCfg.aspectMode,
+            nativeW = activeSystem.defaultWidth,
+            nativeH = activeSystem.defaultHeight,
+            customScreen = currentScreenCfg,
         )
 
-        // Viewport outline + snap grid
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            if (snapGrid) {
-                val cols = 20
-                val rows = 20
-                for (c in 1 until cols) {
-                    val x = size.width * (c / cols.toFloat())
-                    drawLine(Color.White.copy(alpha = 0.08f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-                }
-                for (r in 1 until rows) {
-                    val y = size.height * (r / rows.toFloat())
-                    drawLine(Color.White.copy(alpha = 0.08f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-                }
-            }
-            drawRect(
-                color = colors.green.copy(alpha = 0.75f),
-                topLeft = Offset(vp.left, vp.top),
-                size = vp.size,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = 3f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f)),
-                ),
+        if (skinId != SpectrumSkinId.NONE && !(currentScreenCfg.screenPreset == 2 && currentScreenCfg.hideSkinInFullscreen)) {
+            ConsoleSkinOverlayView(
+                skinId = skinId,
+                screenRect = viewportRect,
+                dimmingPercent = SpectrumPrefs.getSkinDimming(activeSystem),
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
-        // Draggable controls
-        fun getPos(t: DragTarget): CustomControlPos = when (t) {
-            DragTarget.DPAD -> layout.dpadPos
-            DragTarget.FIRE_CLUSTER -> layout.fireClusterPos
-            DragTarget.FIRE1 -> layout.btnFire1Pos
-            DragTarget.FIRE2 -> layout.btnFire2Pos
-            DragTarget.ENTER -> layout.enterPos
-            DragTarget.SPACE -> layout.spacePos
-            DragTarget.KBD_TOGGLE -> layout.keyboardTogglePos
-            DragTarget.TAPE_QUICK -> layout.tapeQuickPos
-            DragTarget.MENU -> layout.menuBtnPos
-            DragTarget.REWIND -> layout.rewindBtnPos
-            DragTarget.FAST_FORWARD -> layout.fastForwardBtnPos
-            DragTarget.QUICK_SAVE -> layout.quickSaveBtnPos
-            DragTarget.QUICK_LOAD -> layout.quickLoadBtnPos
+        // Alignment center snap guides + optional snap grid overlay
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (snapToGrid) {
+                val gridStep = 0.05f
+                var gx = gridStep
+                while (gx < 1f) {
+                    drawLine(
+                        color = colors.green.copy(alpha = 0.14f),
+                        start = Offset(size.width * gx, 0f),
+                        end = Offset(size.width * gx, size.height),
+                        strokeWidth = 1f,
+                    )
+                    gx += gridStep
+                }
+                var gy = gridStep
+                while (gy < 1f) {
+                    drawLine(
+                        color = colors.green.copy(alpha = 0.14f),
+                        start = Offset(0f, size.height * gy),
+                        end = Offset(size.width, size.height * gy),
+                        strokeWidth = 1f,
+                    )
+                    gy += gridStep
+                }
+            }
+            val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+            drawLine(
+                color = colors.green.copy(alpha = 0.24f),
+                start = Offset(size.width / 2f, 0f),
+                end = Offset(size.width / 2f, size.height),
+                strokeWidth = 1.5f,
+                pathEffect = dash,
+            )
+            drawLine(
+                color = colors.green.copy(alpha = 0.24f),
+                start = Offset(0f, size.height / 2f),
+                end = Offset(size.width, size.height / 2f),
+                strokeWidth = 1.5f,
+                pathEffect = dash,
+            )
         }
 
-        fun setPos(t: DragTarget, pos: CustomControlPos) {
-            updateLayout { cur ->
-                when (t) {
-                    DragTarget.DPAD -> cur.copy(dpadPos = pos)
-                    DragTarget.FIRE_CLUSTER -> cur.copy(fireClusterPos = pos)
-                    DragTarget.FIRE1 -> cur.copy(btnFire1Pos = pos)
-                    DragTarget.FIRE2 -> cur.copy(btnFire2Pos = pos)
-                    DragTarget.ENTER -> cur.copy(enterPos = pos)
-                    DragTarget.SPACE -> cur.copy(spacePos = pos)
-                    DragTarget.KBD_TOGGLE -> cur.copy(keyboardTogglePos = pos)
-                    DragTarget.TAPE_QUICK -> cur.copy(tapeQuickPos = pos)
-                    DragTarget.MENU -> cur.copy(menuBtnPos = pos)
-                    DragTarget.REWIND -> cur.copy(rewindBtnPos = pos)
-                    DragTarget.FAST_FORWARD -> cur.copy(fastForwardBtnPos = pos)
-                    DragTarget.QUICK_SAVE -> cur.copy(quickSaveBtnPos = pos)
-                    DragTarget.QUICK_LOAD -> cur.copy(quickLoadBtnPos = pos)
+        // INTERACTIVE DRAGGABLE & RESIZABLE GAME SCREEN FRAME
+        val vpWidthDp = with(density) { viewportRect.width.toDp() }
+        val vpHeightDp = with(density) { viewportRect.height.toDp() }
+        val latestW by rememberUpdatedState(w)
+        val latestH by rememberUpdatedState(h)
+        val latestViewportRect by rememberUpdatedState(viewportRect)
+        val latestScreenCfg by rememberUpdatedState(currentScreenCfg)
+        val latestSnapToGrid by rememberUpdatedState(snapToGrid)
+        val latestLiveTest by rememberUpdatedState(liveTestMode)
+        val latestPushUndo by rememberUpdatedState(::pushUndoSnapshot)
+        val latestUpdateScreenCfg by rememberUpdatedState(::updateScreenCfg)
+
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(viewportRect.left.roundToInt(), viewportRect.top.roundToInt()) }
+                .size(width = vpWidthDp, height = vpHeightDp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xBB0F172A))
+                .border(2.dp, colors.green, RoundedCornerShape(8.dp))
+                .pointerInput(activeSystem, isLandscape, liveTestMode) {
+                    if (latestLiveTest) return@pointerInput
+                    detectDragGestures(
+                        onDragStart = { latestPushUndo() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val cw = latestW
+                        val ch = latestH
+                        val vr = latestViewportRect
+                        val curCx = (vr.left + vr.width / 2f) / cw
+                        val curCy = (vr.top + vr.height / 2f) / ch
+                        val curWf = vr.width / cw
+                        val curHf = vr.height / ch
+                        var nx = snapFraction(curCx + dragAmount.x / cw, latestSnapToGrid, 0.05f, 0.95f)
+                        val ny = snapFraction(curCy + dragAmount.y / ch, latestSnapToGrid, 0.05f, 0.95f)
+                        if (abs(nx - 0.5f) < 0.018f) nx = 0.5f
+                        latestUpdateScreenCfg(false) {
+                            it.copy(
+                                useCustom = true,
+                                screenPreset = 4,
+                                centerX = nx,
+                                centerY = ny,
+                                widthFraction = if (it.useCustom) it.widthFraction else curWf.coerceIn(0.20f, 1.0f),
+                                heightFraction = if (it.useCustom) it.heightFraction else curHf.coerceIn(0.20f, 1.0f),
+                            )
+                        }
+                    }
+                },
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
+            ) {
+                Icon(Icons.Filled.OpenWith, contentDescription = null, tint = colors.green, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(
+                        R.string.layout_screen_title_fmt,
+                        activeSystem.label,
+                        stringResource(if (isLandscape) R.string.layout_landscape else R.string.layout_portrait),
+                    ),
+                    color = Color.White,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${viewportRect.width.roundToInt()}x${viewportRect.height.roundToInt()} px | ${currentScreenCfg.rotationDeg}°",
+                    color = colors.green,
+                    fontFamily = WatermelonMono,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(R.string.layout_drag_hint),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 9.5.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (!liveTestMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(topStart = 10.dp))
+                        .background(colors.green)
+                        .pointerInput(activeSystem, isLandscape) {
+                            detectDragGestures(
+                                onDragStart = { latestPushUndo() },
+                            ) { change, dragAmount ->
+                                change.consume()
+                                val cw = latestW
+                                val ch = latestH
+                                val vr = latestViewportRect
+                                val cfgSnap = latestScreenCfg
+                                val curWf = if (cfgSnap.useCustom) cfgSnap.widthFraction else (vr.width / cw)
+                                val curHf = if (cfgSnap.useCustom) cfgSnap.heightFraction else (vr.height / ch)
+                                val nwf = snapFraction(curWf + (dragAmount.x * 1.6f) / cw, latestSnapToGrid, 0.20f, 1.0f)
+                                val nhf = snapFraction(curHf + (dragAmount.y * 1.6f) / ch, latestSnapToGrid, 0.20f, 1.0f)
+                                latestUpdateScreenCfg(false) {
+                                    it.copy(
+                                        useCustom = true,
+                                        screenPreset = 4,
+                                        widthFraction = nwf,
+                                        heightFraction = nhf,
+                                    )
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("⤡", color = colors.onAccent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                 }
             }
         }
 
-        val visibleTargets = buildList {
-            add(DragTarget.DPAD)
-            if (profile.separateFireButtons) {
-                add(DragTarget.FIRE1)
-                add(DragTarget.FIRE2)
-            } else {
-                add(DragTarget.FIRE_CLUSTER)
-            }
-            add(DragTarget.ENTER)
-            add(DragTarget.SPACE)
-            if (profile.showKeyboardBtn) add(DragTarget.KBD_TOGGLE)
-            if (profile.showTapeBtn && activeSystem.hasTapeDeck) add(DragTarget.TAPE_QUICK)
-            if (profile.showQuickStrip) {
-                if (profile.showMenuBtn) add(DragTarget.MENU)
-                if (profile.showRewindBtn) add(DragTarget.REWIND)
-                if (profile.showFastForwardBtn) add(DragTarget.FAST_FORWARD)
-                if (profile.showQuickSaveBtn) add(DragTarget.QUICK_SAVE)
-                if (profile.showQuickLoadBtn) add(DragTarget.QUICK_LOAD)
-            }
+        // Draggable Main Virtual Controls (per-orientation)
+        val dpadLabel = if (profile.useAnalogStick) "STICK" else "D-PAD"
+        DraggableNode(
+            label = dpadLabel,
+            pos = currentControls.dpadPos,
+            containerW = w,
+            containerH = h,
+            baseSizeDp = 98,
+            accent = colors.green,
+            selected = selectedTarget == EditorControlTarget.DPAD,
+            snapToGrid = snapToGrid,
+            liveTestMode = liveTestMode,
+            isLivePressed = livePressedLabel == dpadLabel,
+            onLivePressChange = { pressed ->
+                livePressedLabel = if (pressed) dpadLabel else if (livePressedLabel == dpadLabel) null else livePressedLabel
+            },
+            onSelect = { selectedTarget = EditorControlTarget.DPAD },
+            onDragStart = {
+                selectedTarget = EditorControlTarget.DPAD
+                pushUndoSnapshot()
+            },
+            onMove = { next -> setTargetPos(EditorControlTarget.DPAD, next) },
+        )
+
+        if (profile.separateFireButtons) {
+            DraggableNode(
+                label = "F1",
+                pos = currentControls.btnFire1Pos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 64,
+                accent = colors.green,
+                selected = selectedTarget == EditorControlTarget.FIRE1,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "F1",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "F1" else if (livePressedLabel == "F1") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.FIRE1 },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.FIRE1
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.FIRE1, next) },
+            )
+            DraggableNode(
+                label = "F2",
+                pos = currentControls.btnFire2Pos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 64,
+                accent = colors.red,
+                selected = selectedTarget == EditorControlTarget.FIRE2,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "F2",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "F2" else if (livePressedLabel == "F2") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.FIRE2 },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.FIRE2
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.FIRE2, next) },
+            )
+        } else {
+            DraggableNode(
+                label = "F1 / F2",
+                pos = currentControls.fireClusterPos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 98,
+                accent = colors.red,
+                selected = selectedTarget == EditorControlTarget.FIRE_CLUSTER,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "F1 / F2",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "F1 / F2" else if (livePressedLabel == "F1 / F2") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.FIRE_CLUSTER },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.FIRE_CLUSTER
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.FIRE_CLUSTER, next) },
+            )
         }
 
-        visibleTargets.forEach { target ->
-            val pos = getPos(target)
-            val currentPosState by rememberUpdatedState(pos)
-            val handleSizeDp = when (target) {
-                DragTarget.DPAD, DragTarget.FIRE_CLUSTER -> 90.dp
-                DragTarget.FIRE1, DragTarget.FIRE2 -> 56.dp
-                DragTarget.ENTER, DragTarget.SPACE, DragTarget.KBD_TOGGLE, DragTarget.TAPE_QUICK -> 52.dp
-                else -> 38.dp
-            }
-            val handlePx = with(density) { handleSizeDp.toPx() }
-            val cx = pos.xFraction * widthPx - handlePx / 2f
-            val cy = pos.yFraction * heightPx - handlePx / 2f
-            val selected = selectedTarget == target
+        if (profile.showJumpBtn) {
+            DraggableNode(
+                label = "JMP",
+                pos = currentControls.btnJumpPos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 56,
+                accent = Color(0xFF22C55E),
+                selected = selectedTarget == EditorControlTarget.JUMP,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "JMP",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "JMP" else if (livePressedLabel == "JMP") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.JUMP },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.JUMP
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.JUMP, next) },
+            )
+        }
 
-            Box(
-                contentAlignment = Alignment.Center,
+        if (profile.showTurboBtn) {
+            DraggableNode(
+                label = "TRB",
+                pos = currentControls.btnTurboPos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 56,
+                accent = Color(0xFFF59E0B),
+                selected = selectedTarget == EditorControlTarget.TURBO,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "TRB",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "TRB" else if (livePressedLabel == "TRB") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.TURBO },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.TURBO
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.TURBO, next) },
+            )
+        }
+
+        DraggableNode(
+            label = "SPACE",
+            pos = currentControls.spacePos,
+            containerW = w,
+            containerH = h,
+            baseSizeDp = 66,
+            accent = colors.green,
+            selected = selectedTarget == EditorControlTarget.SPACE,
+            snapToGrid = snapToGrid,
+            liveTestMode = liveTestMode,
+            isLivePressed = livePressedLabel == "SPACE",
+            onLivePressChange = { pressed ->
+                livePressedLabel = if (pressed) "SPACE" else if (livePressedLabel == "SPACE") null else livePressedLabel
+            },
+            onSelect = { selectedTarget = EditorControlTarget.SPACE },
+            onDragStart = {
+                selectedTarget = EditorControlTarget.SPACE
+                pushUndoSnapshot()
+            },
+            onMove = { next -> setTargetPos(EditorControlTarget.SPACE, next) },
+        )
+
+        DraggableNode(
+            label = "ENTER",
+            pos = currentControls.enterPos,
+            containerW = w,
+            containerH = h,
+            baseSizeDp = 66,
+            accent = colors.green,
+            selected = selectedTarget == EditorControlTarget.ENTER,
+            snapToGrid = snapToGrid,
+            liveTestMode = liveTestMode,
+            isLivePressed = livePressedLabel == "ENTER",
+            onLivePressChange = { pressed ->
+                livePressedLabel = if (pressed) "ENTER" else if (livePressedLabel == "ENTER") null else livePressedLabel
+            },
+            onSelect = { selectedTarget = EditorControlTarget.ENTER },
+            onDragStart = {
+                selectedTarget = EditorControlTarget.ENTER
+                pushUndoSnapshot()
+            },
+            onMove = { next -> setTargetPos(EditorControlTarget.ENTER, next) },
+        )
+
+        if (profile.showKeyboardBtn) {
+            DraggableNode(
+                label = "KBD",
+                pos = currentControls.keyboardTogglePos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 74,
+                accent = Color(0xFF38BDF8),
+                selected = selectedTarget == EditorControlTarget.KBD,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "KBD",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "KBD" else if (livePressedLabel == "KBD") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.KBD },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.KBD
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.KBD, next) },
+            )
+        }
+
+        if (profile.showTapeBtn && activeSystem.hasTapeDeck) {
+            DraggableNode(
+                label = "TAPE",
+                pos = currentControls.tapeQuickPos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 74,
+                accent = Color(0xFFA855F7),
+                selected = selectedTarget == EditorControlTarget.TAPE,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "TAPE",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "TAPE" else if (livePressedLabel == "TAPE") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.TAPE },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.TAPE
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.TAPE, next) },
+            )
+        }
+
+        // Separately Draggable Quick Action Buttons
+        if (profile.showQuickStrip && profile.showRewindBtn) {
+            DraggableIconNode(
+                icon = Icons.Filled.History,
+                label = "REWIND",
+                pos = currentControls.rewindBtnPos,
+                containerW = w,
+                containerH = h,
+                accent = Color(0xFF94A3B8),
+                selected = selectedTarget == EditorControlTarget.REWIND,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "REWIND",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "REWIND" else if (livePressedLabel == "REWIND") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.REWIND },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.REWIND
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.REWIND, next) },
+            )
+        }
+        if (profile.showQuickStrip && profile.showFastForwardBtn) {
+            DraggableIconNode(
+                icon = Icons.Filled.FastForward,
+                label = "FF",
+                pos = currentControls.fastForwardBtnPos,
+                containerW = w,
+                containerH = h,
+                accent = colors.green,
+                selected = selectedTarget == EditorControlTarget.FAST_FORWARD,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "FF",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "FF" else if (livePressedLabel == "FF") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.FAST_FORWARD },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.FAST_FORWARD
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.FAST_FORWARD, next) },
+            )
+        }
+        if (profile.showQuickStrip && profile.showQuickSaveBtn) {
+            DraggableIconNode(
+                icon = Icons.Filled.Save,
+                label = "QSAVE",
+                pos = currentControls.quickSaveBtnPos,
+                containerW = w,
+                containerH = h,
+                accent = Color(0xFF38BDF8),
+                selected = selectedTarget == EditorControlTarget.QUICK_SAVE,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "QSAVE",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "QSAVE" else if (livePressedLabel == "QSAVE") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.QUICK_SAVE },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.QUICK_SAVE
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.QUICK_SAVE, next) },
+            )
+        }
+        if (profile.showQuickStrip && profile.showQuickLoadBtn) {
+            DraggableIconNode(
+                icon = Icons.Filled.Upload,
+                label = "QLOAD",
+                pos = currentControls.quickLoadBtnPos,
+                containerW = w,
+                containerH = h,
+                accent = Color(0xFFA855F7),
+                selected = selectedTarget == EditorControlTarget.QUICK_LOAD,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "QLOAD",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "QLOAD" else if (livePressedLabel == "QLOAD") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.QUICK_LOAD },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.QUICK_LOAD
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.QUICK_LOAD, next) },
+            )
+        }
+        if (profile.showScreenshotBtn) {
+            DraggableIconNode(
+                icon = Icons.Filled.CameraAlt,
+                label = "SHOT",
+                pos = currentControls.screenshotBtnPos,
+                containerW = w,
+                containerH = h,
+                accent = Color(0xFF22C55E),
+                selected = selectedTarget == EditorControlTarget.SCREENSHOT,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "SHOT",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "SHOT" else if (livePressedLabel == "SHOT") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.SCREENSHOT },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.SCREENSHOT
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.SCREENSHOT, next) },
+            )
+        }
+        if (profile.showMenuBtn || !profile.showQuickStrip) {
+            DraggableIconNode(
+                icon = Icons.Filled.Menu,
+                label = "MENU",
+                pos = currentControls.menuBtnPos,
+                containerW = w,
+                containerH = h,
+                accent = Color.White,
+                selected = selectedTarget == EditorControlTarget.MENU,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "MENU",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "MENU" else if (livePressedLabel == "MENU") null else livePressedLabel
+                },
+                onSelect = { selectedTarget = EditorControlTarget.MENU },
+                onDragStart = {
+                    selectedTarget = EditorControlTarget.MENU
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.MENU, next) },
+            )
+        }
+
+        // Floating Dockable Toolbar (Top or Bottom above UnifiedBackButton)
+        val toolbarContainerModifier = if (toolbarAtBottom) {
+            Modifier
+                .align(Alignment.BottomCenter)
+                .stormBottomSystemBarPadding()
+                .stormHorizontalSafePadding()
+                .padding(start = 8.dp, end = 8.dp, top = 0.dp, bottom = StormModalBackBarReservedHeight)
+        } else {
+            Modifier
+                .align(Alignment.TopCenter)
+                .stormTopSystemBarPadding()
+                .stormHorizontalSafePadding()
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 0.dp)
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = toolbarContainerModifier,
+        ) {
+            if (toolbarAtBottom && liveTestMode) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surface.copy(alpha = 0.92f))
+                        .border(1.dp, colors.green.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                        .padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                ) {
+                    val text = if (livePressedLabel != null) {
+                        stringResource(R.string.layout_live_test_pressed_fmt, livePressedLabel!!)
+                    } else {
+                        stringResource(R.string.layout_live_test_hint)
+                    }
+                    Text(text, color = colors.green, fontFamily = WatermelonMono, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .offset { IntOffset(cx.roundToInt(), cy.roundToInt()) }
-                    .size(handleSizeDp)
-                    .clip(CircleShape)
-                    .background(if (selected) colors.green.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.55f))
-                    .border(2.dp, if (selected) colors.green else Color.White.copy(alpha = 0.65f), CircleShape)
-                    .pointerInput(target, widthPx, heightPx, snapGrid) {
-                        detectDragGestures(
-                            onDragStart = {
-                                selectedTarget = target
-                                pushUndo()
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                val nx = snap((currentPosState.xFraction + dragAmount.x / widthPx).coerceIn(0.05f, 0.95f))
-                                val ny = snap((currentPosState.yFraction + dragAmount.y / heightPx).coerceIn(0.05f, 0.95f))
-                                setPos(target, currentPosState.copy(xFraction = nx, yFraction = ny))
-                            },
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface.copy(alpha = 0.95f))
+                    .border(1.dp, colors.line, RoundedCornerShape(14.dp))
+                    .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    SpectrumSystem.entries.forEach { sys ->
+                        val sel = sys == activeSystem
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (sel) colors.green else colors.surface2)
+                                .clickable { activeSystem = sys }
+                                .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                        ) {
+                            Text(
+                                text = sys.label,
+                                color = if (sel) colors.onAccent else colors.text,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (panelExpanded) colors.greenDim else colors.surface2)
+                            .border(1.dp, if (panelExpanded) colors.green else Color.Transparent, RoundedCornerShape(8.dp))
+                            .clickable { panelExpanded = !panelExpanded }
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.layout_screen_btn), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(
+                                if (panelExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                tint = colors.green,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (toolbarAtBottom) colors.greenDim else colors.surface2)
+                            .border(1.dp, if (toolbarAtBottom) colors.green else Color.Transparent, RoundedCornerShape(8.dp))
+                            .clickable { toolbarAtBottom = !toolbarAtBottom }
+                            .padding(start = 7.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SwapVert,
+                            contentDescription = stringResource(R.string.layout_move_bar),
+                            tint = colors.green,
+                            modifier = Modifier.size(15.dp),
                         )
                     }
-                    .clickable { selectedTarget = target },
-            ) {
-                val icon: ImageVector? = when (target) {
-                    DragTarget.MENU -> Icons.Filled.Menu
-                    DragTarget.REWIND -> Icons.Filled.History
-                    DragTarget.FAST_FORWARD -> Icons.Filled.FastForward
-                    DragTarget.QUICK_SAVE -> Icons.Filled.Save
-                    DragTarget.QUICK_LOAD -> Icons.Filled.Upload
-                    DragTarget.KBD_TOGGLE -> Icons.Filled.Keyboard
-                    DragTarget.TAPE_QUICK -> Icons.Filled.Album
-                    else -> null
+                    val canUndo = undoStack.isNotEmpty()
+                    Box(
+                        modifier = Modifier
+                            .alpha(if (canUndo) 1f else 0.42f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface2)
+                            .clickable(enabled = canUndo) {
+                                val last = undoStack.removeAt(undoStack.lastIndex)
+                                activeSystem = last.first
+                                draftProfiles = draftProfiles + (last.first to last.second)
+                            }
+                            .padding(start = 7.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.layout_undo), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (snapToGrid) colors.green else colors.surface2)
+                            .clickable { snapToGrid = !snapToGrid }
+                            .padding(start = 7.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.GridOn, contentDescription = null, tint = if (snapToGrid) colors.onAccent else colors.text2, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.layout_snap_grid), color = if (snapToGrid) colors.onAccent else colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (liveTestMode) colors.green else colors.surface2)
+                            .clickable {
+                                liveTestMode = !liveTestMode
+                                livePressedLabel = null
+                            }
+                            .padding(start = 7.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.TouchApp, contentDescription = null, tint = if (liveTestMode) colors.onAccent else colors.text2, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.layout_live_test), color = if (liveTestMode) colors.onAccent else colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface2)
+                            .clickable {
+                                val def = SpectrumPrefs.defaultOverlayFor(activeSystem)
+                                if (isLandscape) {
+                                    setDraftProfile(
+                                        profile.copy(
+                                            layoutPreset = OverlayLayoutPreset.CLASSIC_ARCADE.key,
+                                            landscapeControls = def.landscapeControls,
+                                            landscapeScreen = def.landscapeScreen,
+                                        ),
+                                        recordUndo = true,
+                                    )
+                                } else {
+                                    setDraftProfile(
+                                        profile.copy(
+                                            layoutPreset = OverlayLayoutPreset.CLASSIC_ARCADE.key,
+                                            portraitControls = def.portraitControls,
+                                            portraitScreen = def.portraitScreen,
+                                        ),
+                                        recordUndo = true,
+                                    )
+                                }
+                            }
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Text(stringResource(R.string.layout_reset_orientation), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface2)
+                            .clickable { showResetAllConfirm = true }
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.RestartAlt, contentDescription = null, tint = colors.red, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.layout_reset_all), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.green)
+                            .clickable { saveAllAndExit() }
+                            .padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Text(stringResource(R.string.layout_done), color = colors.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                if (icon != null) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                } else {
+            }
+
+            if (!toolbarAtBottom && liveTestMode) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surface.copy(alpha = 0.92f))
+                        .border(1.dp, colors.green.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                        .padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                ) {
+                    val text = if (livePressedLabel != null) {
+                        stringResource(R.string.layout_live_test_pressed_fmt, livePressedLabel!!)
+                    } else {
+                        stringResource(R.string.layout_live_test_hint)
+                    }
+                    Text(text, color = colors.green, fontFamily = WatermelonMono, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .stormBottomSystemBarPadding()
+                .stormHorizontalSafePadding()
+                .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = StormBackButtonBottomPadding),
+        ) {
+            UnifiedBackButton(onClick = ::requestExit)
+        }
+
+        if (panelExpanded) {
+            StormDsDialogScaffold(
+                onDismiss = { panelExpanded = false },
+                title = stringResource(
+                    R.string.layout_geometry_fmt,
+                    activeSystem.label,
+                    stringResource(if (isLandscape) R.string.layout_landscape else R.string.layout_portrait),
+                ),
+                maxWidth = 520.dp,
+                maxHeightFraction = 0.85f,
+                showBottomBackButton = true,
+            ) {
+                StormDialogImmersiveEffect()
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LiveMiniScreenPreviewCard(
+                        containerW = w,
+                        containerH = h,
+                        system = activeSystem,
+                        skinId = skinId,
+                        screenCfg = currentScreenCfg,
+                    )
+
+                    EditorSwitchCard(
+                        label = stringResource(R.string.opt_show_console_skin),
+                        checked = coreCfg.showConsoleSkin,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = c) } },
+                    )
+                    EditorSwitchCard(
+                        label = stringResource(R.string.screen_hide_skin_fs),
+                        checked = currentScreenCfg.hideSkinInFullscreen,
+                        onCheckedChange = { c -> updateScreenCfg { it.copy(hideSkinInFullscreen = c) } },
+                    )
+
+                    val selPos = getTargetPos(selectedTarget)
+                    ScreenSliderRow(
+                        label = stringResource(R.string.layout_control_scale_fmt, selectedTarget.displayTag),
+                        valueText = "${String.format("%.2f", selPos.scale.coerceIn(0.70f, 1.40f))}x",
+                        value = selPos.scale.coerceIn(0.70f, 1.40f),
+                        range = 0.70f..1.40f,
+                    ) { nextScale ->
+                        setTargetPos(selectedTarget, selPos.copy(scale = nextScale), recordUndo = false)
+                    }
+
+                    // Screen Presets (2x2 grid)
+                    val presets = listOf(
+                        2 to R.string.screen_preset_fullscreen,
+                        1 to R.string.screen_preset_max,
+                        0 to R.string.screen_preset_skin,
+                        3 to R.string.screen_preset_integer,
+                    )
+                    presets.chunked(2).forEach { rowPresets ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            rowPresets.forEach { (pid, labelRes) ->
+                                val sel = !currentScreenCfg.useCustom && currentScreenCfg.screenPreset == pid
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (sel) colors.green else colors.surface2)
+                                        .border(1.dp, if (sel) colors.green else colors.line, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            updateScreenCfg {
+                                                it.copy(
+                                                    useCustom = false,
+                                                    screenPreset = pid,
+                                                    aspectMode = if (pid == 2) 2 else if (pid == 3) 1 else 0,
+                                                    widthFraction = if (pid == 2 || pid == 1) 1.0f else it.widthFraction,
+                                                    heightFraction = if (pid == 2 || pid == 1) 1.0f else it.heightFraction,
+                                                    centerX = 0.50f,
+                                                    centerY = if (pid == 2 || pid == 1 || isLandscape) 0.50f else 0.32f,
+                                                )
+                                            }
+                                        }
+                                        .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                    ) {
+                                        if (pid == 2) {
+                                            Icon(
+                                                Icons.Filled.Fullscreen,
+                                                contentDescription = null,
+                                                tint = if (sel) colors.onAccent else colors.green,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            color = if (sel) colors.onAccent else colors.text,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Aspect Mode (2x2 grid)
+                    listOf(
+                        0 to R.string.vid_aspect_orig,
+                        1 to R.string.vid_aspect_int,
+                        2 to R.string.vid_aspect_full,
+                        3 to R.string.layout_aspect_free,
+                    ).chunked(2).forEach { rowModes ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            rowModes.forEach { (m, labelRes) ->
+                                val sel = currentScreenCfg.aspectMode == m
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (sel) colors.green else colors.surface2)
+                                        .border(1.dp, if (sel) colors.green else colors.line, RoundedCornerShape(10.dp))
+                                        .clickable { updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, aspectMode = m) } }
+                                        .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        color = if (sel) colors.onAccent else colors.text,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Position Snaps (2x2 grid)
+                    listOf(
+                        Triple(R.string.screen_snap_top, false) { updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, centerY = 0.24f) } },
+                        Triple(R.string.screen_snap_middle, false) { updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, centerY = 0.50f) } },
+                        Triple(R.string.screen_snap_bottom, false) { updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, centerY = 0.74f) } },
+                        Triple(R.string.layout_center_x, true) { updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, centerX = 0.50f) } },
+                    ).chunked(2).forEach { rowSnaps ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            rowSnaps.forEach { (lblRes, withIcon, onTap) ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.surface2)
+                                        .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                                        .clickable(onClick = onTap)
+                                        .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                    ) {
+                                        if (withIcon) {
+                                            Icon(
+                                                Icons.Filled.CenterFocusStrong,
+                                                contentDescription = null,
+                                                tint = colors.green,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        Text(
+                                            text = stringResource(lblRes),
+                                            color = colors.text,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Full-width Rotation Card Button
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                            .clickable { updateScreenCfg { it.copy(rotationDeg = (it.rotationDeg + 90) % 360) } }
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.RotateRight,
+                                    contentDescription = null,
+                                    tint = colors.green,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "0° / 90° / 180° / 270°",
+                                    color = colors.text,
+                                    fontFamily = WatermelonMono,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                text = "${currentScreenCfg.rotationDeg}°",
+                                color = colors.green,
+                                fontFamily = WatermelonMono,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    ScreenSliderRow(
+                        label = stringResource(R.string.layout_width),
+                        valueText = "${(currentScreenCfg.widthFraction * 100).roundToInt()}%",
+                        value = currentScreenCfg.widthFraction,
+                        range = 0.20f..1.0f,
+                    ) { v ->
+                        updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, widthFraction = v) }
+                    }
+                    ScreenSliderRow(
+                        label = stringResource(R.string.layout_height),
+                        valueText = "${(currentScreenCfg.heightFraction * 100).roundToInt()}%",
+                        value = currentScreenCfg.heightFraction,
+                        range = 0.20f..1.0f,
+                    ) { v ->
+                        updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, heightFraction = v) }
+                    }
+                    ScreenSliderRow(
+                        label = stringResource(R.string.layout_pos_x),
+                        valueText = "${(currentScreenCfg.centerX * 100).roundToInt()}%",
+                        value = currentScreenCfg.centerX,
+                        range = 0.05f..0.95f,
+                    ) { v ->
+                        updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, centerX = v) }
+                    }
+                    ScreenSliderRow(
+                        label = stringResource(R.string.layout_pos_y),
+                        valueText = "${(currentScreenCfg.centerY * 100).roundToInt()}%",
+                        value = currentScreenCfg.centerY,
+                        range = 0.05f..0.95f,
+                    ) { v ->
+                        updateScreenCfg { it.copy(useCustom = true, screenPreset = 4, centerY = v) }
+                    }
+
+                    // Control Behavior Toggles
+                    EditorSwitchCard(
+                        label = stringResource(R.string.overlay_analog_stick),
+                        checked = profile.useAnalogStick,
+                        onCheckedChange = { c -> setDraftProfile(profile.copy(useAnalogStick = c)) },
+                    )
+                    EditorSwitchCard(
+                        label = stringResource(R.string.overlay_separate_fire),
+                        checked = profile.separateFireButtons,
+                        onCheckedChange = { c -> setDraftProfile(profile.copy(separateFireButtons = c)) },
+                    )
+                    if (!profile.separateFireButtons) {
+                        ScreenSliderRow(
+                            label = stringResource(R.string.overlay_fire_spacing),
+                            valueText = "${profile.fireSpacingPercent}%",
+                            value = profile.fireSpacingPercent.toFloat(),
+                            range = 100f..180f,
+                        ) { v ->
+                            setDraftProfile(profile.copy(fireSpacingPercent = v.roundToInt().coerceIn(100, 180)))
+                        }
+                    }
+
+                    // Button Visibility Chips (chunked(3))
                     Text(
-                        text = when (target) {
-                            DragTarget.DPAD -> if (profile.useAnalogStick) "STICK" else "D-PAD"
-                            DragTarget.FIRE_CLUSTER -> "F1/F2"
-                            DragTarget.FIRE1 -> "F1"
-                            DragTarget.FIRE2 -> "F2"
-                            DragTarget.ENTER -> "ENT"
-                            DragTarget.SPACE -> "SPC"
-                            else -> ""
-                        },
-                        color = Color.White,
+                        text = stringResource(R.string.overlay_section_visibility),
+                        color = colors.text2,
                         fontFamily = WatermelonMono,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                }
-            }
-        }
-
-        // Top toolbar
-        Surface(
-            color = colors.surface.copy(alpha = 0.93f),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .stormTopSystemBarPadding()
-                .stormHorizontalSafePadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-                .fillMaxWidth()
-                .border(1.dp, colors.line, RoundedCornerShape(14.dp)),
-        ) {
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.layout_editor_title, activeSystem.label),
-                        color = colors.text,
-                        fontFamily = SpaceGrotesk,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                    val visibilityItems = listOf(
+                        Triple(stringResource(R.string.overlay_quick_strip), profile.showQuickStrip) {
+                            setDraftProfile(profile.copy(showQuickStrip = !profile.showQuickStrip))
+                        },
+                        Triple(stringResource(R.string.qbtn_menu), profile.showMenuBtn) {
+                            setDraftProfile(profile.copy(showMenuBtn = !profile.showMenuBtn))
+                        },
+                        Triple(stringResource(R.string.act_rewind), profile.showRewindBtn) {
+                            setDraftProfile(profile.copy(showRewindBtn = !profile.showRewindBtn))
+                        },
+                        Triple(stringResource(R.string.act_fast_forward), profile.showFastForwardBtn) {
+                            setDraftProfile(profile.copy(showFastForwardBtn = !profile.showFastForwardBtn))
+                        },
+                        Triple(stringResource(R.string.act_quick_save), profile.showQuickSaveBtn) {
+                            setDraftProfile(profile.copy(showQuickSaveBtn = !profile.showQuickSaveBtn))
+                        },
+                        Triple(stringResource(R.string.act_quick_load), profile.showQuickLoadBtn) {
+                            setDraftProfile(profile.copy(showQuickLoadBtn = !profile.showQuickLoadBtn))
+                        },
+                        Triple(stringResource(R.string.pause_screenshot), profile.showScreenshotBtn) {
+                            setDraftProfile(profile.copy(showScreenshotBtn = !profile.showScreenshotBtn))
+                        },
+                        Triple("KBD", profile.showKeyboardBtn) {
+                            setDraftProfile(profile.copy(showKeyboardBtn = !profile.showKeyboardBtn))
+                        },
+                        Triple("TAPE", profile.showTapeBtn) {
+                            setDraftProfile(profile.copy(showTapeBtn = !profile.showTapeBtn))
+                        },
+                        Triple("JMP", profile.showJumpBtn) {
+                            setDraftProfile(profile.copy(showJumpBtn = !profile.showJumpBtn))
+                        },
+                        Triple("TRB", profile.showTurboBtn) {
+                            setDraftProfile(profile.copy(showTurboBtn = !profile.showTurboBtn))
+                        },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ToolbarIconBtn(
-                            icon = Icons.AutoMirrored.Filled.Undo,
-                            active = undoStack.isNotEmpty(),
-                            onClick = {
-                                val prev = undoStack.removeLastOrNull() ?: return@ToolbarIconBtn
-                                SpectrumPrefs.updateOverlayProfile(activeSystem) { cur ->
-                                    if (isLandscape) cur.copy(landscapeControls = prev.first, landscapeScreen = prev.second)
-                                    else cur.copy(portraitControls = prev.first, portraitScreen = prev.second)
-                                }
-                            },
-                        )
-                        ToolbarIconBtn(
-                            icon = Icons.Filled.GridOn,
-                            active = snapGrid,
-                            onClick = { snapGrid = !snapGrid },
-                        )
-                        ToolbarIconBtn(
-                            icon = Icons.Filled.CenterFocusStrong,
-                            active = false,
-                            onClick = {
-                                pushUndo()
-                                SpectrumPrefs.updateOverlayProfile(activeSystem) { cur ->
-                                    if (isLandscape) {
-                                        cur.copy(
-                                            layoutPreset = OverlayLayoutPreset.CLASSIC_ARCADE.key,
-                                            landscapeControls = OrientationControlsLayout.defaultLandscape(),
-                                        )
-                                    } else {
-                                        cur.copy(
-                                            layoutPreset = OverlayLayoutPreset.CLASSIC_ARCADE.key,
-                                            portraitControls = OrientationControlsLayout.defaultPortrait(),
-                                        )
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
-
-                // System tabs
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                ) {
-                    SpectrumSystem.entries.forEach { sys ->
-                        val active = activeSystem == sys
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) colors.green else colors.surface2)
-                                .clickable { activeSystem = sys }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                    visibilityItems.chunked(3).forEach { rowChips ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(sys.label, color = if (active) colors.onAccent else colors.text2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-
-                if (!toolsCollapsed) {
-                    val curSelPos = getPos(selectedTarget)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "${selectedTarget.name} ${(curSelPos.scale * 100).roundToInt()}%",
-                            color = colors.text,
-                            fontFamily = WatermelonMono,
-                            fontSize = 10.sp,
-                            modifier = Modifier.width(120.dp),
-                        )
-                        Slider(
-                            value = curSelPos.scale,
-                            onValueChange = { s -> setPos(selectedTarget, curSelPos.copy(scale = s)) },
-                            valueRange = 0.65f..1.55f,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(thumbColor = colors.green, activeTrackColor = colors.green),
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                        listOf(
-                            0 to R.string.screen_preset_skin,
-                            1 to R.string.screen_preset_max,
-                            2 to R.string.screen_preset_fullscreen,
-                            3 to R.string.screen_preset_integer,
-                        ).forEach { (presetId, labelRes) ->
-                            val selected = !screenCfg.useCustom && screenCfg.screenPreset == presetId
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) colors.greenDim else colors.surface2)
-                                    .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        pushUndo()
-                                        updateScreen { it.copy(useCustom = false, screenPreset = presetId) }
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                            ) {
-                                Text(stringResource(labelRes), color = if (selected) colors.green else colors.text2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            rowChips.forEach { (chipLabel, active, onToggle) ->
+                                QuickToggleChip(
+                                    label = chipLabel,
+                                    active = active,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onToggle,
+                                )
+                            }
+                            repeat(3 - rowChips.size) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
                 }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.surface2)
-                        .clickable { toolsCollapsed = !toolsCollapsed }
-                        .padding(vertical = 3.dp),
-                ) {
-                    Text(
-                        text = if (toolsCollapsed) stringResource(R.string.show_controls) else stringResource(R.string.hide_controls),
-                        color = colors.text2,
-                        fontSize = 10.sp,
-                    )
-                }
             }
         }
 
-        StormBottomBackBar(
-            onBack = ::requestExit,
-            backgroundColor = Color.Transparent,
-            showDivider = false,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
-
-        if (showExitConfirm) {
+        if (showResetAllConfirm) {
             StormDsDialogScaffold(
-                onDismiss = { showExitConfirm = false },
-                title = stringResource(R.string.layout_editor_title, activeSystem.label),
-                icon = Icons.Filled.Save,
-                maxWidth = 460.dp,
+                onDismiss = { showResetAllConfirm = false },
+                title = stringResource(R.string.layout_reset_all_title),
+                icon = Icons.Filled.RestartAlt,
+                iconTint = colors.red,
+                maxWidth = 380.dp,
                 maxHeightFraction = 0.70f,
+                showBottomBackButton = true,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.overlay_open_layout_editor_desc, activeSystem.label),
+                        text = stringResource(R.string.layout_reset_all_msg, activeSystem.label),
                         color = colors.text2,
                         fontSize = 13.sp,
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Box(
-                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(colors.surface2)
-                                .border(1.dp, colors.line, RoundedCornerShape(10.dp))
-                                .clickable {
-                                    val initial = undoStack.firstOrNull()
-                                    if (initial != null) {
-                                        SpectrumPrefs.updateOverlayProfile(activeSystem) { cur ->
-                                            if (isLandscape) cur.copy(landscapeControls = initial.first, landscapeScreen = initial.second)
-                                            else cur.copy(portraitControls = initial.first, portraitScreen = initial.second)
-                                        }
-                                    }
-                                    showExitConfirm = false
-                                    onExit()
-                                }
-                                .padding(vertical = 11.dp),
+                                .border(1.dp, colors.line, RoundedCornerShape(11.dp))
+                                .clickable { showResetAllConfirm = false }
+                                .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = stringResource(R.string.cancel),
-                                color = colors.text2,
+                                color = colors.text,
                                 fontFamily = SpaceGrotesk,
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
                         Box(
-                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(colors.red.copy(alpha = 0.18f))
+                                .border(1.dp, colors.red.copy(alpha = 0.7f), RoundedCornerShape(11.dp))
+                                .clickable {
+                                    showResetAllConfirm = false
+                                    setDraftProfile(SpectrumPrefs.defaultOverlayFor(activeSystem), recordUndo = true)
+                                }
+                                .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.reset),
+                                color = colors.red,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showExitConfirm) {
+            StormDsDialogScaffold(
+                onDismiss = { showExitConfirm = false },
+                title = stringResource(R.string.layout_unsaved_title),
+                icon = Icons.Filled.Save,
+                maxWidth = 380.dp,
+                maxHeightFraction = 0.85f,
+                showBottomBackButton = true,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.layout_unsaved_msg),
+                        color = colors.text2,
+                        fontSize = 13.sp,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(colors.green)
                                 .clickable {
                                     showExitConfirm = false
-                                    onExit()
+                                    saveAllAndExit()
                                 }
-                                .padding(vertical = 11.dp),
+                                .padding(start = 8.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = stringResource(R.string.save),
+                                text = stringResource(R.string.layout_save_exit),
                                 color = colors.onAccent,
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(colors.red.copy(alpha = 0.16f))
+                                    .border(1.dp, colors.red.copy(alpha = 0.6f), RoundedCornerShape(11.dp))
+                                    .clickable {
+                                        showExitConfirm = false
+                                        onDone()
+                                    }
+                                    .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.layout_discard_exit),
+                                    color = colors.red,
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(colors.surface2)
+                                    .border(1.dp, colors.line, RoundedCornerShape(11.dp))
+                                    .clickable { showExitConfirm = false }
+                                    .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.cancel),
+                                    color = colors.text,
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -614,21 +1652,410 @@ private fun LayoutEditorScreen(
 }
 
 @Composable
-private fun ToolbarIconBtn(
-    icon: ImageVector,
-    active: Boolean,
-    onClick: () -> Unit,
+private fun LiveMiniScreenPreviewCard(
+    containerW: Float,
+    containerH: Float,
+    system: SpectrumSystem,
+    skinId: SpectrumSkinId,
+    screenCfg: ScreenRectConfig,
 ) {
     val colors = watermelon
-    Box(
-        contentAlignment = Alignment.Center,
+    Column(
         modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (active) colors.greenDim else colors.surface2)
-            .border(1.dp, if (active) colors.green else colors.line, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface2)
+            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (active) colors.green else colors.text2, modifier = Modifier.size(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.layout_preview_label),
+                color = colors.text2,
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 0.dp, end = 8.dp, top = 0.dp, bottom = 0.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${(screenCfg.widthFraction * 100).roundToInt()}%x${(screenCfg.heightFraction * 100).roundToInt()}% | ${screenCfg.rotationDeg}°",
+                color = colors.green,
+                fontFamily = WatermelonMono,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(108.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF05070E))
+                .border(1.dp, colors.line, RoundedCornerShape(8.dp)),
+        ) {
+            val deviceAspect = (containerW / containerH).coerceIn(0.35f, 2.8f)
+            var frameH = (size.height - 12f).coerceAtLeast(24f)
+            var frameW = frameH * deviceAspect
+            val maxFrameW = (size.width - 12f).coerceAtLeast(24f)
+            if (frameW > maxFrameW) {
+                frameW = maxFrameW
+                frameH = frameW / deviceAspect
+            }
+            val frameLeft = (size.width - frameW) / 2f
+            val frameTop = (size.height - frameH) / 2f
+
+            drawRect(
+                color = Color(0xFF0B1120),
+                topLeft = Offset(frameLeft, frameTop),
+                size = Size(frameW, frameH),
+            )
+            val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+            drawLine(
+                color = colors.line.copy(alpha = 0.6f),
+                start = Offset(frameLeft + frameW / 2f, frameTop),
+                end = Offset(frameLeft + frameW / 2f, frameTop + frameH),
+                strokeWidth = 1f,
+                pathEffect = dash,
+            )
+            drawLine(
+                color = colors.line.copy(alpha = 0.6f),
+                start = Offset(frameLeft, frameTop + frameH / 2f),
+                end = Offset(frameLeft + frameW, frameTop + frameH / 2f),
+                strokeWidth = 1f,
+                pathEffect = dash,
+            )
+
+            val miniRect = computeGameViewportRect(
+                containerW = frameW.roundToInt().coerceAtLeast(1),
+                containerH = frameH.roundToInt().coerceAtLeast(1),
+                system = system,
+                skinId = skinId,
+                aspectMode = screenCfg.aspectMode,
+                nativeW = system.defaultWidth,
+                nativeH = system.defaultHeight,
+                customScreen = screenCfg,
+            )
+            val mLeft = frameLeft + miniRect.left
+            val mTop = frameTop + miniRect.top
+            val mW = miniRect.width.coerceAtLeast(6f)
+            val mH = miniRect.height.coerceAtLeast(6f)
+            drawRect(
+                color = colors.green.copy(alpha = 0.28f),
+                topLeft = Offset(mLeft, mTop),
+                size = Size(mW, mH),
+            )
+            drawRect(
+                color = colors.green,
+                topLeft = Offset(mLeft, mTop),
+                size = Size(mW, mH),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f),
+            )
+            val center = Offset(mLeft + mW / 2f, mTop + mH / 2f)
+            val markerSpan = (minOf(mW, mH) * 0.28f).coerceAtLeast(4f)
+            rotate(degrees = screenCfg.rotationDeg.toFloat(), pivot = center) {
+                drawLine(
+                    color = colors.green,
+                    start = Offset(center.x - markerSpan, center.y - markerSpan * 0.55f),
+                    end = Offset(center.x + markerSpan, center.y - markerSpan * 0.55f),
+                    strokeWidth = 2.5f,
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.5f,
+                    center = Offset(center.x, center.y - markerSpan * 0.55f),
+                )
+            }
+            drawRect(
+                color = colors.line,
+                topLeft = Offset(frameLeft, frameTop),
+                size = Size(frameW, frameH),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorSwitchCard(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = watermelon
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface2)
+            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = colors.text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 0.dp, end = 10.dp, top = 0.dp, bottom = 0.dp),
+        )
+        StormDsSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+@Composable
+private fun QuickToggleChip(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = watermelon
+    Box(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) colors.green else colors.surface2)
+            .border(1.dp, if (active) colors.green else colors.line, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (active) colors.onAccent else colors.text,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ScreenSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    val colors = watermelon
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface2)
+            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = colors.text2,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 0.dp, end = 8.dp, top = 0.dp, bottom = 0.dp),
+            )
+            Text(
+                text = valueText,
+                color = colors.green,
+                fontFamily = WatermelonMono,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.green,
+                activeTrackColor = colors.green,
+                inactiveTrackColor = colors.line,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun DraggableNode(
+    label: String,
+    pos: CustomControlPos,
+    containerW: Float,
+    containerH: Float,
+    baseSizeDp: Int,
+    accent: Color,
+    selected: Boolean,
+    snapToGrid: Boolean,
+    liveTestMode: Boolean,
+    isLivePressed: Boolean,
+    onLivePressChange: (Boolean) -> Unit,
+    onSelect: () -> Unit,
+    onDragStart: () -> Unit,
+    onMove: (CustomControlPos) -> Unit,
+) {
+    val density = LocalDensity.current
+    val scaledSizeDp = (baseSizeDp * pos.scale.coerceIn(0.70f, 1.40f)).roundToInt()
+    val sizePx = with(density) { scaledSizeDp.dp.toPx() }
+    val xPx = pos.xFraction * containerW
+    val yPx = pos.yFraction * containerH
+    val latestPos by rememberUpdatedState(pos)
+    val latestW by rememberUpdatedState(containerW)
+    val latestH by rememberUpdatedState(containerH)
+    val latestSnap by rememberUpdatedState(snapToGrid)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnMove by rememberUpdatedState(onMove)
+    val latestOnLivePress by rememberUpdatedState(onLivePressChange)
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((xPx - sizePx / 2f).roundToInt(), (yPx - sizePx / 2f).roundToInt()) }
+            .size(scaledSizeDp.dp)
+            .clip(CircleShape)
+            .background(
+                when {
+                    isLivePressed -> accent.copy(alpha = 0.65f)
+                    selected -> accent.copy(alpha = 0.42f)
+                    else -> accent.copy(alpha = 0.25f)
+                },
+            )
+            .border(
+                width = if (isLivePressed || selected) 3.dp else 2.dp,
+                color = if (isLivePressed || selected) Color.White else accent,
+                shape = CircleShape,
+            )
+            .pointerInput(label, liveTestMode) {
+                if (liveTestMode) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        latestOnSelect()
+                        latestOnLivePress(true)
+                        waitForUpOrCancellation()
+                        latestOnLivePress(false)
+                    }
+                } else {
+                    detectDragGestures(
+                        onDragStart = { latestOnDragStart() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val cw = latestW
+                        val ch = latestH
+                        val cur = latestPos
+                        val nx = snapFraction((cur.xFraction * cw + dragAmount.x) / cw, latestSnap, 0.03f, 0.97f)
+                        val ny = snapFraction((cur.yFraction * ch + dragAmount.y) / ch, latestSnap, 0.05f, 0.95f)
+                        latestOnMove(cur.copy(xFraction = nx, yFraction = ny))
+                    }
+                }
+            }
+            .clickable(enabled = !liveTestMode) { latestOnSelect() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontFamily = SpaceGrotesk,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.5.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun DraggableIconNode(
+    icon: ImageVector,
+    label: String,
+    pos: CustomControlPos,
+    containerW: Float,
+    containerH: Float,
+    accent: Color,
+    selected: Boolean,
+    snapToGrid: Boolean,
+    liveTestMode: Boolean,
+    isLivePressed: Boolean,
+    onLivePressChange: (Boolean) -> Unit,
+    onSelect: () -> Unit,
+    onDragStart: () -> Unit,
+    onMove: (CustomControlPos) -> Unit,
+) {
+    val density = LocalDensity.current
+    val sizeDp = (44 * pos.scale.coerceIn(0.70f, 1.40f)).roundToInt()
+    val sizePx = with(density) { sizeDp.dp.toPx() }
+    val xPx = pos.xFraction * containerW
+    val yPx = pos.yFraction * containerH
+    val latestPos by rememberUpdatedState(pos)
+    val latestW by rememberUpdatedState(containerW)
+    val latestH by rememberUpdatedState(containerH)
+    val latestSnap by rememberUpdatedState(snapToGrid)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnMove by rememberUpdatedState(onMove)
+    val latestOnLivePress by rememberUpdatedState(onLivePressChange)
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((xPx - sizePx / 2f).roundToInt(), (yPx - sizePx / 2f).roundToInt()) }
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(
+                when {
+                    isLivePressed -> accent.copy(alpha = 0.45f)
+                    selected -> accent.copy(alpha = 0.30f)
+                    else -> Color(0xCC0D1220)
+                },
+            )
+            .border(
+                width = if (isLivePressed || selected) 2.5.dp else 1.8.dp,
+                color = if (isLivePressed || selected) Color.White else accent,
+                shape = CircleShape,
+            )
+            .pointerInput(label, liveTestMode) {
+                if (liveTestMode) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        latestOnSelect()
+                        latestOnLivePress(true)
+                        waitForUpOrCancellation()
+                        latestOnLivePress(false)
+                    }
+                } else {
+                    detectDragGestures(
+                        onDragStart = { latestOnDragStart() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val cw = latestW
+                        val ch = latestH
+                        val cur = latestPos
+                        val nx = snapFraction((cur.xFraction * cw + dragAmount.x) / cw, latestSnap, 0.03f, 0.97f)
+                        val ny = snapFraction((cur.yFraction * ch + dragAmount.y) / ch, latestSnap, 0.05f, 0.95f)
+                        latestOnMove(cur.copy(xFraction = nx, yFraction = ny))
+                    }
+                }
+            }
+            .clickable(enabled = !liveTestMode) { latestOnSelect() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
     }
 }

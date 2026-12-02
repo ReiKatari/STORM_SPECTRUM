@@ -425,7 +425,7 @@ private fun SettingsScreen(
     val sessionBackgrounded by StormUpdateSession.isBackgrounded.collectAsState()
     val cleanAppVer = remember {
         val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
-        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw.isBlank()) "1.3.0" else raw
+        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw == "1.3.0" || raw.isBlank()) "1.4.0" else raw
     }
 
     val runManualUpdateCheck: () -> Unit = {
@@ -654,6 +654,7 @@ private fun SettingsScreen(
         SettingsSearchEntry(stringResource(R.string.vid_builtin_filter), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Tune),
         SettingsSearchEntry(stringResource(R.string.vid_shaders), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Tune),
         SettingsSearchEntry(stringResource(R.string.vid_depth3d_mode_title), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.GridView),
+        SettingsSearchEntry(stringResource(R.string.opt_show_console_skin), stringResource(R.string.set_video_title), SettingsPage.VIDEO, Icons.Filled.Devices),
         SettingsSearchEntry(stringResource(R.string.aud_enable), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
         SettingsSearchEntry(stringResource(R.string.aud_master), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
         SettingsSearchEntry(stringResource(R.string.aud_latency_title), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
@@ -1224,9 +1225,19 @@ private fun SettingsScreen(
                         summary = if (ov.portraitScreen.useCustom || ov.landscapeScreen.useCustom) stringResource(R.string.preset_custom) else stringResource(R.string.auto),
                         onClick = { onOpenLayoutEditor(selectedControlSystem) },
                     )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.opt_show_console_skin),
+                        summary = stringResource(R.string.opt_show_console_skin_desc),
+                        checked = cfg.showConsoleSkin,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = c) } },
+                    )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.ctrl_skin_fmt, selectedControlSystem.label),
-                        summary = "${SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(selectedControlSystem), selectedControlSystem).localizedLabel()} (${SpectrumPrefs.getSkinDimming(selectedControlSystem)}%)",
+                        summary = if (!cfg.showConsoleSkin) {
+                            stringResource(R.string.skin_disabled_status)
+                        } else {
+                            "${SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(selectedControlSystem), selectedControlSystem).localizedLabel()} (${SpectrumPrefs.getSkinDimming(selectedControlSystem)}%)"
+                        },
                         onClick = { skinDialogSystem = selectedControlSystem },
                     )
                     StormDsPreferenceCard(
@@ -1971,6 +1982,12 @@ private fun SettingsVideoPageContent(
         summary = "${cfg.depth3dStrength}%",
         enabled = cfg.depth3dMode != 0,
         onClick = { dlg.showDepth3dStrengthChoice = true },
+    )
+    StormDsSwitchPreferenceCard(
+        title = stringResource(R.string.opt_show_console_skin),
+        summary = stringResource(R.string.opt_show_console_skin_desc),
+        checked = cfg.showConsoleSkin,
+        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = c) } },
     )
 
     // Vulkan Driver Manager category

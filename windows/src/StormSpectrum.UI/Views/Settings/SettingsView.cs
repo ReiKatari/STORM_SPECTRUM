@@ -62,6 +62,9 @@ public class SettingsView : UserControl
     private TextBlock? _raProfileBanner;
     private DispatcherTimer? _liveTelemetryTimer;
     private Border? _hardcoreConfirmCard;
+    private ToggleSwitch? _enable3dShellTab0Toggle;
+    private ToggleSwitch? _enable3dShellTab3Toggle;
+    private bool _suppressEnable3dShellToggle;
     private StormSpectrumSystem? _selectedSkinSystem;
 
     private sealed record SettingRowEntry(int TabIndex, string Keywords, Control RowControl);
@@ -376,6 +379,8 @@ public class SettingsView : UserControl
         _raStatusLabel = null;
         _raProfileBanner = null;
         _hardcoreConfirmCard = null;
+        _enable3dShellTab0Toggle = null;
+        _enable3dShellTab3Toggle = null;
 
         if (!string.IsNullOrWhiteSpace(_searchQuery))
         {
@@ -701,6 +706,32 @@ public class SettingsView : UserControl
                 s.Show3DBootSplash = val;
                 ui.SaveAndApplySettings();
             }));
+
+        _enable3dShellTab0Toggle = CreateToggle(s.Enable3DConsoleShell, val =>
+        {
+            if (_suppressEnable3dShellToggle) return;
+            s.Enable3DConsoleShell = val;
+            SyncEnable3DShellToggles(val);
+            ui.SaveSettings();
+            ui.NotifySkinOrOverlayChanged();
+        });
+        AddSettingRow(0, "3d console shell skin bezel borderless", SpectrumLoc.T("SetEnable3DShell"), SpectrumLoc.T("SetEnable3DShellSub"), _enable3dShellTab0Toggle);
+    }
+
+    private void SyncEnable3DShellToggles(bool value)
+    {
+        _suppressEnable3dShellToggle = true;
+        try
+        {
+            if (_enable3dShellTab0Toggle != null && _enable3dShellTab0Toggle.IsChecked != value)
+                _enable3dShellTab0Toggle.IsChecked = value;
+            if (_enable3dShellTab3Toggle != null && _enable3dShellTab3Toggle.IsChecked != value)
+                _enable3dShellTab3Toggle.IsChecked = value;
+        }
+        finally
+        {
+            _suppressEnable3dShellToggle = false;
+        }
     }
 
     private static Control BuildSpectrumPalettePreview(StormPaletteMode mode)
@@ -1044,6 +1075,16 @@ public class SettingsView : UserControl
         if (!searchMode)
             AddSectionHeading(3, SpectrumLoc.T("SetSectionSkinsTitle"), SpectrumLoc.T("SetSectionSkinsSub"));
 
+        _enable3dShellTab3Toggle = CreateToggle(s.Enable3DConsoleShell, val =>
+        {
+            if (_suppressEnable3dShellToggle) return;
+            s.Enable3DConsoleShell = val;
+            SyncEnable3DShellToggles(val);
+            ui.SaveSettings();
+            ui.NotifySkinOrOverlayChanged();
+        });
+        AddSettingRow(3, "3d console shell skin bezel borderless", SpectrumLoc.T("SetEnable3DShell"), SpectrumLoc.T("SetEnable3DShellSub"), _enable3dShellTab3Toggle);
+
         var openGalleryBtn = new AuroraVolumetricButton
         {
             IsHero = true,
@@ -1133,7 +1174,9 @@ public class SettingsView : UserControl
                 ? SpectrumConsoleSkin.None
                 : palettes[idx - 1].Skin;
             s.SetSkinForSystem(targetSys, nextSkin);
-            ui.SaveAndApplySettings();
+            s.Enable3DConsoleShell = nextSkin != SpectrumConsoleSkin.None;
+            SyncEnable3DShellToggles(s.Enable3DConsoleShell);
+            ui.SaveSettings();
             ui.NotifySkinOrOverlayChanged();
         };
 
@@ -1839,7 +1882,7 @@ public class SettingsView : UserControl
         });
         aboutStack.Children.Add(aboutWrap);
 
-        AddSettingRow(6, "about version 1.3.0 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+        AddSettingRow(6, "about version 1.4.0 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
     }
 
     private static string FormatGpuApiInfoText(StormGraphicsBackend backend)

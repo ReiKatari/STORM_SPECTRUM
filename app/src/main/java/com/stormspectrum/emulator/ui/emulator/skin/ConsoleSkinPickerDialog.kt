@@ -57,6 +57,7 @@ import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
+import com.stormspectrum.emulator.ui.common.StormDsSwitch
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
@@ -70,6 +71,7 @@ fun ConsoleSkinPickerDialog(
     val context = LocalContext.current
     var activeTab by remember { mutableStateOf(initialSystem) }
 
+    val coreCfg by SpectrumPrefs.coreConfigState
     val selectedKey = SpectrumPrefs.skinStates[activeTab] ?: SpectrumPrefs.defaultSkinFor(activeTab)
     val dimming = SpectrumPrefs.skinDimmingStates[activeTab] ?: 100
     val skins = remember(activeTab) { SpectrumSkinId.forSystem(activeTab) }
@@ -82,8 +84,60 @@ fun ConsoleSkinPickerDialog(
         maxWidth = 760.dp,
         maxHeightFraction = 0.85f,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+        ) {
             Spacer(Modifier.height(10.dp))
+
+            // Master 3D Console Shell toggle
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 10.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (coreCfg.showConsoleSkin) colors.green.copy(alpha = 0.12f) else colors.surface2)
+                    .border(
+                        width = 1.dp,
+                        color = if (coreCfg.showConsoleSkin) colors.green.copy(alpha = 0.6f) else colors.line,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable {
+                        val next = !coreCfg.showConsoleSkin
+                        SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = next) }
+                    }
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 0.dp, end = 10.dp, top = 0.dp, bottom = 0.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.opt_show_console_skin),
+                        color = colors.text,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.opt_show_console_skin_desc),
+                        color = colors.text2,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+                StormDsSwitch(
+                    checked = coreCfg.showConsoleSkin,
+                    onCheckedChange = { enabled ->
+                        SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = enabled) }
+                    },
+                )
+            }
 
             // All 10 Spectrum System Tabs
                 Row(
@@ -159,6 +213,7 @@ fun ConsoleSkinPickerDialog(
                                 )
                                 .clickable {
                                     SpectrumPrefs.setSkinKey(activeTab, skin.key)
+                                    SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = skin != SpectrumSkinId.NONE) }
                                 }
                                 .padding(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,

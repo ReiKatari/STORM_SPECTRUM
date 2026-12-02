@@ -613,7 +613,15 @@ public sealed class SgwStoreView : Grid
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         if (icon.HasValue)
             row.Children.Add(new AuroraVectorIcon { Kind = icon.Value, Size = 13, VerticalAlignment = VerticalAlignment.Center });
-        var tb = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var tb = new TextBlock
+        {
+            Text = text,
+            FontSize = 11.5,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.None,
+            TextWrapping = TextWrapping.NoWrap
+        };
         row.Children.Add(tb);
         chip.Child = row;
         chip.PointerPressed += (_, _) =>
@@ -645,16 +653,25 @@ public sealed class SgwStoreView : Grid
             label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
         }
 
+        var tabGames = _activeTab switch
+        {
+            SgwPrimaryTab.Translations => allGames.Where(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation).ToList(),
+            SgwPrimaryTab.Updates => StormSpectrumUiState.Instance.AvailableRomUpdates.Values.Select(u => u.RemoteGame).Distinct().ToList(),
+            _ => allGames.ToList()
+        };
+
         foreach (var (sys, accent, chip, label) in _platformChips)
         {
+            chip.IsVisible = true;
             if (sys == null)
             {
-                chip.IsVisible = true;
-                label.Text = SpectrumLoc.T("CatalogFilterAll");
+                label.Text = $"{SpectrumLoc.T("CatalogFilterAll")} ({tabGames.Count})";
             }
             else
             {
-                chip.IsVisible = sys.Value == StormSpectrumSystem.ZxSpectrum || allGames.Any(g => g.System == sys.Value);
+                string fullName = SpectrumSystems.GetDisplayName(sys.Value);
+                int sysCount = tabGames.Count(g => g.System == sys.Value);
+                label.Text = $"{fullName} ({sysCount})";
             }
             bool sel = sys == _activeSystem;
             chip.Background = sel ? new SolidColorBrush(Color.FromArgb(80, accent.R, accent.G, accent.B)) : StormThemeBrushes.RowSurface;
@@ -864,7 +881,10 @@ public sealed class SgwStoreView : Grid
             .ToList();
 
         var badges = new WrapPanel { Orientation = Orientation.Horizontal };
-        badges.Children.Add(BentoRomCard.CreateTagBadge(SpectrumSystems.GetShortName(game.System), platColor, true));
+        string fullPlatName = !string.IsNullOrWhiteSpace(game.PlatformName)
+            ? game.PlatformName
+            : SpectrumSystems.GetDisplayName(game.System);
+        badges.Children.Add(BentoRomCard.CreateTagBadge(fullPlatName, platColor, true));
         foreach (string regCode in splitRegions.Take(2))
             badges.Children.Add(BentoRomCard.CreateTagBadge(regCode, Color.Parse("#38BDF8"), false));
         if (game.IsStormTeam)

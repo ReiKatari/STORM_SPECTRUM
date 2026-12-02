@@ -219,6 +219,19 @@ enum class RomViewMode {
     LIST,
 }
 
+enum class SpectrumJoystickMode(val id: Int) {
+    KEMPSTON(0),
+    SINCLAIR_1(1),
+    SINCLAIR_2(2),
+    CURSOR(3),
+    QAOP_SPACE(4);
+
+    companion object {
+        fun fromId(id: Int): SpectrumJoystickMode =
+            entries.firstOrNull { it.id == id } ?: KEMPSTON
+    }
+}
+
 enum class OverlayLayoutPreset(val key: String) {
     CLASSIC_ARCADE("classic_arcade"),
     WIDE_GRIP("wide_grip"),
@@ -254,42 +267,54 @@ data class OrientationControlsLayout(
     val fastForwardBtnPos: CustomControlPos,
     val quickSaveBtnPos: CustomControlPos,
     val quickLoadBtnPos: CustomControlPos,
+    val btnJumpPos: CustomControlPos = CustomControlPos(0.895f, 0.50f, 1.0f),
+    val btnTurboPos: CustomControlPos = CustomControlPos(0.715f, 0.62f, 1.0f),
+    val screenshotBtnPos: CustomControlPos = CustomControlPos(0.945f, 0.20f, 1.0f),
 ) {
     companion object {
         fun defaultPortrait(): OrientationControlsLayout {
-            val qy = 0.052f
+            val qy = 0.055f
             return OrientationControlsLayout(
                 dpadPos = CustomControlPos(0.185f, 0.745f, 1.0f),
                 fireClusterPos = CustomControlPos(0.815f, 0.745f, 1.0f),
-                btnFire1Pos = CustomControlPos(0.905f, 0.688f, 1.0f),
-                btnFire2Pos = CustomControlPos(0.715f, 0.802f, 1.0f),
-                enterPos = CustomControlPos(0.665f, 0.918f, 1.0f),
-                spacePos = CustomControlPos(0.335f, 0.918f, 1.0f),
-                keyboardTogglePos = CustomControlPos(0.185f, 0.595f, 1.0f),
-                tapeQuickPos = CustomControlPos(0.815f, 0.595f, 1.0f),
+                btnFire1Pos = CustomControlPos(0.910f, 0.688f, 1.0f),
+                btnFire2Pos = CustomControlPos(0.705f, 0.802f, 1.0f),
+                enterPos = CustomControlPos(0.665f, 0.922f, 1.0f),
+                spacePos = CustomControlPos(0.335f, 0.922f, 1.0f),
+                keyboardTogglePos = CustomControlPos(0.185f, 0.575f, 1.0f),
+                tapeQuickPos = CustomControlPos(0.815f, 0.575f, 1.0f),
                 rewindBtnPos = CustomControlPos(0.120f, qy, 1.0f),
                 fastForwardBtnPos = CustomControlPos(0.310f, qy, 1.0f),
                 menuBtnPos = CustomControlPos(0.500f, qy, 1.0f),
                 quickSaveBtnPos = CustomControlPos(0.690f, qy, 1.0f),
                 quickLoadBtnPos = CustomControlPos(0.880f, qy, 1.0f),
+                btnJumpPos = CustomControlPos(0.895f, 0.50f, 1.0f),
+                btnTurboPos = CustomControlPos(0.715f, 0.62f, 1.0f),
+                screenshotBtnPos = CustomControlPos(0.945f, 0.20f, 1.0f),
             )
         }
 
-        fun defaultLandscape(): OrientationControlsLayout = OrientationControlsLayout(
-            dpadPos = CustomControlPos(0.100f, 0.625f, 1.0f),
-            fireClusterPos = CustomControlPos(0.895f, 0.625f, 1.0f),
-            btnFire1Pos = CustomControlPos(0.945f, 0.535f, 1.0f),
-            btnFire2Pos = CustomControlPos(0.830f, 0.700f, 1.0f),
-            enterPos = CustomControlPos(0.900f, 0.905f, 1.0f),
-            spacePos = CustomControlPos(0.100f, 0.905f, 1.0f),
-            keyboardTogglePos = CustomControlPos(0.100f, 0.340f, 1.0f),
-            tapeQuickPos = CustomControlPos(0.895f, 0.340f, 1.0f),
-            menuBtnPos = CustomControlPos(0.052f, 0.115f, 1.0f),
-            rewindBtnPos = CustomControlPos(0.114f, 0.115f, 1.0f),
-            fastForwardBtnPos = CustomControlPos(0.176f, 0.115f, 1.0f),
-            quickSaveBtnPos = CustomControlPos(0.858f, 0.115f, 1.0f),
-            quickLoadBtnPos = CustomControlPos(0.942f, 0.115f, 1.0f),
-        )
+        fun defaultLandscape(): OrientationControlsLayout {
+            val qy = 0.068f
+            return OrientationControlsLayout(
+                dpadPos = CustomControlPos(0.105f, 0.615f, 1.0f),
+                fireClusterPos = CustomControlPos(0.895f, 0.615f, 1.0f),
+                btnFire1Pos = CustomControlPos(0.948f, 0.530f, 1.0f),
+                btnFire2Pos = CustomControlPos(0.825f, 0.695f, 1.0f),
+                enterPos = CustomControlPos(0.895f, 0.905f, 1.0f),
+                spacePos = CustomControlPos(0.105f, 0.905f, 1.0f),
+                keyboardTogglePos = CustomControlPos(0.105f, 0.340f, 1.0f),
+                tapeQuickPos = CustomControlPos(0.895f, 0.340f, 1.0f),
+                menuBtnPos = CustomControlPos(0.055f, qy, 1.0f),
+                rewindBtnPos = CustomControlPos(0.120f, qy, 1.0f),
+                fastForwardBtnPos = CustomControlPos(0.185f, qy, 1.0f),
+                quickSaveBtnPos = CustomControlPos(0.845f, qy, 1.0f),
+                quickLoadBtnPos = CustomControlPos(0.935f, qy, 1.0f),
+                btnJumpPos = CustomControlPos(0.820f, 0.500f, 1.0f),
+                btnTurboPos = CustomControlPos(0.745f, 0.675f, 1.0f),
+                screenshotBtnPos = CustomControlPos(0.755f, qy, 1.0f),
+            )
+        }
     }
 }
 
@@ -308,7 +333,7 @@ data class ScreenRectConfig(
 
 @Serializable
 data class SystemOverlayProfile(
-    val layoutVersion: Int = 1,
+    val layoutVersion: Int = 2,
     val layoutPreset: String = OverlayLayoutPreset.CLASSIC_ARCADE.key,
     val buttonStyle: String = "storm_neon",
     val uiThemeKey: String = "",
@@ -328,6 +353,12 @@ data class SystemOverlayProfile(
     val separateFireButtons: Boolean = false,
     val fireSpacingPercent: Int = 150,
     val useAnalogStick: Boolean = false,
+    val joystickProtocol: Int = 0,
+    val turboFireEnabled: Boolean = false,
+    val showJumpBtn: Boolean = false,
+    val showTurboBtn: Boolean = false,
+    val showScreenshotBtn: Boolean = false,
+    val fastForwardHoldMode: Boolean = false,
     val portraitScreen: ScreenRectConfig = ScreenRectConfig(
         useCustom = false, screenPreset = 0, hideSkinInFullscreen = true, centerX = 0.50f, centerY = 0.32f, widthFraction = 0.94f, heightFraction = 0.46f, aspectMode = 0, rotationDeg = 0,
     ),
@@ -474,6 +505,7 @@ data class SpectrumCoreConfig(
     val cardStyle: String = "3d_boxart",
     val showModBadge: Boolean = true,
     val accentColorKey: String = "storm_green",
+    val showConsoleSkin: Boolean = false,
 )
 
 @Serializable

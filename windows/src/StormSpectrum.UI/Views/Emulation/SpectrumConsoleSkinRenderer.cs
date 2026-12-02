@@ -139,6 +139,7 @@ public static class SpectrumConsoleSkinRenderer
 
     public static bool ShouldHideSkinForScreen(StormSpectrumSystem system, SpectrumAppSettings settings)
     {
+        if (!settings.Enable3DConsoleShell) return true;
         if (IsSkinNone(system, settings)) return true;
         var sr = settings.GetOverlayProfileForSystem(system).ScreenRect;
         if (sr == null) return false;
