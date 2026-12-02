@@ -2,10 +2,14 @@
 #include "../storm_internal.hpp"
 #include "../roms/storm_embedded_roms.h"
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <string>
 #include <vector>
 
 extern "C" {
@@ -18,6 +22,7 @@ extern "C" {
 #include <fuse/peripherals/ay.h>
 #include <fuse/peripherals/disk/beta.h>
 #include <fuse/peripherals/joystick.h>
+#include <fuse/phantom_typist.h>
 #include <fuse/pokefinder/pokemem.h>
 #include <fuse/sound.h>
 #include <fuse/spectrum.h>
@@ -141,7 +146,7 @@ keysyms_map_t keysyms_map[] = {
     { RETROK_LEFT,      INPUT_KEY_Left        },
     { 0, static_cast<input_key>(0) }
 };
-const char* fuse_gitstamp = "STORM CORE 1.2.0";
+const char* fuse_gitstamp = "STORM CORE 1.5.0";
 
 static const char* s_target_machine_id = "48";
 static int s_border_mode = 1;
@@ -158,6 +163,7 @@ int update_variables(int force) {
         hard_height = 288;
     }
     settings_current.auto_load = 1;
+    settings_current.detect_loader = 1;
     settings_current.fastload = s_fast_load ? 1 : 0;
     settings_current.accelerate_loader = s_fast_load ? 1 : 0;
     settings_current.tape_traps = s_fast_load ? 1 : 0;
@@ -178,6 +184,116 @@ void libretro_snapshot_periph_override(void) {}
 namespace storm {
 
 namespace {
+
+std::atomic<InputPortSchemeDetector*> s_fuse_port_detector{ nullptr };
+
+libspectrum_byte storm_fuse_ula_spy_read(libspectrum_word port, libspectrum_byte* /*attached*/) {
+    auto* det = s_fuse_port_detector.load(std::memory_order_relaxed);
+    if (det && (port & 0x00FFu) == 0xFEu) {
+        det->record_ula_read(static_cast<uint8_t>(port >> 8));
+    }
+    return 0xFFu;
+}
+
+libspectrum_byte storm_fuse_kempston_spy_read(libspectrum_word /*port*/, libspectrum_byte* /*attached*/) {
+    auto* det = s_fuse_port_detector.load(std::memory_order_relaxed);
+    if (det && !beta_active) {
+        det->record_kempston_read();
+    }
+    return 0xFFu;
+}
+
+const periph_port_t s_storm_port_spy_ports[] = {
+    { 0x0001, 0x0000, storm_fuse_ula_spy_read, nullptr },
+    { 0x00ff, 0x001f, storm_fuse_kempston_spy_read, nullptr },
+    { 0, 0, nullptr, nullptr }
+};
+
+const periph_t s_storm_port_spy_periph = {
+    nullptr,
+    s_storm_port_spy_ports,
+    0,
+    nullptr
+};
+
+void ensure_fuse_port_spy_registered() {
+    if (!periph_is_active(PERIPH_TYPE_UNKNOWN)) {
+        periph_register(PERIPH_TYPE_UNKNOWN, &s_storm_port_spy_periph);
+        periph_set_present(PERIPH_TYPE_UNKNOWN, PERIPH_PRESENT_ALWAYS);
+        periph_activate_type(PERIPH_TYPE_UNKNOWN, 1);
+    }
+}
+
+struct TrdosBootInfo {
+    bool has_boot = false;
+    std::string target_name;
+    bool target_is_code = false;
+};
+
+std::string trim_trdos_name(const uint8_t* raw8) {
+    std::string s(reinterpret_cast<const char*>(raw8), 8);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\0')) {
+        s.pop_back();
+    }
+    return s;
+}
+
+TrdosBootInfo parse_trdos_catalog(const uint8_t* data, size_t size, const std::string& dot_ext) {
+    TrdosBootInfo info;
+    if (!data || size == 0) return info;
+
+    std::string first_basic;
+    std::string first_code;
+
+    auto inspect_entry = [&](const uint8_t* ent) {
+        if (ent[0] == 0x00 || ent[0] == 0x01) return;
+        char ftype = static_cast<char>(ent[8]);
+        std::string nm = trim_trdos_name(ent);
+        if (nm.empty()) return;
+        if (ftype == 'B') {
+            if (std::memcmp(ent, "boot    ", 8) == 0) {
+                info.has_boot = true;
+            }
+            if (first_basic.empty()) first_basic = nm;
+        } else if (ftype == 'C' && first_code.empty()) {
+            first_code = nm;
+        }
+    };
+
+    if (dot_ext == ".scl" && size >= 12 && std::memcmp(data, "SINCLAIR", 8) == 0) {
+        uint8_t nfiles = data[8];
+        for (uint8_t i = 0; i < nfiles && (9u + static_cast<size_t>(i) * 14u + 14u <= size); ++i) {
+            inspect_entry(data + 9u + static_cast<size_t>(i) * 14u);
+        }
+    } else if (dot_ext == ".trd" && size >= 256) {
+        size_t cat_limit = std::min<size_t>(size, 2048u);
+        for (size_t off = 0; off + 16u <= cat_limit; off += 16u) {
+            if (data[off] == 0x00) break;
+            inspect_entry(data + off);
+        }
+    }
+
+    if (info.has_boot) {
+        info.target_name = "boot";
+        info.target_is_code = false;
+    } else if (!first_basic.empty()) {
+        info.target_name = first_basic;
+        info.target_is_code = false;
+    } else if (!first_code.empty()) {
+        info.target_name = first_code;
+        info.target_is_code = true;
+    }
+    return info;
+}
+
+int ascii_to_storm_vkey(char c) {
+    char u = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (u >= '0' && u <= '9') return STORM_VKEY_0 + (u - '0');
+    if (u >= 'A' && u <= 'Z') return STORM_VKEY_A + (u - 'A');
+    if (u == ' ') return STORM_VKEY_SPACE;
+    if (u == '\r' || u == '\n') return STORM_VKEY_ENTER;
+    return STORM_VKEY_NONE;
+}
 
 const char* resolve_fuse_machine_id(int system, int submodel) {
     if (system == STORM_SYS_PENTAGON) {
@@ -285,12 +401,20 @@ public:
         }
         initialized_ = true;
         machine_select_id(s_target_machine_id);
+        ensure_fuse_port_spy_registered();
+        ctrl_detector_.reset();
+        auto_boot_queue_.clear();
+        auto_boot_ticks_ = 0;
+        pending_tape_play_ = false;
         hard_width = machine_current && machine_current->timex ? 640u : 320u;
         hard_height = machine_current && machine_current->timex ? 576u : 288u;
         return true;
     }
 
     void shutdown() override {
+        s_fuse_port_detector.store(nullptr, std::memory_order_relaxed);
+        auto_boot_queue_.clear();
+        pending_tape_play_ = false;
         if (tape_data) {
             std::free(tape_data);
             tape_data = nullptr;
@@ -311,6 +435,11 @@ public:
     void reset(bool hard_reset) override {
         if (!initialized_) return;
         machine_reset(hard_reset ? 1 : 0);
+        ensure_fuse_port_spy_registered();
+        ctrl_detector_.reset();
+        auto_boot_queue_.clear();
+        auto_boot_ticks_ = 0;
+        pending_tape_play_ = false;
     }
 
     void apply_config(const StormSpectrumConfig& cfg) override {
@@ -351,9 +480,42 @@ public:
             machine_select_id("128");
         }
 
+        for (char& ch : dot_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const bool is_tape = (dot_ext == ".tap" || dot_ext == ".tzx" || dot_ext == ".pzx" ||
+                              dot_ext == ".csw" || dot_ext == ".wav");
+        const bool is_trdos = (dot_ext == ".trd" || dot_ext == ".scl" || dot_ext == ".fdi" || dot_ext == ".udi");
+        const bool is_dsk = (dot_ext == ".dsk");
+
+        auto_boot_queue_.clear();
+        auto_boot_ticks_ = 0;
+        pending_tape_play_ = false;
+        ctrl_detector_.reset();
+
         fuse_emulation_pause();
-        int autoload = (system_ == STORM_SYS_SCORPION && (dot_ext == ".tap" || dot_ext == ".tzx")) ? 0 : 1;
+        int autoload = 1;
         int rc = utils_open_file(tape_wildcard, autoload, &type);
+        settings_current.joy_kempston = 1;
+        periph_update();
+        ensure_fuse_port_spy_registered();
+
+        if (is_tape && tape_present() && !tape_is_playing()) {
+            if (!phantom_typist_is_active()) {
+                tape_toggle_play(0);
+            } else {
+                pending_tape_play_ = true;
+            }
+        } else if (is_trdos) {
+            TrdosBootInfo tinfo = parse_trdos_catalog(data, size, dot_ext);
+            if (!tinfo.has_boot && !tinfo.target_name.empty()) {
+                enqueue_trdos_run(55, tinfo.target_name);
+            }
+        } else if (is_dsk && machine_current &&
+                   (machine_current->capabilities & LIBSPECTRUM_MACHINE_CAPABILITY_PLUS3_DISK)) {
+            if (!phantom_typist_is_active()) {
+                enqueue_boot_key(30, 6, STORM_VKEY_ENTER);
+            }
+        }
+
         display_refresh_all();
         fuse_emulation_unpause();
         (void)rc;
@@ -442,17 +604,23 @@ public:
         out_audio_sample_rate = 44100;
         s_audio_sink = &out_audio_interleaved;
 
+        ensure_fuse_port_spy_registered();
+        step_auto_boot();
+
         total_time_ms += 20.0;
         show_frame = 0;
         some_audio = 0;
 
+        s_fuse_port_detector.store(&ctrl_detector_, std::memory_order_relaxed);
         int guard = 10000;
         do {
             z80_do_opcodes();
             event_do_events();
             ++blocks_exec_;
         } while (!some_audio && --guard > 0);
+        s_fuse_port_detector.store(nullptr, std::memory_order_relaxed);
 
+        ctrl_detector_.end_frame();
         s_audio_sink = nullptr;
 
         // Convert Fuse's RGB565 image_buffer -> RGBA8888
@@ -557,13 +725,78 @@ public:
         out.estimated_mhz = 3.5f;
     }
 
+    int detected_control_scheme() const override {
+        return ctrl_detector_.scheme();
+    }
+
 private:
+    struct BootKeyAction {
+        uint64_t frame = 0;
+        int vkey = STORM_VKEY_NONE;
+        bool down = false;
+    };
+
+    void enqueue_boot_key(uint64_t start_f, uint64_t hold_f, int vkey, bool sym_shift = false) {
+        if (vkey == STORM_VKEY_NONE) return;
+        if (sym_shift) {
+            auto_boot_queue_.push_back({ start_f, STORM_VKEY_SYMBOL_SHIFT, true });
+            auto_boot_queue_.push_back({ start_f + 1, vkey, true });
+            auto_boot_queue_.push_back({ start_f + hold_f, vkey, false });
+            auto_boot_queue_.push_back({ start_f + hold_f + 1, STORM_VKEY_SYMBOL_SHIFT, false });
+        } else {
+            auto_boot_queue_.push_back({ start_f, vkey, true });
+            auto_boot_queue_.push_back({ start_f + hold_f, vkey, false });
+        }
+    }
+
+    void enqueue_trdos_run(uint64_t start_f, const std::string& filename) {
+        uint64_t f = start_f;
+        const char* prefix = "RUN ";
+        for (const char* p = prefix; *p; ++p) {
+            enqueue_boot_key(f, 3, ascii_to_storm_vkey(*p), false);
+            f += 5;
+        }
+        enqueue_boot_key(f, 3, STORM_VKEY_P, true); // '"'
+        f += 6;
+        for (char ch : filename) {
+            int vk = ascii_to_storm_vkey(ch);
+            if (vk != STORM_VKEY_NONE) {
+                enqueue_boot_key(f, 3, vk, false);
+                f += 5;
+            }
+        }
+        enqueue_boot_key(f, 3, STORM_VKEY_P, true); // '"'
+        f += 6;
+        enqueue_boot_key(f, 4, STORM_VKEY_ENTER, false);
+    }
+
+    void step_auto_boot() {
+        while (!auto_boot_queue_.empty() && auto_boot_queue_.front().frame <= auto_boot_ticks_) {
+            const auto& act = auto_boot_queue_.front();
+            set_key(act.vkey, act.down);
+            auto_boot_queue_.pop_front();
+        }
+        if (pending_tape_play_ && tape_present() && !tape_is_playing()) {
+            if (!phantom_typist_is_active() || auto_boot_ticks_ >= 150) {
+                tape_toggle_play(0);
+                pending_tape_play_ = false;
+            }
+        } else if (pending_tape_play_ && tape_is_playing()) {
+            pending_tape_play_ = false;
+        }
+        ++auto_boot_ticks_;
+    }
+
     int system_ = STORM_SYS_ZX_SPECTRUM;
     int submodel_ = STORM_MODEL_AUTO;
     StormSpectrumConfig cfg_{};
     bool initialized_ = false;
     bool prev_joy_[128]{};
     uint64_t blocks_exec_ = 0;
+    InputPortSchemeDetector ctrl_detector_;
+    std::deque<BootKeyAction> auto_boot_queue_;
+    uint64_t auto_boot_ticks_ = 0;
+    bool pending_tape_play_ = false;
 };
 
 } // namespace

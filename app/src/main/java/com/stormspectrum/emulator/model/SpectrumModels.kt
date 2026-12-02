@@ -220,15 +220,17 @@ enum class RomViewMode {
 }
 
 enum class SpectrumJoystickMode(val id: Int) {
-    KEMPSTON(0),
-    SINCLAIR_1(1),
-    SINCLAIR_2(2),
-    CURSOR(3),
-    QAOP_SPACE(4);
+    AUTO(0),
+    KEMPSTON(1),
+    SINCLAIR_1(2),
+    SINCLAIR_2(3),
+    CURSOR(4),
+    QAOP_SPACE(5),
+    ZX_KM_ENTER(6);
 
     companion object {
         fun fromId(id: Int): SpectrumJoystickMode =
-            entries.firstOrNull { it.id == id } ?: KEMPSTON
+            entries.firstOrNull { it.id == id } ?: AUTO
     }
 }
 

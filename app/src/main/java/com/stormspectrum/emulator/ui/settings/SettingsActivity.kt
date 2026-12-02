@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
@@ -106,12 +107,15 @@ import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.BoxArtRepository
 import com.stormspectrum.emulator.data.RetroArchShaderPreset
 import com.stormspectrum.emulator.data.RomRepository
+import com.stormspectrum.emulator.data.MagicProfileRepository
 import com.stormspectrum.emulator.data.ShaderRepository
+import com.stormspectrum.emulator.data.SpectrumGameControlDb
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.data.StormSpectrumStorage
 import com.stormspectrum.emulator.model.AppOrientation
 import com.stormspectrum.emulator.model.PhysicalAction
 import com.stormspectrum.emulator.model.SpectrumCoreConfig
+import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormBottomBackBar
 import com.stormspectrum.emulator.ui.common.StormChoiceOption
@@ -126,6 +130,7 @@ import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
 import com.stormspectrum.emulator.ui.emulator.overlay.ButtonThemeManager
 import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
+import com.stormspectrum.emulator.ui.emulator.overlay.MagicControlsStudioDialog
 import com.stormspectrum.emulator.ui.emulator.overlay.OverlayPickerDialog
 import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinPickerDialog
 import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
@@ -207,6 +212,7 @@ class SettingsActivity : AppCompatActivity() {
                 val imported = ShaderRepository.importCustomShader(this@SettingsActivity, uri, docName)
                 if (imported != null) {
                     SpectrumPrefs.updateOverlayProfile(pendingShaderSystem) { it.copy(retroArchShaderPath = imported.path) }
+                    runCatching { NativeCore.setLibrashaderPreset(imported.path) }
                     shaderRefreshTick.intValue++
                     Toast.makeText(this@SettingsActivity, getString(R.string.shader_import_success, imported.name), Toast.LENGTH_SHORT).show()
                 } else {
@@ -244,6 +250,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SpectrumPrefs.init(this)
+        MagicProfileRepository.init(this)
         AppThemeManager.init(this)
         if (AppOrientationManager.isLocked()) {
             AppOrientationManager.applyToActivity(this)
@@ -381,6 +388,9 @@ private class SettingsDialogFlags {
     var showUpdateSourceChoice by mutableStateOf(false)
     var showResetAllConfirm by mutableStateOf(false)
     var showLicensesDialog by mutableStateOf(false)
+    var showShaderPassFilterChoice by mutableStateOf(false)
+    var showShaderPassScaleChoice by mutableStateOf(false)
+    var showVirtualJoyModeChoice by mutableStateOf(false)
 }
 
 @Composable
@@ -416,6 +426,8 @@ private fun SettingsScreen(
     var selectedControlSystem by rememberSaveable { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
     var skinDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
     var overlayDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
+    var magicStudioSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
+    var shaderPassRefresh by remember { mutableIntStateOf(0) }
     val dlg = remember { SettingsDialogFlags() }
     var foundUpdate by remember { mutableStateOf<DualMirrorUpdateBundle?>(null) }
     var activeProgressVersion by remember { mutableStateOf<String?>(null) }
@@ -425,7 +437,7 @@ private fun SettingsScreen(
     val sessionBackgrounded by StormUpdateSession.isBackgrounded.collectAsState()
     val cleanAppVer = remember {
         val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
-        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw == "1.3.0" || raw.isBlank()) "1.4.0" else raw
+        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw == "1.3.0" || raw == "1.4.0" || raw.isBlank()) "1.5.0" else raw
     }
 
     val runManualUpdateCheck: () -> Unit = {
@@ -1038,6 +1050,7 @@ private fun SettingsScreen(
                         librashaderReady = librashaderReady,
                         shaderPresets = shaderPresets,
                         shaderTabSystem = shaderTabSystem,
+                        shaderPassRefresh = shaderPassRefresh,
                         onShaderTabSystemChange = { shaderTabSystem = it },
                         onImportShader = onImportShader,
                         dlg = dlg,
@@ -1220,6 +1233,26 @@ private fun SettingsScreen(
                     }
 
                     val ov = SpectrumPrefs.getOverlayProfile(selectedControlSystem)
+                    val joyMode = SpectrumJoystickMode.fromId(ov.joystickProtocol)
+                    val joyModeLabel = when (joyMode) {
+                        SpectrumJoystickMode.AUTO -> stringResource(R.string.joy_auto_smart)
+                        SpectrumJoystickMode.KEMPSTON -> stringResource(R.string.joy_kempston)
+                        SpectrumJoystickMode.SINCLAIR_1 -> stringResource(R.string.joy_sinclair1)
+                        SpectrumJoystickMode.SINCLAIR_2 -> stringResource(R.string.joy_sinclair2)
+                        SpectrumJoystickMode.CURSOR -> stringResource(R.string.joy_cursor)
+                        SpectrumJoystickMode.QAOP_SPACE -> stringResource(R.string.joy_qaop_space)
+                        SpectrumJoystickMode.ZX_KM_ENTER -> stringResource(R.string.joy_zx_km_enter)
+                    }
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.overlay_section_joy_protocol),
+                        summary = joyModeLabel,
+                        onClick = { dlg.showVirtualJoyModeChoice = true },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.magic_studio_title),
+                        summary = stringResource(R.string.magic_studio_subtitle),
+                        onClick = { magicStudioSystem = selectedControlSystem },
+                    )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.ctrl_screen_fmt, selectedControlSystem.label),
                         summary = if (ov.portraitScreen.useCustom || ov.landscapeScreen.useCustom) stringResource(R.string.preset_custom) else stringResource(R.string.auto),
@@ -1657,6 +1690,142 @@ private fun SettingsScreen(
     overlayDialogSystem?.let { sys ->
         OverlayPickerDialog(initialSystem = sys, onDismiss = { overlayDialogSystem = null })
     }
+
+    magicStudioSystem?.let { sys ->
+        val detectedScheme = remember(sys) {
+            SpectrumGameControlDb.resolveForGame("", sys, 0, SpectrumJoystickMode.AUTO)
+        }
+        MagicControlsStudioDialog(
+            system = sys,
+            romKey = "",
+            gameTitle = sys.fullName,
+            detectedSchemeName = detectedScheme.schemeName,
+            onOpenPositionEditor = { _ ->
+                magicStudioSystem = null
+                onOpenLayoutEditor(sys)
+            },
+            onDismiss = { magicStudioSystem = null },
+        )
+    }
+
+    if (dlg.showVirtualJoyModeChoice) {
+        val modes = SpectrumJoystickMode.entries
+        val curProtocol = SpectrumPrefs.getOverlayProfile(selectedControlSystem).joystickProtocol
+        val curMode = SpectrumJoystickMode.fromId(curProtocol)
+        val selIdx = modes.indexOf(curMode).coerceAtLeast(0)
+        val modeLabels = modes.map { mode ->
+            when (mode) {
+                SpectrumJoystickMode.AUTO -> stringResource(R.string.joy_auto_smart)
+                SpectrumJoystickMode.KEMPSTON -> stringResource(R.string.joy_kempston)
+                SpectrumJoystickMode.SINCLAIR_1 -> stringResource(R.string.joy_sinclair1)
+                SpectrumJoystickMode.SINCLAIR_2 -> stringResource(R.string.joy_sinclair2)
+                SpectrumJoystickMode.CURSOR -> stringResource(R.string.joy_cursor)
+                SpectrumJoystickMode.QAOP_SPACE -> stringResource(R.string.joy_qaop_space)
+                SpectrumJoystickMode.ZX_KM_ENTER -> stringResource(R.string.joy_zx_km_enter)
+            }
+        }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.overlay_section_joy_protocol),
+            subtitle = modeLabels[selIdx],
+            icon = Icons.Filled.Gamepad,
+            options = modeLabels.map { StormChoiceOption(title = it) },
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = modes.getOrElse(idx) { SpectrumJoystickMode.AUTO }
+                SpectrumPrefs.updateOverlayProfile(selectedControlSystem) { it.copy(joystickProtocol = chosen.id) }
+            },
+            onDismiss = { dlg.showVirtualJoyModeChoice = false },
+        )
+    }
+
+    val activeShaderPathForDialog = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath
+    if (dlg.showShaderPassFilterChoice && activeShaderPathForDialog.isNotBlank()) {
+        val pass0 = remember(activeShaderPathForDialog, shaderPassRefresh) {
+            ShaderRepository.readPresetPass0Options(activeShaderPathForDialog)
+        }
+        val opts = listOf(
+            false to stringResource(R.string.shader_filter_nearest),
+            true to stringResource(R.string.shader_filter_linear),
+        )
+        val selIdx = if (pass0.filterLinear) 1 else 0
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.shader_pass0_filter_card_title),
+            subtitle = opts[selIdx].second,
+            icon = Icons.Filled.Tune,
+            options = opts.map { StormChoiceOption(title = it.second) },
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val linearVal = opts.getOrElse(idx) { opts.first() }.first
+                val newPath = ShaderRepository.updatePresetPass0Options(
+                    presetPath = activeShaderPathForDialog,
+                    filterLinear = linearVal,
+                    scaleType = pass0.scaleType,
+                    scale = pass0.scale,
+                    context = context,
+                )
+                SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = newPath) }
+                runCatching { NativeCore.setLibrashaderPreset(newPath) }
+                shaderPassRefresh++
+            },
+            onDismiss = { dlg.showShaderPassFilterChoice = false },
+        )
+    }
+
+    if (dlg.showShaderPassScaleChoice && activeShaderPathForDialog.isNotBlank()) {
+        val pass0 = remember(activeShaderPathForDialog, shaderPassRefresh) {
+            ShaderRepository.readPresetPass0Options(activeShaderPathForDialog)
+        }
+        val isCustomClone = activeShaderPathForDialog.endsWith("_custom.slangp")
+        val scaleChoices = listOf(
+            Triple(stringResource(R.string.shader_scale_default), "viewport", "1.0") to true,
+            Triple("1x", "source", "1.0") to false,
+            Triple("2x", "source", "2.0") to false,
+            Triple("3x", "source", "3.0") to false,
+            Triple("4x", "source", "4.0") to false,
+            Triple(stringResource(R.string.shader_scale_viewport), "viewport", "1.0") to false,
+        )
+        val selIdx = scaleChoices.indexOfFirst { (spec, isDefaultBtn) ->
+            val (_, st, sc) = spec
+            when {
+                isDefaultBtn -> !isCustomClone && pass0.scaleType == "viewport"
+                st == "viewport" -> (isCustomClone || !File(activeShaderPathForDialog).parentFile?.name.equals("shaders", true)) && pass0.scaleType == "viewport"
+                else -> pass0.scaleType == "source" && pass0.scale.startsWith(sc.substringBefore('.'))
+            }
+        }.coerceAtLeast(0)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.shader_pass0_scale_card_title),
+            subtitle = scaleChoices[selIdx].first.first,
+            icon = Icons.Filled.AspectRatio,
+            options = scaleChoices.map { StormChoiceOption(title = it.first.first) },
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val (spec, isDefaultBtn) = scaleChoices.getOrElse(idx) { scaleChoices.first() }
+                val (_, st, sc) = spec
+                val curFile = File(activeShaderPathForDialog)
+                val builtInOrig = if (isDefaultBtn && isCustomClone) {
+                    File(ShaderRepository.shadersDir(context), curFile.name.removeSuffix("_custom.slangp") + ".slangp")
+                        .takeIf { it.isFile }
+                } else {
+                    null
+                }
+                val newPath = if (builtInOrig != null) {
+                    builtInOrig.absolutePath
+                } else {
+                    ShaderRepository.updatePresetPass0Options(
+                        presetPath = activeShaderPathForDialog,
+                        filterLinear = pass0.filterLinear,
+                        scaleType = st,
+                        scale = sc,
+                        context = context,
+                    )
+                }
+                SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = newPath) }
+                runCatching { NativeCore.setLibrashaderPreset(newPath) }
+                shaderPassRefresh++
+            },
+            onDismiss = { dlg.showShaderPassScaleChoice = false },
+        )
+    }
     SettingsSystemVideoDialogs(
         cfg = cfg,
         activeSys = activeSys,
@@ -1742,6 +1911,7 @@ private fun SettingsVideoPageContent(
     librashaderReady: Boolean,
     shaderPresets: List<RetroArchShaderPreset>,
     shaderTabSystem: SpectrumSystem,
+    shaderPassRefresh: Int,
     onShaderTabSystemChange: (SpectrumSystem) -> Unit,
     onImportShader: (SpectrumSystem) -> Unit,
     dlg: SettingsDialogFlags,
@@ -2038,13 +2208,20 @@ private fun SettingsVideoPageContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(if (librashaderReady) R.string.set_librashader_active else R.string.set_librashader_fallback),
-                color = if (librashaderReady) Color(0xFF22C55E) else colors.text2,
-                fontFamily = WatermelonMono,
-                fontSize = 11.sp,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(if (librashaderReady) R.string.set_librashader_active else R.string.set_librashader_fallback),
+                    color = if (librashaderReady) Color(0xFF22C55E) else colors.text2,
+                    fontFamily = WatermelonMono,
+                    fontSize = 11.sp,
+                )
+                Text(
+                    text = stringResource(R.string.shader_import_formats_hint),
+                    color = colors.text3,
+                    fontFamily = WatermelonMono,
+                    fontSize = 9.5.sp,
+                )
+            }
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -2099,6 +2276,35 @@ private fun SettingsVideoPageContent(
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+    }
+
+    val activeShaderPath = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath
+    if (activeShaderPath.isNotBlank()) {
+        val pass0 = remember(activeShaderPath, shaderPassRefresh) {
+            ShaderRepository.readPresetPass0Options(activeShaderPath)
+        }
+        val isCustomClone = activeShaderPath.endsWith("_custom.slangp")
+        val filterSummary = stringResource(
+            if (pass0.filterLinear) R.string.shader_filter_linear else R.string.shader_filter_nearest,
+        )
+        val scaleSummary = when {
+            !isCustomClone && pass0.scaleType == "viewport" -> stringResource(R.string.shader_scale_default)
+            pass0.scaleType == "viewport" -> stringResource(R.string.shader_scale_viewport)
+            pass0.scale.startsWith("2") -> "2x"
+            pass0.scale.startsWith("3") -> "3x"
+            pass0.scale.startsWith("4") -> "4x"
+            else -> "1x"
+        }
+        StormDsPreferenceCard(
+            title = stringResource(R.string.shader_pass0_filter_card_title),
+            summary = filterSummary,
+            onClick = { dlg.showShaderPassFilterChoice = true },
+        )
+        StormDsPreferenceCard(
+            title = stringResource(R.string.shader_pass0_scale_card_title),
+            summary = scaleSummary,
+            onClick = { dlg.showShaderPassScaleChoice = true },
+        )
     }
 }
 

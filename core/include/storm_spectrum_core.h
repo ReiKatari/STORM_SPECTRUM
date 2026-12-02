@@ -20,7 +20,7 @@ extern "C" {
   #define STORM_SPECTRUM_API __attribute__((visibility("default")))
 #endif
 
-#define STORM_SPECTRUM_VERSION_STRING "1.2.0"
+#define STORM_SPECTRUM_VERSION_STRING "1.5.0"
 
 /* 10 Target Systems (1:1 parity with Kotlin SpectrumSystem & C# SpectrumSystem) */
 enum {
@@ -252,6 +252,17 @@ enum {
     STORM_OPT_HIGH_ACCURACY = 3,
 };
 
+/* Real-time detected control schemes */
+enum {
+    STORM_CTRL_SCHEME_UNKNOWN    = 0,
+    STORM_CTRL_SCHEME_KEMPSTON   = 1,
+    STORM_CTRL_SCHEME_SINCLAIR_1 = 2,
+    STORM_CTRL_SCHEME_SINCLAIR_2 = 3,
+    STORM_CTRL_SCHEME_CURSOR     = 4,
+    STORM_CTRL_SCHEME_QAOP_SPACE = 5,
+    STORM_CTRL_SCHEME_ZX_KM      = 6,
+};
+
 typedef struct StormSpectrumContext StormSpectrumContext;
 
 typedef struct StormSpectrumMediaInfo {
@@ -379,6 +390,7 @@ STORM_SPECTRUM_API void storm_spectrum_release_all_keys(StormSpectrumContext* ct
 STORM_SPECTRUM_API void storm_spectrum_type_text(StormSpectrumContext* ctx, const char* ascii_text);
 STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx);
 STORM_SPECTRUM_API void storm_spectrum_set_fast_forward(StormSpectrumContext* ctx, float mult);
+STORM_SPECTRUM_API int storm_spectrum_get_detected_control_scheme(const StormSpectrumContext* ctx);
 
 /* Video & Upscaling */
 STORM_SPECTRUM_API int storm_spectrum_get_video_info(const StormSpectrumContext* ctx, int* out_w, int* out_h, float* out_fps);

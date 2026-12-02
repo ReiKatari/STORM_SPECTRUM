@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <vector>
 
 extern "C" {
@@ -18,6 +19,7 @@ extern "C" {
 }
 #include <tzx/TZXFILE.h>
 #include <kbstatus.h>
+#include <keys.h>
 
 extern TTZXFile TZXFile;
 extern int WinR, WinL, WinT, WinB, TVP;
@@ -46,7 +48,7 @@ namespace storm {
 
 namespace {
 
-BYTE map_vkey_to_eo(int vkey) {
+WORD map_vkey_to_eo(int vkey) {
     switch (vkey) {
         case STORM_VKEY_0: return '0';
         case STORM_VKEY_1: return '1';
@@ -58,38 +60,43 @@ BYTE map_vkey_to_eo(int vkey) {
         case STORM_VKEY_7: return '7';
         case STORM_VKEY_8: return '8';
         case STORM_VKEY_9: return '9';
-        case STORM_VKEY_A: return 'a';
-        case STORM_VKEY_B: return 'b';
-        case STORM_VKEY_C: return 'c';
-        case STORM_VKEY_D: return 'd';
-        case STORM_VKEY_E: return 'e';
-        case STORM_VKEY_F: return 'f';
-        case STORM_VKEY_G: return 'g';
-        case STORM_VKEY_H: return 'h';
-        case STORM_VKEY_I: return 'i';
-        case STORM_VKEY_J: return 'j';
-        case STORM_VKEY_K: return 'k';
-        case STORM_VKEY_L: return 'l';
-        case STORM_VKEY_M: return 'm';
-        case STORM_VKEY_N: return 'n';
-        case STORM_VKEY_O: return 'o';
-        case STORM_VKEY_P: return 'p';
-        case STORM_VKEY_Q: return 'q';
-        case STORM_VKEY_R: return 'r';
-        case STORM_VKEY_S: return 's';
-        case STORM_VKEY_T: return 't';
-        case STORM_VKEY_U: return 'u';
-        case STORM_VKEY_V: return 'v';
-        case STORM_VKEY_W: return 'w';
-        case STORM_VKEY_X: return 'x';
-        case STORM_VKEY_Y: return 'y';
-        case STORM_VKEY_Z: return 'z';
-        case STORM_VKEY_ENTER: return '\n';
-        case STORM_VKEY_SPACE: return ' ';
+        case STORM_VKEY_A: return 'A';
+        case STORM_VKEY_B: return 'B';
+        case STORM_VKEY_C: return 'C';
+        case STORM_VKEY_D: return 'D';
+        case STORM_VKEY_E: return 'E';
+        case STORM_VKEY_F: return 'F';
+        case STORM_VKEY_G: return 'G';
+        case STORM_VKEY_H: return 'H';
+        case STORM_VKEY_I: return 'I';
+        case STORM_VKEY_J: return 'J';
+        case STORM_VKEY_K: return 'K';
+        case STORM_VKEY_L: return 'L';
+        case STORM_VKEY_M: return 'M';
+        case STORM_VKEY_N: return 'N';
+        case STORM_VKEY_O: return 'O';
+        case STORM_VKEY_P: return 'P';
+        case STORM_VKEY_Q: return 'Q';
+        case STORM_VKEY_R: return 'R';
+        case STORM_VKEY_S: return 'S';
+        case STORM_VKEY_T: return 'T';
+        case STORM_VKEY_U: return 'U';
+        case STORM_VKEY_V: return 'V';
+        case STORM_VKEY_W: return 'W';
+        case STORM_VKEY_X: return 'X';
+        case STORM_VKEY_Y: return 'Y';
+        case STORM_VKEY_Z: return 'Z';
+        case STORM_VKEY_ENTER: return VK_RETURN;
+        case STORM_VKEY_SPACE: return VK_SPACE;
         case STORM_VKEY_CAPS_SHIFT:
-        case STORM_VKEY_SYMBOL_SHIFT: return 0x10; // Shift
-        case STORM_VKEY_PERIOD: return '.';
-        case STORM_VKEY_BACKSPACE: return 0x08;
+        case STORM_VKEY_SYMBOL_SHIFT: return VK_SHIFT;
+        case STORM_VKEY_PERIOD: return VK_DECIMAL;
+        case STORM_VKEY_BACKSPACE: return VK_BACK;
+        case STORM_VKEY_LEFT: return VK_LEFT;
+        case STORM_VKEY_DOWN: return VK_DOWN;
+        case STORM_VKEY_UP: return VK_UP;
+        case STORM_VKEY_RIGHT: return VK_RIGHT;
+        case STORM_VKEY_CTRL: return VK_CONTROL;
         default: return 0;
     }
 }
@@ -150,6 +157,8 @@ public:
     void reset(bool /*hard_reset*/) override {
         if (!initialized_) return;
         eo_init(&cfg81_);
+        boot_macro_.clear();
+        boot_ticks_ = 0;
     }
 
     void apply_config(const StormSpectrumConfig& cfg) override {
@@ -162,6 +171,8 @@ public:
     bool load_media(const uint8_t* data, size_t size, const std::string& /*filename*/, const std::string& ext) override {
         if (!initialized_ || !data || size == 0) return false;
         eo_init(&cfg81_);
+        boot_macro_.clear();
+        boot_ticks_ = 0;
 
         if (ext == "o" || ext == "80") {
             // ZX80 raw memory image starts at 0x4000
@@ -175,10 +186,11 @@ public:
             return true;
         }
         if (ext == "ace") {
-            // Jupiter Ace snapshot / tape load into 0x2000+ or TZX
+            // Jupiter Ace tape (TZX) or raw snapshot at 0x2000+
             zx81.TZXin = 1;
             if (TZXFile.LoadFile(data, size, false)) {
                 TZXFile.Start();
+                schedule_ace_load_macro();
                 return true;
             }
             size_t cpy = std::min<size_t>(size, 16384);
@@ -189,6 +201,11 @@ public:
         zx81.TZXin = 1;
         if (TZXFile.LoadFile(data, size, false)) {
             TZXFile.Start();
+            if (system_ == STORM_SYS_ZX80) {
+                schedule_zx80_load_macro();
+            } else {
+                schedule_zx81_load_macro();
+            }
             return true;
         }
         eo_loadp(data, size);
@@ -218,7 +235,7 @@ public:
 
     void set_key(int vkey, bool pressed) override {
         if (!initialized_) return;
-        BYTE k = map_vkey_to_eo(vkey);
+        WORD k = map_vkey_to_eo(vkey);
         if (k == 0) return;
         if (pressed) PCKeyDown(k);
         else         PCKeyUp(k);
@@ -231,6 +248,7 @@ public:
     bool run_frame(std::vector<uint32_t>& out_rgba, int& out_w, int& out_h, float& out_fps,
                    std::vector<int16_t>& out_audio_interleaved, int& out_audio_sample_rate) override {
         if (!initialized_ || !TVFB) return false;
+        step_boot_macro();
         out_audio_interleaved.clear();
         out_audio_sample_rate = 44100;
         g_eo_audio_sink = &out_audio_interleaved;
@@ -302,6 +320,58 @@ public:
     }
 
 private:
+    struct EoKeyEvent {
+        uint64_t frame = 0;
+        WORD key = 0;
+        bool down = false;
+    };
+
+    void enqueue_key(uint64_t f, uint64_t hold, WORD key) {
+        boot_macro_.push_back({ f, key, true });
+        boot_macro_.push_back({ f + hold, key, false });
+    }
+
+    void enqueue_shifted_key(uint64_t f, uint64_t hold, WORD key) {
+        boot_macro_.push_back({ f, VK_SHIFT, true });
+        boot_macro_.push_back({ f + 1, key, true });
+        boot_macro_.push_back({ f + hold, key, false });
+        boot_macro_.push_back({ f + hold + 1, VK_SHIFT, false });
+    }
+
+    void schedule_zx80_load_macro() {
+        // ZX80: 'W' enters LOAD keyword, then RETURN executes
+        enqueue_key(25, 3, 'W');
+        enqueue_key(32, 4, VK_RETURN);
+    }
+
+    void schedule_zx81_load_macro() {
+        // ZX81: 'J' (LOAD), Shift+P ("), Shift+P ("), RETURN
+        enqueue_key(25, 3, 'J');
+        enqueue_shifted_key(31, 3, 'P');
+        enqueue_shifted_key(38, 3, 'P');
+        enqueue_key(45, 4, VK_RETURN);
+    }
+
+    void schedule_ace_load_macro() {
+        // Jupiter Ace FORTH: LOAD <space> RETURN
+        uint64_t f = 25;
+        const WORD seq[] = { 'L', 'O', 'A', 'D', VK_SPACE, VK_RETURN };
+        for (WORD k : seq) {
+            enqueue_key(f, 3, k);
+            f += 6;
+        }
+    }
+
+    void step_boot_macro() {
+        while (!boot_macro_.empty() && boot_macro_.front().frame <= boot_ticks_) {
+            const auto& ev = boot_macro_.front();
+            if (ev.down) PCKeyDown(ev.key);
+            else         PCKeyUp(ev.key);
+            boot_macro_.pop_front();
+        }
+        ++boot_ticks_;
+    }
+
     int system_ = STORM_SYS_ZX81;
     int submodel_ = STORM_MODEL_AUTO;
     StormSpectrumConfig cfg_{};
@@ -309,6 +379,8 @@ private:
     bool initialized_ = false;
     bool prev_joy_[128]{};
     uint64_t frames_exec_ = 0;
+    std::deque<EoKeyEvent> boot_macro_;
+    uint64_t boot_ticks_ = 0;
 };
 
 } // namespace

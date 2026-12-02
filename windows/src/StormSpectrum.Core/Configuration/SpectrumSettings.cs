@@ -69,6 +69,41 @@ public enum SpectrumConsoleSkin
     // STORM Aurora Editions (33..34)
     StormAuroraSpectrum = 33,
     StormAuroraCyberNext = 34,
+
+    // 30 Studio Hardware Bezels (35..64: 3 styles x 10 systems)
+    ZxBezelHardware = 35,
+    ZxBezelCrtMonitor = 36,
+    ZxBezelNeonPillar = 37,
+    NextBezelHardware = 38,
+    NextBezelCrtMonitor = 39,
+    NextBezelNeonPillar = 40,
+    PentagonBezelHardware = 41,
+    PentagonBezelCrtMonitor = 42,
+    PentagonBezelNeonPillar = 43,
+    ScorpionBezelHardware = 44,
+    ScorpionBezelCrtMonitor = 45,
+    ScorpionBezelNeonPillar = 46,
+    AtmBezelHardware = 47,
+    AtmBezelCrtMonitor = 48,
+    AtmBezelNeonPillar = 49,
+    Zx80BezelHardware = 50,
+    Zx80BezelCrtMonitor = 51,
+    Zx80BezelNeonPillar = 52,
+    Zx81BezelHardware = 53,
+    Zx81BezelCrtMonitor = 54,
+    Zx81BezelNeonPillar = 55,
+    QlBezelHardware = 56,
+    QlBezelCrtMonitor = 57,
+    QlBezelNeonPillar = 58,
+    SamBezelHardware = 59,
+    SamBezelCrtMonitor = 60,
+    SamBezelNeonPillar = 61,
+    AceBezelHardware = 62,
+    AceBezelCrtMonitor = 63,
+    AceBezelNeonPillar = 64,
+
+    // Custom PNG/WebP Bezel
+    CustomBezel = 65,
 }
 
 public enum OverlayBezelStyle
@@ -111,12 +146,34 @@ public enum StormGraphicsBackend
     Vulkan = 1,
 }
 
+public sealed class CustomMacroButton
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Label { get; set; } = "BTN";
+    public StormVKey PrimaryKey { get; set; } = StormVKey.Space;
+    public StormVKey SecondaryKey { get; set; } = StormVKey.None;
+    public StormJoyMask JoyMask { get; set; } = StormJoyMask.None;
+    public string ColorHex { get; set; } = "#06B6D4";
+}
+
+public sealed class SavedControlProfile
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = "Profile";
+    public StormJoystickMode JoystickMode { get; set; } = StormJoystickMode.AutoAdapt;
+    public Dictionary<string, string> KeyBindings { get; set; } = new();
+    public List<CustomMacroButton> CustomButtons { get; set; } = [];
+}
+
 public sealed class PerGameRomConfig
 {
     public StormSpectrumModel? Submodel { get; set; }
     public StormJitMode? JitMode { get; set; }
     public int? CpuTurboMhz { get; set; }
     public StormJoystickType? JoystickType { get; set; }
+    public StormJoystickMode? JoystickMode { get; set; }
+    public string? ControlProfileId { get; set; }
+    public List<CustomMacroButton>? CustomButtons { get; set; }
     public StormVideoFilter? VideoFilter { get; set; }
     public int? BorderMode { get; set; }
     public StormPaletteMode? PaletteMode { get; set; }
@@ -144,6 +201,8 @@ public sealed class SystemOverlayProfile
     public OverlayButtonStyle ButtonStyle { get; set; } = OverlayButtonStyle.StormNeon;
     public StormVideoFilter LcdFilter { get; set; } = StormVideoFilter.CrtScanlines;
     public string RetroArchShaderPath { get; set; } = string.Empty;
+    public bool ShaderFilterLinear { get; set; } = false;
+    public int ShaderScaleFactor { get; set; } = 0;
     public float Opacity { get; set; } = 0.90f;
     public float Scale { get; set; } = 1.0f;
     public bool ShowControlsDeck { get; set; } = false;
@@ -198,6 +257,9 @@ public sealed class SpectrumAppSettings
 
     // Input & Joystick
     public StormJoystickType JoystickType { get; set; } = StormJoystickType.Kempston;
+    public StormJoystickMode JoystickMode { get; set; } = StormJoystickMode.AutoAdapt;
+    public bool ShowCustomMacroBar { get; set; } = true;
+    public List<SavedControlProfile> SavedControlProfiles { get; set; } = [];
     public bool PhysicalKeyboardPassthrough { get; set; } = true;
     public bool VirtualKeyboardVisible { get; set; } = false;
     public bool TapeDeckOverlayVisible { get; set; } = true;
@@ -208,6 +270,9 @@ public sealed class SpectrumAppSettings
     public int BorderMode { get; set; } = 1; // 0=None, 1=Normal, 2=Full
     public StormPaletteMode PaletteMode { get; set; } = StormPaletteMode.RgbAccurate;
     public StormVideoFilter VideoFilter { get; set; } = StormVideoFilter.CrtScanlines;
+    public string CustomShaderPath { get; set; } = string.Empty;
+    public bool ShaderFilterLinear { get; set; } = false;
+    public int ShaderScaleFactor { get; set; } = 0;
     public int FsrSharpness { get; set; } = 65;
     public int FsrQualityMode { get; set; } = 0;
     public bool FrameGeneration { get; set; } = false;
@@ -247,7 +312,8 @@ public sealed class SpectrumAppSettings
     };
     public bool Enable3DConsoleShell { get; set; } = false;
     public bool SkinNightDimming { get; set; } = false;
-
+    public Dictionary<int, string> CustomLandscapeBezelPaths { get; set; } = new();
+    public Dictionary<int, string> CustomPortraitBezelPaths { get; set; } = new();
     public Dictionary<int, SystemOverlayProfile> SystemOverlays { get; set; } = new();
 
     // Joystick / Quick Action Key Bindings
@@ -321,6 +387,47 @@ public sealed class SpectrumAppSettings
         SystemSkins[(int)system] = skin;
     }
 
+    public string? GetCustomBezelPath(StormSpectrumSystem system, bool isLandscape)
+    {
+        var map = isLandscape ? CustomLandscapeBezelPaths : CustomPortraitBezelPaths;
+        if (map.TryGetValue((int)system, out string? path) && !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            return path;
+        return null;
+    }
+
+    public void SetCustomBezelPath(StormSpectrumSystem system, bool isLandscape, string? path)
+    {
+        var map = isLandscape ? CustomLandscapeBezelPaths : CustomPortraitBezelPaths;
+        if (string.IsNullOrWhiteSpace(path)) map.Remove((int)system);
+        else map[(int)system] = path;
+    }
+
+    public bool HasAnyCustomBezel(StormSpectrumSystem system)
+        => GetCustomBezelPath(system, true) != null || GetCustomBezelPath(system, false) != null;
+
+    public SavedControlProfile? FindControlProfile(string? id)
+        => string.IsNullOrWhiteSpace(id)
+            ? null
+            : SavedControlProfiles.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    public StormJoystickMode ResolveEffectiveJoystickMode(string? romKey)
+    {
+        var pg = GetPerGameConfig(romKey);
+        if (pg?.JoystickMode != null) return pg.JoystickMode.Value;
+        var prof = FindControlProfile(pg?.ControlProfileId);
+        if (prof != null) return prof.JoystickMode;
+        return JoystickMode;
+    }
+
+    public IReadOnlyList<CustomMacroButton> ResolveEffectiveCustomButtons(string? romKey)
+    {
+        var pg = GetPerGameConfig(romKey);
+        if (pg?.CustomButtons != null && pg.CustomButtons.Count > 0) return pg.CustomButtons;
+        var prof = FindControlProfile(pg?.ControlProfileId);
+        if (prof != null && prof.CustomButtons.Count > 0) return prof.CustomButtons;
+        return [];
+    }
+
     public SystemOverlayProfile GetOverlayProfileForSystem(StormSpectrumSystem system)
     {
         int key = (int)system;
@@ -367,6 +474,9 @@ public static class SpectrumSettingsStore
                     {
                         loaded.SystemSkins ??= new();
                         loaded.SystemOverlays ??= new();
+                        loaded.CustomLandscapeBezelPaths ??= new();
+                        loaded.CustomPortraitBezelPaths ??= new();
+                        loaded.SavedControlProfiles ??= [];
                         loaded.KeyBindings ??= new();
                         loaded.RomDirectories ??= [];
                         loaded.FavoriteRoms ??= [];

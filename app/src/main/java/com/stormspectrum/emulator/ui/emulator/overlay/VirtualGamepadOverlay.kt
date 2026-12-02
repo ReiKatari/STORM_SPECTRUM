@@ -17,13 +17,20 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
@@ -68,6 +75,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
@@ -78,10 +86,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stormspectrum.emulator.data.ResolvedControlScheme
+import com.stormspectrum.emulator.data.SpectrumGameControlDb
+import com.stormspectrum.emulator.model.MagicActionType
+import com.stormspectrum.emulator.model.MagicButtonWidget
+import com.stormspectrum.emulator.model.MagicControlProfile
+import com.stormspectrum.emulator.model.MagicEmulatorAction
+import com.stormspectrum.emulator.model.MagicWidgetShape
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
@@ -181,6 +197,10 @@ fun VirtualGamepadOverlay(
     onQuickSaveClick: () -> Unit,
     onQuickLoadClick: () -> Unit,
     onScreenshotClick: () -> Unit = {},
+    activeMagicProfile: MagicControlProfile? = null,
+    resolvedControlScheme: ResolvedControlScheme? = null,
+    onTypeMacro: (String) -> Unit = {},
+    onEmulatorAction: (MagicEmulatorAction) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -195,12 +215,32 @@ fun VirtualGamepadOverlay(
     }
     val baseScale = (profile.scalePercent.coerceIn(70, 145) / 100f)
     val showTapeButton = profile.showTapeBtn && system.hasTapeDeck
+    val hideStandardPad = activeMagicProfile?.hideDefaultGamepad == true
+    val magicWidgets = activeMagicProfile?.widgets.orEmpty()
 
     var rawTouchMask by remember { mutableIntStateOf(0) }
     val pointerButtons = remember { mutableMapOf<Int, Int>() }
     val quickBounds = remember { mutableStateMapOf<QuickActionId, Rect>() }
     val pointerQuickButtons = remember { mutableMapOf<Int, QuickActionId>() }
     val quickCallbacks = remember { mutableMapOf<QuickActionId, () -> Unit>() }
+
+    // Magic custom buttons touch/toggle state
+    val magicBounds = remember { mutableStateMapOf<String, Rect>() }
+    val pointerMagicWidgets = remember { mutableMapOf<Int, String>() }
+    val heldMagicIds = remember { mutableStateMapOf<String, Boolean>() }
+    val toggledMagicIds = remember { mutableStateMapOf<String, Boolean>() }
+    var magicStateEpoch by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(activeMagicProfile?.id, hideStandardPad) {
+        toggledMagicIds.clear()
+        heldMagicIds.clear()
+        pointerMagicWidgets.clear()
+        if (hideStandardPad) {
+            pointerButtons.clear()
+            rawTouchMask = 0
+        }
+        magicStateEpoch++
+    }
 
     var stickDx by remember { mutableFloatStateOf(0f) }
     var stickDy by remember { mutableFloatStateOf(0f) }
@@ -227,6 +267,26 @@ fun VirtualGamepadOverlay(
         }
     }
 
+    val anyMagicTurboActive = remember(magicWidgets, magicStateEpoch) {
+        magicWidgets.any { w ->
+            w.actionType == MagicActionType.TURBO_KEY &&
+                ((heldMagicIds[w.id] == true) || (toggledMagicIds[w.id] == true))
+        }
+    }
+    var magicTurboPulseOn by remember { mutableStateOf(false) }
+    LaunchedEffect(anyMagicTurboActive) {
+        if (!anyMagicTurboActive) {
+            magicTurboPulseOn = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            magicTurboPulseOn = true
+            delay(33L)
+            magicTurboPulseOn = false
+            delay(33L)
+        }
+    }
+
     val visualMask = if (turboActive) {
         if (turboPulseOn) rawTouchMask or MASK_FIRE1 else rawTouchMask and MASK_FIRE1.inv()
     } else {
@@ -235,44 +295,103 @@ fun VirtualGamepadOverlay(
     val visualMaskProvider = rememberUpdatedState(visualMask)
     val touchMaskProvider = remember { { visualMaskProvider.value } }
 
-    // Sync joystick protocol & keyboard keys to NativeCore cleanly
+    // Sync joystick protocol, Smart Auto scheme, magic widgets & keyboard keys to NativeCore cleanly
     val latestOnJoy by rememberUpdatedState(onJoystickMaskChanged)
     val latestOnKey by rememberUpdatedState(onKeyEvent)
+    val latestOnTypeMacro by rememberUpdatedState(onTypeMacro)
+    val latestOnEmulatorAction by rememberUpdatedState(onEmulatorAction)
     var lastSentJoyMask by remember { mutableIntStateOf(0) }
     val lastSentVkeys = remember { mutableSetOf<Int>() }
 
-    LaunchedEffect(rawTouchMask, turboActive, turboPulseOn, profile.joystickProtocol) {
-        val upPressed = ((rawTouchMask and MASK_UP) != 0) || ((rawTouchMask and MASK_JUMP) != 0)
+    LaunchedEffect(
+        rawTouchMask,
+        turboActive,
+        turboPulseOn,
+        magicTurboPulseOn,
+        magicStateEpoch,
+        profile.joystickProtocol,
+        activeMagicProfile,
+        resolvedControlScheme,
+        system,
+    ) {
+        val rawUpPressed = (rawTouchMask and MASK_UP) != 0
+        val jumpPressed = (rawTouchMask and MASK_JUMP) != 0
+        val upOrJumpPressed = rawUpPressed || jumpPressed
         val downPressed = (rawTouchMask and MASK_DOWN) != 0
         val leftPressed = (rawTouchMask and MASK_LEFT) != 0
         val rightPressed = (rawTouchMask and MASK_RIGHT) != 0
         val fire1Pressed = if (turboActive) turboPulseOn else (rawTouchMask and MASK_FIRE1) != 0
         val fire2Pressed = (rawTouchMask and MASK_FIRE2) != 0
 
-        val mode = SpectrumJoystickMode.fromId(profile.joystickProtocol)
-        val desiredJoyMask = if (mode == SpectrumJoystickMode.KEMPSTON) {
-            var m = 0
-            if (upPressed) m = m or NativeCore.JOY_UP
-            if (downPressed) m = m or NativeCore.JOY_DOWN
-            if (leftPressed) m = m or NativeCore.JOY_LEFT
-            if (rightPressed) m = m or NativeCore.JOY_RIGHT
-            if (fire1Pressed) m = m or NativeCore.JOY_FIRE1
-            if (fire2Pressed) m = m or NativeCore.JOY_FIRE2
-            m
+        val mode = SpectrumJoystickMode.fromId(activeMagicProfile?.baseJoystickMode ?: profile.joystickProtocol)
+        val autoScheme = if (mode == SpectrumJoystickMode.AUTO) {
+            resolvedControlScheme ?: SpectrumGameControlDb.resolveForGame("", system, 0, SpectrumJoystickMode.AUTO)
         } else {
-            0
+            null
+        }
+
+        var desiredJoyMask = when (mode) {
+            SpectrumJoystickMode.KEMPSTON -> {
+                var m = 0
+                if (upOrJumpPressed) m = m or NativeCore.JOY_UP
+                if (downPressed) m = m or NativeCore.JOY_DOWN
+                if (leftPressed) m = m or NativeCore.JOY_LEFT
+                if (rightPressed) m = m or NativeCore.JOY_RIGHT
+                if (fire1Pressed) m = m or NativeCore.JOY_FIRE1
+                if (fire2Pressed) m = m or NativeCore.JOY_FIRE2
+                m
+            }
+            SpectrumJoystickMode.AUTO -> {
+                val scheme = autoScheme!!
+                if (scheme.useKempston) {
+                    var m = 0
+                    if (rawUpPressed || (jumpPressed && scheme.jumpVkey == 0)) m = m or NativeCore.JOY_UP
+                    if (downPressed) m = m or NativeCore.JOY_DOWN
+                    if (leftPressed) m = m or NativeCore.JOY_LEFT
+                    if (rightPressed) m = m or NativeCore.JOY_RIGHT
+                    if (fire1Pressed) m = m or NativeCore.JOY_FIRE1
+                    if (fire2Pressed && scheme.fire2Vkey == 0) m = m or NativeCore.JOY_FIRE2
+                    m
+                } else {
+                    0
+                }
+            }
+            else -> 0
         }
 
         val desiredVkeys = buildSet {
             if ((rawTouchMask and MASK_ENTER) != 0) add(NativeCore.VKEY_ENTER)
             if ((rawTouchMask and MASK_SPACE) != 0) add(NativeCore.VKEY_SPACE)
             when (mode) {
+                SpectrumJoystickMode.AUTO -> {
+                    val scheme = autoScheme!!
+                    if (!scheme.useKempston) {
+                        if (leftPressed && scheme.leftVkey != 0) add(scheme.leftVkey)
+                        if (rightPressed && scheme.rightVkey != 0) add(scheme.rightVkey)
+                        if (rawUpPressed && scheme.upVkey != 0) add(scheme.upVkey)
+                        if (downPressed && scheme.downVkey != 0) add(scheme.downVkey)
+                        if (fire1Pressed && scheme.fire1Vkey != 0) add(scheme.fire1Vkey)
+                        if (fire2Pressed && scheme.fire2Vkey != 0) add(scheme.fire2Vkey)
+                        if (jumpPressed) {
+                            val jvk = if (scheme.jumpVkey != 0) scheme.jumpVkey else scheme.upVkey
+                            if (jvk != 0) add(jvk)
+                        }
+                    } else {
+                        if (leftPressed && scheme.leftVkey != 0) add(scheme.leftVkey)
+                        if (rightPressed && scheme.rightVkey != 0) add(scheme.rightVkey)
+                        if (rawUpPressed && scheme.upVkey != 0) add(scheme.upVkey)
+                        if (downPressed && scheme.downVkey != 0) add(scheme.downVkey)
+                        if (fire1Pressed && scheme.fire1Vkey != 0) add(scheme.fire1Vkey)
+                        if (fire2Pressed && scheme.fire2Vkey != 0) add(scheme.fire2Vkey)
+                        if (jumpPressed && scheme.jumpVkey != 0) add(scheme.jumpVkey)
+                    }
+                }
                 SpectrumJoystickMode.KEMPSTON -> Unit
                 SpectrumJoystickMode.SINCLAIR_1 -> {
                     if (leftPressed) add(NativeCore.VKEY_6)
                     if (rightPressed) add(NativeCore.VKEY_7)
                     if (downPressed) add(NativeCore.VKEY_8)
-                    if (upPressed) add(NativeCore.VKEY_9)
+                    if (upOrJumpPressed) add(NativeCore.VKEY_9)
                     if (fire1Pressed) add(NativeCore.VKEY_0)
                     if (fire2Pressed) add(NativeCore.VKEY_SPACE)
                 }
@@ -280,25 +399,46 @@ fun VirtualGamepadOverlay(
                     if (leftPressed) add(NativeCore.VKEY_1)
                     if (rightPressed) add(NativeCore.VKEY_2)
                     if (downPressed) add(NativeCore.VKEY_3)
-                    if (upPressed) add(NativeCore.VKEY_4)
+                    if (upOrJumpPressed) add(NativeCore.VKEY_4)
                     if (fire1Pressed) add(NativeCore.VKEY_5)
                     if (fire2Pressed) add(NativeCore.VKEY_SPACE)
                 }
                 SpectrumJoystickMode.CURSOR -> {
                     if (leftPressed) add(NativeCore.VKEY_5)
                     if (downPressed) add(NativeCore.VKEY_6)
-                    if (upPressed) add(NativeCore.VKEY_7)
+                    if (upOrJumpPressed) add(NativeCore.VKEY_7)
                     if (rightPressed) add(NativeCore.VKEY_8)
                     if (fire1Pressed) add(NativeCore.VKEY_0)
                     if (fire2Pressed) add(NativeCore.VKEY_SPACE)
                 }
                 SpectrumJoystickMode.QAOP_SPACE -> {
-                    if (upPressed) add(NativeCore.VKEY_Q)
+                    if (upOrJumpPressed) add(NativeCore.VKEY_Q)
                     if (downPressed) add(NativeCore.VKEY_A)
                     if (leftPressed) add(NativeCore.VKEY_O)
                     if (rightPressed) add(NativeCore.VKEY_P)
                     if (fire1Pressed) add(NativeCore.VKEY_SPACE)
                     if (fire2Pressed) add(NativeCore.VKEY_M)
+                }
+                SpectrumJoystickMode.ZX_KM_ENTER -> {
+                    if (leftPressed) add(NativeCore.VKEY_Z)
+                    if (rightPressed) add(NativeCore.VKEY_X)
+                    if (upOrJumpPressed) add(NativeCore.VKEY_K)
+                    if (downPressed) add(NativeCore.VKEY_M)
+                    if (fire1Pressed) add(NativeCore.VKEY_SPACE)
+                    if (fire2Pressed) add(NativeCore.VKEY_ENTER)
+                }
+            }
+
+            // Merge active MagicButtonWidgets
+            for (widget in magicWidgets) {
+                val active = (heldMagicIds[widget.id] == true) || (toggledMagicIds[widget.id] == true)
+                if (!active) continue
+                when (widget.actionType) {
+                    MagicActionType.KEY -> if (widget.primaryKeyCode != 0) add(widget.primaryKeyCode)
+                    MagicActionType.KEY_COMBO -> widget.comboKeyCodes.filter { it != 0 }.forEach { add(it) }
+                    MagicActionType.JOYSTICK -> desiredJoyMask = desiredJoyMask or widget.joyMask
+                    MagicActionType.TURBO_KEY -> if (magicTurboPulseOn && widget.primaryKeyCode != 0) add(widget.primaryKeyCode)
+                    MagicActionType.TEXT_MACRO, MagicActionType.EMULATOR_ACTION -> Unit
                 }
             }
         }
@@ -581,6 +721,7 @@ fun VirtualGamepadOverlay(
         }
 
         fun isInsideDpadArea(pt: Offset, radiusMultiplier: Float = 1.25f): Boolean {
+            if (hideStandardPad) return false
             val dx = pt.x - rects.dpadCenter.x
             val dy = pt.y - rects.dpadCenter.y
             val hitR = rects.dpadRadius * radiusMultiplier
@@ -601,7 +742,34 @@ fun VirtualGamepadOverlay(
             return null
         }
 
-        // Multi-touch surface capturing all physical-style virtual buttons
+        fun resolveMagicWidgetAt(pt: Offset): MagicButtonWidget? {
+            for (i in magicWidgets.indices.reversed()) {
+                val widget = magicWidgets[i]
+                val rect = magicBounds[widget.id] ?: continue
+                if (rect.inflate(6f).contains(pt)) return widget
+            }
+            return null
+        }
+
+        fun refreshMagicHeldState() {
+            val activeIds = pointerMagicWidgets.values.toSet()
+            var dirty = false
+            for (k in heldMagicIds.keys.toList()) {
+                if (k !in activeIds) {
+                    heldMagicIds.remove(k)
+                    dirty = true
+                }
+            }
+            for (id in activeIds) {
+                if (heldMagicIds[id] != true) {
+                    heldMagicIds[id] = true
+                    dirty = true
+                }
+            }
+            if (dirty) magicStateEpoch++
+        }
+
+        // Multi-touch surface capturing all physical-style virtual buttons & custom Magic widgets
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -615,8 +783,27 @@ fun VirtualGamepadOverlay(
                             val pid = ev.getPointerId(idx)
                             val pt = Offset(ev.getX(idx), ev.getY(idx))
                             val quickId = dispatchQuickActionAt(pt)
+                            val magicHit = if (quickId == null) resolveMagicWidgetAt(pt) else null
                             if (quickId != null) {
                                 pointerQuickButtons[pid] = quickId
+                            } else if (magicHit != null) {
+                                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                                if (magicHit.actionType == MagicActionType.TEXT_MACRO) {
+                                    latestOnTypeMacro(magicHit.macroText)
+                                    pointerMagicWidgets[pid] = magicHit.id
+                                    refreshMagicHeldState()
+                                } else if (magicHit.actionType == MagicActionType.EMULATOR_ACTION) {
+                                    latestOnEmulatorAction(magicHit.emuAction)
+                                    pointerMagicWidgets[pid] = magicHit.id
+                                    refreshMagicHeldState()
+                                } else if (magicHit.toggleMode) {
+                                    toggledMagicIds[magicHit.id] = !(toggledMagicIds[magicHit.id] ?: false)
+                                    magicStateEpoch++
+                                    pointerMagicWidgets[pid] = "__toggle_${magicHit.id}"
+                                } else {
+                                    pointerMagicWidgets[pid] = magicHit.id
+                                    refreshMagicHeldState()
+                                }
                             } else if (stickPointerId == -1 && isInsideDpadArea(pt, 1.25f)) {
                                 stickPointerId = pid
                                 val dx = pt.x - rects.dpadCenter.x
@@ -624,7 +811,7 @@ fun VirtualGamepadOverlay(
                                 updateStickDisplacement(dx, dy)
                                 pointerButtons[pid] = resolveDirectionalMask(dx, dy)
                                 changed = true
-                            } else {
+                            } else if (!hideStandardPad) {
                                 val mask = resolveNonDpadMaskAt(pt)
                                 if (mask != 0) {
                                     pointerButtons[pid] = mask
@@ -642,7 +829,7 @@ fun VirtualGamepadOverlay(
                         MotionEvent.ACTION_MOVE -> {
                             for (i in 0 until ev.pointerCount) {
                                 val pid = ev.getPointerId(i)
-                                if (pid in pointerQuickButtons) continue
+                                if (pid in pointerQuickButtons || pid in pointerMagicWidgets) continue
                                 val pt = Offset(ev.getX(i), ev.getY(i))
                                 if (pid == stickPointerId) {
                                     val dx = pt.x - rects.dpadCenter.x
@@ -659,7 +846,7 @@ fun VirtualGamepadOverlay(
                                         stickPointerId = -1
                                         stickDx = 0f
                                         stickDy = 0f
-                                        val mask = resolveNonDpadMaskAt(pt)
+                                        val mask = if (hideStandardPad) 0 else resolveNonDpadMaskAt(pt)
                                         val prev = pointerButtons[pid] ?: 0
                                         if (mask != prev) {
                                             if (mask == 0) pointerButtons.remove(pid) else pointerButtons[pid] = mask
@@ -677,7 +864,7 @@ fun VirtualGamepadOverlay(
                                         pointerButtons[pid] = mask
                                         changed = true
                                     }
-                                } else {
+                                } else if (!hideStandardPad) {
                                     val prev = pointerButtons[pid] ?: 0
                                     if (prev == MASK_KBD || prev == MASK_TAPE) continue
                                     val mask = resolveNonDpadMaskAt(pt)
@@ -695,6 +882,9 @@ fun VirtualGamepadOverlay(
                             if (removedQuick == QuickActionId.FAST_FORWARD) {
                                 handleFfPressEnd()
                             }
+                            if (pointerMagicWidgets.remove(pid) != null) {
+                                refreshMagicHeldState()
+                            }
                             if (pid == stickPointerId) {
                                 stickPointerId = -1
                                 stickDx = 0f
@@ -707,6 +897,10 @@ fun VirtualGamepadOverlay(
                                 handleFfPressEnd()
                             }
                             pointerQuickButtons.clear()
+                            if (pointerMagicWidgets.isNotEmpty()) {
+                                pointerMagicWidgets.clear()
+                                refreshMagicHeldState()
+                            }
                             stickPointerId = -1
                             stickDx = 0f
                             stickDy = 0f
@@ -728,137 +922,170 @@ fun VirtualGamepadOverlay(
                             rawTouchMask = combined
                         }
                     }
-                    pointerButtons.isNotEmpty() || stickPointerId != -1 || pointerQuickButtons.isNotEmpty()
+                    pointerButtons.isNotEmpty() || stickPointerId != -1 || pointerQuickButtons.isNotEmpty() || pointerMagicWidgets.isNotEmpty()
                 },
         ) {
-            if (profile.useAnalogStick) {
-                ModernAnalogStick(
-                    center = rects.dpadCenter,
-                    radius = rects.dpadRadius,
-                    stickDxProvider = stickDxProvider,
-                    stickDyProvider = stickDyProvider,
-                    style = style,
-                    touchMaskProvider = touchMaskProvider,
-                )
-            } else {
-                Modern3DDpad(
-                    center = rects.dpadCenter,
-                    radius = rects.dpadRadius,
-                    style = style,
-                    touchMaskProvider = touchMaskProvider,
-                )
-            }
+            if (!hideStandardPad) {
+                if (profile.useAnalogStick) {
+                    ModernAnalogStick(
+                        center = rects.dpadCenter,
+                        radius = rects.dpadRadius,
+                        stickDxProvider = stickDxProvider,
+                        stickDyProvider = stickDyProvider,
+                        style = style,
+                        touchMaskProvider = touchMaskProvider,
+                    )
+                } else {
+                    Modern3DDpad(
+                        center = rects.dpadCenter,
+                        radius = rects.dpadRadius,
+                        style = style,
+                        touchMaskProvider = touchMaskProvider,
+                    )
+                }
 
-            ConcaveCircleButton(
-                label = "F2",
-                center = rects.btnFire2Center,
-                radius = rects.btnFire2Radius,
-                topColor = style.fire2Top,
-                bottomColor = style.fire2Bottom,
-                borderGlow = style.glow,
-                textColor = style.labelColor,
-                keyBit = MASK_FIRE2,
-                touchMaskProvider = touchMaskProvider,
-                fontSize = 16.sp,
-            )
-            ConcaveCircleButton(
-                label = "F1",
-                center = rects.btnFire1Center,
-                radius = rects.btnFire1Radius,
-                topColor = style.fire1Top,
-                bottomColor = style.fire1Bottom,
-                borderGlow = style.glow,
-                textColor = style.labelColor,
-                keyBit = MASK_FIRE1,
-                touchMaskProvider = touchMaskProvider,
-                fontSize = 17.sp,
-            )
-
-            if (profile.showJumpBtn) {
                 ConcaveCircleButton(
-                    label = "JMP",
-                    center = rects.btnJumpCenter,
-                    radius = rects.btnJumpRadius,
-                    topColor = style.jumpTop,
-                    bottomColor = style.jumpBottom,
+                    label = "F2",
+                    center = rects.btnFire2Center,
+                    radius = rects.btnFire2Radius,
+                    topColor = style.fire2Top,
+                    bottomColor = style.fire2Bottom,
                     borderGlow = style.glow,
                     textColor = style.labelColor,
-                    keyBit = MASK_JUMP,
+                    keyBit = MASK_FIRE2,
                     touchMaskProvider = touchMaskProvider,
-                    fontSize = 12.5.sp,
+                    fontSize = 16.sp,
                 )
-            }
-
-            if (profile.showTurboBtn) {
                 ConcaveCircleButton(
-                    label = "TRB",
-                    center = rects.btnTurboCenter,
-                    radius = rects.btnTurboRadius,
-                    topColor = style.turboTop,
-                    bottomColor = style.turboBottom,
+                    label = "F1",
+                    center = rects.btnFire1Center,
+                    radius = rects.btnFire1Radius,
+                    topColor = style.fire1Top,
+                    bottomColor = style.fire1Bottom,
                     borderGlow = style.glow,
                     textColor = style.labelColor,
-                    keyBit = MASK_TURBO,
+                    keyBit = MASK_FIRE1,
                     touchMaskProvider = touchMaskProvider,
-                    fontSize = 12.5.sp,
+                    fontSize = 17.sp,
                 )
+
+                if (profile.showJumpBtn) {
+                    ConcaveCircleButton(
+                        label = "JMP",
+                        center = rects.btnJumpCenter,
+                        radius = rects.btnJumpRadius,
+                        topColor = style.jumpTop,
+                        bottomColor = style.jumpBottom,
+                        borderGlow = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_JUMP,
+                        touchMaskProvider = touchMaskProvider,
+                        fontSize = 12.5.sp,
+                    )
+                }
+
+                if (profile.showTurboBtn) {
+                    ConcaveCircleButton(
+                        label = "TRB",
+                        center = rects.btnTurboCenter,
+                        radius = rects.btnTurboRadius,
+                        topColor = style.turboTop,
+                        bottomColor = style.turboBottom,
+                        borderGlow = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_TURBO,
+                        touchMaskProvider = touchMaskProvider,
+                        fontSize = 12.5.sp,
+                    )
+                }
+
+                PillButton(
+                    label = "SPACE",
+                    center = rects.spaceCenter,
+                    widthPx = rects.pillW,
+                    heightPx = rects.pillH,
+                    bgColor = style.pillBg,
+                    borderColor = style.dpadBorder,
+                    glowColor = style.glow,
+                    textColor = style.labelColor,
+                    keyBit = MASK_SPACE,
+                    touchMaskProvider = touchMaskProvider,
+                )
+                PillButton(
+                    label = "ENTER",
+                    center = rects.enterCenter,
+                    widthPx = rects.pillW,
+                    heightPx = rects.pillH,
+                    bgColor = style.pillBg,
+                    borderColor = style.dpadBorder,
+                    glowColor = style.glow,
+                    textColor = style.labelColor,
+                    keyBit = MASK_ENTER,
+                    touchMaskProvider = touchMaskProvider,
+                )
+
+                if (profile.showKeyboardBtn) {
+                    ShoulderButton(
+                        label = "KBD",
+                        isLeft = true,
+                        center = rects.kbdCenter,
+                        widthPx = rects.shoulderW,
+                        heightPx = rects.shoulderH,
+                        topColor = style.auxTop,
+                        bottomColor = style.auxBottom,
+                        borderGlow = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_KBD,
+                        isActiveGlow = keyboardVisible,
+                        touchMaskProvider = touchMaskProvider,
+                    )
+                }
+                if (showTapeButton) {
+                    ShoulderButton(
+                        label = "TAPE",
+                        isLeft = false,
+                        center = rects.tapeCenter,
+                        widthPx = rects.shoulderW,
+                        heightPx = rects.shoulderH,
+                        topColor = style.auxTop,
+                        bottomColor = style.auxBottom,
+                        borderGlow = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_TAPE,
+                        isActiveGlow = false,
+                        touchMaskProvider = touchMaskProvider,
+                    )
+                }
             }
 
-            PillButton(
-                label = "SPACE",
-                center = rects.spaceCenter,
-                widthPx = rects.pillW,
-                heightPx = rects.pillH,
-                bgColor = style.pillBg,
-                borderColor = style.dpadBorder,
-                glowColor = style.glow,
-                textColor = style.labelColor,
-                keyBit = MASK_SPACE,
-                touchMaskProvider = touchMaskProvider,
-            )
-            PillButton(
-                label = "ENTER",
-                center = rects.enterCenter,
-                widthPx = rects.pillW,
-                heightPx = rects.pillH,
-                bgColor = style.pillBg,
-                borderColor = style.dpadBorder,
-                glowColor = style.glow,
-                textColor = style.labelColor,
-                keyBit = MASK_ENTER,
-                touchMaskProvider = touchMaskProvider,
-            )
-
-            if (profile.showKeyboardBtn) {
-                ShoulderButton(
-                    label = "KBD",
-                    isLeft = true,
-                    center = rects.kbdCenter,
-                    widthPx = rects.shoulderW,
-                    heightPx = rects.shoulderH,
-                    topColor = style.auxTop,
-                    bottomColor = style.auxBottom,
-                    borderGlow = style.glow,
-                    textColor = style.labelColor,
-                    keyBit = MASK_KBD,
-                    isActiveGlow = keyboardVisible,
-                    touchMaskProvider = touchMaskProvider,
-                )
+            // Custom Magic Buttons
+            val activeWidgetIds = magicWidgets.mapTo(HashSet()) { it.id }
+            LaunchedEffect(activeWidgetIds) {
+                for (stale in magicBounds.keys.toList()) {
+                    if (stale !in activeWidgetIds) magicBounds.remove(stale)
+                }
             }
-            if (showTapeButton) {
-                ShoulderButton(
-                    label = "TAPE",
-                    isLeft = false,
-                    center = rects.tapeCenter,
-                    widthPx = rects.shoulderW,
-                    heightPx = rects.shoulderH,
-                    topColor = style.auxTop,
-                    bottomColor = style.auxBottom,
-                    borderGlow = style.glow,
-                    textColor = style.labelColor,
-                    keyBit = MASK_TAPE,
-                    isActiveGlow = false,
-                    touchMaskProvider = touchMaskProvider,
+            magicWidgets.forEach { widget ->
+                val xf = if (isLandscape) widget.landscapeX else widget.portraitX
+                val yf = if (isLandscape) widget.landscapeY else widget.portraitY
+                val sizePx = with(density) { widget.sizeDp.coerceIn(36, 112).dp.toPx() }
+                val wPx = if (widget.shape == MagicWidgetShape.PILL) sizePx * 1.65f else sizePx
+                val hPx = if (widget.shape == MagicWidgetShape.PILL) sizePx * 0.78f else sizePx
+                val minX = safeLeftPx + wPx * 0.5f + 6f
+                val maxX = (w - safeRightPx - wPx * 0.5f - 6f).coerceAtLeast(minX)
+                val minY = safeTopPx + hPx * 0.5f + 6f
+                val maxY = (h - safeBottomPx - hPx * 0.5f - 6f).coerceAtLeast(minY)
+                val cx = (w * xf).coerceIn(minX, maxX)
+                val cy = (h * yf).coerceIn(minY, maxY)
+                val isPressed = (heldMagicIds[widget.id] == true) || (toggledMagicIds[widget.id] == true)
+                MagicOverlayButton(
+                    widget = widget,
+                    center = Offset(cx, cy),
+                    widthPx = wPx,
+                    heightPx = hPx,
+                    isPressed = isPressed,
+                    isToggled = toggledMagicIds[widget.id] == true,
+                    onBoundsChanged = { magicBounds[widget.id] = it },
                 )
             }
         }
@@ -1879,5 +2106,101 @@ private fun ShoulderButton(
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
+    }
+}
+
+
+@Composable
+private fun MagicOverlayButton(
+    widget: MagicButtonWidget,
+    center: Offset,
+    widthPx: Float,
+    heightPx: Float,
+    isPressed: Boolean,
+    isToggled: Boolean,
+    onBoundsChanged: (Rect) -> Unit,
+) {
+    val density = LocalDensity.current
+    val wDp = with(density) { widthPx.toDp() }
+    val hDp = with(density) { heightPx.toDp() }
+    val shape = widget.shape.toComposeShape()
+    val baseColor = Color(widget.colorHex)
+    val fgColor = if (baseColor.luminance() > 0.58f) Color(0xFF0A0F18) else Color.White
+    val widgetAlpha = (widget.opacityPercent.coerceIn(15, 100) / 100f)
+    val scaleAnim by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(stiffness = 700f),
+        label = "magic_btn_scale",
+    )
+    val bgTop = if (isPressed) lerp(baseColor, Color.White, 0.22f) else lerp(baseColor, Color.Black, 0.16f)
+    val bgBottom = if (isPressed) baseColor else lerp(baseColor, Color.Black, 0.44f)
+    val borderColor = if (isToggled || isPressed) Color.White.copy(alpha = 0.92f) else baseColor.copy(alpha = 0.85f)
+
+    Box(
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    (center.x - widthPx * 0.5f).roundToInt(),
+                    (center.y - heightPx * 0.5f).roundToInt(),
+                )
+            }
+            .size(width = wDp, height = hDp)
+            .onGloballyPositioned { coords ->
+                onBoundsChanged(coords.boundsInParent())
+            }
+            .graphicsLayer {
+                scaleX = scaleAnim
+                scaleY = scaleAnim
+                alpha = widgetAlpha
+            }
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
+            .border(if (isPressed || isToggled) 2.dp else 1.2.dp, borderColor, shape)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val iconSize = (widget.sizeDp * if (widget.showLabel && widget.label.isNotBlank()) 0.34f else 0.48f)
+            .coerceIn(14f, 34f).dp
+        if (widget.shape == MagicWidgetShape.PILL && widget.showIcon && widget.showLabel && widget.label.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                MagicButtonIcon(iconId = widget.iconId, tint = fgColor, size = iconSize)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = widget.label,
+                    color = fgColor,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (widget.showIcon) {
+                    MagicButtonIcon(iconId = widget.iconId, tint = fgColor, size = iconSize)
+                }
+                if (widget.showLabel && widget.label.isNotBlank()) {
+                    if (widget.showIcon) Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = widget.label,
+                        color = fgColor,
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (widget.showIcon) 9.sp else 11.sp,
+                        lineHeight = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
     }
 }

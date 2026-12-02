@@ -13,6 +13,7 @@ using SkiaSharp;
 using StormSpectrum.Core.Engine;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Native;
+using StormSpectrum.Core.Subsystems;
 
 namespace StormSpectrum.UI.Views.Emulation;
 
@@ -48,6 +49,9 @@ public sealed class SkiaLcdViewportControl : Control
     private static SKRuntimeEffect? s_rgbSubpixelEffect;
     private static SKRuntimeEffect? s_crtScanlinesEffect;
     private static SKRuntimeEffect? s_xbrzLiteEffect;
+    private static SKRuntimeEffect? s_dotMatrixEffect;
+    private static SKRuntimeEffect? s_crtLottesEffect;
+    private static SKRuntimeEffect? s_pixellateEffect;
     private static SKRuntimeEffect? s_depth3dEffect;
 
     private readonly object _stateLock = new();
@@ -60,6 +64,11 @@ public sealed class SkiaLcdViewportControl : Control
     private uint _haltonIndex;
     private float _fgProgress;
     private StormVideoFilter _filter = StormVideoFilter.CrtScanlines;
+    private string _customShaderPath = string.Empty;
+    private bool _shaderFilterLinear;
+    private int _shaderScaleFactor;
+    private string _cachedCustomShaderKey = string.Empty;
+    private SKRuntimeEffect? _cachedCustomEffect;
     private int _fsrSharpness = 65;
     private int _fsrQualityMode;
     private bool _frameGeneration;
@@ -123,7 +132,10 @@ public sealed class SkiaLcdViewportControl : Control
         int fsrQualityMode,
         bool frameGeneration,
         int depth3dMode = 0,
-        int depth3dStrength = 50)
+        int depth3dStrength = 50,
+        string? customShaderPath = null,
+        bool shaderFilterLinear = false,
+        int shaderScaleFactor = 0)
     {
         lock (_stateLock)
         {
@@ -143,6 +155,9 @@ public sealed class SkiaLcdViewportControl : Control
             _frameSeq = seq;
             _fgProgress = progress;
             _filter = filter;
+            _customShaderPath = customShaderPath ?? string.Empty;
+            _shaderFilterLinear = shaderFilterLinear;
+            _shaderScaleFactor = Math.Clamp(shaderScaleFactor, 0, 4);
             _fsrSharpness = Math.Clamp(fsrSharpness, 0, 100);
             _fsrQualityMode = Math.Clamp(fsrQualityMode, 0, 3);
             _frameGeneration = frameGeneration;
@@ -236,6 +251,9 @@ public sealed class SkiaLcdViewportControl : Control
         uint haltonIndex;
         float fgProgress;
         StormVideoFilter filter;
+        string customShaderPath;
+        bool shaderFilterLinear;
+        int shaderScaleFactor;
         int fsrSharpness;
         int fsrQualityMode;
         bool frameGen;
@@ -261,6 +279,9 @@ public sealed class SkiaLcdViewportControl : Control
             haltonIndex = _haltonIndex;
             fgProgress = _fgProgress;
             filter = _filter;
+            customShaderPath = _customShaderPath;
+            shaderFilterLinear = _shaderFilterLinear;
+            shaderScaleFactor = _shaderScaleFactor;
             fsrSharpness = _fsrSharpness;
             fsrQualityMode = _fsrQualityMode;
             frameGen = _frameGeneration;
@@ -324,7 +345,7 @@ public sealed class SkiaLcdViewportControl : Control
                     }
                     else
                     {
-                        drawn = DrawSinglePassEffect(drawCanvas, workingImage, srcW, srcH, drawRect, filter);
+                        drawn = DrawSinglePassEffect(drawCanvas, gr, workingImage, srcW, srcH, drawRect, filter, shaderFilterLinear, shaderScaleFactor);
                     }
                 }
                 if (!drawn)
@@ -386,26 +407,40 @@ public sealed class SkiaLcdViewportControl : Control
                 }
             }
 
+            SKRuntimeEffect? customEffect = null;
+            StormVideoFilter effectiveFilter = filter;
+            if (!string.IsNullOrWhiteSpace(customShaderPath))
+            {
+                customEffect = ResolveCustomShaderEffect(customShaderPath, out effectiveFilter);
+            }
+
             bool gpuDrawn = false;
-            if (filter == StormVideoFilter.Fsr1)
+            if (customEffect != null)
+            {
+                DisposeHistoryOnRenderThread();
+                gpuDrawn = DrawCustomOrScaledPass(drawCanvas, gr, workingImage, srcW, srcH, drawRect, customEffect, shaderFilterLinear, shaderScaleFactor);
+            }
+            else if (effectiveFilter == StormVideoFilter.Fsr1)
             {
                 gpuDrawn = RenderFsr1(drawCanvas, gr, workingImage, srcW, srcH, outW, outH, drawRect, fsrSharpness, fsrQualityMode);
             }
-            else if (filter == StormVideoFilter.Fsr3)
+            else if (effectiveFilter == StormVideoFilter.Fsr3)
             {
                 gpuDrawn = RenderFsr3(drawCanvas, gr, workingImage, prevImage ?? workingImage, srcW, srcH, outW, outH, drawRect, haltonIndex, fsrSharpness, fsrQualityMode);
             }
             else
             {
                 DisposeHistoryOnRenderThread();
-                gpuDrawn = DrawSinglePassEffect(drawCanvas, workingImage, srcW, srcH, drawRect, filter);
+                gpuDrawn = DrawSinglePassEffect(drawCanvas, gr, workingImage, srcW, srcH, drawRect, effectiveFilter, shaderFilterLinear, shaderScaleFactor);
             }
 
             if (!gpuDrawn)
             {
-                var fallbackSampling = filter is StormVideoFilter.Nearest or StormVideoFilter.CrtScanlines or StormVideoFilter.RgbSubpixel
-                    ? s_nearestSampling
-                    : s_catmullRomSampling;
+                var fallbackSampling = shaderFilterLinear
+                    ? s_linearSampling
+                    : (effectiveFilter is StormVideoFilter.Nearest or StormVideoFilter.CrtScanlines or StormVideoFilter.RgbSubpixel or StormVideoFilter.DotMatrix or StormVideoFilter.Pixellate
+                        ? s_nearestSampling
+                        : (effectiveFilter == StormVideoFilter.Bilinear ? s_linearSampling : s_catmullRomSampling));
                 drawCanvas.DrawImage(workingImage, drawRect, fallbackSampling, null);
             }
 
@@ -430,20 +465,71 @@ public sealed class SkiaLcdViewportControl : Control
         }
     }
 
-    private static bool DrawSinglePassEffect(SKCanvas canvas, SKImage workingImage, int srcW, int srcH, SKRect dstRect, StormVideoFilter filter)
+    private SKRuntimeEffect? ResolveCustomShaderEffect(string shaderPath, out StormVideoFilter fallbackFilter)
     {
-        SKRuntimeEffect? effect = filter switch
+        fallbackFilter = RetroArchShaderService.InferFallbackFilter(shaderPath);
+        try
         {
-            StormVideoFilter.SharpBilinear => s_sharpBilinearEffect,
-            StormVideoFilter.LcdGrid => s_lcdGridEffect,
-            StormVideoFilter.RgbSubpixel => s_rgbSubpixelEffect,
-            StormVideoFilter.CrtScanlines => s_crtScanlinesEffect,
-            StormVideoFilter.XbrzLite => s_xbrzLiteEffect,
-            _ => null,
-        };
-        if (effect == null) return false;
+            if (!File.Exists(shaderPath)) return null;
+            string key = $"{shaderPath}|{File.GetLastWriteTimeUtc(shaderPath).Ticks}";
+            if (key == _cachedCustomShaderKey) return _cachedCustomEffect;
 
-        var childSampling = filter == StormVideoFilter.SharpBilinear ? s_linearSampling : s_nearestSampling;
+            _cachedCustomShaderKey = key;
+            _cachedCustomEffect?.Dispose();
+            _cachedCustomEffect = null;
+
+            string? directSksl = RetroArchShaderService.TryExtractDirectSksl(shaderPath, out fallbackFilter);
+            if (!string.IsNullOrWhiteSpace(directSksl))
+            {
+                _cachedCustomEffect = CompileEffect(directSksl, Path.GetFileName(shaderPath));
+            }
+            return _cachedCustomEffect;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool DrawCustomOrScaledPass(
+        SKCanvas canvas,
+        GRContext? gr,
+        SKImage workingImage,
+        int srcW,
+        int srcH,
+        SKRect dstRect,
+        SKRuntimeEffect effect,
+        bool filterLinear,
+        int scaleFactor)
+    {
+        var childSampling = filterLinear ? s_linearSampling : s_nearestSampling;
+        if (scaleFactor >= 1 && scaleFactor <= 4 && gr != null)
+        {
+            int passW = Math.Clamp(srcW * scaleFactor, srcW, 3840);
+            int passH = Math.Clamp(srcH * scaleFactor, srcH, 2160);
+            using var passSurface = CreateOffscreenSurface(gr, passW, passH);
+            if (passSurface != null && RenderEffectToCanvas(passSurface.Canvas, workingImage, srcW, srcH, SKRect.Create(0, 0, passW, passH), effect, childSampling))
+            {
+                using var scaledSnap = passSurface.Snapshot();
+                if (scaledSnap != null)
+                {
+                    canvas.DrawImage(scaledSnap, dstRect, childSampling, null);
+                    return true;
+                }
+            }
+        }
+        return RenderEffectToCanvas(canvas, workingImage, srcW, srcH, dstRect, effect, childSampling);
+    }
+
+    private static bool RenderEffectToCanvas(
+        SKCanvas canvas,
+        SKImage workingImage,
+        int srcW,
+        int srcH,
+        SKRect dstRect,
+        SKRuntimeEffect effect,
+        SKSamplingOptions childSampling)
+    {
         using var texShader = workingImage.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, childSampling);
         using var uniforms = new SKRuntimeEffectUniforms(effect)
         {
@@ -460,6 +546,35 @@ public sealed class SkiaLcdViewportControl : Control
         using var paint = new SKPaint { Shader = shader };
         canvas.DrawRect(dstRect, paint);
         return true;
+    }
+
+    private static bool DrawSinglePassEffect(
+        SKCanvas canvas,
+        GRContext? gr,
+        SKImage workingImage,
+        int srcW,
+        int srcH,
+        SKRect dstRect,
+        StormVideoFilter filter,
+        bool filterLinear,
+        int scaleFactor)
+    {
+        SKRuntimeEffect? effect = filter switch
+        {
+            StormVideoFilter.SharpBilinear => s_sharpBilinearEffect,
+            StormVideoFilter.LcdGrid => s_lcdGridEffect,
+            StormVideoFilter.RgbSubpixel => s_rgbSubpixelEffect,
+            StormVideoFilter.CrtScanlines => s_crtScanlinesEffect,
+            StormVideoFilter.XbrzLite => s_xbrzLiteEffect,
+            StormVideoFilter.DotMatrix => s_dotMatrixEffect,
+            StormVideoFilter.CrtLottes => s_crtLottesEffect,
+            StormVideoFilter.Pixellate => s_pixellateEffect,
+            _ => null,
+        };
+        if (effect == null) return false;
+
+        bool useLinear = filterLinear || filter == StormVideoFilter.SharpBilinear;
+        return DrawCustomOrScaledPass(canvas, gr, workingImage, srcW, srcH, dstRect, effect, useLinear, scaleFactor);
     }
 
     private bool RenderFsr1(
@@ -673,6 +788,9 @@ public sealed class SkiaLcdViewportControl : Control
             s_rgbSubpixelEffect = CompileEffect(RgbSubpixelSksl, "RgbSubpixel");
             s_crtScanlinesEffect = CompileEffect(CrtScanlinesSksl, "CrtScanlines");
             s_xbrzLiteEffect = CompileEffect(XbrzLiteSksl, "XbrzLite");
+            s_dotMatrixEffect = CompileEffect(DotMatrixSksl, "DotMatrix");
+            s_crtLottesEffect = CompileEffect(CrtLottesSksl, "CrtLottes");
+            s_pixellateEffect = CompileEffect(PixellateSksl, "Pixellate");
             s_depth3dEffect = CompileEffect(Depth3dSksl, "Depth3D");
             s_shadersInitialized = true;
         }
@@ -1180,6 +1298,161 @@ half4 main(float2 fragCoord) {
         : 0.0;
     float3 res = mix(c, 0.5 * (hCol + vCol), diag);
     return half4(half3(clamp(res, 0.0, 1.0)), 1.0);
+}
+";
+
+
+    private const string DotMatrixSksl = @"
+uniform shader uTex;
+uniform float2 uSrcSize;
+uniform float2 uDstSize;
+
+float3 dotTexel(float2 pno, float dx, float dy) {
+    float2 p = clamp(floor(pno) + float2(0.5) + float2(dx, dy), float2(0.5), uSrcSize - float2(0.5));
+    return float3(uTex.eval(p).rgb);
+}
+
+float dotBloom(float3 col) {
+    float bright = dot(col, float3(0.30, 0.59, 0.11));
+    return mix(1.0 + 0.05, 1.0 - 0.05, bright);
+}
+
+float3 dotLookup(float2 pno, float dx, float dy, float3 col) {
+    float2 center = floor(pno) + float2(0.5) + float2(dx, dy);
+    float2 delta = pno - center;
+    float d2 = dot(delta, delta);
+    float bloom = dotBloom(col);
+    float w = exp(-2.4 * d2 * bloom);
+    return col * w;
+}
+
+half4 main(float2 fragCoord) {
+    float2 pno = fragCoord * (uSrcSize / max(uDstSize, float2(1.0)));
+    float3 midCol = dotTexel(pno, 0.0, 0.0);
+    float3 acc = float3(0.0);
+    acc += dotLookup(pno, -1.0, -1.0, dotTexel(pno, -1.0, -1.0));
+    acc += dotLookup(pno,  0.0, -1.0, dotTexel(pno,  0.0, -1.0));
+    acc += dotLookup(pno,  1.0, -1.0, dotTexel(pno,  1.0, -1.0));
+    acc += dotLookup(pno, -1.0,  0.0, dotTexel(pno, -1.0,  0.0));
+    acc += dotLookup(pno,  0.0,  0.0, midCol);
+    acc += dotLookup(pno,  1.0,  0.0, dotTexel(pno,  1.0,  0.0));
+    acc += dotLookup(pno, -1.0,  1.0, dotTexel(pno, -1.0,  1.0));
+    acc += dotLookup(pno,  0.0,  1.0, dotTexel(pno,  0.0,  1.0));
+    acc += dotLookup(pno,  1.0,  1.0, dotTexel(pno,  1.0,  1.0));
+    float3 outCol = mix(1.2 * midCol, acc, 0.65);
+    return half4(half3(clamp(outCol, 0.0, 1.0)), 1.0);
+}
+";
+
+    private const string CrtLottesSksl = @"
+uniform shader uTex;
+uniform float2 uSrcSize;
+uniform float2 uDstSize;
+
+float toLinear1(float c) {
+    return (c <= 0.04045) ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+float3 toLinear(float3 c) {
+    return float3(toLinear1(c.r), toLinear1(c.g), toLinear1(c.b));
+}
+float toSrgb1(float c) {
+    return (c < 0.0031308) ? c * 12.92 : 1.055 * pow(max(c, 0.0), 0.41666) - 0.055;
+}
+float3 toSrgb(float3 c) {
+    return float3(toSrgb1(c.r), toSrgb1(c.g), toSrgb1(c.b));
+}
+float3 fetchTex(float2 uv, float2 off) {
+    float2 p = floor(uv * uSrcSize + off) + float2(0.5);
+    if (p.x < 0.0 || p.x > uSrcSize.x || p.y < 0.0 || p.y > uSrcSize.y) return float3(0.0);
+    return toLinear(float3(uTex.eval(clamp(p, float2(0.5), uSrcSize - float2(0.5))).rgb));
+}
+float gaus(float pos, float scale) {
+    return exp2(scale * pos * pos);
+}
+float3 horz3(float2 uv, float off, float dstX) {
+    float3 b = fetchTex(uv, float2(-1.0, off));
+    float3 c = fetchTex(uv, float2( 0.0, off));
+    float3 d = fetchTex(uv, float2( 1.0, off));
+    float wb = gaus(dstX - 1.0, -3.0);
+    float wc = gaus(dstX,       -3.0);
+    float wd = gaus(dstX + 1.0, -3.0);
+    return (b * wb + c * wc + d * wd) / max(wb + wc + wd, 0.0001);
+}
+float3 horz5(float2 uv, float off, float dstX) {
+    float3 a = fetchTex(uv, float2(-2.0, off));
+    float3 b = fetchTex(uv, float2(-1.0, off));
+    float3 c = fetchTex(uv, float2( 0.0, off));
+    float3 d = fetchTex(uv, float2( 1.0, off));
+    float3 e = fetchTex(uv, float2( 2.0, off));
+    float wa = gaus(dstX - 2.0, -3.0);
+    float wb = gaus(dstX - 1.0, -3.0);
+    float wc = gaus(dstX,       -3.0);
+    float wd = gaus(dstX + 1.0, -3.0);
+    float we = gaus(dstX + 2.0, -3.0);
+    return (a * wa + b * wb + c * wc + d * wd + e * we) / max(wa + wb + wc + wd + we, 0.0001);
+}
+float2 warpUv(float2 uv) {
+    float2 p = uv * 2.0 - 1.0;
+    p *= float2(1.0 + (p.y * p.y) * (1.0 / 32.0), 1.0 + (p.x * p.x) * (1.0 / 24.0));
+    return p * 0.5 + 0.5;
+}
+float3 apertureMask(float x) {
+    float mx = fract(x / 3.0);
+    float3 mask = float3(0.55);
+    if (mx < 0.333) mask.r = 1.15;
+    else if (mx < 0.666) mask.g = 1.15;
+    else mask.b = 1.15;
+    return mask;
+}
+half4 main(float2 fragCoord) {
+    float2 uv = warpUv(fragCoord / max(uDstSize, float2(1.0)));
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        return half4(0.0, 0.0, 0.0, 1.0);
+    }
+    float2 pos = uv * uSrcSize;
+    float2 dist = -(pos - floor(pos) - float2(0.5));
+    float3 a = horz3(uv, -1.0, dist.x);
+    float3 b = horz5(uv,  0.0, dist.x);
+    float3 c = horz3(uv,  1.0, dist.x);
+    float wa = gaus(dist.y - 1.0, -8.0);
+    float wb = gaus(dist.y,       -8.0);
+    float wc = gaus(dist.y + 1.0, -8.0);
+    float3 col = (a * wa + b * wb + c * wc) * apertureMask(fragCoord.x) * 1.15;
+    return half4(half3(clamp(toSrgb(col), 0.0, 1.0)), 1.0);
+}
+";
+
+    private const string PixellateSksl = @"
+uniform shader uTex;
+uniform float2 uSrcSize;
+uniform float2 uDstSize;
+
+float3 sampleUv(float2 uv) {
+    float2 p = clamp(uv, float2(0.0), float2(1.0)) * uSrcSize;
+    return float3(uTex.eval(clamp(p, float2(0.5), uSrcSize - float2(0.5))).rgb);
+}
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(uDstSize, float2(1.0));
+    float2 texelSize = float2(1.0) / max(uSrcSize, float2(1.0));
+    float2 range = (uSrcSize / max(uDstSize, float2(1.0))) * 0.5 * texelSize;
+    float left = uv.x - range.x;
+    float top = uv.y + range.y;
+    float right = uv.x + range.x;
+    float bottom = uv.y - range.y;
+
+    float3 tl = sampleUv(float2(left, top));
+    float3 br = sampleUv(float2(right, bottom));
+    float3 bl = sampleUv(float2(left, bottom));
+    float3 tr = sampleUv(float2(right, top));
+
+    float2 border = clamp(floor(uv * uSrcSize + float2(0.5)) * texelSize, float2(left, bottom), float2(right, top));
+    float totalArea = max(4.0 * range.x * range.y, 0.000001);
+    float3 avg = ((border.x - left) * (top - border.y) / totalArea) * tl
+               + ((right - border.x) * (border.y - bottom) / totalArea) * br
+               + ((border.x - left) * (border.y - bottom) / totalArea) * bl
+               + ((right - border.x) * (top - border.y) / totalArea) * tr;
+    return half4(half3(clamp(avg, 0.0, 1.0)), 1.0);
 }
 ";
 

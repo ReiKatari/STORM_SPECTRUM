@@ -99,6 +99,7 @@ int map_vkey_to_ql(int vkey) {
 
 class SqluxEngine final : public ISpectrumEngine {
 public:
+    ~SqluxEngine() override { cleanup_temp_mdv(); }
     const char* engine_name() const override { return "STORM CORE"; }
 
     bool init(int system, int submodel, const StormSpectrumConfig& cfg) override {
@@ -136,16 +137,14 @@ public:
             QLdone = 1;
             KillSound();
             closeSound();
-            if (!temp_mdv_path_.empty()) {
-                std::error_code ec;
-                std::filesystem::remove(temp_mdv_path_, ec);
-                temp_mdv_path_.clear();
-            }
+            cleanup_temp_mdv();
         }
+        auto_boot_f1_pending_ = false;
     }
 
     void reset(bool /*hard_reset*/) override {
         if (!initialized_) return;
+        auto_boot_f1_pending_ = false;
         emulatorReset();
         QLRunInit();
     }
@@ -156,12 +155,20 @@ public:
 
     bool load_media(const uint8_t* data, size_t size, const std::string& filename, const std::string& ext) override {
         if (!initialized_ || !data || size == 0) return false;
-        return insert_disk(0, data, size, filename.empty() ? ("media." + ext) : filename);
+        if (!insert_disk(0, data, size, filename.empty() ? ("media." + ext) : filename)) {
+            return false;
+        }
+        emulatorReset();
+        QLRunInit();
+        auto_boot_f1_pending_ = true;
+        auto_boot_f1_frames_ = 0;
+        return true;
     }
 
     bool insert_disk(int drive, const uint8_t* data, size_t size, const std::string& filename) override {
         if (!initialized_ || !data || size == 0) return false;
         // Write to temp file for sQLux mdv_load (0-based drive index)
+        cleanup_temp_mdv();
         std::error_code ec;
         std::string base = std::filesystem::path(filename).filename().string();
         if (base.empty()) base = "cartridge.mdv";
@@ -170,6 +177,7 @@ public:
             std::ofstream ofs(tmp, std::ios::binary);
             if (!ofs) return false;
             ofs.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+            if (!ofs) return false;
         }
         temp_mdv_path_ = tmp.string();
         int rc = mdv_load(drive, temp_mdv_path_.c_str());
@@ -219,6 +227,15 @@ public:
     bool run_frame(std::vector<uint32_t>& out_rgba, int& out_w, int& out_h, float& out_fps,
                    std::vector<int16_t>& out_audio_interleaved, int& out_audio_sample_rate) override {
         if (!initialized_ || !memBase) return false;
+        if (auto_boot_f1_pending_) {
+            if (auto_boot_f1_frames_ == 25) {
+                set_key(STORM_VKEY_F1, true);
+            } else if (auto_boot_f1_frames_ == 32) {
+                set_key(STORM_VKEY_F1, false);
+                auto_boot_f1_pending_ = false;
+            }
+            ++auto_boot_f1_frames_;
+        }
         int guard = 2000;
         while (--guard > 0) {
             if (QLRunStep()) {
@@ -288,12 +305,22 @@ public:
     }
 
 private:
+    void cleanup_temp_mdv() {
+        if (!temp_mdv_path_.empty()) {
+            std::error_code ec;
+            std::filesystem::remove(temp_mdv_path_, ec);
+            temp_mdv_path_.clear();
+        }
+    }
+
     int system_ = STORM_SYS_SINCLAIR_QL;
     int submodel_ = STORM_MODEL_QL_640K;
     StormSpectrumConfig cfg_{};
     bool initialized_ = false;
     std::string temp_mdv_path_;
     uint64_t frames_exec_ = 0;
+    bool auto_boot_f1_pending_ = false;
+    uint64_t auto_boot_f1_frames_ = 0;
 };
 
 } // namespace

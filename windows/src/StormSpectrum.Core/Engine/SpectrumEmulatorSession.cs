@@ -55,6 +55,14 @@ public sealed class SpectrumEmulatorSession : IDisposable
     private double _lastFrameMs = 19.97;
     private string _activeEngineName = "STORM CORE";
     private string _activeRomKey = string.Empty;
+    private string _activeRomTitle = string.Empty;
+    private StormJoystickMode _joystickMode = StormJoystickMode.AutoAdapt;
+    private int _detectedCoreScheme;
+    private int _controlScanTick;
+    private ResolvedControlScheme _activeControlScheme = new("Kempston", true, StormJoystickType.Kempston);
+    private uint _prevAutoJoyMask;
+    private bool _prevGpStart;
+    private StormVKey _heldAutoLeft, _heldAutoRight, _heldAutoUp, _heldAutoDown, _heldAutoFire1, _heldAutoFire2, _heldAutoJump, _heldAutoStart;
 
     private bool _hardcoreMode;
     private RetroAchievementsService? _raService;
@@ -80,8 +88,11 @@ public sealed class SpectrumEmulatorSession : IDisposable
     public string CurrentRichPresence => _currentRichPresence;
     public SpectrumCompilerSnapshot LastCompilerStats => _lastCompilerStats;
     public SpectrumTapeSnapshot LastTapeStatus => _lastTapeStatus;
+    public ResolvedControlScheme ActiveControlScheme => _activeControlScheme;
+    public int DetectedCoreScheme => _detectedCoreScheme;
 
     public event Action<SpectrumFrameMetrics>? FrameCompleted;
+    public event Action<ResolvedControlScheme>? ControlSchemeChanged;
     public event Action<string>? StatusMessage;
     public event Action<RaAchievementInfo, bool>? RaAchievementUnlocked;
     public event Action<string>? RaRichPresenceUpdated;
@@ -109,7 +120,11 @@ public sealed class SpectrumEmulatorSession : IDisposable
         cfg.submodel = (int)(_isRunning ? ActiveSubmodel : (perGame?.Submodel ?? settings.ActiveSubmodel));
         cfg.jit_mode = Math.Clamp((int)(perGame?.JitMode ?? settings.JitMode), 0, 3);
         cfg.cpu_turbo_mhz = perGame?.CpuTurboMhz ?? settings.CpuTurboMhz;
-        cfg.joystick_type = (int)(perGame?.JoystickType ?? settings.JoystickType);
+        _joystickMode = settings.ResolveEffectiveJoystickMode(effKey);
+        string schemeTitle = !string.IsNullOrWhiteSpace(_activeRomTitle) ? _activeRomTitle : (effKey ?? string.Empty);
+        var resolvedScheme = SpectrumGameControlDb.ResolveForGame(schemeTitle, (StormSpectrumSystem)cfg.system, _detectedCoreScheme, _joystickMode);
+        _activeControlScheme = resolvedScheme;
+        cfg.joystick_type = (int)(perGame?.JoystickType ?? resolvedScheme.HardwareJoystick);
         cfg.border_mode = Math.Clamp(perGame?.BorderMode ?? settings.BorderMode, 0, 2);
         cfg.palette_mode = (int)(perGame?.PaletteMode ?? settings.PaletteMode);
         cfg.video_filter = (int)(perGame?.VideoFilter ?? settings.VideoFilter);
@@ -164,6 +179,9 @@ public sealed class SpectrumEmulatorSession : IDisposable
         LoadedRaHash = string.Empty;
 
         string romKey = !string.IsNullOrWhiteSpace(rom.FileName) ? rom.FileName : rom.Title;
+        _activeRomTitle = rom.GetDisplayTitle();
+        _detectedCoreScheme = 0;
+        _controlScanTick = 0;
         var perGame = settings.GetPerGameConfig(romKey);
         ActiveSystem = rom.System;
         var chosenSubmodel = perGame?.Submodel ?? (rom.Submodel != StormSpectrumModel.Auto ? rom.Submodel : SpectrumSystems.GetDefaultSubmodel(rom.System));
@@ -228,6 +246,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
             _lastTapeStatus = TapeDeckService.GetStatus(_ctx);
         }
 
+        RefreshResolvedControlScheme(notify: true);
         _frameCounter = 0;
         _isPaused = false;
         _fastForwardActive = false;
@@ -257,6 +276,9 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         ActiveSystem = system;
         ActiveSubmodel = submodel != StormSpectrumModel.Auto ? submodel : SpectrumSystems.GetDefaultSubmodel(system);
+        _activeRomTitle = string.Empty;
+        _detectedCoreScheme = 0;
+        _controlScanTick = 0;
         ApplySettings(settings, false);
 
         lock (_coreLock)
@@ -348,6 +370,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         lock (_coreLock)
         {
+            ReleaseAutoControlKeysLocked();
             if (_ctx != nint.Zero && NativeCore.IsAvailable)
             {
                 NativeCore.storm_spectrum_release_all_keys(_ctx);
@@ -595,21 +618,42 @@ public sealed class SpectrumEmulatorSession : IDisposable
             double frameStartMs = sw.Elapsed.TotalMilliseconds;
             int steps = _fastForwardActive ? Math.Clamp((int)Math.Round(_fastForwardMult), 2, 8) : 1;
 
-            uint gpMask = _gamepad.PollJoystickMask(out _, out _);
+            uint gpMask = _gamepad.PollJoystickMask(out _, out _, out bool gpStart);
             uint combinedJoy = _keyboardJoyMask | _overlayJoyMask | gpMask;
 
             int rwAvail = 0;
+            ResolvedControlScheme? updatedScheme = null;
 
             lock (_coreLock)
             {
                 if (_ctx == nint.Zero || _stopRequested) break;
 
-                NativeCore.storm_spectrum_set_joystick(_ctx, 0, combinedJoy);
+                ApplyAutoControlInputLocked(combinedJoy, gpStart);
 
                 for (int s = 0; s < steps; s++)
                 {
                     NativeCore.storm_spectrum_run_frame(_ctx);
                     PollRaEventsLocked();
+                }
+
+                if (_joystickMode == StormJoystickMode.AutoAdapt)
+                {
+                    _controlScanTick++;
+                    if (_controlScanTick >= 30)
+                    {
+                        _controlScanTick = 0;
+                        int detected = NativeCore.storm_spectrum_get_detected_control_scheme(_ctx);
+                        if (detected != _detectedCoreScheme)
+                        {
+                            _detectedCoreScheme = detected;
+                            var nextScheme = SpectrumGameControlDb.ResolveForGame(_activeRomTitle, ActiveSystem, detected, _joystickMode);
+                            if (nextScheme != _activeControlScheme)
+                            {
+                                _activeControlScheme = nextScheme;
+                                updatedScheme = nextScheme;
+                            }
+                        }
+                    }
                 }
 
                 NativeCore.storm_spectrum_set_audio_buffer_level(_ctx, _audioOut.GetQueueFillRatio());
@@ -649,6 +693,8 @@ public sealed class SpectrumEmulatorSession : IDisposable
                 fpsSampleStartTicks = sw.ElapsedTicks;
             }
 
+            if (updatedScheme != null) ControlSchemeChanged?.Invoke(updatedScheme);
+
             FrameCompleted?.Invoke(new SpectrumFrameMetrics(
                 _frameWidth,
                 _frameHeight,
@@ -669,6 +715,79 @@ public sealed class SpectrumEmulatorSession : IDisposable
             if (remaining > 0.002) Thread.Sleep((int)((remaining - 0.001) * 1000.0));
             while (sw.Elapsed.TotalSeconds < nextFrameDueSec && !_stopRequested) Thread.SpinWait(20);
         }
+    }
+
+
+    private void RefreshResolvedControlScheme(bool notify)
+    {
+        var resolved = SpectrumGameControlDb.ResolveForGame(_activeRomTitle, ActiveSystem, _detectedCoreScheme, _joystickMode);
+        if (resolved != _activeControlScheme)
+        {
+            _activeControlScheme = resolved;
+            if (notify) ControlSchemeChanged?.Invoke(resolved);
+        }
+        else if (notify)
+        {
+            ControlSchemeChanged?.Invoke(resolved);
+        }
+    }
+
+    private void ApplyAutoControlInputLocked(uint combinedJoy, bool gpStart)
+    {
+        var scheme = _activeControlScheme;
+        if (scheme.UseKempston)
+        {
+            NativeCore.storm_spectrum_set_joystick(_ctx, 0, combinedJoy);
+            SyncAutoVKey(ref _heldAutoFire2, (combinedJoy & (uint)StormJoyMask.Fire2) != 0 ? scheme.Fire2Vkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoJump, (combinedJoy & (uint)StormJoyMask.Fire3) != 0 ? scheme.JumpVkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoStart, gpStart ? scheme.StartVkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoLeft, StormVKey.None);
+            SyncAutoVKey(ref _heldAutoRight, StormVKey.None);
+            SyncAutoVKey(ref _heldAutoUp, StormVKey.None);
+            SyncAutoVKey(ref _heldAutoDown, StormVKey.None);
+            SyncAutoVKey(ref _heldAutoFire1, StormVKey.None);
+        }
+        else
+        {
+            NativeCore.storm_spectrum_set_joystick(_ctx, 0, 0);
+            SyncAutoVKey(ref _heldAutoLeft, (combinedJoy & (uint)StormJoyMask.Left) != 0 ? scheme.LeftVkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoRight, (combinedJoy & (uint)StormJoyMask.Right) != 0 ? scheme.RightVkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoUp, (combinedJoy & (uint)StormJoyMask.Up) != 0 ? scheme.UpVkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoDown, (combinedJoy & (uint)StormJoyMask.Down) != 0 ? scheme.DownVkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoFire1, (combinedJoy & (uint)StormJoyMask.Fire1) != 0 ? scheme.Fire1Vkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoFire2, (combinedJoy & (uint)StormJoyMask.Fire2) != 0 ? scheme.Fire2Vkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoJump, (combinedJoy & (uint)StormJoyMask.Fire3) != 0 ? scheme.JumpVkey : StormVKey.None);
+            SyncAutoVKey(ref _heldAutoStart, gpStart ? scheme.StartVkey : StormVKey.None);
+        }
+        _prevAutoJoyMask = combinedJoy;
+        _prevGpStart = gpStart;
+    }
+
+    private void SyncAutoVKey(ref StormVKey heldSlot, StormVKey desired)
+    {
+        if (heldSlot == desired) return;
+        if (heldSlot != StormVKey.None)
+        {
+            NativeCore.storm_spectrum_set_key(_ctx, (int)heldSlot, 0);
+        }
+        if (desired != StormVKey.None)
+        {
+            NativeCore.storm_spectrum_set_key(_ctx, (int)desired, 1);
+        }
+        heldSlot = desired;
+    }
+
+    private void ReleaseAutoControlKeysLocked()
+    {
+        if (_ctx == nint.Zero || !NativeCore.IsAvailable) return;
+        SyncAutoVKey(ref _heldAutoLeft, StormVKey.None);
+        SyncAutoVKey(ref _heldAutoRight, StormVKey.None);
+        SyncAutoVKey(ref _heldAutoUp, StormVKey.None);
+        SyncAutoVKey(ref _heldAutoDown, StormVKey.None);
+        SyncAutoVKey(ref _heldAutoFire1, StormVKey.None);
+        SyncAutoVKey(ref _heldAutoFire2, StormVKey.None);
+        SyncAutoVKey(ref _heldAutoJump, StormVKey.None);
+        SyncAutoVKey(ref _heldAutoStart, StormVKey.None);
     }
 
     private unsafe void RefreshVideoInfoLocked()

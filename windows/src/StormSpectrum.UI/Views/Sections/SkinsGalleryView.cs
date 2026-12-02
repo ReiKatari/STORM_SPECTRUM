@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Storm.AuroraFluid.Kit.Controls;
 using Storm.AuroraFluid.Kit.Services;
@@ -26,11 +27,20 @@ namespace StormSpectrum.UI.Views.Sections;
 /// </summary>
 public class SkinsGalleryView : Grid
 {
+    private enum SkinCategoryFilter
+    {
+        All = 0,
+        StudioBezels = 1,
+        Shells3D = 2,
+        CustomBezel = 3,
+    }
+
     private readonly WrapPanel _tabsRow;
     private readonly StackPanel _bodyStack;
     private readonly TextBlock _titleText;
     private readonly TextBlock _subtitleText;
     private StormSpectrumSystem _selectedSystem = StormSpectrumSystem.ZxSpectrum;
+    private SkinCategoryFilter _categoryFilter = SkinCategoryFilter.All;
 
     public SkinsGalleryView()
     {
@@ -132,7 +142,7 @@ public class SkinsGalleryView : Grid
         masterCard.Content = masterGrid;
         _bodyStack.Children.Add(masterCard);
 
-        // 1. 3D Chassis Skin Catalog (all 34 Spectrum 3D skins)
+        // 1. Studio Bezels & 3D Chassis Skin Catalog (64+ built-in + Custom PNG/WebP Bezel)
         var skinCard = new AuroraGlassCard { Padding = new Thickness(16), SpotlightEnabled = true };
         var skinStack = new StackPanel { Spacing = 10 };
         skinStack.Children.Add(new TextBlock
@@ -143,17 +153,65 @@ public class SkinsGalleryView : Grid
             Foreground = StormThemeBrushes.Accent
         });
 
-        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
-        wrap.Children.Add(CreateSkinTile(SpectrumConsoleSkinRenderer.GetPalette(SpectrumConsoleSkin.None), !s.Enable3DConsoleShell || currentSkin == SpectrumConsoleSkin.None, () =>
+        // Category Filter Pills: All, Studio Bezels, 3D Shells, Custom Bezel
+        var catRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
+        (SkinCategoryFilter Cat, string Label)[] cats =
+        [
+            (SkinCategoryFilter.All, SpectrumLoc.T("SkinCatAll")),
+            (SkinCategoryFilter.StudioBezels, SpectrumLoc.T("SkinCatStudioBezels")),
+            (SkinCategoryFilter.Shells3D, SpectrumLoc.T("SkinCat3DShells")),
+            (SkinCategoryFilter.CustomBezel, SpectrumLoc.T("SkinCatCustomBezel")),
+        ];
+        foreach (var cat in cats)
         {
-            s.SetSkinForSystem(_selectedSystem, SpectrumConsoleSkin.None);
-            s.Enable3DConsoleShell = false;
-            StormSpectrumUiState.Instance.SaveSettings();
-            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
-            RefreshBody();
-        }));
+            bool catSel = _categoryFilter == cat.Cat;
+            var catBtn = new AuroraVolumetricButton
+            {
+                IsHero = catSel,
+                Height = 28,
+                Margin = new Thickness(0, 0, 8, 4),
+                Padding = new Thickness(12, 0)
+            };
+            catBtn.Content = new TextBlock
+            {
+                Text = cat.Label,
+                FontSize = 11,
+                FontWeight = catSel ? FontWeight.Bold : FontWeight.SemiBold,
+                Foreground = catSel ? Brushes.White : StormThemeBrushes.PrimaryText,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var cCopy = cat.Cat;
+            catBtn.Click += (_, _) =>
+            {
+                _categoryFilter = cCopy;
+                RefreshBody();
+            };
+            catRow.Children.Add(catBtn);
+        }
+        skinStack.Children.Add(catRow);
 
-        foreach (var pal in palettes)
+        var filteredPalettes = _categoryFilter switch
+        {
+            SkinCategoryFilter.StudioBezels => palettes.Where(p => p.IsStudioBezel).ToList(),
+            SkinCategoryFilter.Shells3D => palettes.Where(p => !p.IsStudioBezel).ToList(),
+            SkinCategoryFilter.CustomBezel => [],
+            _ => palettes.ToList(),
+        };
+
+        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        if (_categoryFilter == SkinCategoryFilter.All)
+        {
+            wrap.Children.Add(CreateSkinTile(SpectrumConsoleSkinRenderer.GetPalette(SpectrumConsoleSkin.None, _selectedSystem), !s.Enable3DConsoleShell || currentSkin == SpectrumConsoleSkin.None, () =>
+            {
+                s.SetSkinForSystem(_selectedSystem, SpectrumConsoleSkin.None);
+                s.Enable3DConsoleShell = false;
+                StormSpectrumUiState.Instance.SaveSettings();
+                StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+                RefreshBody();
+            }));
+        }
+
+        foreach (var pal in filteredPalettes)
         {
             bool active = s.Enable3DConsoleShell && pal.Skin == currentSkin;
             wrap.Children.Add(CreateSkinTile(pal, active, () =>
@@ -165,7 +223,88 @@ public class SkinsGalleryView : Grid
                 RefreshBody();
             }));
         }
+
+        if (_categoryFilter is SkinCategoryFilter.All or SkinCategoryFilter.CustomBezel)
+        {
+            var customPal = SpectrumConsoleSkinRenderer.GetPalette(SpectrumConsoleSkin.CustomBezel, _selectedSystem);
+            bool customActive = s.Enable3DConsoleShell && currentSkin == SpectrumConsoleSkin.CustomBezel;
+            wrap.Children.Add(CreateSkinTile(customPal, customActive, () =>
+            {
+                s.SetSkinForSystem(_selectedSystem, SpectrumConsoleSkin.CustomBezel);
+                s.Enable3DConsoleShell = true;
+                StormSpectrumUiState.Instance.SaveSettings();
+                StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+                RefreshBody();
+            }));
+        }
         skinStack.Children.Add(wrap);
+
+        // Custom PNG/WebP Bezel Import & Reset (Landscape + Portrait)
+        string? landPath = s.GetCustomBezelPath(_selectedSystem, true);
+        string? portPath = s.GetCustomBezelPath(_selectedSystem, false);
+        var bezelBox = new Border
+        {
+            Padding = new Thickness(12, 10),
+            CornerRadius = new CornerRadius(10),
+            Background = StormThemeBrushes.RowSurface,
+            BorderBrush = StormThemeBrushes.SubtleBorder,
+            BorderThickness = new Thickness(1)
+        };
+        var bezelStack = new StackPanel { Spacing = 8 };
+        bezelStack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("BezelCustomHeader"),
+            FontSize = 12,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.PrimaryText
+        });
+        bezelStack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("BezelCustomSub"),
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var bezelBtnRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        var impLandBtn = new AuroraVolumetricButton { IsHero = true, Height = 30, Margin = new Thickness(0, 0, 8, 4), Padding = new Thickness(12, 0) };
+        impLandBtn.Content = new TextBlock { Text = SpectrumLoc.T("BezelImportLandscapeBtn"), FontSize = 11, FontWeight = FontWeight.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        impLandBtn.Click += async (_, _) => await PickAndImportCustomBezelAsync(true);
+        bezelBtnRow.Children.Add(impLandBtn);
+
+        var impPortBtn = new AuroraVolumetricButton { Height = 30, Margin = new Thickness(0, 0, 8, 4), Padding = new Thickness(12, 0) };
+        impPortBtn.Content = new TextBlock { Text = SpectrumLoc.T("BezelImportPortraitBtn"), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center };
+        impPortBtn.Click += async (_, _) => await PickAndImportCustomBezelAsync(false);
+        bezelBtnRow.Children.Add(impPortBtn);
+
+        if (landPath != null || portPath != null)
+        {
+            var resetCustomBtn = new AuroraVolumetricButton { Height = 30, Margin = new Thickness(0, 0, 8, 4), Padding = new Thickness(12, 0) };
+            resetCustomBtn.Content = new TextBlock { Text = SpectrumLoc.T("BezelResetCustomBtn"), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#EF4444")), VerticalAlignment = VerticalAlignment.Center };
+            resetCustomBtn.Click += (_, _) =>
+            {
+                SpectrumConsoleSkinRenderer.ClearCustomBezel(_selectedSystem, true, s);
+                SpectrumConsoleSkinRenderer.ClearCustomBezel(_selectedSystem, false, s);
+                if (s.GetSkinForSystem(_selectedSystem) == SpectrumConsoleSkin.CustomBezel)
+                {
+                    s.SetSkinForSystem(_selectedSystem, SpectrumConsoleSkinRenderer.GetStudioHardwareBezelFor(_selectedSystem));
+                }
+                StormSpectrumUiState.Instance.SaveSettings();
+                StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+                RefreshBody();
+            };
+            bezelBtnRow.Children.Add(resetCustomBtn);
+        }
+        bezelStack.Children.Add(bezelBtnRow);
+        bezelStack.Children.Add(new TextBlock
+        {
+            Text = $"{SpectrumLoc.T("BezelLandscapeStatus")}: {(landPath != null ? Path.GetFileName(landPath) : SpectrumLoc.T("CommonNone"))}  |  {SpectrumLoc.T("BezelPortraitStatus")}: {(portPath != null ? Path.GetFileName(portPath) : SpectrumLoc.T("CommonNone"))}",
+            FontSize = 10.5,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        });
+        bezelBox.Child = bezelStack;
+        skinStack.Children.Add(bezelBox);
 
         var nightChk = new AuroraNeonCheckBox { Label = SpectrumLoc.T("StudioSkinDimmingLong"), IsChecked = s.SkinNightDimming };
         nightChk.IsCheckedChanged += (_, v) =>
@@ -215,7 +354,10 @@ public class SkinsGalleryView : Grid
             SpectrumLoc.T("FilterCrtScanlines"),
             SpectrumLoc.T("FilterSharpBilinear"),
             SpectrumLoc.T("FilterFsr1"),
-            SpectrumLoc.T("FilterFsr3")
+            SpectrumLoc.T("FilterFsr3"),
+            SpectrumLoc.T("FilterDotMatrix"),
+            SpectrumLoc.T("FilterCrtLottes"),
+            SpectrumLoc.T("FilterPixellate")
         ], (int)prof.LcdFilter, idx =>
         {
             prof.LcdFilter = (StormVideoFilter)idx;
@@ -333,6 +475,34 @@ public class SkinsGalleryView : Grid
 
         screenCard.Content = screenStack;
         _bodyStack.Children.Add(screenCard);
+    }
+
+    private async Task PickAndImportCustomBezelAsync(bool isLandscape)
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider == null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = SpectrumLoc.T(isLandscape ? "BezelImportLandscapeBtn" : "BezelImportPortraitBtn"),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("PNG / WebP Images") { Patterns = ["*.png", "*.webp", "*.jpg", "*.jpeg"] }]
+        });
+        if (files.Count == 0) return;
+        string? localPath = files[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(localPath)) return;
+
+        var s = StormSpectrumUiState.Instance.Settings;
+        var (savedPath, cutout) = SpectrumConsoleSkinRenderer.ImportCustomBezel(_selectedSystem, isLandscape, localPath, s);
+        if (!string.IsNullOrWhiteSpace(savedPath))
+        {
+            StormSpectrumUiState.Instance.SaveSettings();
+            StormSpectrumUiState.Instance.NotifySkinOrOverlayChanged();
+            string msg = cutout.HasValue
+                ? SpectrumLoc.Format("BezelImportedCutoutFmt", Path.GetFileName(localPath))
+                : SpectrumLoc.Format("BezelImportedFallbackFmt", Path.GetFileName(localPath));
+            StormSpectrumUiState.Instance.NotifyStatus(msg);
+            RefreshBody();
+        }
     }
 
     private static Border CreateSkinTile(SpectrumSkinPalette pal, bool active, Action onSelect)

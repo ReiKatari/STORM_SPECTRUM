@@ -69,8 +69,8 @@ android {
         applicationId = "com.stormspectrum.emulator"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10400
-        versionName = "1.4.0"
+        versionCode = 10500
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -193,7 +193,7 @@ dependencies {
 
 tasks.register("copyNamedReleaseApk") {
     doLast {
-        val ver = android.defaultConfig.versionName ?: "1.4.0"
+        val ver = android.defaultConfig.versionName ?: "1.5.0"
         val apkName = "STORM_SPECTRUM_${ver}.apk"
         val releaseDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
         val defaultApk = File(releaseDir, "app-release.apk")

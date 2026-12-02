@@ -696,6 +696,12 @@ STORM_SPECTRUM_API void storm_spectrum_set_fast_forward(StormSpectrumContext* ct
     ctx->fast_forward = std::clamp(mult, 1.0f, 16.0f);
 }
 
+STORM_SPECTRUM_API int storm_spectrum_get_detected_control_scheme(const StormSpectrumContext* ctx) {
+    if (!ctx || !ctx->engine) return STORM_CTRL_SCHEME_UNKNOWN;
+    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    return ctx->engine->detected_control_scheme();
+}
+
 STORM_SPECTRUM_API int storm_spectrum_get_video_info(const StormSpectrumContext* ctx, int* out_w, int* out_h, float* out_fps) {
     if (!ctx) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);

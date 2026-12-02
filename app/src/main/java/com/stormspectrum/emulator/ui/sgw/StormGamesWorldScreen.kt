@@ -101,6 +101,7 @@ import com.stormspectrum.emulator.ui.common.StormBoxArtAspectRatio
 import com.stormspectrum.emulator.ui.common.StormColorPill
 import com.stormspectrum.emulator.ui.common.StormCoverModPill
 import com.stormspectrum.emulator.ui.common.platformCoverPillColor
+import com.stormspectrum.emulator.ui.common.StormDialogImmersiveEffect
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormPillPalette
 import com.stormspectrum.emulator.ui.common.WatermelonRowSeparator
@@ -148,6 +149,41 @@ private data class SgwDisplayItem(
     val updateCandidate: SgwUpdateCandidate?,
 )
 
+private sealed interface SgwSegmentedTabItem {
+    val key: String
+
+    data object All : SgwSegmentedTabItem {
+        override val key: String = "tab_all"
+    }
+
+    data class Platform(val platform: SgwPlatform) : SgwSegmentedTabItem {
+        override val key: String = "tab_plat_${platform.name}"
+    }
+
+    data object Translations : SgwSegmentedTabItem {
+        override val key: String = "tab_translations"
+    }
+
+    data object Updates : SgwSegmentedTabItem {
+        override val key: String = "tab_updates"
+    }
+}
+
+private fun sgwPlatformPillColors(platform: SgwPlatform, pills: StormPillPalette): Pair<Color, Color> {
+    return when (platform) {
+        SgwPlatform.ZX_SPECTRUM -> pills.cyanBg to pills.cyanText
+        SgwPlatform.ZX_SPECTRUM_NEXT -> pills.purpleBg to pills.purpleText
+        SgwPlatform.PENTAGON -> pills.crimsonBg to pills.crimsonText
+        SgwPlatform.SCORPION -> pills.amberBg to pills.amberText
+        SgwPlatform.ATM_TURBO -> pills.emeraldBg to pills.emeraldText
+        SgwPlatform.ZX80 -> pills.blueBg to pills.blueText
+        SgwPlatform.ZX81 -> pills.cyanBg to pills.cyanText
+        SgwPlatform.SINCLAIR_QL -> pills.purpleBg to pills.purpleText
+        SgwPlatform.SAM_COUPE -> pills.emeraldBg to pills.emeraldText
+        SgwPlatform.JUPITER_ACE -> pills.amberBg to pills.amberText
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StormGamesWorldScreen(
@@ -190,16 +226,19 @@ fun StormGamesWorldScreen(
     var showSortDialog by remember { mutableStateOf(false) }
     var selectedItemKey by remember { mutableStateOf<String?>(null) }
 
-    val refreshTransition = rememberInfiniteTransition(label = "sgw_refresh_spin")
-    val refreshRotation by refreshTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "sgw_refresh_rot",
-    )
+    val refreshRotation by if (isLoading) {
+        rememberInfiniteTransition(label = "sgw_refresh_spin").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "sgw_refresh_rot",
+        )
+    } else {
+        remember { mutableStateOf(0f) }
+    }
 
     val totalCatalogCount = snapshot.allMainGames.size
     val q = searchQuery.trim().lowercase(Locale.ROOT)
@@ -370,11 +409,17 @@ fun StormGamesWorldScreen(
                                 "${downloadProgress.statusText}: ${downloadProgress.title}"
                             }
                         }
-                        totalCatalogCount > 0 -> stringResource(
-                            R.string.sgw_catalog_count_summary,
-                            totalCatalogCount,
-                            snapshot.translations.size,
-                        )
+                        totalCatalogCount > 0 -> {
+                            val parts = SgwPlatform.entries.mapNotNull { plat ->
+                                val c = snapshot.gamesByPlatform[plat]?.size ?: 0
+                                if (c > 0) "${plat.label}: $c" else null
+                            }.joinToString(", ")
+                            if (parts.isNotEmpty()) {
+                                "${stringResource(R.string.sgw_filter_all)}: $totalCatalogCount ($parts)"
+                            } else {
+                                stringResource(R.string.sgw_store_subtitle)
+                            }
+                        }
                         else -> stringResource(R.string.sgw_store_subtitle)
                     }
                     Text(
@@ -402,7 +447,7 @@ fun StormGamesWorldScreen(
                         tint = if (isLoading) colors.green else colors.text,
                         modifier = Modifier
                             .size(18.dp)
-                            .graphicsLayer { rotationZ = if (isLoading) refreshRotation else 0f },
+                            .graphicsLayer { rotationZ = refreshRotation },
                     )
                 }
             }
@@ -465,24 +510,52 @@ fun StormGamesWorldScreen(
                 }
             }
 
-            // STORM DS Style 3-Tab Header: Catalog + Translations + Updates
-            val tabs = listOf(
-                SgwStoreTab.CATALOG to "${stringResource(R.string.sgw_tab_catalog)} ($totalCatalogCount)",
-                SgwStoreTab.TRANSLATIONS to "${stringResource(R.string.sgw_tab_translations)} (${snapshot.translations.size})",
-                SgwStoreTab.UPDATES to stringResource(R.string.sgw_tab_updates, snapshot.updates.size),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
+            // Single-Row Segmented Tabs: All + 10 Full Platform Names + Translations + Updates (1:1 STORM DS)
+            val allLabel = "${stringResource(R.string.sgw_filter_all)} ($totalCatalogCount)"
+            val translationsLabel = "${stringResource(R.string.sgw_tab_translations)} (${snapshot.translations.size})"
+            val updatesLabel = stringResource(R.string.sgw_tab_updates, snapshot.updates.size)
+            val segmentedTabs = buildList<Pair<SgwSegmentedTabItem, String>> {
+                add(SgwSegmentedTabItem.All to allLabel)
+                SgwPlatform.entries.forEach { plat ->
+                    val cnt = snapshot.gamesByPlatform[plat]?.size ?: 0
+                    add(SgwSegmentedTabItem.Platform(plat) to "${plat.label} ($cnt)")
+                }
+                add(SgwSegmentedTabItem.Translations to translationsLabel)
+                add(SgwSegmentedTabItem.Updates to updatesLabel)
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                tabs.forEach { (tab, label) ->
-                    val selected = selectedTab == tab
-                    val activeBorder = if (selected) colors.green else colors.line
-                    val activeBg = if (selected) colors.red else colors.surface
-                    val activeTextColor = if (selected) Color.White else colors.text2
+                items(segmentedTabs, key = { it.first.key }) { (item, label) ->
+                    val selected = when (item) {
+                        SgwSegmentedTabItem.All -> selectedTab == SgwStoreTab.CATALOG && selectedPlatform == null
+                        is SgwSegmentedTabItem.Platform -> selectedTab == SgwStoreTab.CATALOG && selectedPlatform == item.platform
+                        SgwSegmentedTabItem.Translations -> selectedTab == SgwStoreTab.TRANSLATIONS
+                        SgwSegmentedTabItem.Updates -> selectedTab == SgwStoreTab.UPDATES
+                    }
+                    val (platBg, platText) = if (item is SgwSegmentedTabItem.Platform) {
+                        sgwPlatformPillColors(item.platform, pills)
+                    } else {
+                        colors.red to Color.White
+                    }
+                    val activeBorder = when {
+                        selected && item is SgwSegmentedTabItem.Platform -> platText
+                        selected -> colors.green
+                        else -> colors.line
+                    }
+                    val activeBg = when {
+                        selected && item is SgwSegmentedTabItem.Platform -> platBg
+                        selected -> colors.red
+                        else -> colors.surface
+                    }
+                    val activeTextColor = when {
+                        selected && item is SgwSegmentedTabItem.Platform -> platText
+                        selected -> Color.White
+                        else -> colors.text2
+                    }
                     Box(
                         modifier = Modifier
                             .height(34.dp)
@@ -491,55 +564,38 @@ fun StormGamesWorldScreen(
                             .border(1.dp, activeBorder, RoundedCornerShape(10.dp))
                             .clickable {
                                 selectedItemKey = null
-                                onSelectTab(tab)
+                                when (item) {
+                                    SgwSegmentedTabItem.All -> {
+                                        onSelectTab(SgwStoreTab.CATALOG)
+                                        onSelectPlatform(null)
+                                    }
+                                    is SgwSegmentedTabItem.Platform -> {
+                                        onSelectTab(SgwStoreTab.CATALOG)
+                                        onSelectPlatform(item.platform)
+                                    }
+                                    SgwSegmentedTabItem.Translations -> {
+                                        onSelectTab(SgwStoreTab.TRANSLATIONS)
+                                        onSelectPlatform(null)
+                                    }
+                                    SgwSegmentedTabItem.Updates -> {
+                                        onSelectTab(SgwStoreTab.UPDATES)
+                                        onSelectPlatform(null)
+                                    }
+                                }
                             }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
                             color = activeTextColor,
                             fontFamily = Manrope,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
                         )
                     }
-                }
-            }
-
-            val allPlatformCount = when (selectedTab) {
-                SgwStoreTab.CATALOG -> totalCatalogCount
-                SgwStoreTab.TRANSLATIONS -> snapshot.translations.size
-                SgwStoreTab.UPDATES -> snapshot.updates.size
-            }
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                item {
-                    SgwFilterChip(
-                        label = "${stringResource(R.string.sgw_filter_all)} ($allPlatformCount)",
-                        selected = selectedPlatform == null,
-                        onClick = { onSelectPlatform(null) },
-                    )
-                }
-                items(SgwPlatform.entries) { plat ->
-                    val cnt = when (selectedTab) {
-                        SgwStoreTab.CATALOG -> snapshot.gamesByPlatform[plat]?.size ?: 0
-                        SgwStoreTab.TRANSLATIONS -> snapshot.translations.count { it.platform == plat }
-                        SgwStoreTab.UPDATES -> snapshot.updates.count { it.remoteEntry.platform == plat }
-                    }
-                    SgwFilterChip(
-                        label = "${plat.label} ($cnt)",
-                        selected = selectedPlatform == plat,
-                        onClick = { onSelectPlatform(if (selectedPlatform == plat) null else plat) },
-                    )
                 }
             }
 
@@ -921,6 +977,7 @@ fun StormGamesWorldScreen(
             maxWidth = 420.dp,
             maxHeightFraction = 0.72f,
         ) {
+            StormDialogImmersiveEffect()
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -948,7 +1005,7 @@ fun StormGamesWorldScreen(
                             text = stringResource(mode.labelRes),
                             color = if (selected) colors.green else colors.text,
                             fontFamily = SpaceGrotesk,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             fontSize = 13.sp,
                             modifier = Modifier.weight(1f),
                         )
@@ -1656,7 +1713,7 @@ private fun SgwFilterChip(
         modifier = Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.greenDim else colors.surface2)
+            .background(if (selected) colors.greenDim else colors.surface)
             .border(
                 1.dp,
                 if (selected) colors.green else colors.line,
@@ -1925,23 +1982,14 @@ private fun SgwEmptyState(
 
 @Composable
 private fun SgwFullPlatformPill(platform: SgwPlatform) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(platformCoverPillColor(platform.system.sysId))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = platform.label,
-            color = Color.White,
-            fontFamily = Manrope,
-            fontWeight = FontWeight.Bold,
-            fontSize = 9.5.sp,
-            lineHeight = 12.sp,
-            maxLines = 2,
-            softWrap = true,
-        )
-    }
+    val pills = rememberStormPillPalette()
+    val (platBg, platText) = sgwPlatformPillColors(platform, pills)
+    StormColorPill(
+        text = platform.label,
+        bg = platBg,
+        textColor = platText,
+        fontSize = 9.5.sp,
+    )
 }
 
 @Composable

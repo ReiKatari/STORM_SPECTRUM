@@ -157,7 +157,7 @@ class StormDsParityAndUpdaterTest {
             val skins = SpectrumSkinId.forSystem(sys)
             assertTrue("Expected >= 3 skins for $sys", skins.size >= 3)
         }
-        assertEquals(34, SpectrumSkinId.entries.size)
+        assertEquals(65, SpectrumSkinId.entries.size)
         assertTrue("Expected >= 16 button styles", ButtonThemeManager.STYLES.size >= 16)
         assertEquals(10, NativeCore.SYS_COUNT)
         assertTrue(NativeCore.MODEL_SPEC_48K != 0)
@@ -346,6 +346,7 @@ class StormDsParityAndUpdaterTest {
         // 1. WatermelonLibraryHeader must NOT contain duplicate view toggle; LibrarySectionHeader MUST retain it
         val browserSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/RomBrowserScreen.kt")
             .readText(Charsets.UTF_8)
+            .replace("\r\n", "\n")
         val hdrStart = browserSrc.indexOf("fun WatermelonLibraryHeader(")
         val hdrEnd = browserSrc.indexOf("private fun WatermelonChip(", startIndex = hdrStart)
         assertTrue("WatermelonLibraryHeader bounds missing", hdrStart >= 0 && hdrEnd > hdrStart)
@@ -610,5 +611,70 @@ class StormDsParityAndUpdaterTest {
         assertFalse("LayoutEditorActivity must not clip Slider with .height(26.dp)", editorSrc.contains(".height(26.dp)"))
         assertTrue("LayoutEditorActivity must use LiveMiniScreenPreviewCard", editorSrc.contains("LiveMiniScreenPreviewCard"))
         assertTrue("LayoutEditorActivity must support dockable toolbarAtBottom", editorSrc.contains("toolbarAtBottom"))
+    }
+
+    @Test
+    fun stormSpectrum150BezelsShadersAutoControlsAndMagicStudio() {
+        val repoRoot = resolveRepoRoot()
+
+        // 1. dot.slang + dot.slangp bundled on both Android & Windows, and GLSL -> Slang transpiler converts dot.glsl cleanly
+        assertTrue(File(repoRoot, "app/src/main/assets/shaders/dot.slang").isFile)
+        assertTrue(File(repoRoot, "app/src/main/assets/shaders/dot.slangp").isFile)
+        assertTrue(File(repoRoot, "windows/assets/shaders/dot.slang").isFile)
+        assertTrue(File(repoRoot, "windows/assets/shaders/dot.slangp").isFile)
+
+        val sampleGlsl = """
+            #pragma parameter gamma "Dot Gamma" 2.4 0.0 5.0 0.05
+            #if defined(VERTEX)
+            attribute vec4 VertexCoord;
+            attribute vec4 TexCoord;
+            varying vec2 vTexCoord;
+            uniform mat4 MVPMatrix;
+            void main() { gl_Position = MVPMatrix * VertexCoord; vTexCoord = TexCoord.xy; }
+            #elif defined(FRAGMENT)
+            varying vec2 vTexCoord;
+            uniform sampler2D Texture;
+            uniform vec2 TextureSize;
+            void main() { gl_FragColor = texture2D(Texture, vTexCoord); }
+            #endif
+        """.trimIndent()
+        val converted = com.stormspectrum.emulator.data.RetroArchGlslToSlangConverter.convertGlslToSlang(sampleGlsl)
+        assertTrue(converted.contains("#version 450"))
+        assertTrue(converted.contains("#pragma stage vertex"))
+        assertTrue(converted.contains("#pragma stage fragment"))
+        assertTrue(converted.contains("FragColor"))
+
+        // 2. SpectrumJoystickMode.AUTO default + SpectrumGameControlDb curated classics
+        assertEquals(0, com.stormspectrum.emulator.model.SpectrumJoystickMode.AUTO.id)
+        assertEquals(0, com.stormspectrum.emulator.model.SystemOverlayProfile().joystickProtocol)
+        val dizzy = com.stormspectrum.emulator.data.SpectrumGameControlDb.resolveForGame(
+            title = "Treasure Island Dizzy (1988)",
+            system = SpectrumSystem.ZX_SPECTRUM,
+            detectedCoreScheme = 0,
+            userMode = com.stormspectrum.emulator.model.SpectrumJoystickMode.AUTO,
+        )
+        assertTrue("Dizzy scheme should be resolved", dizzy.schemeName.isNotBlank())
+        val miner = com.stormspectrum.emulator.data.SpectrumGameControlDb.resolveForGame(
+            title = "Manic Miner",
+            system = SpectrumSystem.ZX_SPECTRUM,
+            detectedCoreScheme = 0,
+            userMode = com.stormspectrum.emulator.model.SpectrumJoystickMode.AUTO,
+        )
+        assertTrue("Manic Miner scheme should map Left/Right/Jump", miner.leftVkey != 0 || miner.useKempston)
+
+        // 3. 72 unique Magic Button icons + 65 shells/bezels + BezelRepository
+        assertEquals(72, com.stormspectrum.emulator.ui.emulator.overlay.ALL_MAGIC_ICONS.size)
+        assertEquals(72, com.stormspectrum.emulator.ui.emulator.overlay.ALL_MAGIC_ICONS.map { it.id }.toSet().size)
+        assertEquals(65, SpectrumSkinId.entries.size)
+        assertTrue(File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/data/BezelRepository.kt").isFile)
+
+        // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
+        val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
+        assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
+        assertTrue(coreH.contains("1.5.0"))
+        val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
+        val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
+        val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
+        assertTrue("SGW All chip/tab must precede SgwPlatform.entries", idxAll in 0 until idxPlats)
     }
 }

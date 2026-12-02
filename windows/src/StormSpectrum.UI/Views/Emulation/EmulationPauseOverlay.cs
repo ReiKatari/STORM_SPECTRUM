@@ -44,6 +44,7 @@ public class EmulationPauseOverlay : Border
         RamCheats = 5,
         RetroAchievements = 6,
         Reset = 7,
+        Controls = 8,
     }
 
     private readonly StackPanel _bodyPanel;
@@ -63,6 +64,10 @@ public class EmulationPauseOverlay : Border
     private List<(uint Addr, uint Val)> _ramHits = [];
     private string _pokeNameInput = string.Empty;
     private string _pokeCodeInput = string.Empty;
+    private string _macroLabelInput = string.Empty;
+    private StormVKey _macroPrimaryKey = StormVKey.Space;
+    private StormVKey _macroSecondaryKey = StormVKey.None;
+    private int _skinCatFilter;
 
     public event Action? ResumeRequested;
     public event Action? StopRequested;
@@ -346,6 +351,7 @@ public class EmulationPauseOverlay : Border
             PauseSubView.RamCheats => SpectrumLoc.T("PauseTabCheats"),
             PauseSubView.RetroAchievements => SpectrumLoc.T("PauseTabRA"),
             PauseSubView.Reset => SpectrumLoc.T("PauseTileResetTitle"),
+            PauseSubView.Controls => SpectrumLoc.T("PauseTileControlsTitle"),
             _ => string.Empty
         };
         AddSubViewBackHeader(title);
@@ -359,6 +365,7 @@ public class EmulationPauseOverlay : Border
             case PauseSubView.RamCheats: BuildRamCheatSubView(state); break;
             case PauseSubView.RetroAchievements: BuildRetroAchievementsSubView(state); break;
             case PauseSubView.Reset: BuildResetSubView(state); break;
+            case PauseSubView.Controls: BuildControlsSubView(state); break;
         }
     }
 
@@ -517,6 +524,12 @@ public class EmulationPauseOverlay : Border
             () => OpenSubView(PauseSubView.RetroAchievements)));
 
         tilesGrid.Children.Add(CreateActionTile(
+            AuroraIconKind.GamepadController,
+            SpectrumLoc.T("PauseTileControlsTitle"),
+            state.Emulator.ActiveControlScheme.SchemeName,
+            () => OpenSubView(PauseSubView.Controls)));
+
+        tilesGrid.Children.Add(CreateActionTile(
             AuroraIconKind.ResetCycle,
             SpectrumLoc.T("PauseTileResetTitle"),
             SpectrumLoc.T("PauseTileResetSub"),
@@ -605,23 +618,77 @@ public class EmulationPauseOverlay : Border
         toggles.Children.Add(vkChk);
         _bodyPanel.Children.Add(toggles);
 
+        var catRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        string[] catLabels = [SpectrumLoc.T("SkinCatAll"), SpectrumLoc.T("SkinCatStudioBezels"), SpectrumLoc.T("SkinCat3DShells"), SpectrumLoc.T("SkinCatCustomBezel")];
+        for (int ci = 0; ci < catLabels.Length; ci++)
+        {
+            int cIdx = ci;
+            catRow.Children.Add(CreateActionPill(catLabels[ci], _skinCatFilter == cIdx ? Color.Parse("#06B6D4") : Color.Parse("#475569"), () =>
+            {
+                _skinCatFilter = cIdx;
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(catRow);
+
+        var bezelRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        bezelRow.Children.Add(CreateActionPill(SpectrumLoc.T("BezelImportLandscapeBtn"), Color.Parse("#8B5CF6"), () => _ = PickPauseCustomBezelAsync(true)));
+        bezelRow.Children.Add(CreateActionPill(SpectrumLoc.T("BezelImportPortraitBtn"), Color.Parse("#38BDF8"), () => _ = PickPauseCustomBezelAsync(false)));
+        if (s.HasAnyCustomBezel(emu.ActiveSystem))
+        {
+            bezelRow.Children.Add(CreateActionPill(SpectrumLoc.T("BezelResetCustomBtn"), Color.Parse("#EF4444"), () =>
+            {
+                SpectrumConsoleSkinRenderer.ClearCustomBezel(emu.ActiveSystem, true, s);
+                SpectrumConsoleSkinRenderer.ClearCustomBezel(emu.ActiveSystem, false, s);
+                if (s.GetSkinForSystem(emu.ActiveSystem) == SpectrumConsoleSkin.CustomBezel)
+                    s.SetSkinForSystem(emu.ActiveSystem, SpectrumConsoleSkinRenderer.GetStudioHardwareBezelFor(emu.ActiveSystem));
+                state.SaveSettings();
+                state.NotifySkinOrOverlayChanged();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(bezelRow);
+
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PauseActiveSystemSkinsHeader")));
         var sysGrid = new WrapPanel { Orientation = Orientation.Horizontal };
-        sysGrid.Children.Add(CreateMiniSkinCard(SpectrumLoc.T("SkinNone"), null, !s.Enable3DConsoleShell || current == SpectrumConsoleSkin.None, () =>
+        if (_skinCatFilter == 0)
         {
-            s.SetSkinForSystem(emu.ActiveSystem, SpectrumConsoleSkin.None);
-            s.Enable3DConsoleShell = false;
-            state.SaveSettings();
-            state.NotifySkinOrOverlayChanged();
-            RebuildCurrentView();
-        }));
-        foreach (var pal in sysPalettes)
+            sysGrid.Children.Add(CreateMiniSkinCard(SpectrumLoc.T("SkinNone"), null, !s.Enable3DConsoleShell || current == SpectrumConsoleSkin.None, () =>
+            {
+                s.SetSkinForSystem(emu.ActiveSystem, SpectrumConsoleSkin.None);
+                s.Enable3DConsoleShell = false;
+                state.SaveSettings();
+                state.NotifySkinOrOverlayChanged();
+                RebuildCurrentView();
+            }));
+        }
+        var shownSys = _skinCatFilter switch
+        {
+            1 => sysPalettes.Where(p => p.IsStudioBezel),
+            2 => sysPalettes.Where(p => !p.IsStudioBezel),
+            3 => Enumerable.Empty<SpectrumSkinPalette>(),
+            _ => sysPalettes
+        };
+        foreach (var pal in shownSys)
         {
             var thumb = SpectrumConsoleSkinRenderer.RenderMiniThumbnail(pal, 136, 78);
             var pCopy = pal;
             sysGrid.Children.Add(CreateMiniSkinCard(pal.DisplayName, thumb, s.Enable3DConsoleShell && current == pal.Skin, () =>
             {
                 s.SetSkinForSystem(emu.ActiveSystem, pCopy.Skin);
+                s.Enable3DConsoleShell = true;
+                state.SaveSettings();
+                state.NotifySkinOrOverlayChanged();
+                RebuildCurrentView();
+            }));
+        }
+        if (_skinCatFilter is 0 or 3)
+        {
+            var cPal = SpectrumConsoleSkinRenderer.GetPalette(SpectrumConsoleSkin.CustomBezel, emu.ActiveSystem);
+            var cThumb = SpectrumConsoleSkinRenderer.RenderMiniThumbnail(cPal, 136, 78);
+            sysGrid.Children.Add(CreateMiniSkinCard(SpectrumLoc.T("SkinCatCustomBezel"), cThumb, s.Enable3DConsoleShell && current == SpectrumConsoleSkin.CustomBezel, () =>
+            {
+                s.SetSkinForSystem(emu.ActiveSystem, SpectrumConsoleSkin.CustomBezel);
                 s.Enable3DConsoleShell = true;
                 state.SaveSettings();
                 state.NotifySkinOrOverlayChanged();
@@ -744,18 +811,60 @@ public class EmulationPauseOverlay : Border
             (StormVideoFilter.SharpBilinear, SpectrumLoc.T("FilterSharpBilinear")),
             (StormVideoFilter.Fsr1, SpectrumLoc.T("FilterFsr1")),
             (StormVideoFilter.Fsr3, SpectrumLoc.T("FilterFsr3")),
+            (StormVideoFilter.DotMatrix, SpectrumLoc.T("FilterDotMatrix")),
+            (StormVideoFilter.CrtLottes, SpectrumLoc.T("FilterCrtLottes")),
+            (StormVideoFilter.Pixellate, SpectrumLoc.T("FilterPixellate")),
         ];
+        var ovProf = s.GetOverlayProfileForSystem(emu.ActiveSystem);
+        string curShader = !string.IsNullOrWhiteSpace(s.CustomShaderPath) ? s.CustomShaderPath : ovProf.RetroArchShaderPath;
         foreach (var opt in filterOpts)
         {
             var fCopy = opt.Filter;
-            filterRow.Children.Add(CreateActionPill(opt.Label, s.VideoFilter == fCopy ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
+            filterRow.Children.Add(CreateActionPill(opt.Label, string.IsNullOrWhiteSpace(curShader) && s.VideoFilter == fCopy ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
             {
+                s.CustomShaderPath = string.Empty;
+                ovProf.RetroArchShaderPath = string.Empty;
                 s.VideoFilter = fCopy;
                 state.SaveAndApplySettings();
                 RebuildCurrentView();
             }));
         }
         _bodyPanel.Children.Add(filterRow);
+
+        var customShaderRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        customShaderRow.Children.Add(CreateActionPill(SpectrumLoc.T("ShaderImportBtn"), Color.Parse("#8B5CF6"), () => _ = PickPauseCustomShaderAsync()));
+        if (!string.IsNullOrWhiteSpace(curShader))
+        {
+            customShaderRow.Children.Add(CreateActionPill($"{Path.GetFileName(curShader)} (X)", Color.Parse("#EF4444"), () =>
+            {
+                s.CustomShaderPath = string.Empty;
+                ovProf.RetroArchShaderPath = string.Empty;
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        customShaderRow.Children.Add(CreateActionPill(s.ShaderFilterLinear ? SpectrumLoc.T("ShaderSampLinear") : SpectrumLoc.T("ShaderSampNearest"), Color.Parse("#38BDF8"), () =>
+        {
+            s.ShaderFilterLinear = !s.ShaderFilterLinear;
+            ovProf.ShaderFilterLinear = s.ShaderFilterLinear;
+            if (!string.IsNullOrWhiteSpace(curShader)) RetroArchShaderService.UpdatePresetOptions(curShader, s.ShaderFilterLinear, s.ShaderScaleFactor);
+            state.SaveAndApplySettings();
+            RebuildCurrentView();
+        }));
+        string[] scalePills = [SpectrumLoc.T("ShaderScaleViewport"), "1x", "2x", "3x", "4x"];
+        for (int sci = 0; sci < scalePills.Length; sci++)
+        {
+            int scVal = sci;
+            customShaderRow.Children.Add(CreateActionPill(scalePills[sci], s.ShaderScaleFactor == scVal ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
+            {
+                s.ShaderScaleFactor = scVal;
+                ovProf.ShaderScaleFactor = scVal;
+                if (!string.IsNullOrWhiteSpace(curShader)) RetroArchShaderService.UpdatePresetOptions(curShader, s.ShaderFilterLinear, s.ShaderScaleFactor);
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(customShaderRow);
 
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetFsrQuality")));
         var fsrQualRow = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -1140,6 +1249,192 @@ public class EmulationPauseOverlay : Border
                 ResumeRequested?.Invoke();
             }));
         _bodyPanel.Children.Add(resetGrid);
+    }
+
+    private void BuildControlsSubView(StormSpectrumUiState state)
+    {
+        var emu = state.Emulator;
+        var s = state.Settings;
+        string romKey = emu.ActiveRomKey;
+        var pg = s.GetPerGameConfig(romKey) ?? new PerGameRomConfig();
+        var effMode = s.ResolveEffectiveJoystickMode(romKey);
+
+        _bodyPanel.Children.Add(CreateNoticeBanner(
+            $"{SpectrumLoc.T("CtrlActiveSchemeLabel")}: {emu.ActiveControlScheme.SchemeName}",
+            Color.Parse("#10B981")));
+
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetJoystickType")));
+        var modeRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        (StormJoystickMode Mode, string Label)[] modes =
+        [
+            (StormJoystickMode.AutoAdapt, SpectrumLoc.T("JoyModeAutoAdapt")),
+            (StormJoystickMode.Kempston, "Kempston"),
+            (StormJoystickMode.Sinclair1, "Sinclair 1"),
+            (StormJoystickMode.Sinclair2, "Sinclair 2"),
+            (StormJoystickMode.Cursor, "Cursor"),
+            (StormJoystickMode.QaopSpace, "QAOP + Space"),
+            (StormJoystickMode.ZxKmEnter, "ZX / KM"),
+            (StormJoystickMode.Fuller, "Fuller"),
+            (StormJoystickMode.Md3Btn, "MD 3-Btn"),
+        ];
+        foreach (var m in modes)
+        {
+            var mCopy = m.Mode;
+            modeRow.Children.Add(CreateActionPill(m.Label, effMode == mCopy ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
+            {
+                pg.JoystickMode = mCopy;
+                s.SetPerGameConfig(romKey, pg);
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(modeRow);
+
+        var macroToggle = new AuroraNeonCheckBox { Label = SpectrumLoc.T("SetShowMacroBar"), IsChecked = s.ShowCustomMacroBar };
+        macroToggle.IsCheckedChanged += (_, v) =>
+        {
+            s.ShowCustomMacroBar = v;
+            state.SaveAndApplySettings();
+            state.NotifySkinOrOverlayChanged();
+        };
+        _bodyPanel.Children.Add(macroToggle);
+
+        // Saved Control Profiles quick apply / save
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("CtrlProfilesTitle")));
+        var profRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        profRow.Children.Add(CreateActionPill(SpectrumLoc.T("CtrlProfileSaveCurrentBtn"), Color.Parse("#8B5CF6"), () =>
+        {
+            s.SavedControlProfiles.Add(new SavedControlProfile
+            {
+                Name = $"{(string.IsNullOrWhiteSpace(romKey) ? "Spectrum" : Path.GetFileNameWithoutExtension(romKey))} ({effMode})",
+                JoystickMode = effMode,
+                KeyBindings = new Dictionary<string, string>(s.KeyBindings, StringComparer.OrdinalIgnoreCase),
+                CustomButtons = pg.CustomButtons != null ? [.. pg.CustomButtons] : []
+            });
+            state.SaveAndApplySettings();
+            RebuildCurrentView();
+        }));
+        foreach (var pr in s.SavedControlProfiles)
+        {
+            var pCopy = pr;
+            bool sel = string.Equals(pg.ControlProfileId, pCopy.Id, StringComparison.OrdinalIgnoreCase);
+            profRow.Children.Add(CreateActionPill(pCopy.Name, sel ? Color.Parse("#38BDF8") : Color.Parse("#475569"), () =>
+            {
+                pg.ControlProfileId = pCopy.Id;
+                pg.JoystickMode = pCopy.JoystickMode;
+                s.SetPerGameConfig(romKey, pg);
+                state.SaveAndApplySettings();
+                state.NotifySkinOrOverlayChanged();
+                RebuildCurrentView();
+            }));
+        }
+        _bodyPanel.Children.Add(profRow);
+
+        // Per-Game Custom Macro Buttons
+        _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("CtrlMacroButtonsTitle")));
+        var addRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        var lblBox = new TextBox { PlaceholderText = SpectrumLoc.T("CtrlMacroLabelHint"), Text = _macroLabelInput, Width = 120, Margin = new Thickness(0, 0, 6, 4) };
+        lblBox.TextChanged += (_, _) => _macroLabelInput = lblBox.Text ?? string.Empty;
+        addRow.Children.Add(lblBox);
+
+        StormVKey[] quickKeys = [StormVKey.Space, StormVKey.Enter, StormVKey.D1, StormVKey.D2, StormVKey.D0, StormVKey.Q, StormVKey.A, StormVKey.O, StormVKey.P, StormVKey.M, StormVKey.S, StormVKey.J, StormVKey.CapsShift, StormVKey.SymbolShift, StormVKey.Break];
+        var k1Combo = new ComboBox { ItemsSource = quickKeys.Select(k => k.ToString()).ToArray(), SelectedIndex = Math.Max(0, Array.IndexOf(quickKeys, _macroPrimaryKey)), Width = 110, Margin = new Thickness(0, 0, 6, 4) };
+        k1Combo.SelectionChanged += (_, _) => { if (k1Combo.SelectedIndex >= 0) _macroPrimaryKey = quickKeys[k1Combo.SelectedIndex]; };
+        addRow.Children.Add(k1Combo);
+
+        var k2Opts = new[] { StormVKey.None }.Concat(quickKeys).ToArray();
+        var k2Combo = new ComboBox { ItemsSource = k2Opts.Select(k => k == StormVKey.None ? "+None" : "+" + k).ToArray(), SelectedIndex = Math.Max(0, Array.IndexOf(k2Opts, _macroSecondaryKey)), Width = 100, Margin = new Thickness(0, 0, 6, 4) };
+        k2Combo.SelectionChanged += (_, _) => { if (k2Combo.SelectedIndex >= 0) _macroSecondaryKey = k2Opts[k2Combo.SelectedIndex]; };
+        addRow.Children.Add(k2Combo);
+
+        addRow.Children.Add(CreateActionPill(SpectrumLoc.T("CtrlMacroAddBtn"), Color.Parse("#10B981"), () =>
+        {
+            pg.CustomButtons ??= [];
+            string btnLbl = string.IsNullOrWhiteSpace(_macroLabelInput) ? _macroPrimaryKey.ToString() : _macroLabelInput.Trim();
+            pg.CustomButtons.Add(new CustomMacroButton { Label = btnLbl, PrimaryKey = _macroPrimaryKey, SecondaryKey = _macroSecondaryKey });
+            s.SetPerGameConfig(romKey, pg);
+            _macroLabelInput = string.Empty;
+            state.SaveAndApplySettings();
+            state.NotifySkinOrOverlayChanged();
+            RebuildCurrentView();
+        }));
+        _bodyPanel.Children.Add(addRow);
+
+        var btns = pg.CustomButtons ?? [];
+        for (int bi = 0; bi < btns.Count; bi++)
+        {
+            int idx = bi;
+            var b = btns[bi];
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{b.Label}  [{b.PrimaryKey}{(b.SecondaryKey != StormVKey.None ? " + " + b.SecondaryKey : string.Empty)}]",
+                FontSize = 11.5,
+                Foreground = StormThemeBrushes.PrimaryText,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            var del = CreateMiniBtn(SpectrumLoc.T("BtnRemove"), Color.Parse("#EF4444"), () =>
+            {
+                btns.RemoveAt(idx);
+                s.SetPerGameConfig(romKey, pg);
+                state.SaveAndApplySettings();
+                state.NotifySkinOrOverlayChanged();
+                RebuildCurrentView();
+            });
+            row.Children.Add(del);
+            Grid.SetColumn(del, 1);
+            _bodyPanel.Children.Add(row);
+        }
+    }
+
+    private async Task PickPauseCustomBezelAsync(bool isLandscape)
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider == null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = SpectrumLoc.T(isLandscape ? "BezelImportLandscapeBtn" : "BezelImportPortraitBtn"),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("PNG / WebP Images") { Patterns = ["*.png", "*.webp", "*.jpg", "*.jpeg"] }]
+        });
+        if (files.Count == 0) return;
+        string? localPath = files[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(localPath)) return;
+
+        var st = StormSpectrumUiState.Instance;
+        var (savedPath, _) = SpectrumConsoleSkinRenderer.ImportCustomBezel(st.Emulator.ActiveSystem, isLandscape, localPath, st.Settings);
+        if (!string.IsNullOrWhiteSpace(savedPath))
+        {
+            st.SaveSettings();
+            st.NotifySkinOrOverlayChanged();
+            RebuildCurrentView();
+        }
+    }
+
+    private async Task PickPauseCustomShaderAsync()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider == null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = SpectrumLoc.T("ShaderImportBtn"),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("RetroArch Shaders") { Patterns = ["*.glsl", "*.glslp", "*.slang", "*.slangp", "*.zip"] }]
+        });
+        if (files.Count == 0) return;
+        string? localPath = files[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(localPath)) return;
+
+        var st = StormSpectrumUiState.Instance;
+        var s = st.Settings;
+        string? imported = RetroArchShaderService.ImportShaderFile(localPath, s.ShaderFilterLinear, s.ShaderScaleFactor);
+        if (!string.IsNullOrWhiteSpace(imported))
+        {
+            s.CustomShaderPath = imported;
+            s.GetOverlayProfileForSystem(st.Emulator.ActiveSystem).RetroArchShaderPath = imported;
+            st.SaveAndApplySettings();
+            RebuildCurrentView();
+        }
     }
 
     private void ResetRamSearch(nint ctx)

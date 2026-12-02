@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
@@ -206,6 +207,7 @@ fun PauseMenuOverlay(
     onCaptureScreenshot: () -> Unit,
     onOpenConsoleSkins: () -> Unit,
     onOpenOverlayManager: () -> Unit,
+    onOpenMagicStudio: () -> Unit = {},
     onOpenLayoutEditor: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRaLogin: () -> Unit = {},
@@ -352,6 +354,10 @@ fun PauseMenuOverlay(
             PauseTileEntry(
                 def = PauseTileDefinition("overlay", R.string.pause_overlay, Icons.Filled.Gamepad, isExtended = false),
                 onClick = onOpenOverlayManager,
+            ),
+            PauseTileEntry(
+                def = PauseTileDefinition("magic_controls", R.string.pause_magic_controls, Icons.Filled.AutoAwesome, isExtended = false),
+                onClick = onOpenMagicStudio,
             ),
             PauseTileEntry(
                 def = PauseTileDefinition("fast_forward", R.string.pause_ff_off, Icons.Filled.FastForward, isExtended = false),

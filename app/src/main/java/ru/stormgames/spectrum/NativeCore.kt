@@ -269,6 +269,15 @@ object NativeCore {
     const val OPT_PERFORMANCE = 2
     const val OPT_HIGH_ACCURACY = 3
 
+    // Real-time detected control schemes
+    const val CTRL_SCHEME_UNKNOWN = 0
+    const val CTRL_SCHEME_KEMPSTON = 1
+    const val CTRL_SCHEME_SINCLAIR_1 = 2
+    const val CTRL_SCHEME_SINCLAIR_2 = 3
+    const val CTRL_SCHEME_CURSOR = 4
+    const val CTRL_SCHEME_QAOP_SPACE = 5
+    const val CTRL_SCHEME_ZX_KM = 6
+
     // Exact JNI declarations matching core/jni/storm_spectrum_jni.cpp 1:1
     @JvmStatic external fun version(): String
     @JvmStatic external fun create(): Long
@@ -309,6 +318,8 @@ object NativeCore {
     @JvmStatic external fun setKey(ptr: Long, vkey: Int, pressed: Boolean)
     @JvmStatic external fun releaseAllKeys(ptr: Long)
     @JvmStatic external fun typeText(ptr: Long, text: String)
+    @JvmStatic external fun nativeGetDetectedControlScheme(ptr: Long): Int
+    fun getDetectedControlScheme(ptr: Long): Int = nativeGetDetectedControlScheme(ptr)
     @JvmStatic external fun getVideoSize(ptr: Long): IntArray
     @JvmStatic external fun copyFrame(ptr: Long, dst: IntArray, stride: Int): Boolean
     @JvmStatic external fun saveState(ptr: Long, path: String): Boolean

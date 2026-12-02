@@ -18,6 +18,8 @@ public sealed unsafe class XInputGamepadService
     private const ushort XINPUT_GAMEPAD_DPAD_DOWN = 0x0002;
     private const ushort XINPUT_GAMEPAD_DPAD_LEFT = 0x0004;
     private const ushort XINPUT_GAMEPAD_DPAD_RIGHT = 0x0008;
+    private const ushort XINPUT_GAMEPAD_START = 0x0010;
+    private const ushort XINPUT_GAMEPAD_BACK = 0x0020;
     private const ushort XINPUT_GAMEPAD_LEFT_SHOULDER = 0x0100;
     private const ushort XINPUT_GAMEPAD_RIGHT_SHOULDER = 0x0200;
     private const ushort XINPUT_GAMEPAD_A = 0x1000;
@@ -68,9 +70,13 @@ public sealed unsafe class XInputGamepadService
     }
 
     public uint PollJoystickMask(out float thumbX, out float thumbY)
+        => PollJoystickMask(out thumbX, out thumbY, out _);
+
+    public uint PollJoystickMask(out float thumbX, out float thumbY, out bool startPressed)
     {
         thumbX = 0f;
         thumbY = 0f;
+        startPressed = false;
         if (_xInputGetState == null)
         {
             IsConnected = false;
@@ -89,6 +95,7 @@ public sealed unsafe class XInputGamepadService
         thumbY = Math.Clamp(state.Gamepad.sThumbLY / 32767f, -1f, 1f);
 
         ushort b = state.Gamepad.wButtons;
+        startPressed = (b & XINPUT_GAMEPAD_START) != 0;
         uint mask = 0;
 
         if ((b & XINPUT_GAMEPAD_DPAD_UP) != 0 || state.Gamepad.sThumbLY > Deadzone) mask |= (uint)StormJoyMask.Up;

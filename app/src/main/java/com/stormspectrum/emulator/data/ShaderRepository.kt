@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.ZipInputStream
 
 data class RetroArchShaderPreset(
     val id: String,
@@ -37,6 +38,12 @@ data class RetroArchShaderPreset(
         if (descriptionRes != 0) stringResource(descriptionRes) else description
 }
 
+data class ShaderPassOptions(
+    val filterLinear: Boolean = false,
+    val scaleType: String = "viewport",
+    val scale: String = "1.0",
+)
+
 object ShaderRepository {
     private data class BuiltInDef(
         val file: String,
@@ -45,7 +52,15 @@ object ShaderRepository {
     )
 
     private val BUILT_INS = listOf(
+        BuiltInDef("dot.slangp", R.string.shader_name_dot, R.string.shader_desc_dot),
         BuiltInDef("crt-scanlines.slangp", R.string.shader_name_crt, R.string.shader_desc_crt),
+        BuiltInDef("crt-lottes-fast.slangp", R.string.shader_name_crt_lottes, R.string.shader_desc_crt_lottes),
+        BuiltInDef("crt-geom-mini.slangp", R.string.shader_name_crt_geom, R.string.shader_desc_crt_geom),
+        BuiltInDef("crt-easymode.slangp", R.string.shader_name_crt_easymode, R.string.shader_desc_crt_easymode),
+        BuiltInDef("zfast-crt.slangp", R.string.shader_name_zfast_crt, R.string.shader_desc_zfast_crt),
+        BuiltInDef("pixellate.slangp", R.string.shader_name_pixellate, R.string.shader_desc_pixellate),
+        BuiltInDef("ntsc-composite.slangp", R.string.shader_name_ntsc_composite, R.string.shader_desc_ntsc_composite),
+        BuiltInDef("lcd-grid-v2.slangp", R.string.shader_name_lcd_grid_v2, R.string.shader_desc_lcd_grid_v2),
         BuiltInDef("sharp-bilinear.slangp", R.string.shader_name_sharp_bilinear, R.string.shader_desc_sharp_bilinear),
         BuiltInDef("xbrz-smooth.slangp", R.string.shader_name_xbrz, R.string.shader_desc_xbrz),
         BuiltInDef("lcd3x-sharp.slangp", R.string.shader_name_lcd3x, R.string.shader_desc_lcd3x),
@@ -107,61 +122,315 @@ object ShaderRepository {
                 )
             }
         }
-        customShadersDir(context).listFiles()?.sortedBy { it.name.lowercase() }?.forEach { f ->
-            if (f.isFile && f.name.endsWith(".slangp", ignoreCase = true)) {
-                result.add(
-                    RetroArchShaderPreset(
-                        id = "custom/${f.name}",
-                        name = f.nameWithoutExtension,
-                        description = StormSpectrumApplication.appString(R.string.shader_custom_desc),
-                        path = f.absolutePath,
-                        isBuiltIn = false,
-                        displayNameRes = 0,
-                        descriptionRes = R.string.shader_custom_desc,
-                    )
+        val customRoot = customShadersDir(context)
+        val customFiles = customRoot.walkTopDown()
+            .maxDepth(3)
+            .filter { it.isFile && it.name.endsWith(".slangp", ignoreCase = true) }
+            .sortedBy { it.relativeTo(customRoot).path.lowercase() }
+        for (f in customFiles) {
+            val rel = f.relativeTo(customRoot).path.replace('\\', '/')
+            result.add(
+                RetroArchShaderPreset(
+                    id = "custom/$rel",
+                    name = f.nameWithoutExtension,
+                    description = StormSpectrumApplication.appString(R.string.shader_custom_desc),
+                    path = f.absolutePath,
+                    isBuiltIn = false,
+                    displayNameRes = 0,
+                    descriptionRes = R.string.shader_custom_desc,
                 )
-            }
+            )
         }
         return result
     }
 
     suspend fun importCustomShader(context: Context, uri: Uri, displayName: String?): RetroArchShaderPreset? =
         withContext(Dispatchers.IO) {
-            val safe = (displayName ?: "custom_${System.currentTimeMillis()}.slangp")
-                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val fileName = if (safe.endsWith(".slangp", ignoreCase = true) || safe.endsWith(".slang", ignoreCase = true)) {
-                safe
-            } else {
-                "$safe.slangp"
-            }
-            val dst = File(customShadersDir(context), fileName)
+            val customRoot = customShadersDir(context)
+            val rawName = (displayName ?: "custom_${System.currentTimeMillis()}.slangp").trim()
+            val safe = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val lower = safe.lowercase()
+
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(dst).use { output -> input.copyTo(output) }
-                }
-                if (dst.name.endsWith(".slang", ignoreCase = true)) {
-                    val wrapper = File(customShadersDir(context), "${dst.nameWithoutExtension}.slangp")
-                    wrapper.writeText(
-                        "shaders = \"1\"\nshader0 = \"${dst.name}\"\nfilter_linear0 = \"false\"\nscale_type0 = \"viewport\"\n"
-                    )
-                    RetroArchShaderPreset(
-                        id = "custom/${wrapper.name}",
-                        name = dst.nameWithoutExtension,
-                        description = StormSpectrumApplication.appString(R.string.shader_custom_imported),
-                        path = wrapper.absolutePath,
-                        isBuiltIn = false,
-                        descriptionRes = R.string.shader_custom_imported,
-                    )
-                } else {
-                    RetroArchShaderPreset(
-                        id = "custom/${dst.name}",
-                        name = dst.nameWithoutExtension,
-                        description = StormSpectrumApplication.appString(R.string.shader_custom_imported),
-                        path = dst.absolutePath,
-                        isBuiltIn = false,
-                        descriptionRes = R.string.shader_custom_imported,
-                    )
+                when {
+                    lower.endsWith(".zip") -> importZipPack(context, uri, customRoot, safe)
+                    lower.endsWith(".glsl") -> {
+                        val glslText = readUriText(context, uri) ?: return@runCatching null
+                        val base = safe.substringBeforeLast('.')
+                        val slangFile = File(customRoot, "$base.slang")
+                        slangFile.writeText(RetroArchGlslToSlangConverter.convertGlslToSlang(glslText))
+                        writeSinglePassWrapper(customRoot, base, slangFile.name)
+                    }
+                    lower.endsWith(".glslp") -> {
+                        val glslpText = readUriText(context, uri) ?: return@runCatching null
+                        val base = safe.substringBeforeLast('.')
+                        val slangpText = RetroArchGlslToSlangConverter.convertGlslpToSlangp(
+                            glslpText = glslpText,
+                            shaderDir = customRoot,
+                        ) { relPath ->
+                            resolveRelativeShaderText(customRoot, shadersDir(context), relPath)
+                        }
+                        val dst = File(customRoot, "$base.slangp")
+                        dst.writeText(slangpText)
+                        buildCustomPreset(customRoot, dst)
+                    }
+                    lower.endsWith(".slang") -> {
+                        val dst = File(customRoot, safe)
+                        copyUriToFile(context, uri, dst)
+                        writeSinglePassWrapper(customRoot, dst.nameWithoutExtension, dst.name)
+                    }
+                    else -> {
+                        val fileName = if (lower.endsWith(".slangp")) safe else "$safe.slangp"
+                        val dst = File(customRoot, fileName)
+                        copyUriToFile(context, uri, dst)
+                        buildCustomPreset(customRoot, dst)
+                    }
                 }
             }.getOrNull()
         }
+
+    fun readPresetPass0Options(presetPath: String): ShaderPassOptions {
+        val file = File(presetPath)
+        if (!file.isFile) return ShaderPassOptions()
+        val map = parseIniKeyValues(file.readText())
+        val filterLinear = parseIniBoolean(map["filter_linear0"], default = false)
+        val scaleType = map["scale_type0"]?.takeIf { it.isNotBlank() } ?: "viewport"
+        val scale = map["scale0"] ?: map["scale_x0"] ?: "1.0"
+        return ShaderPassOptions(
+            filterLinear = filterLinear,
+            scaleType = scaleType,
+            scale = scale.ifBlank { "1.0" },
+        )
+    }
+
+    fun updatePresetPass0Options(
+        presetPath: String,
+        filterLinear: Boolean,
+        scaleType: String,
+        scale: String,
+        context: Context? = null,
+    ): String {
+        val srcFile = File(presetPath)
+        if (!srcFile.isFile) return presetPath
+
+        val customDir = context?.let { customShadersDir(it) }
+            ?: if (srcFile.parentFile?.name == "custom") srcFile.parentFile!! else File(srcFile.parentFile ?: srcFile, "custom")
+        customDir.mkdirs()
+
+        val isAlreadyInCustom = runCatching {
+            srcFile.canonicalPath.startsWith(customDir.canonicalPath + File.separator)
+        }.getOrDefault(false)
+
+        val targetFile = if (isAlreadyInCustom) {
+            srcFile
+        } else {
+            val copyName = "${srcFile.nameWithoutExtension}_custom.slangp"
+            val dst = File(customDir, copyName)
+            copyReferencedPassFiles(srcFile, customDir)
+            dst.writeText(srcFile.readText())
+            dst
+        }
+
+        val updatedText = upsertPresetKeys(
+            text = targetFile.readText(),
+            updates = linkedMapOf(
+                "filter_linear0" to if (filterLinear) "true" else "false",
+                "scale_type0" to scaleType.ifBlank { "viewport" },
+                "scale0" to scale.ifBlank { "1.0" },
+            ),
+        )
+        targetFile.writeText(updatedText)
+        return targetFile.absolutePath
+    }
+
+    private fun importZipPack(
+        context: Context,
+        uri: Uri,
+        customRoot: File,
+        safeZipName: String,
+    ): RetroArchShaderPreset? {
+        val packFolderName = safeZipName.substringBeforeLast('.').ifBlank { "pack_${System.currentTimeMillis()}" }
+        val packDir = File(customRoot, packFolderName).apply { mkdirs() }
+        val canonicalPack = packDir.canonicalFile
+
+        context.contentResolver.openInputStream(uri)?.use { raw ->
+            ZipInputStream(raw.buffered()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        val entryName = entry.name.replace('\\', '/').trimStart('/')
+                        val outFile = File(packDir, entryName).canonicalFile
+                        if (outFile.path.startsWith(canonicalPack.path + File.separator)) {
+                            outFile.parentFile?.mkdirs()
+                            FileOutputStream(outFile).use { fos ->
+                                zis.copyTo(fos)
+                            }
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        } ?: return null
+
+        // Transpile all .glslp files inside the extracted pack
+        val glslpFiles = packDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".glslp", ignoreCase = true) }
+            .sortedBy { it.name.lowercase() }
+            .toList()
+
+        for (glslpFile in glslpFiles) {
+            val converted = RetroArchGlslToSlangConverter.convertGlslpToSlangp(
+                glslpText = glslpFile.readText(),
+                shaderDir = glslpFile.parentFile ?: packDir,
+            ) { relPath ->
+                resolveRelativeShaderText(glslpFile.parentFile ?: packDir, packDir, relPath)
+            }
+            val slangpOut = File(glslpFile.parentFile ?: packDir, "${glslpFile.nameWithoutExtension}.slangp")
+            slangpOut.writeText(converted)
+        }
+
+        // Prefer existing or transpiled .slangp in pack
+        val primarySlangp = packDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".slangp", ignoreCase = true) }
+            .sortedWith(compareBy({ it.relativeTo(packDir).path.count { c -> c == '/' || c == '\\' } }, { it.name.lowercase() }))
+            .firstOrNull()
+
+        if (primarySlangp != null) {
+            return buildCustomPreset(customRoot, primarySlangp)
+        }
+
+        // Fallback: if pack only has standalone .glsl / .slang files, transpile & wrap the first one
+        val firstGlsl = packDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".glsl", ignoreCase = true) }
+            .sortedBy { it.name.lowercase() }
+            .firstOrNull()
+        if (firstGlsl != null) {
+            val slangOut = File(firstGlsl.parentFile ?: packDir, "${firstGlsl.nameWithoutExtension}.slang")
+            slangOut.writeText(RetroArchGlslToSlangConverter.convertGlslToSlang(firstGlsl.readText()))
+            return writeSinglePassWrapper(firstGlsl.parentFile ?: packDir, firstGlsl.nameWithoutExtension, slangOut.name, customRoot)
+        }
+
+        val firstSlang = packDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".slang", ignoreCase = true) }
+            .sortedBy { it.name.lowercase() }
+            .firstOrNull()
+        if (firstSlang != null) {
+            return writeSinglePassWrapper(firstSlang.parentFile ?: packDir, firstSlang.nameWithoutExtension, firstSlang.name, customRoot)
+        }
+
+        return null
+    }
+
+    private fun writeSinglePassWrapper(
+        targetDir: File,
+        baseName: String,
+        shaderFileName: String,
+        customRoot: File = targetDir,
+    ): RetroArchShaderPreset {
+        val wrapper = File(targetDir, "$baseName.slangp")
+        wrapper.writeText(
+            "shaders = \"1\"\nshader0 = \"$shaderFileName\"\nfilter_linear0 = \"false\"\nscale_type0 = \"viewport\"\nscale0 = \"1.0\"\n"
+        )
+        return buildCustomPreset(customRoot, wrapper)
+    }
+
+    private fun buildCustomPreset(customRoot: File, presetFile: File): RetroArchShaderPreset {
+        val rel = presetFile.relativeTo(customRoot).path.replace('\\', '/')
+        return RetroArchShaderPreset(
+            id = "custom/$rel",
+            name = presetFile.nameWithoutExtension,
+            description = StormSpectrumApplication.appString(R.string.shader_custom_imported),
+            path = presetFile.absolutePath,
+            isBuiltIn = false,
+            descriptionRes = R.string.shader_custom_imported,
+        )
+    }
+
+    private fun copyUriToFile(context: Context, uri: Uri, dst: File) {
+        dst.parentFile?.mkdirs()
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(dst).use { output -> input.copyTo(output) }
+        } ?: error("Cannot open shader URI")
+    }
+
+    private fun readUriText(context: Context, uri: Uri): String? =
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+
+    private fun resolveRelativeShaderText(primaryDir: File, fallbackDir: File, relPath: String): String? {
+        val clean = relPath.replace('\\', '/').trim()
+        val parts = clean.split('/').filter { it.isNotBlank() && it != "." && it != ".." }
+        val safeRel = parts.joinToString("/")
+        val f1 = File(primaryDir, safeRel)
+        if (f1.isFile) return f1.readText()
+        val f2 = File(fallbackDir, safeRel)
+        if (f2.isFile) return f2.readText()
+        val baseOnly = File(primaryDir, safeRel.substringAfterLast('/'))
+        if (baseOnly.isFile) return baseOnly.readText()
+        return null
+    }
+
+    private fun copyReferencedPassFiles(srcPreset: File, targetDir: File) {
+        val srcParent = srcPreset.parentFile ?: return
+        val kv = parseIniKeyValues(srcPreset.readText())
+        for ((k, v) in kv) {
+            if (Regex("""^shader\d+$""").matches(k) && v.isNotBlank()) {
+                val clean = v.replace('\\', '/').trimStart('/')
+                val srcShader = File(srcParent, clean)
+                val dstShader = File(targetDir, clean)
+                if (srcShader.isFile && srcShader.canonicalPath != dstShader.canonicalPath) {
+                    dstShader.parentFile?.mkdirs()
+                    srcShader.copyTo(dstShader, overwrite = true)
+                }
+            }
+        }
+    }
+
+    private fun parseIniKeyValues(text: String): Map<String, String> {
+        val map = LinkedHashMap<String, String>()
+        for (rawLine in text.replace("\r\n", "\n").split('\n')) {
+            val line = rawLine.substringBefore('#').trim()
+            val eqIdx = line.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = line.substring(0, eqIdx).trim()
+            val rawVal = line.substring(eqIdx + 1).trim()
+            val unquoted = if (rawVal.length >= 2 &&
+                ((rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith('\'') && rawVal.endsWith('\'')))
+            ) {
+                rawVal.substring(1, rawVal.length - 1)
+            } else {
+                rawVal
+            }
+            map[key] = unquoted
+        }
+        return map
+    }
+
+    private fun parseIniBoolean(value: String?, default: Boolean): Boolean {
+        return when (value?.trim()?.lowercase()) {
+            "true", "1", "yes", "on" -> true
+            "false", "0", "no", "off" -> false
+            else -> default
+        }
+    }
+
+    private fun upsertPresetKeys(text: String, updates: Map<String, String>): String {
+        val remaining = LinkedHashMap(updates)
+        val lines = text.replace("\r\n", "\n").split('\n').toMutableList()
+        for (i in lines.indices) {
+            val trimmed = lines[i].trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val eqIdx = trimmed.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = trimmed.substring(0, eqIdx).trim()
+            val newVal = remaining.remove(key)
+            if (newVal != null) {
+                lines[i] = "$key = \"$newVal\""
+            }
+        }
+        for ((k, v) in remaining) {
+            lines.add("$k = \"$v\"")
+        }
+        return lines.joinToString("\n").trimEnd() + "\n"
+    }
 }

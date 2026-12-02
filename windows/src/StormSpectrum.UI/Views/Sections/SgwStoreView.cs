@@ -221,7 +221,7 @@ public sealed class SgwStoreView : Grid
         Children.Add(topBar);
 
         // Row 1: Primary 3 DS-aligned tabs (Catalog / Translations / Updates) + Platform filter strip
-        var filterContainer = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 4) };
+        var filterContainer = new StackPanel { Spacing = 6, Margin = new Thickness(0, 2, 0, 6) };
         _tabsRow = new WrapPanel { Orientation = Orientation.Horizontal };
         AddTabChip(SgwPrimaryTab.Catalog, AuroraIconKind.WifiGlobe, SpectrumLoc.T("CatalogTabCatalog"), Color.Parse("#38BDF8"));
         AddTabChip(SgwPrimaryTab.Translations, AuroraIconKind.AiTranslatorSpark, SpectrumLoc.T("CatalogFilterTranslations"), Color.Parse("#EC4899"));
@@ -639,12 +639,17 @@ public sealed class SgwStoreView : Grid
         _headerUpdatesBadge.IsVisible = updateCount > 0;
         _headerUpdatesBadgeText.Text = updateCount > 99 ? "99+" : updateCount.ToString(CultureInfo.InvariantCulture);
 
+        int transCount = allGames.Count(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation);
+        _subtitleText.Text = allGames.Count > 0
+            ? $"{SpectrumLoc.T("CatalogTabCatalog")}: {allGames.Count}  |  {SpectrumLoc.T("CatalogFilterTranslations")}: {transCount}"
+            : SpectrumLoc.T("CatalogSubtitle");
+
         foreach (var (tab, accent, chip, label) in _tabChips)
         {
             label.Text = tab switch
             {
-                SgwPrimaryTab.Catalog => SpectrumLoc.T("CatalogTabCatalog"),
-                SgwPrimaryTab.Translations => SpectrumLoc.T("CatalogFilterTranslations"),
+                SgwPrimaryTab.Catalog => $"{SpectrumLoc.T("CatalogTabCatalog")} ({allGames.Count})",
+                SgwPrimaryTab.Translations => $"{SpectrumLoc.T("CatalogFilterTranslations")} ({transCount})",
                 _ => string.Format(CultureInfo.InvariantCulture, SpectrumLoc.T("CatalogFilterUpdatesFmt"), updateCount)
             };
             bool sel = tab == _activeTab;
@@ -660,9 +665,25 @@ public sealed class SgwStoreView : Grid
             _ => allGames.ToList()
         };
 
+        // Guarantee "Все (N)" / "All (N)" is ALWAYS the very first visible chip in _platformChipsRow
+        if (_platformChips.Count > 0 && _platformChipsRow.Children.Count > 0 && _platformChips[0].Sys != null)
+        {
+            int allIdx = _platformChips.FindIndex(x => x.Sys == null);
+            if (allIdx > 0)
+            {
+                var allEntry = _platformChips[allIdx];
+                _platformChips.RemoveAt(allIdx);
+                _platformChips.Insert(0, allEntry);
+                _platformChipsRow.Children.Remove(allEntry.Chip);
+                _platformChipsRow.Children.Insert(0, allEntry.Chip);
+            }
+        }
+
         foreach (var (sys, accent, chip, label) in _platformChips)
         {
             chip.IsVisible = true;
+            label.TextTrimming = TextTrimming.None;
+            label.TextWrapping = TextWrapping.NoWrap;
             if (sys == null)
             {
                 label.Text = $"{SpectrumLoc.T("CatalogFilterAll")} ({tabGames.Count})";
@@ -881,9 +902,10 @@ public sealed class SgwStoreView : Grid
             .ToList();
 
         var badges = new WrapPanel { Orientation = Orientation.Horizontal };
-        string fullPlatName = !string.IsNullOrWhiteSpace(game.PlatformName)
-            ? game.PlatformName
-            : SpectrumSystems.GetDisplayName(game.System);
+        string sysFullName = SpectrumSystems.GetDisplayName(game.System);
+        string fullPlatName = (!string.IsNullOrWhiteSpace(game.PlatformName) && game.PlatformName.Trim().Length >= sysFullName.Length - 2)
+            ? game.PlatformName.Trim()
+            : sysFullName;
         badges.Children.Add(BentoRomCard.CreateTagBadge(fullPlatName, platColor, true));
         foreach (string regCode in splitRegions.Take(2))
             badges.Children.Add(BentoRomCard.CreateTagBadge(regCode, Color.Parse("#38BDF8"), false));
@@ -967,7 +989,7 @@ public sealed class SgwStoreView : Grid
             Grid.SetColumn(val, 1);
         }
 
-        AddMetaRow(SpectrumLoc.T("CatalogMetaPlatform"), game.PlatformName);
+        AddMetaRow(SpectrumLoc.T("CatalogMetaPlatform"), fullPlatName);
         if (splitRegions.Count > 0)
             AddMetaRow(SpectrumLoc.T("CatalogMetaRegion"), string.Join(", ", splitRegions));
         AddMetaRow(SpectrumLoc.T("CatalogMetaVersion"), game.CleanVersion);

@@ -115,6 +115,19 @@ public enum StormJoystickType : int
     Md3Btn = 5,
 }
 
+public enum StormJoystickMode : int
+{
+    AutoAdapt = 0,
+    Kempston = 1,
+    Sinclair1 = 2,
+    Sinclair2 = 3,
+    Cursor = 4,
+    QaopSpace = 5,
+    ZxKmEnter = 6,
+    Fuller = 7,
+    Md3Btn = 8,
+}
+
 public enum StormVKey : int
 {
     None = 0,
@@ -172,6 +185,9 @@ public enum StormVideoFilter : int
     SharpBilinear = 6,
     Fsr1 = 7,
     Fsr3 = 8,
+    DotMatrix = 9,
+    CrtLottes = 10,
+    Pixellate = 11,
 }
 
 public enum StormUpscaleMode : int
@@ -232,6 +248,17 @@ public enum StormOptimizationProfile : int
     Balanced = 1,
     Performance = 2,
     HighAccuracy = 3,
+}
+
+public enum StormControlScheme : int
+{
+    Unknown = 0,
+    Kempston = 1,
+    Sinclair1 = 2,
+    Sinclair2 = 3,
+    Cursor = 4,
+    QaopSpace = 5,
+    ZxKm = 6,
 }
 
 public enum StormRaEventType : int
@@ -515,6 +542,9 @@ public static unsafe class NativeCore
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void storm_spectrum_set_fast_forward(nint ctx, float mult);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int storm_spectrum_get_detected_control_scheme(nint ctx);
 
     // Video & Upscaling
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]

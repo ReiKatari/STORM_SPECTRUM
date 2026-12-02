@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,11 +85,14 @@ import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.RaAchievementBadge
 import com.stormspectrum.emulator.data.RaGameSession
 import com.stormspectrum.emulator.data.RetroAchievementsClient
+import com.stormspectrum.emulator.data.MagicProfileRepository
 import com.stormspectrum.emulator.data.RomRepository
+import com.stormspectrum.emulator.data.SpectrumGameControlDb
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.CheatItem
 import com.stormspectrum.emulator.model.PerGameSpectrumConfig
 import com.stormspectrum.emulator.model.RomEntry
+import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormChoiceOption
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
@@ -97,6 +101,8 @@ import com.stormspectrum.emulator.ui.common.StormDsPreferenceCategory
 import com.stormspectrum.emulator.ui.common.StormDsSwitch
 import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormSettingsChoiceDialog
+import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
+import com.stormspectrum.emulator.ui.emulator.overlay.MagicControlsStudioDialog
 import com.stormspectrum.emulator.ui.emulator.overlay.OverlayPickerDialog
 import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinPickerDialog
 import com.stormspectrum.emulator.ui.ra.AchievementDetailOverlay
@@ -161,6 +167,25 @@ fun RomConfigTab(
     var showResetConfigDialog by remember { mutableStateOf(false) }
     var showSkinPicker by remember { mutableStateOf(false) }
     var showOverlayPicker by remember { mutableStateOf(false) }
+    var showMagicStudio by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        MagicProfileRepository.init(context)
+    }
+    val magicProfiles by MagicProfileRepository.profilesState
+    val magicBindings by MagicProfileRepository.romBindingsState
+    val overlayProfile = SpectrumPrefs.overlayStates[rom.spectrumSystem] ?: SpectrumPrefs.defaultOverlayFor(rom.spectrumSystem)
+    val detectedScheme = remember(rom.displayTitle, rom.spectrumSystem, overlayProfile.joystickProtocol) {
+        SpectrumGameControlDb.resolveForGame(
+            title = rom.displayTitle,
+            system = rom.spectrumSystem,
+            detectedCoreScheme = 0,
+            userMode = SpectrumJoystickMode.fromId(overlayProfile.joystickProtocol),
+        )
+    }
+    val boundMagicProfile = remember(magicProfiles, magicBindings, rom.uriString) {
+        magicBindings[rom.uriString]?.let { id -> magicProfiles.firstOrNull { it.id == id } }
+    }
 
     fun savePerGame(transform: (PerGameSpectrumConfig) -> PerGameSpectrumConfig) {
         val next = transform(perGame)
@@ -534,6 +559,24 @@ fun RomConfigTab(
                 summary = stringResource(R.string.overlay_subtitle),
                 onClick = { showOverlayPicker = true },
             )
+            StormDsPreferenceCard(
+                title = stringResource(R.string.rom_config_auto_controls_title),
+                summary = detectedScheme.schemeName,
+                onClick = { showOverlayPicker = true },
+            )
+            StormDsPreferenceCard(
+                title = stringResource(R.string.magic_studio_title),
+                summary = if (boundMagicProfile != null) {
+                    stringResource(
+                        R.string.magic_rom_card_bound_fmt,
+                        boundMagicProfile.name,
+                        boundMagicProfile.widgets.size,
+                    )
+                } else {
+                    stringResource(R.string.magic_rom_card_unbound_sub)
+                },
+                onClick = { showMagicStudio = true },
+            )
         }
 
         if (showAudio) {
@@ -590,7 +633,27 @@ fun RomConfigTab(
     if (showOverlayPicker) {
         OverlayPickerDialog(
             initialSystem = rom.spectrumSystem,
+            romUri = rom.uriString,
+            romTitle = rom.displayTitle,
+            onOpenMagicStudio = {
+                showOverlayPicker = false
+                showMagicStudio = true
+            },
             onDismiss = { showOverlayPicker = false },
+        )
+    }
+
+    if (showMagicStudio) {
+        MagicControlsStudioDialog(
+            system = rom.spectrumSystem,
+            romKey = rom.uriString,
+            gameTitle = rom.displayTitle,
+            detectedSchemeName = detectedScheme.schemeName,
+            onOpenPositionEditor = { _ ->
+                showMagicStudio = false
+                context.startActivity(LayoutEditorActivity.createIntent(context, rom.spectrumSystem, rom.uriString))
+            },
+            onDismiss = { showMagicStudio = false },
         )
     }
 

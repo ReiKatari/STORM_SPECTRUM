@@ -43,19 +43,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.data.MagicProfileRepository
 import com.stormspectrum.emulator.data.RaGameSession
+import com.stormspectrum.emulator.data.ResolvedControlScheme
 import com.stormspectrum.emulator.data.RetroAchievementsClient
 import com.stormspectrum.emulator.data.RomRepository
 import com.stormspectrum.emulator.data.ShaderRepository
+import com.stormspectrum.emulator.data.SpectrumGameControlDb
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.CheatItem
+import com.stormspectrum.emulator.model.MagicEmulatorAction
 import com.stormspectrum.emulator.model.PerGameSpectrumConfig
 import com.stormspectrum.emulator.model.PhysicalAction
 import com.stormspectrum.emulator.model.RomEntry
+import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
 import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
+import com.stormspectrum.emulator.ui.emulator.overlay.MagicControlsStudioDialog
 import com.stormspectrum.emulator.ui.emulator.overlay.OverlayPickerDialog
 import com.stormspectrum.emulator.ui.emulator.overlay.VirtualGamepadOverlay
 import com.stormspectrum.emulator.ui.emulator.overlay.VirtualKeyboardOverlay
@@ -130,7 +136,9 @@ class EmulatorActivity : AppCompatActivity() {
     private val showTapeDeckState = mutableStateOf(false)
     private val showSkinsDialogState = mutableStateOf(false)
     private val showOverlayDialogState = mutableStateOf(false)
+    private val showMagicStudioState = mutableStateOf(false)
     private val showBootSplashState = mutableStateOf(false)
+    private val detectedCoreSchemeState = mutableIntStateOf(SpectrumGameControlDb.CORE_SCHEME_NONE)
     private val compilerStatsState = mutableStateOf(CompilerStats(3, false, 0L, 0L, 0L, 0L, 0L, 3.5f))
     private val videoWidthState = mutableIntStateOf(320)
     private val videoHeightState = mutableIntStateOf(240)
@@ -156,6 +164,15 @@ class EmulatorActivity : AppCompatActivity() {
     @Volatile private var touchJoyMask = 0
     @Volatile private var gamepadJoyMask = 0
     @Volatile private var dpadJoyMask = 0
+    @Volatile private var currentEffectiveJoyMode = SpectrumJoystickMode.AUTO
+    @Volatile private var currentResolvedScheme = SpectrumGameControlDb.resolveForGame(
+        title = "",
+        system = SpectrumSystem.ZX_SPECTRUM,
+        detectedCoreScheme = 0,
+        userMode = SpectrumJoystickMode.AUTO,
+    )
+    private val activePhysicalMappedVkeys = mutableSetOf<Int>()
+    private var schemePollFrames = 0
     @Volatile private var glVpX = 0
     @Volatile private var glVpY = 0
     @Volatile private var vkVpY = 0
@@ -172,6 +189,7 @@ class EmulatorActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
         SpectrumPrefs.init(this)
+        MagicProfileRepository.init(this)
         if (AppOrientationManager.isLocked()) {
             AppOrientationManager.applyToActivity(this)
         }
@@ -234,6 +252,27 @@ class EmulatorActivity : AppCompatActivity() {
 
         setContent {
             val overlayProfile = SpectrumPrefs.overlayStates[activeSystem] ?: SpectrumPrefs.defaultOverlayFor(activeSystem)
+            val magicProfiles by MagicProfileRepository.profilesState
+            val magicBindings by MagicProfileRepository.romBindingsState
+            val activeMagicProfile = remember(magicProfiles, magicBindings, romEntry.uriString) {
+                magicBindings[romEntry.uriString]?.let { id -> magicProfiles.firstOrNull { it.id == id } }
+            }
+            val effectiveJoyMode = remember(overlayProfile.joystickProtocol, activeMagicProfile) {
+                SpectrumJoystickMode.fromId(activeMagicProfile?.baseJoystickMode ?: overlayProfile.joystickProtocol)
+            }
+            val detectedCoreScheme by detectedCoreSchemeState
+            val resolvedScheme = remember(romEntry.displayTitle, activeSystem, detectedCoreScheme, effectiveJoyMode) {
+                SpectrumGameControlDb.resolveForGame(
+                    title = romEntry.displayTitle,
+                    system = activeSystem,
+                    detectedCoreScheme = detectedCoreScheme,
+                    userMode = effectiveJoyMode,
+                )
+            }
+            SideEffect {
+                currentEffectiveJoyMode = effectiveJoyMode
+                currentResolvedScheme = resolvedScheme
+            }
             val themeOverride = remember(overlayProfile.uiThemeKey) {
                 overlayProfile.uiThemeKey.takeIf { it.isNotBlank() }?.let { Theme.fromPreference(it) }
             }
@@ -339,6 +378,36 @@ class EmulatorActivity : AppCompatActivity() {
                         onQuickSaveClick = { saveToSlot(SpectrumPrefs.getActiveQuickSlot()) },
                         onQuickLoadClick = { loadFromSlot(SpectrumPrefs.getActiveQuickSlot()) },
                         onScreenshotClick = { captureScreenshot() },
+                        activeMagicProfile = activeMagicProfile,
+                        resolvedControlScheme = resolvedScheme,
+                        onTypeMacro = { macro ->
+                            val expanded = macro.replace("\\n", "\n")
+                            if (expanded.isNotEmpty()) {
+                                synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.typeText(corePtr, expanded)
+                                }
+                            }
+                        },
+                        onEmulatorAction = { action ->
+                            when (action) {
+                                MagicEmulatorAction.PAUSE -> togglePause(!pausedState.value)
+                                MagicEmulatorAction.QUICK_SAVE -> saveToSlot(SpectrumPrefs.getActiveQuickSlot())
+                                MagicEmulatorAction.QUICK_LOAD -> loadFromSlot(SpectrumPrefs.getActiveQuickSlot())
+                                MagicEmulatorAction.REWIND -> synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.rewindStep(corePtr)
+                                }
+                                MagicEmulatorAction.FAST_FORWARD -> fastForwardState.value = !fastForwardState.value
+                                MagicEmulatorAction.TOGGLE_KEYBOARD -> keyboardVisibleState.value = !keyboardVisibleState.value
+                                MagicEmulatorAction.TAPE_DECK -> {
+                                    togglePause(true)
+                                    showTapeDeckState.value = true
+                                }
+                                MagicEmulatorAction.SCREENSHOT -> captureScreenshot()
+                                MagicEmulatorAction.RESET -> synchronized(coreLock) {
+                                    if (corePtr != 0L) NativeCore.reset(corePtr, false)
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -442,8 +511,9 @@ class EmulatorActivity : AppCompatActivity() {
                             onCaptureScreenshot = { captureScreenshot() },
                             onOpenConsoleSkins = { showSkinsDialogState.value = true },
                             onOpenOverlayManager = { showOverlayDialogState.value = true },
+                            onOpenMagicStudio = { showMagicStudioState.value = true },
                             onOpenLayoutEditor = {
-                                startActivity(LayoutEditorActivity.createIntent(this@EmulatorActivity, activeSystem))
+                                startActivity(LayoutEditorActivity.createIntent(this@EmulatorActivity, activeSystem, romEntry.uriString))
                             },
                             onOpenSettings = {
                                 startActivity(Intent(this@EmulatorActivity, SettingsActivity::class.java))
@@ -536,12 +606,32 @@ class EmulatorActivity : AppCompatActivity() {
                     if (showOverlayDialogState.value) {
                         OverlayPickerDialog(
                             initialSystem = activeSystem,
+                            romUri = romEntry.uriString,
+                            romTitle = romEntry.displayTitle,
+                            onOpenMagicStudio = {
+                                showOverlayDialogState.value = false
+                                showMagicStudioState.value = true
+                            },
                             onShaderChanged = { sys, path ->
                                 if (sys == activeSystem) {
                                     NativeCore.setLibrashaderPreset(path)
                                 }
                             },
                             onDismiss = { showOverlayDialogState.value = false },
+                        )
+                    }
+
+                    if (showMagicStudioState.value) {
+                        MagicControlsStudioDialog(
+                            system = activeSystem,
+                            romKey = romEntry.uriString,
+                            gameTitle = romEntry.displayTitle,
+                            detectedSchemeName = resolvedScheme.schemeName,
+                            onOpenPositionEditor = { _ ->
+                                showMagicStudioState.value = false
+                                startActivity(LayoutEditorActivity.createIntent(this@EmulatorActivity, activeSystem, romEntry.uriString))
+                            },
+                            onDismiss = { showMagicStudioState.value = false },
                         )
                     }
 
@@ -818,6 +908,14 @@ class EmulatorActivity : AppCompatActivity() {
                 if (dims[0] != videoWidthState.intValue) videoWidthState.intValue = dims[0]
                 if (dims[1] != videoHeightState.intValue) videoHeightState.intValue = dims[1]
             }
+            schemePollFrames += steps
+            if (schemePollFrames >= 30) {
+                schemePollFrames = 0
+                val detected = NativeCore.getDetectedControlScheme(corePtr)
+                if (detected != detectedCoreSchemeState.intValue) {
+                    detectedCoreSchemeState.intValue = detected
+                }
+            }
         }
     }
 
@@ -949,8 +1047,50 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun pushCombinedJoystick() {
-        if (corePtr != 0L) {
-            NativeCore.setJoystick(corePtr, 0, touchJoyMask or gamepadJoyMask or dpadJoyMask)
+        val ptr = corePtr
+        if (ptr == 0L) return
+        val physMask = gamepadJoyMask or dpadJoyMask
+        val mode = currentEffectiveJoyMode
+        val scheme = if (mode == SpectrumJoystickMode.AUTO) {
+            currentResolvedScheme
+        } else {
+            SpectrumGameControlDb.schemeForMode(mode) ?: currentResolvedScheme
+        }
+
+        val physKempston = if (mode == SpectrumJoystickMode.KEMPSTON) {
+            physMask
+        } else if (scheme.useKempston) {
+            var m = physMask and (NativeCore.JOY_UP or NativeCore.JOY_DOWN or NativeCore.JOY_LEFT or NativeCore.JOY_RIGHT or NativeCore.JOY_FIRE1)
+            if ((physMask and NativeCore.JOY_FIRE2) != 0 && scheme.fire2Vkey == 0) {
+                m = m or NativeCore.JOY_FIRE2
+            }
+            m
+        } else {
+            0
+        }
+
+        val desiredVkeys = buildSet {
+            if (mode != SpectrumJoystickMode.KEMPSTON) {
+                if ((physMask and NativeCore.JOY_LEFT) != 0 && scheme.leftVkey != 0) add(scheme.leftVkey)
+                if ((physMask and NativeCore.JOY_RIGHT) != 0 && scheme.rightVkey != 0) add(scheme.rightVkey)
+                if ((physMask and NativeCore.JOY_UP) != 0 && scheme.upVkey != 0) add(scheme.upVkey)
+                if ((physMask and NativeCore.JOY_DOWN) != 0 && scheme.downVkey != 0) add(scheme.downVkey)
+                if ((physMask and NativeCore.JOY_FIRE1) != 0 && scheme.fire1Vkey != 0) add(scheme.fire1Vkey)
+                if ((physMask and NativeCore.JOY_FIRE2) != 0 && scheme.fire2Vkey != 0) add(scheme.fire2Vkey)
+            }
+        }
+
+        synchronized(coreLock) {
+            if (corePtr == 0L) return
+            NativeCore.setJoystick(corePtr, 0, touchJoyMask or physKempston)
+            for (vk in activePhysicalMappedVkeys) {
+                if (vk !in desiredVkeys) NativeCore.setKey(corePtr, vk, false)
+            }
+            for (vk in desiredVkeys) {
+                if (vk !in activePhysicalMappedVkeys) NativeCore.setKey(corePtr, vk, true)
+            }
+            activePhysicalMappedVkeys.clear()
+            activePhysicalMappedVkeys.addAll(desiredVkeys)
         }
     }
 

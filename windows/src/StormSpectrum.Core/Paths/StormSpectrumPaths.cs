@@ -28,6 +28,9 @@ public static class StormSpectrumPaths
     public static string CoversDirectory => Path.Combine(CacheDirectory, "covers");
     public static string ScreenshotsDirectory => Path.Combine(RootDirectory, "screenshots");
     public static string LogsDirectory => Path.Combine(RootDirectory, "logs");
+    public static string ShadersDirectory => Path.Combine(RootDirectory, "shaders");
+    public static string CustomShadersDirectory => Path.Combine(ShadersDirectory, "custom");
+    public static string CustomBezelsDirectory => Path.Combine(RootDirectory, "custom_bezels");
 
     public static string RetroAchievementsQueuePath => Path.Combine(ConfigDirectory, "ra_offline_queue.json");
     public static string LibraryCachePath => Path.Combine(CacheDirectory, "rom_library.json");
@@ -53,6 +56,9 @@ public static class StormSpectrumPaths
             Directory.CreateDirectory(CoversDirectory);
             Directory.CreateDirectory(ScreenshotsDirectory);
             Directory.CreateDirectory(LogsDirectory);
+            Directory.CreateDirectory(ShadersDirectory);
+            Directory.CreateDirectory(CustomShadersDirectory);
+            Directory.CreateDirectory(CustomBezelsDirectory);
         }
         catch (Exception ex)
         {

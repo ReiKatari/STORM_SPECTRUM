@@ -44,7 +44,7 @@ import com.stormspectrum.emulator.ui.theme.watermelon
 import kotlinx.coroutines.coroutineScope
 import ru.stormgames.spectrum.NativeCore
 
-private data class VKeyDef(
+internal data class VKeyDef(
     val label: String,
     val vkey: Int,
     val weight: Float = 1f,

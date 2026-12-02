@@ -162,6 +162,10 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_typeText(JNIEnv* e
     storm_spectrum_type_text(reinterpret_cast<StormSpectrumContext*>(ptr), s.c_str());
 }
 
+JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_nativeGetDetectedControlScheme(JNIEnv*, jclass, jlong ptr) {
+    return storm_spectrum_get_detected_control_scheme(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
 JNIEXPORT jintArray JNICALL Java_ru_stormgames_spectrum_NativeCore_getVideoSize(JNIEnv* env, jclass, jlong ptr) {
     int w = 320, h = 240; float fps = 50.0f;
     storm_spectrum_get_video_info(reinterpret_cast<StormSpectrumContext*>(ptr), &w, &h, &fps);

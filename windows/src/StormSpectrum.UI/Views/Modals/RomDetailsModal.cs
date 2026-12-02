@@ -649,6 +649,9 @@ public class RomDetailsModal : AuroraGlassCard
                 JitMode = existing.JitMode,
                 CpuTurboMhz = existing.CpuTurboMhz,
                 JoystickType = existing.JoystickType,
+                JoystickMode = existing.JoystickMode,
+                ControlProfileId = existing.ControlProfileId,
+                CustomButtons = existing.CustomButtons != null ? [.. existing.CustomButtons] : null,
                 VideoFilter = existing.VideoFilter,
                 BorderMode = existing.BorderMode,
                 PaletteMode = existing.PaletteMode,
@@ -782,12 +785,46 @@ public class RomDetailsModal : AuroraGlassCard
             turboDescLbl.IsVisible = !string.IsNullOrEmpty(turboDescLbl.Text);
         }, turboDescLbl);
 
-        // Joystick
-        string[] joyNames = [globalLbl, "Kempston", "Sinclair 1", "Sinclair 2", "Cursor (Protek)", "Fuller", "Mega Drive 3-Btn"];
-        int joyIdx = working.JoystickType.HasValue ? (int)working.JoystickType.Value + 1 : 0;
-        AddComboRow(SpectrumLoc.T("SetJoystickType"), joyNames, joyIdx, idx =>
+        // Smart Auto-Controls & Joystick Mode
+        string[] joyModeNames =
+        [
+            globalLbl,
+            SpectrumLoc.T("JoyModeAutoAdapt"),
+            "Kempston",
+            "Sinclair 1 (6-0)",
+            "Sinclair 2 (1-5)",
+            "Cursor (5-0)",
+            "QAOP + Space",
+            "Z/X + K/M + Enter",
+            "Fuller Box",
+            "Mega Drive 3-Btn"
+        ];
+        int joyModeIdx = working.JoystickMode.HasValue ? (int)working.JoystickMode.Value + 1 : 0;
+        var resolvedPreview = SpectrumGameControlDb.ResolveForGame(_rom.GetDisplayTitle(), _rom.System, 0, working.JoystickMode ?? s.JoystickMode);
+        var schemePreviewLbl = new TextBlock
         {
-            working.JoystickType = idx == 0 ? null : (StormJoystickType)(idx - 1);
+            Text = $"{SpectrumLoc.T("CtrlActiveSchemeLabel")}: {resolvedPreview.SchemeName}",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.Parse("#10B981")),
+            TextWrapping = TextWrapping.Wrap
+        };
+        AddComboRow(SpectrumLoc.T("SetJoystickType"), joyModeNames, joyModeIdx, idx =>
+        {
+            working.JoystickMode = idx == 0 ? null : (StormJoystickMode)(idx - 1);
+            var eff = working.JoystickMode ?? s.JoystickMode;
+            working.JoystickType = SpectrumGameControlDb.SchemeForMode(eff)?.HardwareJoystick;
+            var nextPrev = SpectrumGameControlDb.ResolveForGame(_rom.GetDisplayTitle(), _rom.System, 0, eff);
+            schemePreviewLbl.Text = $"{SpectrumLoc.T("CtrlActiveSchemeLabel")}: {nextPrev.SchemeName}";
+        }, schemePreviewLbl);
+
+        // Saved Control Profile selector
+        var profNames = new[] { globalLbl }.Concat(s.SavedControlProfiles.Select(p => p.Name)).ToArray();
+        int profIdx = !string.IsNullOrWhiteSpace(working.ControlProfileId)
+            ? s.SavedControlProfiles.FindIndex(p => string.Equals(p.Id, working.ControlProfileId, StringComparison.OrdinalIgnoreCase)) + 1
+            : 0;
+        AddComboRow(SpectrumLoc.T("CtrlProfilesTitle"), profNames, Math.Max(0, profIdx), idx =>
+        {
+            working.ControlProfileId = idx == 0 || idx - 1 >= s.SavedControlProfiles.Count ? null : s.SavedControlProfiles[idx - 1].Id;
         });
 
         // Video Filter with live description
@@ -802,7 +839,10 @@ public class RomDetailsModal : AuroraGlassCard
             SpectrumLoc.T("FilterCrtScanlines"),
             SpectrumLoc.T("FilterSharpBilinear"),
             SpectrumLoc.T("FilterFsr1"),
-            SpectrumLoc.T("FilterFsr3")
+            SpectrumLoc.T("FilterFsr3"),
+            SpectrumLoc.T("FilterDotMatrix"),
+            SpectrumLoc.T("FilterCrtLottes"),
+            SpectrumLoc.T("FilterPixellate")
         ];
         string[] filterDescs =
         [
@@ -815,7 +855,10 @@ public class RomDetailsModal : AuroraGlassCard
             SpectrumLoc.T("FilterCrtScanlinesDesc"),
             SpectrumLoc.T("FilterSharpBilinearDesc"),
             SpectrumLoc.T("FilterFsr1Desc"),
-            SpectrumLoc.T("FilterFsr3Desc")
+            SpectrumLoc.T("FilterFsr3Desc"),
+            SpectrumLoc.T("FilterDotMatrixDesc"),
+            SpectrumLoc.T("FilterCrtLottesDesc"),
+            SpectrumLoc.T("FilterPixellateDesc")
         ];
         var filterDescLbl = new TextBlock { FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
         int filterIdx = working.VideoFilter.HasValue ? (int)working.VideoFilter.Value + 1 : 0;
@@ -876,6 +919,78 @@ public class RomDetailsModal : AuroraGlassCard
             working.TapeFastLoad = idx == 0 ? null : (idx == 1);
         });
 
+        // Custom Per-Game Macro Buttons Editor
+        var macroBox = new Border
+        {
+            Margin = new Thickness(0, 6, 0, 0),
+            Padding = new Thickness(10, 8),
+            CornerRadius = new CornerRadius(8),
+            Background = StormThemeBrushes.RowSurface,
+            BorderBrush = StormThemeBrushes.SubtleBorder,
+            BorderThickness = new Thickness(1)
+        };
+        var macroStack = new StackPanel { Spacing = 6 };
+        macroStack.Children.Add(new TextBlock { Text = SpectrumLoc.T("CtrlMacroButtonsTitle"), FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = StormThemeBrushes.PrimaryText });
+        var macroListPanel = new StackPanel { Spacing = 4 };
+        void RebuildMacroList()
+        {
+            macroListPanel.Children.Clear();
+            var list = working.CustomButtons ?? [];
+            if (list.Count == 0)
+            {
+                macroListPanel.Children.Add(new TextBlock { Text = SpectrumLoc.T("CtrlMacroEmpty"), FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText });
+                return;
+            }
+            for (int mi = 0; mi < list.Count; mi++)
+            {
+                int idx = mi;
+                var b = list[mi];
+                var r = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+                r.Children.Add(new TextBlock
+                {
+                    Text = $"{b.Label}  [{b.PrimaryKey}{(b.SecondaryKey != StormVKey.None ? " + " + b.SecondaryKey : string.Empty)}]",
+                    FontSize = 11,
+                    Foreground = StormThemeBrushes.PrimaryText,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                var delBtn = new Button { Content = SpectrumLoc.T("BtnRemove"), Height = 24, FontSize = 10, Padding = new Thickness(8, 0) };
+                delBtn.Click += (_, _) => { list.RemoveAt(idx); RebuildMacroList(); };
+                r.Children.Add(delBtn);
+                Grid.SetColumn(delBtn, 1);
+                macroListPanel.Children.Add(r);
+            }
+        }
+        RebuildMacroList();
+        macroStack.Children.Add(macroListPanel);
+
+        StormVKey[] mKeys = [StormVKey.Space, StormVKey.Enter, StormVKey.D1, StormVKey.D2, StormVKey.D0, StormVKey.Q, StormVKey.A, StormVKey.O, StormVKey.P, StormVKey.M, StormVKey.S, StormVKey.J, StormVKey.CapsShift, StormVKey.SymbolShift, StormVKey.Break];
+        var mKey2Opts = new[] { StormVKey.None }.Concat(mKeys).ToArray();
+        var mLbl = new TextBox { PlaceholderText = SpectrumLoc.T("CtrlMacroLabelHint"), Width = 110, Height = 28, FontSize = 11 };
+        var mK1 = new ComboBox { ItemsSource = mKeys.Select(k => k.ToString()).ToArray(), SelectedIndex = 0, Width = 96, Height = 28, FontSize = 11 };
+        var mK2 = new ComboBox { ItemsSource = mKey2Opts.Select(k => k == StormVKey.None ? "+None" : "+" + k).ToArray(), SelectedIndex = 0, Width = 92, Height = 28, FontSize = 11 };
+        var mAdd = new Button { Content = SpectrumLoc.T("CtrlMacroAddBtn"), Height = 28, FontSize = 11, Padding = new Thickness(10, 0) };
+        mAdd.Click += (_, _) =>
+        {
+            working.CustomButtons ??= [];
+            var pk = mKeys[Math.Clamp(mK1.SelectedIndex, 0, mKeys.Length - 1)];
+            var sk = mKey2Opts[Math.Clamp(mK2.SelectedIndex, 0, mKey2Opts.Length - 1)];
+            string txt = string.IsNullOrWhiteSpace(mLbl.Text) ? pk.ToString() : mLbl.Text.Trim();
+            working.CustomButtons.Add(new CustomMacroButton { Label = txt, PrimaryKey = pk, SecondaryKey = sk });
+            mLbl.Text = string.Empty;
+            RebuildMacroList();
+        };
+        var mAddRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        mLbl.Margin = new Thickness(0, 0, 6, 4);
+        mK1.Margin = new Thickness(0, 0, 6, 4);
+        mK2.Margin = new Thickness(0, 0, 6, 4);
+        mAddRow.Children.Add(mLbl);
+        mAddRow.Children.Add(mK1);
+        mAddRow.Children.Add(mK2);
+        mAddRow.Children.Add(mAdd);
+        macroStack.Children.Add(mAddRow);
+        macroBox.Child = macroStack;
+        stack.Children.Add(macroBox);
+
         // Save + Reset buttons
         var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 12, 0, 4) };
         var saveBtn = new AuroraVolumetricButton
@@ -888,7 +1003,9 @@ public class RomDetailsModal : AuroraGlassCard
         saveBtn.Click += (_, _) =>
         {
             bool hasAny = working.Submodel.HasValue || working.JitMode.HasValue || working.CpuTurboMhz.HasValue ||
-                          working.JoystickType.HasValue || working.VideoFilter.HasValue || working.BorderMode.HasValue ||
+                          working.JoystickType.HasValue || working.JoystickMode.HasValue || !string.IsNullOrWhiteSpace(working.ControlProfileId) ||
+                          (working.CustomButtons != null && working.CustomButtons.Count > 0) ||
+                          working.VideoFilter.HasValue || working.BorderMode.HasValue ||
                           working.PaletteMode.HasValue || working.AyEnabled.HasValue || working.AyStereoMode.HasValue ||
                           working.TapeFastLoad.HasValue;
             s.SetPerGameConfig(romKey, hasAny ? working : null);

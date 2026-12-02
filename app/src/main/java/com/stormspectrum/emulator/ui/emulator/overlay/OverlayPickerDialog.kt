@@ -28,6 +28,7 @@ import androidx.compose.material.SliderDefaults
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Lock
@@ -57,10 +58,12 @@ import androidx.documentfile.provider.DocumentFile
 import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.RetroArchShaderPreset
 import com.stormspectrum.emulator.data.ShaderRepository
+import com.stormspectrum.emulator.data.SpectrumGameControlDb
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
+import com.stormspectrum.emulator.ui.common.StormDialogImmersiveEffect
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormDsSwitch
 import com.stormspectrum.emulator.ui.settings.InterlockInlineHint
@@ -72,6 +75,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.stormgames.spectrum.NativeCore
+import java.io.File
 
 private val SHADER_OPTIONS = listOf(
     NativeCore.FILTER_CRT_SCANLINES to R.string.filter_crt_scanlines,
@@ -94,16 +98,21 @@ private fun OverlayLayoutPreset.labelRes(): Int = when (this) {
 }
 
 private fun SpectrumJoystickMode.labelRes(): Int = when (this) {
+    SpectrumJoystickMode.AUTO -> R.string.joy_auto_smart
     SpectrumJoystickMode.KEMPSTON -> R.string.joy_kempston
     SpectrumJoystickMode.SINCLAIR_1 -> R.string.joy_sinclair1
     SpectrumJoystickMode.SINCLAIR_2 -> R.string.joy_sinclair2
     SpectrumJoystickMode.CURSOR -> R.string.joy_cursor
     SpectrumJoystickMode.QAOP_SPACE -> R.string.joy_qaop_space
+    SpectrumJoystickMode.ZX_KM_ENTER -> R.string.joy_zx_km_enter
 }
 
 @Composable
 fun OverlayPickerDialog(
     initialSystem: SpectrumSystem,
+    romUri: String = "",
+    romTitle: String = "",
+    onOpenMagicStudio: (() -> Unit)? = null,
     onShaderChanged: ((SpectrumSystem, String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
@@ -119,7 +128,9 @@ fun OverlayPickerDialog(
     val selectedJoyMode = SpectrumJoystickMode.fromId(profile.joystickProtocol)
 
     var shaderListRefresh by remember { mutableIntStateOf(0) }
+    var passOptionsTick by remember { mutableIntStateOf(0) }
     var shaderPresets by remember { mutableStateOf<List<RetroArchShaderPreset>>(emptyList()) }
+    var showLocalMagicStudio by remember { mutableStateOf(false) }
 
     LaunchedEffect(shaderListRefresh) {
         shaderPresets = withContext(Dispatchers.IO) {
@@ -158,6 +169,7 @@ fun OverlayPickerDialog(
         maxHeightFraction = 0.85f,
         showBottomBackButton = true,
     ) {
+        StormDialogImmersiveEffect()
         Spacer(Modifier.height(10.dp))
 
         // Scrollable 10-System Switcher
@@ -206,31 +218,68 @@ fun OverlayPickerDialog(
                 opacityPercent = profile.opacityPercent,
             )
 
-            // Open Interactive Screen Size + Position + Buttons Editor
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.green)
-                    .clickable {
-                        val intent = LayoutEditorActivity.createIntent(context, activeTab)
-                        context.startActivity(intent)
-                    }
-                    .padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
-                contentAlignment = Alignment.Center,
+            // Interactive Layout Editor + Custom Buttons & Profiles (Magic Studio)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.OpenWith, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.overlay_open_layout_editor_desc, activeTab.label),
-                        color = colors.onAccent,
-                        fontFamily = SpaceGrotesk,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.green)
+                        .clickable {
+                            val intent = LayoutEditorActivity.createIntent(context, activeTab, romUri)
+                            context.startActivity(intent)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.OpenWith, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.overlay_open_layout_editor_desc, activeTab.label),
+                            color = colors.onAccent,
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.greenDim)
+                        .border(1.dp, colors.green, RoundedCornerShape(12.dp))
+                        .clickable {
+                            if (onOpenMagicStudio != null) {
+                                onOpenMagicStudio()
+                            } else {
+                                showLocalMagicStudio = true
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = colors.green, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.magic_studio_open_cta),
+                            color = colors.green,
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -575,13 +624,21 @@ fun OverlayPickerDialog(
                 onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showScreenshotBtn = c) } },
             )
 
-            // RetroArch librashader preset (.slangp)
+            // RetroArch librashader preset (.slangp / .glslp / .glsl / .slang / .zip)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                SectionTitle(stringResource(R.string.overlay_section_slangp))
+                Column(modifier = Modifier.weight(1f)) {
+                    SectionTitle(stringResource(R.string.overlay_section_slangp))
+                    Text(
+                        text = stringResource(R.string.shader_import_formats_hint),
+                        color = colors.text3,
+                        fontFamily = WatermelonMono,
+                        fontSize = 9.5.sp,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -611,6 +668,7 @@ fun OverlayPickerDialog(
                                 SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = preset.path) }
                                 runCatching { NativeCore.setLibrashaderPreset(preset.path) }
                                 onShaderChanged?.invoke(activeTab, preset.path)
+                                passOptionsTick++
                             }
                             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                     ) {
@@ -620,6 +678,139 @@ fun OverlayPickerDialog(
                         }
                         if (selected) {
                             Icon(Icons.Filled.Check, contentDescription = null, tint = colors.green, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            if (profile.retroArchShaderPath.isNotBlank()) {
+                val pass0 = remember(profile.retroArchShaderPath, passOptionsTick) {
+                    ShaderRepository.readPresetPass0Options(profile.retroArchShaderPath)
+                }
+                val isCustomClone = profile.retroArchShaderPath.endsWith("_custom.slangp")
+                val applyPass0: (Boolean, String, String, Boolean) -> Unit = { fl, st, sc, restoreDefault ->
+                    val curFile = File(profile.retroArchShaderPath)
+                    val builtInOrig = if (restoreDefault && isCustomClone) {
+                        File(ShaderRepository.shadersDir(context), curFile.name.removeSuffix("_custom.slangp") + ".slangp")
+                            .takeIf { it.isFile }
+                    } else {
+                        null
+                    }
+                    val newPath = if (builtInOrig != null) {
+                        builtInOrig.absolutePath
+                    } else {
+                        ShaderRepository.updatePresetPass0Options(
+                            presetPath = profile.retroArchShaderPath,
+                            filterLinear = fl,
+                            scaleType = st,
+                            scale = sc,
+                            context = context,
+                        )
+                    }
+                    SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = newPath) }
+                    runCatching { NativeCore.setLibrashaderPreset(newPath) }
+                    onShaderChanged?.invoke(activeTab, newPath)
+                    shaderListRefresh++
+                    passOptionsTick++
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surface2)
+                        .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shader_pass0_options_title),
+                        color = colors.text2,
+                        fontFamily = WatermelonMono,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shader_pass0_filter_label),
+                            color = colors.text2,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.width(56.dp),
+                        )
+                        listOf(
+                            false to stringResource(R.string.shader_filter_nearest),
+                            true to stringResource(R.string.shader_filter_linear),
+                        ).forEach { (linearVal, label) ->
+                            val sel = pass0.filterLinear == linearVal
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (sel) colors.green else colors.surface)
+                                    .border(1.dp, if (sel) colors.green else colors.line, RoundedCornerShape(8.dp))
+                                    .clickable { applyPass0(linearVal, pass0.scaleType, pass0.scale, false) }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (sel) colors.onAccent else colors.text,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shader_pass0_scale_label),
+                            color = colors.text2,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.width(56.dp),
+                        )
+                        val scaleChoices = listOf(
+                            Triple(stringResource(R.string.shader_scale_default), "viewport", "1.0") to true,
+                            Triple("1x", "source", "1.0") to false,
+                            Triple("2x", "source", "2.0") to false,
+                            Triple("3x", "source", "3.0") to false,
+                            Triple("4x", "source", "4.0") to false,
+                            Triple(stringResource(R.string.shader_scale_viewport), "viewport", "1.0") to false,
+                        )
+                        scaleChoices.forEach { (spec, isDefaultBtn) ->
+                            val (lbl, st, sc) = spec
+                            val sel = when {
+                                isDefaultBtn -> !isCustomClone && pass0.scaleType == "viewport"
+                                st == "viewport" -> (isCustomClone || !File(profile.retroArchShaderPath).parentFile?.name.equals("shaders", true)) && pass0.scaleType == "viewport"
+                                else -> pass0.scaleType == "source" && pass0.scale.startsWith(sc.substringBefore('.'))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (sel) colors.green else colors.surface)
+                                    .border(1.dp, if (sel) colors.green else colors.line, RoundedCornerShape(8.dp))
+                                    .clickable { applyPass0(pass0.filterLinear, st, sc, isDefaultBtn) }
+                                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = lbl,
+                                    color = if (sel) colors.onAccent else colors.text,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -723,6 +914,23 @@ fun OverlayPickerDialog(
                 }
             }
         }
+    }
+
+    if (showLocalMagicStudio) {
+        val detectedScheme = remember(romTitle, activeTab) {
+            SpectrumGameControlDb.resolveForGame(romTitle, activeTab, 0, SpectrumJoystickMode.AUTO)
+        }
+        MagicControlsStudioDialog(
+            system = activeTab,
+            romKey = romUri,
+            gameTitle = romTitle.ifBlank { activeTab.fullName },
+            detectedSchemeName = detectedScheme.schemeName,
+            onOpenPositionEditor = { _ ->
+                showLocalMagicStudio = false
+                context.startActivity(LayoutEditorActivity.createIntent(context, activeTab, romUri))
+            },
+            onDismiss = { showLocalMagicStudio = false },
+        )
     }
 }
 

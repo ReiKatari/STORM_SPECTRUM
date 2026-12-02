@@ -6,7 +6,7 @@
 
 ### Unified Sinclair & ZX-Family Multi-System Emulator (`Android` & `Windows x64`)
 
-[![Version](https://img.shields.io/badge/Version-1.4.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
+[![Version](https://img.shields.io/badge/Version-1.5.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Platform](https://img.shields.io/badge/Platforms-Android%20%7C%20Windows%20x64-00E5FF?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Catalog](https://img.shields.io/badge/Catalog-STORM%20GAMES%20WORLD-8B5CF6?style=for-the-badge)](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 [![License](https://img.shields.io/badge/License-GPLv2%2B%20%2F%20MPL--2.0-10B981?style=for-the-badge)](LICENSE)
@@ -47,6 +47,16 @@
 
 ---
 
+## Что нового в версии 1.5.0
+
+- **30 студийных безелов с автоподстройкой и импортом PNG/WebP (`Android` и `Windows`):** 3 стиля безелов на каждую из 10 платформ с автопереключением ландшафт/портрет, импорт своих PNG/WebP безелов с автопоиском выреза экрана (при выключенном по умолчанию 3D-корпусе).
+- **Шейдеры RetroArch (`dot.glsl` и др.) и настройки прохода:** встроенный шейдер `dot.slang` (`Dot Matrix`) и 7 классических CRT/LCD пресетов, конвертер `.glsl`/`.glslp` в `.slang`/`.slangp`, импорт `.zip`-паков и настройка фильтрации (`Nearest`/`Linear`) и масштаба.
+- **Автозагрузка игр и умная адаптация управления на всех 10 системах:** автозапуск лент и TR-DOS/BetaDisk/`.dsk`/SAM `BOOT`/Sinclair QL `F1`, база из 145+ игр и сканер портов ввода в `STORM CORE` (Kempston, Sinclair, Cursor, QAOP + Space) с режимом `Авто (Умная БД)` по умолчанию.
+- **Студия своих кнопок (`Magic-стиль`) и профили игр:** 72 иконки по категориям, настраиваемые форма/цвет/прозрачность, комбинации клавиш, макросы, турбо-режим, привязка профилей к играм и перетаскивание в редакторе раскладки.
+- **STORM GAMES WORLD 1:1 с STORM DS:** единая строка вкладок с вкладкой «Все (N)» на первом месте, полными названиями всех 10 систем без сокращений и без перекрытий.
+
+---
+
 ## Что нового в версии 1.4.0
 - **3D-корпус по желанию и чистые настройки экрана:** 3D-корпус консоли по умолчанию полностью выключен (включается переключателем в настройках и меню паузы), а настройки геометрии экрана открываются в отдельном окне без перекрытия кнопок и полей.
 
@@ -77,7 +87,7 @@
 
 ## Downloads & Build Artifacts
 
-Grab signed releases for **Android** (`STORM_SPECTRUM_1.4.0.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_1.4.0_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_1.4.0_Setup.exe`) from:
+Grab signed releases for **Android** (`STORM_SPECTRUM_1.5.0.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_1.5.0_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_1.5.0_Setup.exe`) from:
 - [GitHub Releases](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 - [STORM GAMES WORLD](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 

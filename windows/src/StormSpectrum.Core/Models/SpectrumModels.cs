@@ -133,6 +133,11 @@ public readonly record struct SpectrumTapeSnapshot(
 [JsonSerializable(typeof(List<SpectrumRomRecord>))]
 [JsonSerializable(typeof(List<SpectrumCheatEntry>))]
 [JsonSerializable(typeof(List<RetroAchievementsQueueItem>))]
+[JsonSerializable(typeof(CustomMacroButton))]
+[JsonSerializable(typeof(List<CustomMacroButton>))]
+[JsonSerializable(typeof(SavedControlProfile))]
+[JsonSerializable(typeof(List<SavedControlProfile>))]
+[JsonSerializable(typeof(Dictionary<int, string>))]
 [JsonSerializable(typeof(SgwCatalogCacheFile))]
 [JsonSerializable(typeof(Dictionary<string, SgwInstalledMeta>))]
 internal partial class SpectrumJsonContext : JsonSerializerContext

@@ -1,3 +1,84 @@
+# STORM SPECTRUM 1.5.0
+
+## Русский
+- **Студийные безелы и свой импорт (`Android` и `Windows`):** добавлены 30 художественных безелов для всех 10 систем с автоматической подстройкой под горизонтальный и вертикальный экран, а также импорт собственных PNG/WebP безелов (3D-корпус по умолчанию выключен).
+- **Поддержка `dot.glsl` и всех шейдеров RetroArch:** добавлены `Dot Matrix (dot.glsl)` и 7 новых CRT/LCD шейдеров, встроенный конвертер `.glsl`/`.glslp`/`.zip` и настройки фильтра/масштаба (`Pass #0`).
+- **Автозагрузка игр и умное управление:** игры на всех 10 системах загружаются автоматически (ленты, TR-DOS `.trd`/`.scl`, `+3 .dsk`, SAM Coupe `BOOT`, Sinclair QL `F1`, ZX80/81/Ace), а режим `Авто (Умная БД)` автоматически подстраивает кнопки под игру (145+ игр + анализ портов `STORM CORE`).
+- **Студия своих кнопок и профили как в Magic DOSBox:** 72 иконки, названия, комбинации клавиш, макросы текста, режим переключателя, сохранение и привязка профилей к каждой игре.
+- **STORM GAMES WORLD 1:1 с STORM DS:** пункт «Все (N)» первым в строке платформ и точное оформление вкладок и карточек как в STORM DS.
+
+## English
+- **Studio Hardware Bezels & Custom Import (`Android` & `Windows`):** added 30 auto-adapting landscape/portrait bezels across all 10 systems plus custom PNG/WebP bezel import (while keeping the 3D shell off by default).
+- **RetroArch `dot.glsl` & Full Shader Support:** bundled `Dot Matrix (dot.glsl)` + 7 new shaders, built-in `.glsl`/`.glslp`/`.zip` converter, and per-pass Filter (`Nearest`/`Linear`) and Scale controls.
+- **Automatic Game Boot & Smart Auto-Controls:** instant auto-loading across all 10 systems (tapes, TR-DOS, `+3 .dsk`, SAM `BOOT`, QL `F1`, ZX80/81/Ace) paired with `Auto (Smart DB)` mapping (145+ game database + live `STORM CORE` input-port detection).
+- **Magic-Style Custom Buttons Studio:** create custom overlay buttons with 72 icons, labels, key combos, text macros, toggle mode, and saved per-game profiles.
+- **STORM GAMES WORLD 1:1 STORM DS Parity:** `"All (N)"` placed first in platform tabs alongside exact STORM DS card and filter styling.
+
+## Deutsch
+- **Studio-Bezel & eigener PNG/WebP-Import (`Android` & `Windows`):** 30 automatisch anpassende Hoch-/Querformat-Bezel für alle 10 Systeme sowie Import eigener Bezel (3D-Gehäuse standardmäßig aus).
+- **`dot.glsl` & RetroArch-Shader-Unterstützung:** integriertes `Dot Matrix (dot.glsl)` + 7 neue Shader, `.glsl`/`.glslp`/`.zip`-Konverter sowie Filter-/Skalierungsoptionen (`Pass #0`).
+- **Automatischer Spielstart & Smart-Steuerung:** automatisches Laden auf allen 10 Systemen sowie `Auto (Smart-DB)` für automatische Richtungs-, Sprung- und Feuertastenbelegung.
+- **Eigenes Tasten-Studio (Magic-Stil):** 72 Symbole, Tastenkombinationen, Makros, Umschaltmodus und spielspezifische Profile.
+- **STORM GAMES WORLD 1:1 STORM DS:** Punkt „Alle (N)" zuerst und identisches Design wie in STORM DS.
+
+## Français
+- **Bordures Studio et import PNG/WebP (`Android` & `Windows`) :** 30 bordures adaptatives paysage/portrait pour les 10 systèmes et import de bordures personnalisées (coque 3D désactivée par défaut).
+- **Prise en charge `dot.glsl` et shaders RetroArch :** `Dot Matrix (dot.glsl)` + 7 nouveaux shaders, convertisseur `.glsl`/`.glslp`/`.zip` et options de filtre et d'échelle (`Pass #0`).
+- **Chargement auto des jeux et contrôles intelligents :** démarrage automatique sur les 10 systèmes et adaptation auto des directions/sauts/tirs (145+ jeux + détecteur `STORM CORE`).
+- **Studio de boutons Magic :** 72 icônes, macros texte, combinaisons et profils enregistrés par jeu.
+- **STORM GAMES WORLD 1:1 avec STORM DS :** onglet « Tout (N) » en premier et mise en page identique à STORM DS.
+
+## Español
+- **Biseles Studio e importación PNG/WebP (`Android` y `Windows`):** 30 biseles adaptativos horizontal/vertical para los 10 sistemas e importación de imágenes propias (carcasa 3D desactivada por defecto).
+- **Soporte `dot.glsl` y shaders de RetroArch:** `Dot Matrix (dot.glsl)` + 7 shaders nuevos, conversor `.glsl`/`.glslp`/`.zip` y ajuste de filtro y escala (`Pass #0`).
+- **Carga automática y controles adaptativos:** arranque automático en los 10 sistemas y adaptación inteligente de movimiento, salto y disparo (145+ juegos + escáner `STORM CORE`).
+- **Estudio de botones tipo Magic:** 72 iconos, combinaciones, macros, modo interruptor y perfiles guardados por juego.
+- **STORM GAMES WORLD 1:1 con STORM DS:** «Todo (N)» primero en plataformas y diseño idéntico al de STORM DS.
+
+## Italiano
+- **Cornici Studio e importazione PNG/WebP (`Android` e `Windows`):** 30 cornici adattive orizzontale/verticale per tutti i 10 sistemi e importazione personalizzata (scocca 3D disattivata di default).
+- **Supporto `dot.glsl` e shader RetroArch:** `Dot Matrix (dot.glsl)` + 7 nuovi shader, convertitore `.glsl`/`.glslp`/`.zip` e controlli filtro/scala (`Pass #0`).
+- **Avvio automatico e controlli smart:** caricamento automatico su tutti i 10 sistemi e adattamento automatico dei tasti di direzione, salto e fuoco (145+ giochi + scanner `STORM CORE`).
+- **Studio pulsanti stile Magic:** 72 icone, combo tasti, macro testuali e profili salvati per gioco.
+- **STORM GAMES WORLD 1:1 con STORM DS:** «Tutto (N)» al primo posto e stile grafico allineato a STORM DS.
+
+## Português (Brasil)
+- **Molduras Studio e importação PNG/WebP (`Android` e `Windows`):** 30 molduras adaptáveis paisagem/retrato para todos os 10 sistemas e importação personalizada (carcaça 3D desativada por padrão).
+- **Suporte `dot.glsl` e shaders RetroArch:** `Dot Matrix (dot.glsl)` + 7 novos shaders, conversor `.glsl`/`.glslp`/`.zip` e opções de filtro/escala (`Pass #0`).
+- **Carregamento automático e controles inteligentes:** inicialização automática nos 10 sistemas e mapeamento automático para direção, pulo e tiro (145+ jogos + detector `STORM CORE`).
+- **Estúdio de botões Magic:** 72 ícones, combinações, macros de texto e perfis salvos por jogo.
+- **STORM GAMES WORLD 1:1 com STORM DS:** «Tudo (N)» primeiro na lista de plataformas e visual idêntico ao STORM DS.
+
+## 日本語
+- **スタジオベゼルとカスタム読み込み (`Android`・`Windows`):** 全10機種向けの横縦自動調整ベゼル30種とPNG/WebP画像読み込みに対応（3Dシェルは既定オフ）。
+- **`dot.glsl` と RetroArch シェーダー完全対応:** `Dot Matrix (dot.glsl)` と7種の新規シェーダー、`.glsl`/`.glslp`/`.zip` 変換、フィルタ/スケール設定を追加。
+- **全10機種オートロードと自動操作適応:** 全システムで自動起動し、ゲーム別DB（145作品以上）と `STORM CORE` ポート解析で十字キー・ジャンプ・攻撃を自動最適化。
+- **Magic風カスタムボタンスタジオ:** 72種アイコン、キー組合せ、マクロ、トグル対応のゲーム別プロファイルを保存可能。
+- **STORM GAMES WORLD の STORM DS 1:1 表示:** 「すべて (N)」を先頭に配置し、STORM DS と同一UIへ統一。
+
+## 简体中文
+- **工作室边框与自定义导入 (`Android` 与 `Windows`):** 为全部 10 款系统新增 30 款横竖屏自适应边框，支持导入 PNG/WebP 自定义边框（3D 外壳保持默认关闭）。
+- **全面支持 `dot.glsl` 与 RetroArch 着色器:** 内置 `Dot Matrix (dot.glsl)` 与 7 款新着色器、`.glsl`/`.glslp`/`.zip` 转译器及过滤/缩放调节。
+- **全系统自动加载与智能按键适配:** 全 10 系统游戏选择即自动引导启动，并通过 145+ 游戏库与 `STORM CORE` 端口检测自动匹配方向、跳跃与开火键。
+- **Magic 风格自定义按键工作室:** 提供 72 个图标、组合键、文本宏、锁定开关及每游戏专属配置存档。
+- **STORM GAMES WORLD 1:1 还原 STORM DS:** 平台首项固定显示「全部 (N)」，全面统一为 STORM DS 界面风格。
+
+## 한국어
+- **스튜디오 베젤 및 사용자 이미지 가져오기 (`Android` 및 `Windows`):** 10개 전체 시스템용 가로/세로 자동 맞춤 베젤 30종과 PNG/WebP 가져오기 지원(3D 쉘 기본값 끔 유지).
+- **`dot.glsl` 및 RetroArch 셰이더 지원:** `Dot Matrix (dot.glsl)` 외 7종 셰이더, `.glsl`/`.glslp`/`.zip` 변환기, 필터/배율 옵션 추가.
+- **전 시스템 자동 실행 및 스마트 자동 조작:** 모든 10개 시스템 자동 로딩과 145개 이상 게임 DB 및 `STORM CORE` 포트 감지를 통한 자동 방향/점프/공격 매핑 지원.
+- **Magic 스타일 커스텀 버튼 스튜디오:** 72종 아이콘, 조합 키, 매크로, 토글 모드 및 게임별 프로필 저장 지원.
+- **STORM GAMES WORLD 1:1 STORM DS 스타일:** 플랫폼 탭 맨 앞에 '전체 (N)' 배치 및 STORM DS 동일 레이아웃 적용.
+
+## हिन्दी
+- **स्टूडियो बेज़ल और कस्टम PNG/WebP आयात (`Android` व `Windows`):** सभी 10 सिस्टम के लिए ऑटो लैंडस्केप/पोर्ट्रेट बेज़ल के 30 विकल्प और कस्टम बेज़ल आयात (3D शेल डिफ़ॉल्ट बंद)।
+- **`dot.glsl` व RetroArch शेडर समर्थन:** `Dot Matrix (dot.glsl)` और 7 नए शेडर, `.glsl`/`.glslp`/`.zip` कनवर्टर तथा फ़िल्टर/स्केल विकल्प।
+- **ऑटो गेम बूट और स्मार्ट कंट्रोल:** सभी 10 सिस्टम पर स्वचालित गेम लोडिंग तथा 145+ गेम डेटाबेस व `STORM CORE` पोर्ट स्कैनर से स्वतः दिशा, जंप व फायर मैपिंग।
+- **Magic-शैली कस्टम बटन स्टूडियो:** 72 आइकन, की कॉम्बो, टेक्स्ट मैक्रो, टॉगल मोड और प्रति-गेम सेव प्रोफ़ाइल।
+- **STORM GAMES WORLD 1:1 STORM DS डिज़ाइन:** प्लेटफ़ॉर्म सूची में 'सभी (N)' सबसे पहले और STORM DS जैसा लेआउट।
+
+---
+
 # STORM SPECTRUM 1.4.0
 
 ## Русский

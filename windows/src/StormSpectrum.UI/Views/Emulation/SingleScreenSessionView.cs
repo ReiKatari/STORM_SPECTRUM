@@ -44,6 +44,8 @@ public class SingleScreenSessionView : Grid
     private readonly Image _chassisImage;
     private readonly SkiaLcdViewportControl _lcdViewport;
     private readonly TapeDeckOverlay _tapeDeckOverlay;
+    private readonly Border _customMacroBar;
+    private readonly WrapPanel _customMacroWrap;
     private readonly VirtualKeyboardView _virtualKeyboard;
     private readonly Console3DBootView _bootSplash;
     private readonly EmulationPauseOverlay _pauseOverlay;
@@ -238,9 +240,25 @@ public class SingleScreenSessionView : Grid
             StormSpectrumUiState.Instance.SetPaused(false);
         };
 
+        _customMacroWrap = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        _customMacroBar = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(12, 0, 12, 12),
+            Padding = new Thickness(8, 5),
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Color.FromArgb(205, 10, 14, 24)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(110, 56, 189, 248)),
+            BorderThickness = new Thickness(1),
+            IsVisible = false,
+            Child = _customMacroWrap
+        };
+
         _stageHost.Children.Add(_chassisImage);
         _stageHost.Children.Add(_lcdViewport);
         _stageHost.Children.Add(_tapeDeckOverlay);
+        _stageHost.Children.Add(_customMacroBar);
         _stageHost.Children.Add(_fpsOverlayPill);
         _stageHost.Children.Add(_fullscreenHintBanner);
         _stageHost.Children.Add(_bootSplash);
@@ -279,6 +297,7 @@ public class SingleScreenSessionView : Grid
             _lastSkinKey = string.Empty;
             _virtualKeyboard.IsVisible = state.Settings.VirtualKeyboardVisible;
             _tapeDeckOverlay.IsVisible = state.Settings.TapeDeckOverlayVisible;
+            RebuildCustomMacroBar();
             LayoutViewportAndSkin();
         });
         state.SettingsSaved += () => Dispatcher.UIThread.Post(() =>
@@ -351,6 +370,7 @@ public class SingleScreenSessionView : Grid
                 _raBadge.Background = new SolidColorBrush(state.Emulator.IsHardcoreMode ? Color.Parse("#D97706") : Color.Parse("#0284C7"));
             }
 
+            RebuildCustomMacroBar();
             LayoutViewportAndSkin();
             _uiTimer.Start();
             Focus();
@@ -389,7 +409,13 @@ public class SingleScreenSessionView : Grid
 
         var emu = state.Emulator;
         var s = state.Settings;
-        _lcdViewport.UpdateFromSession(emu, s.VideoFilter, s.FsrSharpness, s.FsrQualityMode, s.FrameGeneration, s.Depth3dMode, s.Depth3dStrength);
+        var perGame = s.GetPerGameConfig(emu.ActiveRomKey);
+        var activeFilter = perGame?.VideoFilter ?? s.VideoFilter;
+        var ovProf = s.GetOverlayProfileForSystem(emu.ActiveSystem);
+        string shaderPath = !string.IsNullOrWhiteSpace(s.CustomShaderPath) ? s.CustomShaderPath : ovProf.RetroArchShaderPath;
+        bool filterLin = s.ShaderFilterLinear || ovProf.ShaderFilterLinear;
+        int shaderScale = s.ShaderScaleFactor > 0 ? s.ShaderScaleFactor : ovProf.ShaderScaleFactor;
+        _lcdViewport.UpdateFromSession(emu, activeFilter, s.FsrSharpness, s.FsrQualityMode, s.FrameGeneration, s.Depth3dMode, s.Depth3dStrength, shaderPath, filterLin, shaderScale);
 
         if (_lcdViewport.SourceWidth > 0 && _lcdViewport.SourceHeight > 0 &&
             (_lcdW != _lcdViewport.SourceWidth || _lcdH != _lcdViewport.SourceHeight || _lastSkinSystem != emu.ActiveSystem))
@@ -438,12 +464,14 @@ public class SingleScreenSessionView : Grid
         SpectrumConsoleSkin skin = SpectrumConsoleSkinRenderer.ShouldHideSkinForScreen(sys, s)
             ? SpectrumConsoleSkin.None
             : s.GetSkinForSystem(sys);
-        string skinKey = $"{(int)sys}:{(int)skin}:{(int)w}x{(int)h}:{(int)vp.X},{(int)vp.Y}:{(int)vp.Width}x{(int)vp.Height}:{s.SkinNightDimming}";
+        bool isLand = w > h;
+        string? customBezel = skin == SpectrumConsoleSkin.CustomBezel ? s.GetCustomBezelPath(sys, isLand) : null;
+        string skinKey = $"{(int)sys}:{(int)skin}:{(int)w}x{(int)h}:{(int)vp.X},{(int)vp.Y}:{(int)vp.Width}x{(int)vp.Height}:{s.SkinNightDimming}:{customBezel}";
         if (skinKey != _lastSkinKey)
         {
             _lastSkinKey = skinKey;
-            var pal = SpectrumConsoleSkinRenderer.GetPalette(skin);
-            _chassisImage.Source = SpectrumConsoleSkinRenderer.RenderChassis((int)w, (int)h, vp, pal, s.SkinNightDimming);
+            var pal = SpectrumConsoleSkinRenderer.GetPalette(skin, sys);
+            _chassisImage.Source = SpectrumConsoleSkinRenderer.RenderChassis((int)w, (int)h, vp, pal, s.SkinNightDimming, customBezel);
         }
     }
 
@@ -477,7 +505,7 @@ public class SingleScreenSessionView : Grid
         state.Settings.Enable3DConsoleShell = next != SpectrumConsoleSkin.None;
         state.SaveSettings();
         state.NotifySkinOrOverlayChanged();
-        state.NotifyStatus($"Skin: {SpectrumConsoleSkinRenderer.GetPalette(next).DisplayName}");
+        state.NotifyStatus($"Skin: {SpectrumConsoleSkinRenderer.GetPalette(next, sys).DisplayName}");
     }
 
     private void PerformRewind()
@@ -561,9 +589,10 @@ public class SingleScreenSessionView : Grid
         {
             _keyboardJoyMask |= joyBit;
             state.Emulator.SetKeyboardJoystickMask(_keyboardJoyMask);
+            e.Handled = true;
         }
 
-        if (state.Settings.PhysicalKeyboardPassthrough)
+        if (state.Settings.PhysicalKeyboardPassthrough && joyBit == 0)
         {
             StormVKey vk = MapAvaloniaKeyToSpectrumVKey(e.Key);
             if (vk != StormVKey.None)
@@ -584,9 +613,10 @@ public class SingleScreenSessionView : Grid
         {
             _keyboardJoyMask &= ~joyBit;
             state.Emulator.SetKeyboardJoystickMask(_keyboardJoyMask);
+            e.Handled = true;
         }
 
-        if (state.Settings.PhysicalKeyboardPassthrough)
+        if (state.Settings.PhysicalKeyboardPassthrough && joyBit == 0)
         {
             StormVKey vk = MapAvaloniaKeyToSpectrumVKey(e.Key);
             if (vk != StormVKey.None)
@@ -687,6 +717,81 @@ public class SingleScreenSessionView : Grid
         Key.OemPipe => StormVKey.Backslash,
         _ => StormVKey.None
     };
+
+    private void RebuildCustomMacroBar()
+    {
+        _customMacroWrap.Children.Clear();
+        var state = StormSpectrumUiState.Instance;
+        var s = state.Settings;
+        if (!s.ShowCustomMacroBar || !state.IsEmulationActive)
+        {
+            _customMacroBar.IsVisible = false;
+            return;
+        }
+
+        var buttons = s.ResolveEffectiveCustomButtons(state.Emulator.ActiveRomKey);
+        if (buttons.Count == 0)
+        {
+            _customMacroBar.IsVisible = false;
+            return;
+        }
+
+        foreach (var btn in buttons)
+        {
+            Color c;
+            try { c = Color.Parse(string.IsNullOrWhiteSpace(btn.ColorHex) ? "#06B6D4" : btn.ColorHex); }
+            catch { c = Color.Parse("#06B6D4"); }
+
+            var bCopy = btn;
+            var pill = new Border
+            {
+                Height = 28,
+                Margin = new Thickness(3, 2),
+                Padding = new Thickness(11, 0),
+                CornerRadius = new CornerRadius(7),
+                Background = new SolidColorBrush(Color.FromArgb(75, c.R, c.G, c.B)),
+                BorderBrush = new SolidColorBrush(c),
+                BorderThickness = new Thickness(1),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(bCopy.Label) ? bCopy.PrimaryKey.ToString() : bCopy.Label,
+                    FontSize = 11,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = Brushes.White,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+
+            void SetActive(bool pressed)
+            {
+                var emu = StormSpectrumUiState.Instance.Emulator;
+                if (bCopy.PrimaryKey != StormVKey.None) emu.SetKey(bCopy.PrimaryKey, pressed);
+                if (bCopy.SecondaryKey != StormVKey.None) emu.SetKey(bCopy.SecondaryKey, pressed);
+                if (bCopy.JoyMask != StormJoyMask.None)
+                {
+                    if (pressed) _keyboardJoyMask |= (uint)bCopy.JoyMask;
+                    else _keyboardJoyMask &= ~(uint)bCopy.JoyMask;
+                    emu.SetKeyboardJoystickMask(_keyboardJoyMask);
+                }
+            }
+
+            pill.PointerPressed += (_, e) =>
+            {
+                e.Handled = true;
+                AuroraTactileFeedbackService.Instance.PlayClick();
+                SetActive(true);
+            };
+            pill.PointerReleased += (_, e) =>
+            {
+                e.Handled = true;
+                SetActive(false);
+            };
+            pill.PointerExited += (_, _) => SetActive(false);
+            _customMacroWrap.Children.Add(pill);
+        }
+        _customMacroBar.IsVisible = true;
+    }
 
     private static (Border Btn, TextBlock Label) CreateHudPillPair(AuroraIconKind icon, string text, string hex, Action onClick)
     {

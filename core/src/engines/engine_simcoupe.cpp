@@ -16,6 +16,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
 #include <vector>
 
 namespace storm::simcoupe_bridge {
@@ -89,6 +92,7 @@ int map_vkey_to_sim(int vkey) {
 
 class SimCoupeEngine final : public ISpectrumEngine {
 public:
+    ~SimCoupeEngine() override { cleanup_temp_tape(); }
     const char* engine_name() const override { return "STORM CORE"; }
 
     bool init(int system, int submodel, const StormSpectrumConfig& cfg) override {
@@ -114,6 +118,8 @@ public:
     }
 
     void shutdown() override {
+        boot_f9_pending_ = false;
+        cleanup_temp_tape();
         if (initialized_) {
             initialized_ = false;
             Main::Exit();
@@ -122,6 +128,7 @@ public:
 
     void reset(bool hard_reset) override {
         if (!initialized_) return;
+        boot_f9_pending_ = false;
         CPU::Reset(hard_reset);
     }
 
@@ -129,15 +136,41 @@ public:
         cfg_ = cfg;
     }
 
-    bool load_media(const uint8_t* data, size_t size, const std::string& /*filename*/, const std::string& ext) override {
+    bool load_media(const uint8_t* data, size_t size, const std::string& filename, const std::string& ext) override {
         if (!initialized_ || !data || size == 0) return false;
+        boot_f9_pending_ = false;
+        boot_f9_frames_ = 0;
+
         if (ext == "tap" || ext == "tzx") {
-            // Tape loading handled by pFloppy or Tape::Insert if file; fallback: copy into SAM mem if .sbt
-            return Tape::Insert(std::string{});
+            cleanup_temp_tape();
+            std::error_code ec;
+            std::string base = std::filesystem::path(filename).filename().string();
+            if (base.empty()) base = "tape." + ext;
+            static uint64_t s_tape_seq = 0;
+            auto tmp = std::filesystem::temp_directory_path(ec) /
+                       ("storm_sam_" + std::to_string(++s_tape_seq) + "_" + base);
+            {
+                std::ofstream ofs(tmp, std::ios::binary);
+                if (!ofs) return false;
+                ofs.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+                if (!ofs) return false;
+            }
+            temp_tape_path_ = tmp.string();
+            CPU::Reset(true);
+            if (!Tape::Insert(temp_tape_path_)) {
+                return false;
+            }
+            Tape::Play();
+            SetOption(autoload, true);
+            SetOption(autoboot, true);
+            IO::QueueAutoBoot(AutoLoadType::Tape);
+            return true;
         }
         std::vector<uint8_t> buf(data, data + size);
         if (pFloppy1 && pFloppy1->Insert(buf)) {
             CPU::Reset(true);
+            boot_f9_pending_ = true;
+            boot_f9_frames_ = 0;
             return true;
         }
         return false;
@@ -171,6 +204,7 @@ public:
         sync(STORM_JOY_LEFT, HK_LEFT);
         sync(STORM_JOY_RIGHT, HK_RIGHT);
         sync(STORM_JOY_FIRE1, HK_SPACE);
+        Keyboard::Update();
     }
 
     void set_key(int vkey, bool pressed) override {
@@ -178,15 +212,33 @@ public:
         int hk = map_vkey_to_sim(vkey);
         if (hk == HK_NONE) return;
         Keyboard::SetKey(hk, pressed, 0, hk < 128 ? hk : 0);
+        Keyboard::Update();
     }
 
     void release_all_keys() override {
-        if (initialized_) Keyboard::Purge();
+        if (initialized_) {
+            Keyboard::Purge();
+            Keyboard::Update();
+        }
     }
 
     bool run_frame(std::vector<uint32_t>& out_rgba, int& out_w, int& out_h, float& out_fps,
                    std::vector<int16_t>& out_audio_interleaved, int& out_audio_sample_rate) override {
         if (!initialized_) return false;
+        if (boot_f9_pending_) {
+            if (boot_f9_frames_ == 30) {
+                Keyboard::SetKey(HK_LWIN, true, 0, 0);
+                Keyboard::SetKey(HK_F9, true, 0, 0);
+                Keyboard::Update();
+            } else if (boot_f9_frames_ == 36) {
+                Keyboard::SetKey(HK_F9, false, 0, 0);
+                Keyboard::SetKey(HK_LWIN, false, 0, 0);
+                Keyboard::Update();
+                boot_f9_pending_ = false;
+            }
+            ++boot_f9_frames_;
+        }
+
         storm::simcoupe_bridge::g_audio.clear();
         out_audio_sample_rate = SAMPLE_FREQ;
 
@@ -245,6 +297,27 @@ public:
         return true;
     }
 
+    bool tape_play() override {
+        if (!initialized_ || !Tape::IsInserted()) return false;
+        Tape::Play();
+        return true;
+    }
+    bool tape_stop() override {
+        if (!initialized_) return false;
+        Tape::Stop();
+        return true;
+    }
+    bool tape_rewind() override {
+        if (!initialized_ || temp_tape_path_.empty()) return false;
+        return Tape::Insert(temp_tape_path_);
+    }
+    void tape_get_status(StormTapeStatus& out) const override {
+        out = {};
+        if (!initialized_) return;
+        out.present = Tape::IsInserted() ? 1 : 0;
+        out.playing = Tape::IsPlaying() ? 1 : 0;
+    }
+
     void get_compiler_stats(StormCompilerStats& out) const override {
         out = {};
         out.mode = cfg_.jit_mode;
@@ -254,12 +327,24 @@ public:
     }
 
 private:
+    void cleanup_temp_tape() {
+        if (!temp_tape_path_.empty()) {
+            if (initialized_) Tape::Eject();
+            std::error_code ec;
+            std::filesystem::remove(temp_tape_path_, ec);
+            temp_tape_path_.clear();
+        }
+    }
+
     int system_ = STORM_SYS_SAM_COUPE;
     int submodel_ = STORM_MODEL_SAM_512K;
     StormSpectrumConfig cfg_{};
     bool initialized_ = false;
     bool prev_joy_[128]{};
     uint64_t frames_exec_ = 0;
+    std::string temp_tape_path_;
+    bool boot_f9_pending_ = false;
+    uint64_t boot_f9_frames_ = 0;
 };
 
 } // namespace

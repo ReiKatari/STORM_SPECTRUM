@@ -38,9 +38,13 @@ import androidx.compose.material.Slider
 import androidx.compose.material.SliderDefaults
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -56,6 +60,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,11 +73,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -82,11 +90,17 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.data.MagicProfileRepository
+import com.stormspectrum.emulator.data.SpectrumGameControlDb
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.CustomControlPos
+import com.stormspectrum.emulator.model.MagicButtonWidget
+import com.stormspectrum.emulator.model.MagicControlProfile
+import com.stormspectrum.emulator.model.MagicWidgetShape
 import com.stormspectrum.emulator.model.OrientationControlsLayout
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
 import com.stormspectrum.emulator.model.ScreenRectConfig
+import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.model.SystemOverlayProfile
 import com.stormspectrum.emulator.ui.common.StormBackButtonBottomPadding
@@ -107,6 +121,7 @@ import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -132,11 +147,13 @@ private enum class EditorControlTarget(val displayTag: String) {
 class LayoutEditorActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_SYS_ID = "extra_sys_id"
+        const val EXTRA_ROM_URI = "extra_rom_uri"
 
-        fun createIntent(context: Context, system: SpectrumSystem): Intent =
+        fun createIntent(context: Context, system: SpectrumSystem, romUri: String = ""): Intent =
             Intent(context, LayoutEditorActivity::class.java).apply {
                 putExtra(EXTRA_SYS_ID, system.sysId)
                 putExtra("system", system.name)
+                if (romUri.isNotBlank()) putExtra(EXTRA_ROM_URI, romUri)
             }
     }
 
@@ -144,6 +161,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
         SpectrumPrefs.init(this)
+        MagicProfileRepository.init(this)
         AppThemeManager.init(this)
         if (AppOrientationManager.isLocked()) {
             AppOrientationManager.applyToActivity(this)
@@ -156,11 +174,13 @@ class LayoutEditorActivity : AppCompatActivity() {
         val initialSystem = sysByName ?: SpectrumSystem.fromSysId(
             intent.getIntExtra(EXTRA_SYS_ID, SpectrumSystem.ZX_SPECTRUM.sysId),
         )
+        val romUri = intent.getStringExtra(EXTRA_ROM_URI).orEmpty()
 
         setContent {
             StormWatermelonTheme {
                 LayoutEditorScreen(
                     initialSystem = initialSystem,
+                    romUri = romUri,
                     onDone = { finish() },
                 )
             }
@@ -191,10 +211,17 @@ private fun snapFraction(v: Float, enabled: Boolean, min: Float, max: Float): Fl
 @Composable
 private fun LayoutEditorScreen(
     initialSystem: SpectrumSystem,
+    romUri: String,
     onDone: () -> Unit,
 ) {
     val colors = watermelon
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        MagicProfileRepository.init(context)
+    }
     var activeSystem by remember { mutableStateOf(initialSystem) }
+    val allMagicProfiles by MagicProfileRepository.profilesState
+    val allMagicBindings by MagicProfileRepository.romBindingsState
     val initialSnapshots = remember {
         SpectrumSystem.entries.associateWith { SpectrumPrefs.getOverlayProfile(it) }
     }
@@ -207,12 +234,34 @@ private fun LayoutEditorScreen(
     var liveTestMode by remember { mutableStateOf(false) }
     var livePressedLabel by remember { mutableStateOf<String?>(null) }
     var selectedTarget by remember { mutableStateOf(EditorControlTarget.DPAD) }
+    var selectedMagicWidgetId by remember { mutableStateOf<String?>(null) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showResetAllConfirm by remember { mutableStateOf(false) }
+    var showMagicStudio by remember { mutableStateOf(false) }
+    var showAddMagicButtonDialog by remember { mutableStateOf(false) }
+    var editingMagicWidget by remember { mutableStateOf<MagicButtonWidget?>(null) }
+
+    var initialMagicProfile by remember {
+        mutableStateOf(
+            if (romUri.isNotBlank()) {
+                allMagicBindings[romUri]?.let { id -> allMagicProfiles.firstOrNull { it.id == id } }
+            } else {
+                allMagicProfiles.lastOrNull { it.systemId == initialSystem.sysId } ?: allMagicProfiles.lastOrNull()
+            },
+        )
+    }
+    var draftMagicProfile by remember { mutableStateOf(initialMagicProfile) }
+    var createdNewProfileForRom by remember { mutableStateOf(false) }
+
+    val selectedMagicWidget = remember(draftMagicProfile, selectedMagicWidgetId) {
+        val sid = selectedMagicWidgetId ?: return@remember null
+        draftMagicProfile?.widgets?.firstOrNull { it.id == sid }
+    }
 
     val profile = draftProfiles[activeSystem] ?: SpectrumPrefs.getOverlayProfile(activeSystem)
-    val hasUnsavedChanges = remember(draftProfiles, initialSnapshots) {
-        SpectrumSystem.entries.any { draftProfiles[it] != initialSnapshots[it] }
+    val hasUnsavedChanges = remember(draftProfiles, initialSnapshots, draftMagicProfile, initialMagicProfile) {
+        SpectrumSystem.entries.any { draftProfiles[it] != initialSnapshots[it] } ||
+            draftMagicProfile != initialMagicProfile
     }
 
     fun pushUndoSnapshot() {
@@ -231,6 +280,13 @@ private fun LayoutEditorScreen(
             val draft = draftProfiles[sys]
             if (draft != null && draft != initialSnapshots[sys]) {
                 SpectrumPrefs.saveOverlayProfile(sys, draft)
+            }
+        }
+        val magicDraft = draftMagicProfile
+        if (magicDraft != null && (magicDraft != initialMagicProfile || createdNewProfileForRom)) {
+            val saved = MagicProfileRepository.saveProfile(magicDraft, context)
+            if (romUri.isNotBlank() && MagicProfileRepository.getBoundProfileIdForRom(romUri) != saved.id) {
+                MagicProfileRepository.bindProfileToRom(romUri, saved.id, context)
             }
         }
         onDone()
@@ -512,6 +568,7 @@ private fun LayoutEditorScreen(
         }
 
         // Draggable Main Virtual Controls (per-orientation)
+        if (draftMagicProfile?.hideDefaultGamepad != true) {
         val dpadLabel = if (profile.useAnalogStick) "STICK" else "D-PAD"
         DraggableNode(
             label = dpadLabel,
@@ -527,8 +584,9 @@ private fun LayoutEditorScreen(
             onLivePressChange = { pressed ->
                 livePressedLabel = if (pressed) dpadLabel else if (livePressedLabel == dpadLabel) null else livePressedLabel
             },
-            onSelect = { selectedTarget = EditorControlTarget.DPAD },
+            onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.DPAD },
             onDragStart = {
+                selectedMagicWidgetId = null
                 selectedTarget = EditorControlTarget.DPAD
                 pushUndoSnapshot()
             },
@@ -550,8 +608,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "F1" else if (livePressedLabel == "F1") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.FIRE1 },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE1 },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.FIRE1
                     pushUndoSnapshot()
                 },
@@ -571,8 +630,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "F2" else if (livePressedLabel == "F2") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.FIRE2 },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE2 },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.FIRE2
                     pushUndoSnapshot()
                 },
@@ -593,8 +653,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "F1 / F2" else if (livePressedLabel == "F1 / F2") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.FIRE_CLUSTER },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE_CLUSTER },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.FIRE_CLUSTER
                     pushUndoSnapshot()
                 },
@@ -617,8 +678,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "JMP" else if (livePressedLabel == "JMP") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.JUMP },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.JUMP },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.JUMP
                     pushUndoSnapshot()
                 },
@@ -641,8 +703,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "TRB" else if (livePressedLabel == "TRB") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.TURBO },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.TURBO },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.TURBO
                     pushUndoSnapshot()
                 },
@@ -664,8 +727,9 @@ private fun LayoutEditorScreen(
             onLivePressChange = { pressed ->
                 livePressedLabel = if (pressed) "SPACE" else if (livePressedLabel == "SPACE") null else livePressedLabel
             },
-            onSelect = { selectedTarget = EditorControlTarget.SPACE },
+            onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.SPACE },
             onDragStart = {
+                selectedMagicWidgetId = null
                 selectedTarget = EditorControlTarget.SPACE
                 pushUndoSnapshot()
             },
@@ -686,8 +750,9 @@ private fun LayoutEditorScreen(
             onLivePressChange = { pressed ->
                 livePressedLabel = if (pressed) "ENTER" else if (livePressedLabel == "ENTER") null else livePressedLabel
             },
-            onSelect = { selectedTarget = EditorControlTarget.ENTER },
+            onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.ENTER },
             onDragStart = {
+                selectedMagicWidgetId = null
                 selectedTarget = EditorControlTarget.ENTER
                 pushUndoSnapshot()
             },
@@ -709,8 +774,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "KBD" else if (livePressedLabel == "KBD") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.KBD },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.KBD },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.KBD
                     pushUndoSnapshot()
                 },
@@ -733,12 +799,46 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "TAPE" else if (livePressedLabel == "TAPE") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.TAPE },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.TAPE },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.TAPE
                     pushUndoSnapshot()
                 },
                 onMove = { next -> setTargetPos(EditorControlTarget.TAPE, next) },
+            )
+        }
+
+        }
+
+        // Draggable Magic Custom Buttons
+        draftMagicProfile?.widgets.orEmpty().forEach { mWidget ->
+            val isSel = selectedMagicWidgetId == mWidget.id
+            DraggableMagicWidgetNode(
+                widget = mWidget,
+                isLandscape = isLandscape,
+                containerW = w,
+                containerH = h,
+                selected = isSel,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == mWidget.label,
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) mWidget.label else if (livePressedLabel == mWidget.label) null else livePressedLabel
+                },
+                onSelect = { selectedMagicWidgetId = mWidget.id },
+                onMove = { nx, ny ->
+                    val curProf = draftMagicProfile ?: return@DraggableMagicWidgetNode
+                    val updatedWidgets = curProf.widgets.map { item ->
+                        if (item.id == mWidget.id) {
+                            if (isLandscape) item.copy(landscapeX = nx, landscapeY = ny)
+                            else item.copy(portraitX = nx, portraitY = ny)
+                        } else {
+                            item
+                        }
+                    }
+                    draftMagicProfile = curProf.copy(widgets = updatedWidgets)
+                },
             )
         }
 
@@ -758,8 +858,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "REWIND" else if (livePressedLabel == "REWIND") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.REWIND },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.REWIND },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.REWIND
                     pushUndoSnapshot()
                 },
@@ -781,8 +882,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "FF" else if (livePressedLabel == "FF") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.FAST_FORWARD },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FAST_FORWARD },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.FAST_FORWARD
                     pushUndoSnapshot()
                 },
@@ -804,8 +906,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "QSAVE" else if (livePressedLabel == "QSAVE") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.QUICK_SAVE },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.QUICK_SAVE },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.QUICK_SAVE
                     pushUndoSnapshot()
                 },
@@ -827,8 +930,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "QLOAD" else if (livePressedLabel == "QLOAD") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.QUICK_LOAD },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.QUICK_LOAD },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.QUICK_LOAD
                     pushUndoSnapshot()
                 },
@@ -850,8 +954,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "SHOT" else if (livePressedLabel == "SHOT") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.SCREENSHOT },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.SCREENSHOT },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.SCREENSHOT
                     pushUndoSnapshot()
                 },
@@ -873,8 +978,9 @@ private fun LayoutEditorScreen(
                 onLivePressChange = { pressed ->
                     livePressedLabel = if (pressed) "MENU" else if (livePressedLabel == "MENU") null else livePressedLabel
                 },
-                onSelect = { selectedTarget = EditorControlTarget.MENU },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.MENU },
                 onDragStart = {
+                    selectedMagicWidgetId = null
                     selectedTarget = EditorControlTarget.MENU
                     pushUndoSnapshot()
                 },
@@ -1085,11 +1191,92 @@ private fun LayoutEditorScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
+                            .background(colors.greenDim)
+                            .border(1.dp, colors.green.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .clickable { showAddMagicButtonDialog = true }
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.layout_add_magic_button), color = colors.green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, if (draftMagicProfile != null) colors.green.copy(alpha = 0.5f) else colors.line, RoundedCornerShape(8.dp))
+                            .clickable { showMagicStudio = true }
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.layout_magic_profile_btn), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
                             .background(colors.green)
                             .clickable { saveAllAndExit() }
                             .padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
                     ) {
                         Text(stringResource(R.string.layout_done), color = colors.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (selectedMagicWidget != null) {
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface.copy(alpha = 0.94f))
+                        .border(1.dp, colors.green.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = selectedMagicWidget.label.ifBlank { selectedMagicWidget.iconId },
+                        color = colors.green,
+                        fontFamily = WatermelonMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${selectedMagicWidget.sizeDp}dp · ${selectedMagicWidget.opacityPercent}%",
+                        color = colors.text2,
+                        fontFamily = WatermelonMono,
+                        fontSize = 10.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surface2)
+                            .clickable { editingMagicWidget = selectedMagicWidget }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, tint = colors.green, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.magic_edit_button), color = colors.text, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surface2)
+                            .clickable {
+                                val cur = draftMagicProfile ?: return@clickable
+                                draftMagicProfile = cur.copy(widgets = cur.widgets.filterNot { it.id == selectedMagicWidget.id })
+                                selectedMagicWidgetId = null
+                            }
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = colors.red, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -1163,14 +1350,45 @@ private fun LayoutEditorScreen(
                         onCheckedChange = { c -> updateScreenCfg { it.copy(hideSkinInFullscreen = c) } },
                     )
 
-                    val selPos = getTargetPos(selectedTarget)
-                    ScreenSliderRow(
-                        label = stringResource(R.string.layout_control_scale_fmt, selectedTarget.displayTag),
-                        valueText = "${String.format("%.2f", selPos.scale.coerceIn(0.70f, 1.40f))}x",
-                        value = selPos.scale.coerceIn(0.70f, 1.40f),
-                        range = 0.70f..1.40f,
-                    ) { nextScale ->
-                        setTargetPos(selectedTarget, selPos.copy(scale = nextScale), recordUndo = false)
+                    if (selectedMagicWidget != null) {
+                        ScreenSliderRow(
+                            label = stringResource(R.string.magic_widget_size_fmt, selectedMagicWidget.label.ifBlank { selectedMagicWidget.iconId }),
+                            valueText = "${selectedMagicWidget.sizeDp}dp",
+                            value = selectedMagicWidget.sizeDp.toFloat(),
+                            range = 36f..110f,
+                        ) { nextDp ->
+                            val cur = draftMagicProfile ?: return@ScreenSliderRow
+                            val clamped = nextDp.roundToInt().coerceIn(36, 110)
+                            draftMagicProfile = cur.copy(
+                                widgets = cur.widgets.map { wItem ->
+                                    if (wItem.id == selectedMagicWidget.id) wItem.copy(sizeDp = clamped) else wItem
+                                },
+                            )
+                        }
+                        ScreenSliderRow(
+                            label = stringResource(R.string.overlay_opacity),
+                            valueText = "${selectedMagicWidget.opacityPercent}%",
+                            value = selectedMagicWidget.opacityPercent.toFloat(),
+                            range = 20f..100f,
+                        ) { nextOp ->
+                            val cur = draftMagicProfile ?: return@ScreenSliderRow
+                            val clamped = nextOp.roundToInt().coerceIn(20, 100)
+                            draftMagicProfile = cur.copy(
+                                widgets = cur.widgets.map { wItem ->
+                                    if (wItem.id == selectedMagicWidget.id) wItem.copy(opacityPercent = clamped) else wItem
+                                },
+                            )
+                        }
+                    } else {
+                        val selPos = getTargetPos(selectedTarget)
+                        ScreenSliderRow(
+                            label = stringResource(R.string.layout_control_scale_fmt, selectedTarget.displayTag),
+                            valueText = "${String.format("%.2f", selPos.scale.coerceIn(0.70f, 1.40f))}x",
+                            value = selPos.scale.coerceIn(0.70f, 1.40f),
+                            range = 0.70f..1.40f,
+                        ) { nextScale ->
+                            setTargetPos(selectedTarget, selPos.copy(scale = nextScale), recordUndo = false)
+                        }
                     }
 
                     // Screen Presets (2x2 grid)
@@ -1557,6 +1775,101 @@ private fun LayoutEditorScreen(
                     }
                 }
             }
+        }
+
+        if (showAddMagicButtonDialog) {
+            val defaultWidget = remember {
+                MagicButtonWidget(
+                    id = "mw_${UUID.randomUUID().toString().take(8)}",
+                    label = "BTN",
+                    iconId = "bolt",
+                    portraitX = 0.50f,
+                    portraitY = 0.58f,
+                    landscapeX = 0.50f,
+                    landscapeY = 0.50f,
+                )
+            }
+            MagicButtonBuilderDialog(
+                initialWidget = defaultWidget,
+                isNew = true,
+                onSave = { createdWidget ->
+                    val base = draftMagicProfile ?: MagicControlProfile(
+                        id = "mp_${UUID.randomUUID().toString().take(8)}",
+                        name = "${activeSystem.label} Custom",
+                        systemId = activeSystem.sysId,
+                    ).also { createdNewProfileForRom = true }
+                    draftMagicProfile = base.copy(widgets = base.widgets + createdWidget)
+                    selectedMagicWidgetId = createdWidget.id
+                    showAddMagicButtonDialog = false
+                },
+                onDismiss = { showAddMagicButtonDialog = false },
+            )
+        }
+
+        editingMagicWidget?.let { editTarget ->
+            MagicButtonBuilderDialog(
+                initialWidget = editTarget,
+                isNew = false,
+                onSave = { updatedWidget ->
+                    val cur = draftMagicProfile
+                    if (cur != null) {
+                        draftMagicProfile = cur.copy(
+                            widgets = cur.widgets.map { if (it.id == updatedWidget.id) updatedWidget else it },
+                        )
+                    }
+                    editingMagicWidget = null
+                },
+                onDismiss = { editingMagicWidget = null },
+            )
+        }
+
+        if (showMagicStudio) {
+            val detected = remember(activeSystem) {
+                SpectrumGameControlDb.resolveForGame("", activeSystem, 0, SpectrumJoystickMode.AUTO)
+            }
+            MagicControlsStudioDialog(
+                system = activeSystem,
+                romKey = romUri,
+                gameTitle = activeSystem.fullName,
+                detectedSchemeName = detected.schemeName,
+                onOpenPositionEditor = { pid ->
+                    val loaded = MagicProfileRepository.getProfileById(pid)
+                    if (loaded != null) {
+                        initialMagicProfile = loaded
+                        draftMagicProfile = loaded
+                        createdNewProfileForRom = false
+                        selectedMagicWidgetId = null
+                    }
+                    showMagicStudio = false
+                },
+                onProfileChanged = { updated ->
+                    if (updated != null) {
+                        initialMagicProfile = updated
+                        draftMagicProfile = updated
+                        createdNewProfileForRom = false
+                        selectedMagicWidgetId = null
+                    } else if (romUri.isNotBlank()) {
+                        initialMagicProfile = null
+                        draftMagicProfile = null
+                        selectedMagicWidgetId = null
+                    }
+                },
+                onDismiss = {
+                    val refreshed = if (romUri.isNotBlank()) {
+                        MagicProfileRepository.getBoundProfileForRom(romUri)
+                    } else {
+                        draftMagicProfile?.id?.let { MagicProfileRepository.getProfileById(it) }
+                            ?: MagicProfileRepository.profilesState.value.lastOrNull { it.systemId == activeSystem.sysId }
+                    }
+                    if (refreshed != null && refreshed.id != draftMagicProfile?.id) {
+                        initialMagicProfile = refreshed
+                        draftMagicProfile = refreshed
+                        createdNewProfileForRom = false
+                        selectedMagicWidgetId = null
+                    }
+                    showMagicStudio = false
+                },
+            )
         }
 
         if (showExitConfirm) {
@@ -2057,5 +2370,115 @@ private fun DraggableIconNode(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+    }
+}
+
+
+@Composable
+private fun DraggableMagicWidgetNode(
+    widget: MagicButtonWidget,
+    isLandscape: Boolean,
+    containerW: Float,
+    containerH: Float,
+    selected: Boolean,
+    snapToGrid: Boolean,
+    liveTestMode: Boolean,
+    isLivePressed: Boolean,
+    onLivePressChange: (Boolean) -> Unit,
+    onSelect: () -> Unit,
+    onMove: (Float, Float) -> Unit,
+) {
+    val density = LocalDensity.current
+    val sizeDp = widget.sizeDp.coerceIn(36, 110)
+    val wDp = if (widget.shape == MagicWidgetShape.PILL) (sizeDp * 1.65f).roundToInt().dp else sizeDp.dp
+    val hDp = if (widget.shape == MagicWidgetShape.PILL) (sizeDp * 0.78f).roundToInt().dp else sizeDp.dp
+    val wPx = with(density) { wDp.toPx() }
+    val hPx = with(density) { hDp.toPx() }
+    val xf = if (isLandscape) widget.landscapeX else widget.portraitX
+    val yf = if (isLandscape) widget.landscapeY else widget.portraitY
+    val xPx = xf * containerW
+    val yPx = yf * containerH
+
+    val latestXf by rememberUpdatedState(xf)
+    val latestYf by rememberUpdatedState(yf)
+    val latestW by rememberUpdatedState(containerW)
+    val latestH by rememberUpdatedState(containerH)
+    val latestSnap by rememberUpdatedState(snapToGrid)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnMove by rememberUpdatedState(onMove)
+    val latestOnLivePress by rememberUpdatedState(onLivePressChange)
+
+    val shape = widget.shape.toComposeShape()
+    val baseColor = Color(widget.colorHex)
+    val fgColor = if (baseColor.luminance() > 0.58f) Color(0xFF0A0F18) else Color.White
+    val widgetAlpha = (widget.opacityPercent.coerceIn(20, 100) / 100f)
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((xPx - wPx / 2f).roundToInt(), (yPx - hPx / 2f).roundToInt()) }
+            .size(width = wDp, height = hDp)
+            .alpha(widgetAlpha)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        baseColor.copy(alpha = if (isLivePressed) 0.90f else 0.65f),
+                        baseColor.copy(alpha = if (isLivePressed) 0.72f else 0.42f),
+                    ),
+                ),
+            )
+            .border(
+                width = if (isLivePressed || selected) 3.dp else 1.8.dp,
+                color = if (isLivePressed || selected) Color.White else baseColor,
+                shape = shape,
+            )
+            .pointerInput(widget.id, isLandscape, liveTestMode) {
+                if (liveTestMode) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        latestOnSelect()
+                        latestOnLivePress(true)
+                        waitForUpOrCancellation()
+                        latestOnLivePress(false)
+                    }
+                } else {
+                    detectDragGestures(
+                        onDragStart = { latestOnSelect() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val cw = latestW
+                        val ch = latestH
+                        val nx = snapFraction((latestXf * cw + dragAmount.x) / cw, latestSnap, 0.05f, 0.95f)
+                        val ny = snapFraction((latestYf * ch + dragAmount.y) / ch, latestSnap, 0.06f, 0.94f)
+                        latestOnMove(nx, ny)
+                    }
+                }
+            }
+            .clickable(enabled = !liveTestMode) { latestOnSelect() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (widget.showIcon) {
+                MagicButtonIcon(
+                    iconId = widget.iconId,
+                    tint = fgColor,
+                    size = (sizeDp * 0.34f).coerceIn(14f, 30f).dp,
+                )
+            }
+            if (widget.showLabel && widget.label.isNotBlank()) {
+                Text(
+                    text = widget.label,
+                    color = fgColor,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

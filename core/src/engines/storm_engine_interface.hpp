@@ -49,6 +49,117 @@ public:
     virtual void tape_get_status(StormTapeStatus& out) const { out = {}; }
 
     virtual void get_compiler_stats(StormCompilerStats& out) const { out = {}; }
+    virtual int detected_control_scheme() const { return STORM_CTRL_SCHEME_UNKNOWN; }
+};
+
+class InputPortSchemeDetector {
+public:
+    static constexpr int kWindowFrames = 16;
+
+    void reset() {
+        for (auto& f : history_) f = {};
+        cursor_ = 0;
+        cur_ = {};
+        detected_ = STORM_CTRL_SCHEME_UNKNOWN;
+    }
+
+    void record_kempston_read() {
+        ++cur_.kempston;
+    }
+
+    void record_ula_read(uint8_t hi) {
+        uint8_t sel = static_cast<uint8_t>(~hi & 0xFFu);
+        if (sel == 0) return;
+        int bits = 0;
+        for (int r = 0; r < 8; ++r) {
+            if (sel & (1u << r)) ++bits;
+        }
+        // Ignore full-matrix "any key" polls (e.g. hi=0x00 -> sel=0xFF)
+        if (bits > 2) return;
+        for (int r = 0; r < 8; ++r) {
+            if (sel & (1u << r)) ++cur_.rows[r];
+        }
+    }
+
+    void end_frame() {
+        history_[cursor_] = cur_;
+        cursor_ = (cursor_ + 1) % kWindowFrames;
+        cur_ = {};
+        detected_ = classify();
+    }
+
+    int scheme() const { return detected_; }
+
+private:
+    struct FrameSample {
+        uint32_t kempston = 0;
+        uint32_t rows[8]{};
+    };
+
+    int classify() const {
+        uint32_t sum_kemp = 0;
+        uint32_t sum_rows[8]{};
+        for (const auto& f : history_) {
+            sum_kemp += f.kempston;
+            for (int r = 0; r < 8; ++r) sum_rows[r] += f.rows[r];
+        }
+
+        if (sum_kemp >= 4u) {
+            return STORM_CTRL_SCHEME_KEMPSTON;
+        }
+
+        // Subtract baseline uniform full-keyboard ROM scan across all 8 rows
+        uint32_t baseline = sum_rows[0];
+        for (int r = 1; r < 8; ++r) {
+            if (sum_rows[r] < baseline) baseline = sum_rows[r];
+        }
+
+        uint32_t ex[8]{};
+        uint32_t total = 0;
+        for (int r = 0; r < 8; ++r) {
+            ex[r] = sum_rows[r] - baseline;
+            total += ex[r];
+        }
+        if (total < 6u) {
+            return STORM_CTRL_SCHEME_UNKNOWN;
+        }
+
+        // Rows: 0=CAPS..V, 1=A..G, 2=Q..T, 3=1..5, 4=6..0, 5=Y..P, 6=H..ENTER, 7=SPACE..B
+        const uint32_t r3 = ex[3]; // 1..5
+        const uint32_t r4 = ex[4]; // 6..0
+        const uint32_t qaop = ex[1] + ex[2] + ex[5] + ex[7];
+        const uint32_t zxkm = ex[0] + ex[6] + ex[7];
+
+        if (r3 > 0 && r4 > 0 && (r3 + r4) * 2u >= total) {
+            uint32_t lo = (r3 < r4) ? r3 : r4;
+            uint32_t hi = (r3 > r4) ? r3 : r4;
+            if (lo * 3u >= hi) {
+                return STORM_CTRL_SCHEME_CURSOR;
+            }
+        }
+
+        if (r4 >= 4u && r4 * 2u >= total && r3 * 3u < r4) {
+            return STORM_CTRL_SCHEME_SINCLAIR_1;
+        }
+        if (r3 >= 4u && r3 * 2u >= total && r4 * 3u < r3) {
+            return STORM_CTRL_SCHEME_SINCLAIR_2;
+        }
+
+        if (ex[1] > 0 && ex[2] > 0 && ex[5] > 0 && qaop * 3u >= total * 2u) {
+            return STORM_CTRL_SCHEME_QAOP_SPACE;
+        }
+        if (ex[0] > 0 && (ex[6] > 0 || ex[7] > 0) &&
+            (ex[1] + ex[2] == 0 || (ex[1] + ex[2]) * 3u < ex[0]) &&
+            zxkm * 2u >= total) {
+            return STORM_CTRL_SCHEME_ZX_KM;
+        }
+        return STORM_CTRL_SCHEME_UNKNOWN;
+    }
+
+    FrameSample history_[kWindowFrames]{};
+    int cursor_ = 0;
+    FrameSample cur_{};
+    int detected_ = STORM_CTRL_SCHEME_UNKNOWN;
 };
 
 std::unique_ptr<ISpectrumEngine> create_fuse_engine();

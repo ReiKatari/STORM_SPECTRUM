@@ -3,8 +3,10 @@
 #include "../roms/storm_embedded_roms.h"
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <vector>
 
 namespace storm {
@@ -206,6 +208,9 @@ public:
         update_memory_map();
         compiler_.set_mode(cfg_.jit_mode);
         compiler_.reset();
+        ctrl_detector_.reset();
+        boot_macro_.clear();
+        boot_tape_pending_ = false;
         frame_counter_ = 0;
     }
 
@@ -293,6 +298,8 @@ public:
         out_audio_sample_rate = 48000;
         out_audio_interleaved.resize(static_cast<size_t>(audio_samples) * 2u);
 
+        step_auto_boot();
+
         uint32_t executed = 0;
 
         for (int s = 0; s < audio_samples; ++s) {
@@ -302,8 +309,9 @@ public:
                 executed += compiler_.run_cycles(cpu_, target_t - executed);
             }
 
-            // Fast-load tape ROM trap at 0x0556 / 0x056B
-            if (cfg_.tape_fast_load && tape_playing_ && cpu_.PC >= 0x0556 && cpu_.PC <= 0x0570 && (port_7ffd_ & 0x10u || (port_7ffd_ & 0x10u) == 0)) {
+            // Fast-load tape ROM trap inside LD-BYTES / LD-EDGE (0x0556..0x0604)
+            if (cfg_.tape_fast_load && tape_playing_ && cpu_.PageIsRom[0] &&
+                cpu_.PC >= 0x0556 && cpu_.PC <= 0x0604) {
                 if (handle_tape_trap()) {
                     continue;
                 }
@@ -332,6 +340,7 @@ public:
             compiler_.run_cycles(cpu_, frame_t - executed);
         }
         compiler_.trigger_irq(cpu_, 0xFFu);
+        ctrl_detector_.end_frame();
         ++frame_counter_;
 
         render_video(out_rgba, out_w, out_h);
@@ -467,6 +476,10 @@ public:
         compiler_.get_stats(out, mhz);
     }
 
+    int detected_control_scheme() const override {
+        return ctrl_detector_.scheme();
+    }
+
 private:
     void load_system_roms() {
         size_t got = 0;
@@ -575,11 +588,22 @@ private:
         uint8_t lo = static_cast<uint8_t>(port & 0xFFu);
         uint8_t hi = static_cast<uint8_t>(port >> 8);
         if ((lo & 1u) == 0u) { // ULA keyboard matrix
+            if (lo == 0xFEu) {
+                ctrl_detector_.record_ula_read(hi);
+            }
             uint8_t res = 0x1Fu;
             for (int row = 0; row < 8; ++row) {
                 if ((hi & (1u << row)) == 0u) res &= key_rows_[row];
             }
-            return static_cast<uint8_t>(res | 0xA0u);
+            uint8_t ear = 0xA0u;
+            if (tape_playing_) {
+                tape_ear_phase_ ^= 1u;
+                ear = tape_ear_phase_ ? 0xE0u : 0xA0u;
+            }
+            return static_cast<uint8_t>(res | ear);
+        }
+        if (lo == 0x1Fu) {
+            ctrl_detector_.record_kempston_read();
         }
         if (lo == 0x1Fu || lo == 0xDFu) return joy_kempston_;
         if (port == 0xFFFDu) return ay_[active_ay_].regs[ay_[active_ay_].sel & 0x0Fu];
@@ -822,8 +846,8 @@ private:
         }
         tap_cursor_ = 0;
         tape_playing_ = !tap_blocks_.empty();
-        // Auto-inject BASIC loader / CODE block directly for instant boot when TAP contains standard header+data
         auto_boot_tap_if_possible();
+        schedule_tape_boot_macro();
         return !tap_blocks_.empty();
     }
 
@@ -862,6 +886,7 @@ private:
         tap_cursor_ = 0;
         tape_playing_ = !tap_blocks_.empty();
         auto_boot_tap_if_possible();
+        schedule_tape_boot_macro();
         return !tap_blocks_.empty();
     }
 
@@ -890,17 +915,18 @@ private:
                 }
                 sec_pos += byte_len;
             }
-        } else if (ext == "trd" && size >= 655360) {
-            // Find bootable CODE or screen in TR-DOS catalog
+        } else if (ext == "trd" && size >= 2048) {
+            // Find bootable CODE/screen or BASIC USR entry in TR-DOS catalog
+            uint16_t basic_usr = 0;
             for (int f = 0; f < 128; ++f) {
                 const uint8_t* ent = data + f * 16;
                 if (ent[0] == 0) break;
                 if (ent[0] == 1) continue;
+                uint16_t start = static_cast<uint16_t>(ent[9] | (ent[10] << 8));
+                uint16_t len = static_cast<uint16_t>(ent[11] | (ent[12] << 8));
+                size_t trk = ent[15], sec = ent[14];
+                size_t off = (trk * 16u + sec) * 256u;
                 if (ent[8] == 'C') {
-                    uint16_t start = static_cast<uint16_t>(ent[9] | (ent[10] << 8));
-                    uint16_t len = static_cast<uint16_t>(ent[11] | (ent[12] << 8));
-                    size_t trk = ent[15], sec = ent[14];
-                    size_t off = (trk * 16u + sec) * 256u;
                     if (start >= 0x4000u && off + len <= size) {
                         for (uint16_t k = 0; k < len; ++k) {
                             slow_write_cb(this, static_cast<uint16_t>(start + k), data[off + k]);
@@ -909,14 +935,44 @@ private:
                             cpu_.PC = start;
                         }
                     }
+                } else if (ent[8] == 'B' && basic_usr == 0 && off + len <= size) {
+                    // Scan BASIC loader for RANDOMIZE USR (0xF9 0xC0) + 5-byte number (0x0E)
+                    for (uint16_t k = 0; k + 7 < len; ++k) {
+                        if (data[off + k] == 0xF9 && data[off + k + 1] == 0xC0) {
+                            for (uint16_t j = k + 2; j + 5 < len && j < k + 12; ++j) {
+                                if (data[off + j] == 0x0E && data[off + j + 1] == 0x00 && data[off + j + 2] == 0x00) {
+                                    uint16_t cand = static_cast<uint16_t>(data[off + j + 3] | (data[off + j + 4] << 8));
+                                    if (cand >= 0x5B00u) {
+                                        basic_usr = cand;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (basic_usr != 0) break;
+                        }
+                    }
                 }
+            }
+            if (cpu_.PC == 0x0000u && basic_usr >= 0x5B00u) {
+                cpu_.PC = basic_usr;
             }
         }
         return true;
     }
 
     void auto_boot_tap_if_possible() {
-        // Parse header+CODE pairs so .tap files immediately show graphics/execute cleanly
+        bool has_basic = false;
+        for (const auto& blk : tap_blocks_) {
+            if (blk.data.size() >= 18 && blk.data[0] == 0x00 && blk.data[1] == 0x00) {
+                has_basic = true;
+                break;
+            }
+        }
+        if (has_basic) {
+            // Let the Spectrum ROM load and run the BASIC loader via LOAD ""
+            return;
+        }
+        // Header+CODE-only TAP: preload CODE blocks directly
         for (size_t i = 0; i + 1 < tap_blocks_.size(); ++i) {
             const auto& hdr = tap_blocks_[i].data;
             const auto& dat = tap_blocks_[i + 1].data;
@@ -933,13 +989,94 @@ private:
         }
     }
 
+    void schedule_tape_boot_macro() {
+        boot_macro_.clear();
+        boot_tape_pending_ = false;
+        if (tap_blocks_.empty() || cpu_.PC != 0x0000u) return;
+
+        boot_tape_pending_ = true;
+        // Frame 25: ENTER for 128K menu ("Tape Loader")
+        boot_macro_.push_back({ 25, STORM_VKEY_ENTER, true, false });
+        boot_macro_.push_back({ 28, STORM_VKEY_ENTER, false, false });
+        // Frame 45+: if still at 48K BASIC prompt (tap_cursor_ == 0), inject LOAD "" + ENTER
+        boot_macro_.push_back({ 45, STORM_VKEY_J, true, true });
+        boot_macro_.push_back({ 48, STORM_VKEY_J, false, true });
+        boot_macro_.push_back({ 51, STORM_VKEY_SYMBOL_SHIFT, true, true });
+        boot_macro_.push_back({ 52, STORM_VKEY_P, true, true });
+        boot_macro_.push_back({ 55, STORM_VKEY_P, false, true });
+        boot_macro_.push_back({ 56, STORM_VKEY_SYMBOL_SHIFT, false, true });
+        boot_macro_.push_back({ 58, STORM_VKEY_SYMBOL_SHIFT, true, true });
+        boot_macro_.push_back({ 59, STORM_VKEY_P, true, true });
+        boot_macro_.push_back({ 62, STORM_VKEY_P, false, true });
+        boot_macro_.push_back({ 63, STORM_VKEY_SYMBOL_SHIFT, false, true });
+        boot_macro_.push_back({ 65, STORM_VKEY_ENTER, true, true });
+        boot_macro_.push_back({ 68, STORM_VKEY_ENTER, false, true });
+    }
+
+    void step_auto_boot() {
+        if (!boot_tape_pending_) return;
+        while (!boot_macro_.empty() && boot_macro_.front().frame <= frame_counter_) {
+            const auto act = boot_macro_.front();
+            boot_macro_.pop_front();
+            if (act.only_if_unstarted && (tap_cursor_ > 0 || !tape_playing_)) {
+                if (!act.down) set_key(act.vkey, false);
+                continue;
+            }
+            set_key(act.vkey, act.down);
+        }
+        if (boot_macro_.empty()) {
+            boot_tape_pending_ = false;
+        }
+    }
+
     bool handle_tape_trap() {
         if (tap_cursor_ < 0 || tap_cursor_ >= static_cast<int>(tap_blocks_.size())) {
             tape_playing_ = false;
             return false;
         }
+        const uint8_t expected_flag = (cpu_.PC <= 0x0557u) ? cpu_.A : cpu_.A_;
+
+        // Unwind stack back to 0x053F (pushed at 0x0561 inside LD-BYTES) if we trapped inside 0x0562..0x0604
+        auto pop_word = [&]() -> uint16_t {
+            uint8_t lo = slow_read_cb(this, cpu_.SP);
+            uint8_t hi = slow_read_cb(this, static_cast<uint16_t>(cpu_.SP + 1));
+            cpu_.SP += 2;
+            return static_cast<uint16_t>(lo | (hi << 8));
+        };
+
+        if (cpu_.PC >= 0x0562u) {
+            bool found_ret = false;
+            uint16_t saved_sp = cpu_.SP;
+            for (int depth = 0; depth < 4; ++depth) {
+                uint16_t w = pop_word();
+                if (w == 0x053Fu) {
+                    found_ret = true;
+                    break;
+                }
+            }
+            if (!found_ret) {
+                cpu_.SP = saved_sp;
+                return false;
+            }
+        }
+
         const auto& blk = tap_blocks_[tap_cursor_].data;
-        if (blk.size() < 2) { ++tap_cursor_; return false; }
+        if (blk.size() < 2) {
+            ++tap_cursor_;
+            if (tap_cursor_ >= static_cast<int>(tap_blocks_.size())) tape_playing_ = false;
+            cpu_.F &= static_cast<uint8_t>(~0x01u);
+            cpu_.PC = (cpu_.PC >= 0x0562u) ? 0x053Fu : pop_word();
+            return true;
+        }
+
+        if (blk[0] != expected_flag) {
+            ++tap_cursor_;
+            if (tap_cursor_ >= static_cast<int>(tap_blocks_.size())) tape_playing_ = false;
+            cpu_.F &= static_cast<uint8_t>(~0x01u);
+            cpu_.PC = (cpu_.PC >= 0x0562u) ? 0x053Fu : pop_word();
+            return true;
+        }
+
         uint16_t ix = cpu_.IX;
         uint16_t de = cpu_.DE;
         size_t copy_n = std::min<size_t>(de, blk.size() - 2);
@@ -949,10 +1086,7 @@ private:
         cpu_.IX = static_cast<uint16_t>(ix + copy_n);
         cpu_.DE = static_cast<uint16_t>(de - copy_n);
         cpu_.F |= 0x01u; // Carry = success
-        uint8_t lo = slow_read_cb(this, cpu_.SP);
-        uint8_t hi = slow_read_cb(this, static_cast<uint16_t>(cpu_.SP + 1));
-        cpu_.SP += 2;
-        cpu_.PC = static_cast<uint16_t>(lo | (hi << 8));
+        cpu_.PC = (cpu_.PC >= 0x0562u) ? 0x053Fu : pop_word();
         ++tap_cursor_;
         if (tap_cursor_ >= static_cast<int>(tap_blocks_.size())) tape_playing_ = false;
         return true;
@@ -1086,10 +1220,21 @@ private:
     uint32_t joy_mask_ = 0;
     int joy_type_ = STORM_JOY_TYPE_KEMPSTON;
 
+    struct NextBootKey {
+        uint64_t frame = 0;
+        int vkey = STORM_VKEY_NONE;
+        bool down = false;
+        bool only_if_unstarted = false;
+    };
+
     std::vector<TapBlock> tap_blocks_;
     int tap_cursor_ = 0;
     bool tape_playing_ = false;
+    uint8_t tape_ear_phase_ = 0;
     uint64_t frame_counter_ = 0;
+    InputPortSchemeDetector ctrl_detector_;
+    std::deque<NextBootKey> boot_macro_;
+    bool boot_tape_pending_ = false;
 };
 
 } // namespace

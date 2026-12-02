@@ -207,11 +207,18 @@ static bool verify_system(int sys, int submodel, const char* name, const char* p
     uint8_t read_back = 0;
     storm_spectrum_read_memory(ctx, STORM_MEM_MAIN_RAM, 0x9000, &read_back, 1);
 
+    int ctrl_scheme = storm_spectrum_get_detected_control_scheme(ctx);
+    if (ctrl_scheme < STORM_CTRL_SCHEME_UNKNOWN || ctrl_scheme > STORM_CTRL_SCHEME_ZX_KM) {
+        std::printf("[FAIL] %s: invalid detected_control_scheme %d\n", name, ctrl_scheme);
+        storm_spectrum_destroy(ctx);
+        return false;
+    }
+
     StormCompilerStats cstats{};
     storm_spectrum_get_compiler_stats(ctx, &cstats);
 
-    std::printf("[PASS] %-24s | %s | %dx%d @ %.0fHz | diff=%6d | aud=%4d | state=%d | rw=%d(%d) | mem=0x%02X | JIT(mode=%d native=%d blks=%llu natBlks=%llu hits=%llu)\n",
-                name, minfo.engine_name, w, h, fps, diff_pixels, aframes, state_ok ? 1 : 0, rw_ok ? 1 : 0, rw_avail, read_back,
+    std::printf("[PASS] %-24s | %s | %dx%d @ %.0fHz | diff=%6d | aud=%4d | state=%d | rw=%d(%d) | mem=0x%02X | ctrl=%d | JIT(mode=%d native=%d blks=%llu natBlks=%llu hits=%llu)\n",
+                name, minfo.engine_name, w, h, fps, diff_pixels, aframes, state_ok ? 1 : 0, rw_ok ? 1 : 0, rw_avail, read_back, ctrl_scheme,
                 cstats.mode, cstats.native_jit_active,
                 static_cast<unsigned long long>(cstats.compiled_blocks),
                 static_cast<unsigned long long>(cstats.native_jit_blocks),
@@ -549,8 +556,8 @@ static bool test_rewind_xor_rle(const std::vector<uint8_t>& next_nex) {
 int main() {
     const char* ver = storm_spectrum_version();
     std::printf("STORM SPECTRUM Core Smoke Test (Version %s)\n", ver);
-    if (std::strcmp(ver, "1.2.0") != 0) {
-        std::printf("[FAIL] Expected version 1.2.0, got %s\n", ver);
+    if (std::strcmp(ver, "1.5.0") != 0) {
+        std::printf("[FAIL] Expected version 1.5.0, got %s\n", ver);
         return 1;
     }
 #ifdef _WIN32
@@ -574,6 +581,46 @@ int main() {
     all_ok &= verify_system(STORM_SYS_SINCLAIR_QL,      STORM_MODEL_QL_640K,         "Sinclair QL",          "WORK/smoke_frames/sinclair_ql.ppm", nullptr, 0, nullptr, STORM_JIT_STORM_COMPILER);
     all_ok &= verify_system(STORM_SYS_SAM_COUPE,        STORM_MODEL_SAM_512K,        "MGT SAM Coupe",        "WORK/smoke_frames/sam_coupe.ppm",   nullptr, 0, nullptr, STORM_JIT_STORM_COMPILER);
     all_ok &= verify_system(STORM_SYS_JUPITER_ACE,      STORM_MODEL_ACE_19K,         "Jupiter Ace",          "WORK/smoke_frames/jupiter_ace.ppm", nullptr, 0, nullptr, STORM_JIT_STORM_COMPILER);
+    auto make_poll_sna = [](const uint8_t* loop_code, size_t code_len) {
+        std::vector<uint8_t> sna(49179, 0);
+        sna[0] = 0x3F;
+        sna[23] = 0xEE; sna[24] = 0xFF;
+        sna[25] = 1;
+        sna[26] = 1;
+        size_t sp_off = 27 + (0xFFEE - 0x4000);
+        sna[sp_off] = 0x00; sna[sp_off + 1] = 0x80;
+        std::memcpy(sna.data() + 27 + (0x8000 - 0x4000), loop_code, code_len);
+        return sna;
+    };
+    auto check_ctrl = [&](int sys, int sub, const std::vector<uint8_t>& sna, int expected, const char* label) -> bool {
+        StormSpectrumContext* ctx = storm_spectrum_create();
+        StormSpectrumConfig cfg{};
+        storm_spectrum_get_default_config(&cfg);
+        cfg.system = sys; cfg.submodel = sub; cfg.rewind_enabled = 0;
+        storm_spectrum_set_config(ctx, &cfg);
+        storm_spectrum_load_buffer(ctx, sna.data(), sna.size(), "ctrl.sna");
+        for (int f = 0; f < 10; ++f) storm_spectrum_run_frame(ctx);
+        int got = storm_spectrum_get_detected_control_scheme(ctx);
+        storm_spectrum_destroy(ctx);
+        if (got != expected) {
+            std::printf("[FAIL] Control Detector (%s): expected %d, got %d\n", label, expected, got);
+            return false;
+        }
+        std::printf("[PASS] Control Detector (%s): scheme=%d\n", label, got);
+        return true;
+    };
+    const uint8_t kemp_loop[] = { 0xF3, 0xDB, 0x1F, 0x18, 0xFC }; // DI; IN A,(0x1F); JR $
+    const uint8_t qaop_loop[] = {
+        0xF3, 0x3E, 0xFB, 0xDB, 0xFE, 0x3E, 0xFD, 0xDB, 0xFE,
+        0x3E, 0xDF, 0xDB, 0xFE, 0x3E, 0x7F, 0xDB, 0xFE, 0x18, 0xEE
+    };
+    auto kemp_sna = make_poll_sna(kemp_loop, sizeof(kemp_loop));
+    auto qaop_sna = make_poll_sna(qaop_loop, sizeof(qaop_loop));
+    all_ok &= check_ctrl(STORM_SYS_ZX_SPECTRUM, STORM_MODEL_SPEC_48K, kemp_sna, STORM_CTRL_SCHEME_KEMPSTON, "Fuse Kempston");
+    all_ok &= check_ctrl(STORM_SYS_ZX_SPECTRUM, STORM_MODEL_SPEC_48K, qaop_sna, STORM_CTRL_SCHEME_QAOP_SPACE, "Fuse QAOP");
+    all_ok &= check_ctrl(STORM_SYS_ZX_SPECTRUM_NEXT, STORM_MODEL_NEXT_ISSUE4, kemp_sna, STORM_CTRL_SCHEME_KEMPSTON, "Next Kempston");
+    all_ok &= check_ctrl(STORM_SYS_ZX_SPECTRUM_NEXT, STORM_MODEL_NEXT_ISSUE4, qaop_sna, STORM_CTRL_SCHEME_QAOP_SPACE, "Next QAOP");
+
     all_ok &= test_rewind_xor_rle(next_nex);
     all_ok &= test_compiler_differential_and_benchmark();
 
