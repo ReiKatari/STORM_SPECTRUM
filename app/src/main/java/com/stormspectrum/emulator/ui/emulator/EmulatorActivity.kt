@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -132,6 +133,7 @@ class EmulatorActivity : AppCompatActivity() {
     private val useVulkanState = mutableStateOf(false)
     private val pausedState = mutableStateOf(false)
     private val fastForwardState = mutableStateOf(false)
+    private val isGamepadConnectedState = mutableStateOf(false)
     private val keyboardVisibleState = mutableStateOf(false)
     private val showTapeDeckState = mutableStateOf(false)
     private val showSkinsDialogState = mutableStateOf(false)
@@ -242,6 +244,25 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
         applyNativeConfig()
+        applyPostProcessParams()
+        val im = getSystemService(Context.INPUT_SERVICE) as? InputManager
+        fun refreshGp() {
+            val has = InputDevice.getDeviceIds().any { id ->
+                val d = InputDevice.getDevice(id) ?: return@any false
+                if (d.isVirtual) return@any false
+                val src = d.sources
+                val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                isPad && d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)[0]
+            }
+            isGamepadConnectedState.value = has
+        }
+        refreshGp()
+        im?.registerInputDeviceListener(object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) = refreshGp()
+            override fun onInputDeviceRemoved(deviceId: Int) = refreshGp()
+            override fun onInputDeviceChanged(deviceId: Int) = refreshGp()
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
         val overlayInit = SpectrumPrefs.getOverlayProfile(activeSystem)
         NativeCore.setLibrashaderPreset(overlayInit.retroArchShaderPath)
 
@@ -346,8 +367,9 @@ class EmulatorActivity : AppCompatActivity() {
                         )
                     }
 
-                    // Touch Gamepad Overlay
-                    VirtualGamepadOverlay(
+                    // Touch Gamepad Overlay (N1: explicit disable + auto-hide on physical gamepad)
+                    val touchVisible = coreCfg.showTouchControls && !(coreCfg.hideTouchOnGamepad && isGamepadConnectedState.value)
+                    if (touchVisible) VirtualGamepadOverlay(
                         system = activeSystem,
                         profile = overlayProfile,
                         fastForwardActive = isFastForward,
@@ -994,7 +1016,8 @@ class EmulatorActivity : AppCompatActivity() {
         runningFlag.set(true)
         val rawDriver = SpectrumPrefs.coreConfigState.value.customVulkanDriverPath.trim()
         val resolvedDriver = if (rawDriver.isNotBlank() && java.io.File(rawDriver).isFile) rawDriver else ""
-        val ok = NativeCore.vkInit(surface, resolvedDriver)
+        val vkCacheDir = java.io.File(cacheDir, "vulkan_pipeline").apply { mkdirs() }.absolutePath
+        val ok = NativeCore.vkInitWithCache(surface, resolvedDriver, vkCacheDir, applicationInfo.nativeLibraryDir)
         if (!ok) {
             runningFlag.set(false)
             runOnUiThread {
@@ -1043,6 +1066,13 @@ class EmulatorActivity : AppCompatActivity() {
         vulkanThread = null
         if (vulkanReady.getAndSet(false)) {
             NativeCore.vkDestroy()
+        }
+    }
+
+    private fun applyPostProcessParams() {
+        val c = SpectrumPrefs.coreConfigState.value
+        runCatching {
+            NativeCore.setPostProcessParams(c.fsrEnabled, c.fsrQualityMode, c.fsrSharpness, c.frameGenEnabled, c.depth3dMode, c.depth3dStrength)
         }
     }
 
@@ -1109,6 +1139,7 @@ class EmulatorActivity : AppCompatActivity() {
                         pushCombinedJoystick()
                         return true
                     } else if (down && event.repeatCount == 0) {
+                        val ffModeHold = SpectrumPrefs.coreConfigState.value.fastForwardMode.equals("hold", ignoreCase = true)
                         when (action) {
                             PhysicalAction.ENTER -> if (corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_ENTER, true)
                             PhysicalAction.SPACE -> if (corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_SPACE, true)
@@ -1117,7 +1148,9 @@ class EmulatorActivity : AppCompatActivity() {
                                 togglePause(true)
                                 showTapeDeckState.value = true
                             }
-                            PhysicalAction.FAST_FORWARD -> fastForwardState.value = !fastForwardState.value
+                            PhysicalAction.FAST_FORWARD -> fastForwardState.value = if (ffModeHold) true else !fastForwardState.value
+                            PhysicalAction.HOLD_FAST_FORWARD -> fastForwardState.value = true
+                            PhysicalAction.OPEN_MENU -> togglePause(!pausedState.value)
                             PhysicalAction.REWIND -> synchronized(coreLock) { if (corePtr != 0L) NativeCore.rewindStep(corePtr) }
                             PhysicalAction.QUICK_SAVE -> saveToSlot(SpectrumPrefs.getActiveQuickSlot())
                             PhysicalAction.QUICK_LOAD -> loadFromSlot(SpectrumPrefs.getActiveQuickSlot())
@@ -1127,6 +1160,10 @@ class EmulatorActivity : AppCompatActivity() {
                     } else if (!down) {
                         if (action == PhysicalAction.ENTER && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_ENTER, false)
                         if (action == PhysicalAction.SPACE && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_SPACE, false)
+                        if (action == PhysicalAction.HOLD_FAST_FORWARD) fastForwardState.value = false
+                        if (action == PhysicalAction.FAST_FORWARD && SpectrumPrefs.coreConfigState.value.fastForwardMode.equals("hold", ignoreCase = true)) {
+                            fastForwardState.value = false
+                        }
                         return true
                     }
                 }

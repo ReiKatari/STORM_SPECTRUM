@@ -22,6 +22,8 @@ data class RetroArchShaderPreset(
     val isBuiltIn: Boolean = true,
     @StringRes val displayNameRes: Int = 0,
     @StringRes val descriptionRes: Int = 0,
+    val category: String = "pixel",
+    val featured: Boolean = false,
 ) {
     val displayName: String
         get() = if (displayNameRes != 0) StormSpectrumApplication.appString(displayNameRes) else name
@@ -78,15 +80,24 @@ object ShaderRepository {
             val verFile = File(dir, ".extracted_ver")
             val curVer = BuildConfig.VERSION_CODE.toString()
             val forceRefresh = !verFile.isFile || verFile.readText().trim() != curVer
-            val assetFiles = context.assets.list("shaders") ?: emptyArray()
-            for (name in assetFiles) {
-                val dst = File(dir, name)
-                if (forceRefresh || !dst.exists() || dst.length() == 0L) {
-                    context.assets.open("shaders/$name").use { input ->
-                        FileOutputStream(dst).use { output -> input.copyTo(output) }
+            fun copyShaderAssetTree(assetRelDir: String, dstDir: File) {
+                val entries = context.assets.list(assetRelDir) ?: emptyArray()
+                for (name in entries) {
+                    val childRel = "$assetRelDir/$name"
+                    val childDst = File(dstDir, name)
+                    val subEntries = context.assets.list(childRel)
+                    if (!subEntries.isNullOrEmpty()) {
+                        childDst.mkdirs()
+                        copyShaderAssetTree(childRel, childDst)
+                    } else if (forceRefresh || !childDst.exists() || childDst.length() == 0L) {
+                        childDst.parentFile?.mkdirs()
+                        context.assets.open(childRel).use { input ->
+                            FileOutputStream(childDst).use { output -> input.copyTo(output) }
+                        }
                     }
                 }
             }
+            copyShaderAssetTree("shaders", dir)
             verFile.writeText(curVer)
         }
     }
@@ -106,9 +117,39 @@ object ShaderRepository {
                 descriptionRes = R.string.shader_off_desc,
             )
         )
+        val builtInByFile = BUILT_INS.associateBy { it.file }
+        val addedPaths = HashSet<String>()
+        runCatching {
+            val catJson = context.assets.open("shaders/shaders_catalog.json").bufferedReader().use { it.readText() }
+            val arr = org.json.JSONArray(catJson)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val rel = obj.optString("slangpFallback").ifBlank { obj.optString("presetPath") }
+                if (rel.isBlank()) continue
+                val f = File(dir, rel)
+                if (!f.isFile) continue
+                val match = builtInByFile[rel] ?: builtInByFile[f.name]
+                val grp = obj.optString("group", obj.optString("category", "pixel")).ifBlank { "pixel" }
+                val featured = obj.optBoolean("featured", false)
+                addedPaths.add(f.absolutePath)
+                result.add(
+                    RetroArchShaderPreset(
+                        id = obj.optString("id").ifBlank { rel },
+                        name = if (match != null) StormSpectrumApplication.appString(match.displayNameRes) else obj.optString("name", f.nameWithoutExtension),
+                        description = if (match != null) StormSpectrumApplication.appString(match.descRes) else "",
+                        path = f.absolutePath,
+                        isBuiltIn = true,
+                        displayNameRes = match?.displayNameRes ?: 0,
+                        descriptionRes = match?.descRes ?: 0,
+                        category = grp,
+                        featured = featured,
+                    )
+                )
+            }
+        }
         for (def in BUILT_INS) {
             val f = File(dir, def.file)
-            if (f.exists()) {
+            if (f.exists() && addedPaths.add(f.absolutePath)) {
                 result.add(
                     RetroArchShaderPreset(
                         id = def.file,

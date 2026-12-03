@@ -486,6 +486,11 @@ endif()
 # ------------------------------------------------------------------------------
 if(ANDROID)
     add_subdirectory(third_party/oboe EXCLUDE_FROM_ALL)
+    option(STORM_ENABLE_ADRENOTOOLS "Enable libadrenotools custom Vulkan driver loading on Android" ON)
+    if(STORM_ENABLE_ADRENOTOOLS AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libadrenotools/CMakeLists.txt")
+        add_subdirectory(third_party/libadrenotools EXCLUDE_FROM_ALL)
+        set(STORM_HAS_ADRENOTOOLS ON)
+    endif()
 endif()
 
 # ------------------------------------------------------------------------------
@@ -540,6 +545,10 @@ target_link_libraries(storm_spectrum_core PRIVATE
 
 if(ANDROID)
     target_compile_definitions(storm_spectrum_core PRIVATE ANDROID=1)
+    if(STORM_HAS_ADRENOTOOLS)
+        target_link_libraries(storm_spectrum_core PRIVATE adrenotools)
+        target_compile_definitions(storm_spectrum_core PRIVATE STORM_HAS_ADRENOTOOLS=1 STORM_ENABLE_ADRENOTOOLS=1)
+    endif()
     target_link_libraries(storm_spectrum_core PRIVATE
         oboe
         android

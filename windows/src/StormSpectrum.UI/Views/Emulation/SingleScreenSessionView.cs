@@ -549,7 +549,8 @@ public class SingleScreenSessionView : Grid
     public bool HandleTunnelKeyDown(KeyEventArgs e)
     {
         if (!StormSpectrumUiState.Instance.IsEmulationActive) return false;
-        if (e.Key == Key.Escape)
+        var bindings = StormSpectrumUiState.Instance.Settings.KeyBindings;
+        if (e.Key == Key.Escape || MatchesBinding(bindings, "OpenMenu", Key.F1, e.Key))
         {
             TogglePauseMenu();
             return true;
@@ -562,7 +563,8 @@ public class SingleScreenSessionView : Grid
         var state = StormSpectrumUiState.Instance;
         if (!state.IsEmulationActive) return;
 
-        if (e.Key == Key.Escape)
+        var preBindings = state.Settings.KeyBindings;
+        if (e.Key == Key.Escape || MatchesBinding(preBindings, "OpenMenu", Key.F1, e.Key))
         {
             TogglePauseMenu();
             e.Handled = true;
@@ -581,7 +583,25 @@ public class SingleScreenSessionView : Grid
         }
         if (MatchesBinding(bindings, "QuickSave", Key.F5, e.Key)) { state.Emulator.SaveState(_activeSlot); e.Handled = true; return; }
         if (MatchesBinding(bindings, "QuickLoad", Key.F8, e.Key)) { state.Emulator.LoadState(_activeSlot); e.Handled = true; return; }
-        if (MatchesBinding(bindings, "FastForward", Key.F9, e.Key)) { ToggleFastForward(); e.Handled = true; return; }
+        if (MatchesBinding(bindings, "HoldFastForward", Key.LeftShift, e.Key))
+        {
+            if (!state.Emulator.IsFastForward) ToggleFastForward();
+            e.Handled = true;
+            return;
+        }
+        if (MatchesBinding(bindings, "FastForward", Key.F9, e.Key))
+        {
+            if (string.Equals(state.Settings.FastForwardMode, "hold", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!state.Emulator.IsFastForward) ToggleFastForward();
+            }
+            else
+            {
+                ToggleFastForward();
+            }
+            e.Handled = true;
+            return;
+        }
         if (MatchesBinding(bindings, "Rewind", Key.F10, e.Key)) { PerformRewind(); e.Handled = true; return; }
 
         uint joyBit = MapJoystickBit(bindings, e.Key);
@@ -607,6 +627,16 @@ public class SingleScreenSessionView : Grid
     {
         var state = StormSpectrumUiState.Instance;
         if (!state.IsEmulationActive) return;
+
+        var upBindings = state.Settings.KeyBindings;
+        if (MatchesBinding(upBindings, "HoldFastForward", Key.LeftShift, e.Key) ||
+            (string.Equals(state.Settings.FastForwardMode, "hold", StringComparison.OrdinalIgnoreCase) &&
+             MatchesBinding(upBindings, "FastForward", Key.F9, e.Key)))
+        {
+            if (state.Emulator.IsFastForward) ToggleFastForward();
+            e.Handled = true;
+            return;
+        }
 
         uint joyBit = MapJoystickBit(state.Settings.KeyBindings, e.Key);
         if (joyBit != 0)
@@ -723,7 +753,8 @@ public class SingleScreenSessionView : Grid
         _customMacroWrap.Children.Clear();
         var state = StormSpectrumUiState.Instance;
         var s = state.Settings;
-        if (!s.ShowCustomMacroBar || !state.IsEmulationActive)
+        bool touchAllowed = s.ShowTouchControls && !(s.HideTouchOnGamepad && state.Emulator.IsGamepadConnected);
+        if (!touchAllowed || !s.ShowCustomMacroBar || !state.IsEmulationActive)
         {
             _customMacroBar.IsVisible = false;
             return;

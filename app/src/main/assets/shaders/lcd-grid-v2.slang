@@ -9,7 +9,18 @@ layout(push_constant) uniform Push {
     vec4 OriginalSize;
     vec4 OutputSize;
     uint FrameCount;
+    float RSUBPIX_R;
+    float GSUBPIX_G;
+    float BSUBPIX_B;
+    float GAIN;
+    float AMBIENT;
 } params;
+
+#pragma parameter RSUBPIX_R "Red Subpixel" 1.0 0.0 1.0 0.05
+#pragma parameter GSUBPIX_G "Green Subpixel" 1.0 0.0 1.0 0.05
+#pragma parameter BSUBPIX_B "Blue Subpixel" 1.0 0.0 1.0 0.05
+#pragma parameter GAIN "LCD Gain" 1.15 0.5 2.0 0.05
+#pragma parameter AMBIENT "Ambient Light" 0.08 0.0 0.5 0.02
 
 #pragma stage vertex
 layout(location = 0) in vec4 Position;
@@ -27,19 +38,14 @@ layout(location = 0) out vec4 FragColor;
 layout(set = 0, binding = 2) uniform sampler2D Source;
 
 void main() {
-    vec2 uv_tex = vTexCoord * params.SourceSize.xy;
-    vec2 base_uv = (floor(uv_tex) + 0.5) * params.SourceSize.zw;
-    vec3 src = pow(texture(Source, clamp(base_uv, 0.0, 1.0)).rgb, vec3(2.2));
-    src = mix(vec3(0.015), src, 0.985);
-
-    vec2 sub = fract(uv_tex);
-    float row_mask = smoothstep(0.0, 0.14, sub.y) * (1.0 - smoothstep(0.86, 1.0, sub.y));
-
-    float r_col = smoothstep(0.02, 0.12, sub.x) * (1.0 - smoothstep(0.24, 0.34, sub.x));
-    float g_col = smoothstep(0.35, 0.45, sub.x) * (1.0 - smoothstep(0.57, 0.67, sub.x));
-    float b_col = smoothstep(0.68, 0.78, sub.x) * (1.0 - smoothstep(0.90, 0.98, sub.x));
-
-    vec3 subpixel_mask = mix(vec3(0.45), vec3(r_col, g_col, b_col) * 1.55 + vec3(0.22), 0.75);
-    vec3 out_lin = src * subpixel_mask * mix(0.42, 1.12, row_mask);
-    FragColor = vec4(pow(clamp(out_lin, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+    vec2 sub = fract(vTexCoord * params.OriginalSize.xy);
+    vec3 raw = texture(Source, vTexCoord).rgb;
+    float rowMask = smoothstep(0.0, 0.16, sub.y) * (1.0 - smoothstep(0.84, 1.0, sub.y));
+    vec3 subMask = vec3(
+        smoothstep(0.02, 0.14, sub.x) * (1.0 - smoothstep(0.28, 0.36, sub.x)) * params.RSUBPIX_R,
+        smoothstep(0.32, 0.44, sub.x) * (1.0 - smoothstep(0.60, 0.68, sub.x)) * params.GSUBPIX_G,
+        smoothstep(0.64, 0.76, sub.x) * (1.0 - smoothstep(0.92, 0.99, sub.x)) * params.BSUBPIX_B
+    );
+    vec3 blended = raw * mix(vec3(0.45), vec3(0.55) + subMask * 0.90, rowMask) * params.GAIN + vec3(params.AMBIENT * 0.08);
+    FragColor = vec4(clamp(blended, 0.0, 1.0), 1.0);
 }

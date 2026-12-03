@@ -155,6 +155,8 @@ public:
 
 private:
     uint8_t* buffer_ = nullptr;
+    uint8_t* rx_buffer_ = nullptr;
+    int      memfd_ = -1;
     size_t   capacity_ = 0;
     size_t   cursor_ = 0;
     bool     ready_ = false;

@@ -1040,7 +1040,7 @@ public class EmulationPauseOverlay : Border
         }
 
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PausePokesTitle")));
-        var nameBox = new TextBox { PlaceholderText = "POKE name", Text = _pokeNameInput, Width = 180, Margin = new Thickness(0, 0, 8, 6) };
+        var nameBox = new TextBox { PlaceholderText = SpectrumLoc.T("PausePokesTitle"), Text = _pokeNameInput, Width = 180, Margin = new Thickness(0, 0, 8, 6) };
         nameBox.TextChanged += (_, _) => _pokeNameInput = nameBox.Text ?? string.Empty;
         var codeBox = new TextBox { PlaceholderText = "POKE 35899,0 or 35899:0", Text = _pokeCodeInput, Width = 180, Margin = new Thickness(0, 0, 8, 6) };
         codeBox.TextChanged += (_, _) => _pokeCodeInput = codeBox.Text ?? string.Empty;
@@ -1116,9 +1116,9 @@ public class EmulationPauseOverlay : Border
         _bodyPanel.Children.Add(regRow);
 
         var filterRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        var valBox = new TextBox { PlaceholderText = "Value", Text = _ramSearchInput, Width = 92, Margin = new Thickness(0, 0, 8, 6) };
+        var valBox = new TextBox { PlaceholderText = SpectrumLoc.T("RamBtnReset"), Text = _ramSearchInput, Width = 92, Margin = new Thickness(0, 0, 8, 6) };
         valBox.TextChanged += (_, _) => _ramSearchInput = valBox.Text ?? string.Empty;
-        var writeBox = new TextBox { PlaceholderText = "Write", Text = _ramWriteInput, Width = 92, Margin = new Thickness(0, 0, 8, 6) };
+        var writeBox = new TextBox { PlaceholderText = SpectrumLoc.T("RamBtnWrite"), Text = _ramWriteInput, Width = 92, Margin = new Thickness(0, 0, 8, 6) };
         writeBox.TextChanged += (_, _) => _ramWriteInput = writeBox.Text ?? string.Empty;
         filterRow.Children.Add(valBox);
         filterRow.Children.Add(writeBox);

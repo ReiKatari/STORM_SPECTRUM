@@ -264,6 +264,10 @@ public sealed class SpectrumAppSettings
     public bool VirtualKeyboardVisible { get; set; } = false;
     public bool TapeDeckOverlayVisible { get; set; } = true;
     public bool RumbleToXInput { get; set; } = true;
+    public bool ShowTouchControls { get; set; } = true;
+    public bool HideTouchOnGamepad { get; set; } = true;
+    public string FastForwardMode { get; set; } = "toggle";
+    public bool ScreenViewLocked { get; set; } = false;
 
     // Video & Shaders
     public StormGraphicsBackend GraphicsBackend { get; set; } = StormGraphicsBackend.Vulkan;
@@ -331,6 +335,8 @@ public sealed class SpectrumAppSettings
         ["QuickLoad"] = "F8",
         ["ToggleKeyboard"] = "F6",
         ["TapePlayStop"] = "F7",
+        ["HoldFastForward"] = "LeftShift",
+        ["OpenMenu"] = "F1",
     };
 
     // RetroAchievements

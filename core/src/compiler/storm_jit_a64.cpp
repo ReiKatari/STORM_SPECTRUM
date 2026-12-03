@@ -3,7 +3,11 @@
 
 #if defined(__aarch64__) && !defined(_WIN32)
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
+#ifndef MFD_CLOEXEC
+#define MFD_CLOEXEC 0x0001U
+#endif
 #define STORM_HAS_A64_JIT 1
 #endif
 
@@ -17,12 +21,32 @@ NativeJitEmitter::~NativeJitEmitter() {
 
 bool NativeJitEmitter::init(size_t capacity_bytes) {
     shutdown();
+#if defined(__NR_memfd_create)
+    int fd = static_cast<int>(syscall(__NR_memfd_create, "storm_jit_a64", MFD_CLOEXEC));
+    if (fd >= 0) {
+        if (ftruncate(fd, static_cast<off_t>(capacity_bytes)) == 0) {
+            void* rw = mmap(nullptr, capacity_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+            void* rx = mmap(nullptr, capacity_bytes, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
+            if (rw != MAP_FAILED && rx != MAP_FAILED) {
+                memfd_ = fd;
+                buffer_ = static_cast<uint8_t*>(rw);
+                rx_buffer_ = static_cast<uint8_t*>(rx);
+                capacity_ = capacity_bytes;
+                cursor_ = 0;
+                ready_ = true;
+                return true;
+            }
+            if (rw != MAP_FAILED) munmap(rw, capacity_bytes);
+            if (rx != MAP_FAILED) munmap(rx, capacity_bytes);
+        }
+        close(fd);
+    }
+#endif
     void* mem = mmap(nullptr, capacity_bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (mem == MAP_FAILED) {
         ready_ = false;
         return false;
     }
-    // Verify W^X toggle succeeds on this Android SELinux context
     if (mprotect(mem, capacity_bytes, PROT_READ | PROT_EXEC) != 0) {
         munmap(mem, capacity_bytes);
         ready_ = false;
@@ -30,6 +54,7 @@ bool NativeJitEmitter::init(size_t capacity_bytes) {
     }
     mprotect(mem, capacity_bytes, PROT_READ | PROT_WRITE);
     buffer_ = static_cast<uint8_t*>(mem);
+    rx_buffer_ = nullptr;
     capacity_ = capacity_bytes;
     cursor_ = 0;
     ready_ = true;
@@ -37,9 +62,17 @@ bool NativeJitEmitter::init(size_t capacity_bytes) {
 }
 
 void NativeJitEmitter::shutdown() {
+    if (rx_buffer_ && rx_buffer_ != buffer_) {
+        munmap(rx_buffer_, capacity_);
+    }
+    rx_buffer_ = nullptr;
     if (buffer_) {
         munmap(buffer_, capacity_);
         buffer_ = nullptr;
+    }
+    if (memfd_ >= 0) {
+        close(memfd_);
+        memfd_ = -1;
     }
     capacity_ = 0;
     cursor_ = 0;
@@ -47,7 +80,7 @@ void NativeJitEmitter::shutdown() {
 }
 
 void NativeJitEmitter::reset_cache() {
-    if (buffer_) {
+    if (buffer_ && !rx_buffer_) {
         mprotect(buffer_, capacity_, PROT_READ | PROT_WRITE);
     }
     cursor_ = 0;
@@ -183,7 +216,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
     // Special-case native DJNZ self-loop burst (10 FE)
     if (count == 1 && ops[0].kind == IrKind::DjnzE && ops[0].imm16 == ops[0].pc) {
         size_t aligned_cursor = (cursor_ + 15u) & ~size_t(15u);
-        if (mprotect(buffer_, capacity_, PROT_READ | PROT_WRITE) != 0) return nullptr;
+        if (!rx_buffer_ && mprotect(buffer_, capacity_, PROT_READ | PROT_WRITE) != 0) return nullptr;
         A64Writer w{ reinterpret_cast<uint32_t*>(buffer_ + aligned_cursor), (capacity_ - aligned_cursor) / 4u };
 
         const int b_off = static_cast<int>(offsetof(Z80CpuState, B));
@@ -234,14 +267,15 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
         w.ret();
 
         if (!w.ok) {
-            mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
+            if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
             return nullptr;
         }
         size_t code_bytes = w.words * 4u;
-        __builtin___clear_cache(reinterpret_cast<char*>(buffer_ + aligned_cursor),
-                                reinterpret_cast<char*>(buffer_ + aligned_cursor + code_bytes));
-        mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
-        NativeJitFn fn = reinterpret_cast<NativeJitFn>(buffer_ + aligned_cursor);
+        uint8_t* exec_base = rx_buffer_ ? rx_buffer_ : buffer_;
+        __builtin___clear_cache(reinterpret_cast<char*>(exec_base + aligned_cursor),
+                                reinterpret_cast<char*>(exec_base + aligned_cursor + code_bytes));
+        if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
+        NativeJitFn fn = reinterpret_cast<NativeJitFn>(exec_base + aligned_cursor);
         cursor_ = aligned_cursor + code_bytes;
         return fn;
     }
@@ -299,7 +333,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
     if (total_t > 4095u) return nullptr;
 
     size_t aligned_cursor = (cursor_ + 15u) & ~size_t(15u);
-    if (mprotect(buffer_, capacity_, PROT_READ | PROT_WRITE) != 0) return nullptr;
+    if (!rx_buffer_ && mprotect(buffer_, capacity_, PROT_READ | PROT_WRITE) != 0) return nullptr;
 
     A64Writer w{ reinterpret_cast<uint32_t*>(buffer_ + aligned_cursor), (capacity_ - aligned_cursor) / 4u };
     uint16_t final_pc = next_pc;
@@ -312,7 +346,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
             case IrKind::LdR_R: {
                 int dst = a64_z80_reg8_offset(op.op0);
                 int src = a64_z80_reg8_offset(op.op1);
-                if (dst < 0 || src < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (dst < 0 || src < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 if (dst != src) {
                     w.ldrb_x0(9, src);
                     w.strb_x0(9, dst);
@@ -321,21 +355,21 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
             }
             case IrKind::LdR_N: {
                 int dst = a64_z80_reg8_offset(op.op0);
-                if (dst < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (dst < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.movz_w(9, op.op1);
                 w.strb_x0(9, dst);
                 break;
             }
             case IrKind::LdRR_NN: {
                 int dst = a64_z80_reg16_offset(op.op0);
-                if (dst < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (dst < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.movz_w(9, op.imm16);
                 w.strh_x0(9, dst);
                 break;
             }
             case IrKind::IncRR: {
                 int dst = a64_z80_reg16_offset(op.op0);
-                if (dst < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (dst < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.ldrh_x0(9, dst);
                 w.add_w_imm(9, 9, 1);
                 w.strh_x0(9, dst);
@@ -343,7 +377,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
             }
             case IrKind::DecRR: {
                 int dst = a64_z80_reg16_offset(op.op0);
-                if (dst < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (dst < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.ldrh_x0(9, dst);
                 w.sub_w_imm(9, 9, 1);
                 w.strh_x0(9, dst);
@@ -351,7 +385,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
             }
             case IrKind::IncR: {
                 int dst = a64_z80_reg8_offset(op.op0);
-                if (dst < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (dst < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.ldrb_x0(9, dst);
                 w.add_w_imm(9, 9, 1);
                 w.strb_x0(9, dst);
@@ -359,7 +393,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
             }
             case IrKind::DecR: {
                 int dst = a64_z80_reg8_offset(op.op0);
-                if (dst < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (dst < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.ldrb_x0(9, dst);
                 w.sub_w_imm(9, 9, 1);
                 w.strb_x0(9, dst);
@@ -387,7 +421,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
                 int hl_off = static_cast<int>(offsetof(Z80CpuState, HL));
                 int mp_off = static_cast<int>(offsetof(Z80CpuState, MemPtr));
                 int rhs_off = a64_z80_reg16_offset(op.op0);
-                if (rhs_off < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (rhs_off < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.ldrh_x0(9, hl_off);
                 w.add_w_imm(10, 9, 1);
                 w.strh_x0(10, mp_off);
@@ -420,7 +454,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
                 if (op.op0 == 7) break;
                 int src = a64_z80_reg8_offset(op.op1);
                 int a_off = static_cast<int>(offsetof(Z80CpuState, A));
-                if (src < 0) { mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                if (src < 0) { if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
                 w.ldrb_x0(9, a_off);
                 w.ldrb_x0(10, src);
                 if (op.op0 == 0) w.add_w_reg(9, 9, 10);
@@ -449,7 +483,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
                 final_pc = op.imm16;
                 break;
             default:
-                mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
+                if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
                 return nullptr;
         }
     }
@@ -476,15 +510,16 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
     w.ret();
 
     if (!w.ok) {
-        mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
+        if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
         return nullptr;
     }
 
     size_t code_bytes = w.words * 4u;
-    __builtin___clear_cache(reinterpret_cast<char*>(buffer_ + aligned_cursor),
-                            reinterpret_cast<char*>(buffer_ + aligned_cursor + code_bytes));
-    mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
-    NativeJitFn fn = reinterpret_cast<NativeJitFn>(buffer_ + aligned_cursor);
+    uint8_t* exec_base = rx_buffer_ ? rx_buffer_ : buffer_;
+    __builtin___clear_cache(reinterpret_cast<char*>(exec_base + aligned_cursor),
+                            reinterpret_cast<char*>(exec_base + aligned_cursor + code_bytes));
+    if (!rx_buffer_) if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
+    NativeJitFn fn = reinterpret_cast<NativeJitFn>(exec_base + aligned_cursor);
     cursor_ = aligned_cursor + code_bytes;
     return fn;
 }

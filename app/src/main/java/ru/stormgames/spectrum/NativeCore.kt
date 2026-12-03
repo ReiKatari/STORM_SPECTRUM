@@ -346,6 +346,9 @@ object NativeCore {
     @JvmStatic external fun setLibrashaderPreset(path: String)
     @JvmStatic external fun vkProbeInfo(): String
     @JvmStatic external fun vkInit(surface: Surface, driverPath: String): Boolean
+    @JvmStatic external fun vkInitWithCache(surface: Surface, driverPath: String, cacheDir: String, nativeLibDir: String): Boolean
+    @JvmStatic external fun glesSetCacheDir(cacheDir: String)
+    @JvmStatic external fun setPostProcessParams(fsrEnabled: Boolean, fsrQuality: Int, fsrSharpness: Int, frameGenEnabled: Boolean, depth3dMode: Int, depth3dStrength: Int)
     @JvmStatic external fun vkResize(w: Int, h: Int)
     @JvmStatic external fun vkRender(ptr: Long, vpx: Int, vpy: Int, vpw: Int, vph: Int, linear: Boolean)
     @JvmStatic external fun vkDestroy()

@@ -988,6 +988,39 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
+        AddSettingRow(2, "show touch controls overlay disable", SpectrumLoc.T("SetShowTouchControls"), SpectrumLoc.T("SetShowTouchControlsSub"),
+            CreateToggle(s.ShowTouchControls, val =>
+            {
+                s.ShowTouchControls = val;
+                ui.SaveAndApplySettings();
+                ui.NotifySkinOrOverlayChanged();
+            }));
+
+        AddSettingRow(2, "hide touch controls gamepad connected xinput", SpectrumLoc.T("SetHideTouchOnGamepad"), SpectrumLoc.T("SetHideTouchOnGamepadSub"),
+            CreateToggle(s.HideTouchOnGamepad, val =>
+            {
+                s.HideTouchOnGamepad = val;
+                ui.SaveAndApplySettings();
+                ui.NotifySkinOrOverlayChanged();
+            }));
+
+        var ffModeCombo = CreateEnumCombo(
+            [SpectrumLoc.T("FastForwardToggle"), SpectrumLoc.T("FastForwardHold")],
+            string.Equals(s.FastForwardMode, "hold", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
+            idx =>
+            {
+                s.FastForwardMode = idx == 1 ? "hold" : "toggle";
+                ui.SaveAndApplySettings();
+            });
+        AddSettingRow(2, "fast forward mode hold toggle", SpectrumLoc.T("SetFastForwardMode"), SpectrumLoc.T("SetFastForwardModeSub"), ffModeCombo);
+
+        AddSettingRow(0, "lock screen view position scale", SpectrumLoc.T("SetScreenViewLocked"), SpectrumLoc.T("SetScreenViewLockedSub"),
+            CreateToggle(s.ScreenViewLocked, val =>
+            {
+                s.ScreenViewLocked = val;
+                ui.SaveAndApplySettings();
+            }));
+
         AddSettingRow(2, "virtual keyboard on-screen overlay", SpectrumLoc.T("SetVirtKeyboardDefault"), SpectrumLoc.T("SetVirtKeyboardDefaultSub"),
             CreateToggle(s.VirtualKeyboardVisible, val =>
             {
@@ -1048,6 +1081,8 @@ public class SettingsView : UserControl
             ("QuickLoad", SpectrumLoc.T("BindQuickLoad")),
             ("ToggleKeyboard", SpectrumLoc.T("BindToggleKeyboard")),
             ("TapePlayStop", SpectrumLoc.T("BindTapePlayStop")),
+            ("HoldFastForward", SpectrumLoc.T("BindHoldFastForward")),
+            ("OpenMenu", SpectrumLoc.T("BindOpenMenu")),
         ];
 
         foreach (var (keyId, label) in actions)
@@ -2075,7 +2110,7 @@ public class SettingsView : UserControl
         });
         aboutStack.Children.Add(aboutWrap);
 
-        AddSettingRow(6, "about version 1.5.0 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+        AddSettingRow(6, "about version 1.6.0 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
     }
 
     private async Task PickAndImportCustomShaderAsync()

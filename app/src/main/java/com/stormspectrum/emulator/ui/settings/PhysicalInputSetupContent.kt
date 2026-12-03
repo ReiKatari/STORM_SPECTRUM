@@ -85,9 +85,11 @@ private val HOTKEY_ACTIONS = listOf(
     PhysicalAction.KEYBOARD,
     PhysicalAction.TAPE_TOGGLE,
     PhysicalAction.FAST_FORWARD,
+    PhysicalAction.HOLD_FAST_FORWARD,
     PhysicalAction.REWIND,
     PhysicalAction.QUICK_SAVE,
     PhysicalAction.QUICK_LOAD,
+    PhysicalAction.OPEN_MENU,
 )
 
 @Composable
@@ -467,6 +469,8 @@ private fun ConsoleButtonCap3D(
         PhysicalAction.REWIND -> CapSpec(colors.surface3 to colors.surface2, RoundedCornerShape(11.dp), null, Icons.Filled.History)
         PhysicalAction.QUICK_SAVE -> CapSpec(colors.surface3 to colors.surface2, RoundedCornerShape(11.dp), null, Icons.Filled.Save)
         PhysicalAction.QUICK_LOAD -> CapSpec(colors.surface3 to colors.surface2, RoundedCornerShape(11.dp), null, Icons.Filled.FolderOpen)
+        PhysicalAction.HOLD_FAST_FORWARD -> CapSpec(colors.surface3 to colors.surface2, RoundedCornerShape(11.dp), "FFH", null)
+        PhysicalAction.OPEN_MENU -> CapSpec(colors.surface3 to colors.surface2, RoundedCornerShape(11.dp), "MENU", null)
     }
 
     val isJoystick = action in JOYSTICK_ACTIONS
@@ -725,4 +729,6 @@ private fun actionLabel(action: PhysicalAction): String = when (action) {
     PhysicalAction.REWIND -> stringResource(R.string.act_rewind)
     PhysicalAction.QUICK_SAVE -> stringResource(R.string.act_quick_save)
     PhysicalAction.QUICK_LOAD -> stringResource(R.string.act_quick_load)
+    PhysicalAction.HOLD_FAST_FORWARD -> stringResource(R.string.act_hold_fast_forward)
+    PhysicalAction.OPEN_MENU -> stringResource(R.string.act_open_menu)
 }

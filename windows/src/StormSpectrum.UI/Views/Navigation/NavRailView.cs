@@ -39,6 +39,8 @@ public class NavRailView : Border
         AddItem(topStack, NavSectionKind.Achievements, AuroraIconKind.TrophyCrown, SpectrumLoc.T("NavAchievements"));
         AddItem(topStack, NavSectionKind.Catalog, AuroraIconKind.ImportBox, SpectrumLoc.T("NavCatalog"));
         AddItem(topStack, NavSectionKind.SkinsAndOverlays, AuroraIconKind.ShaderPrism, SpectrumLoc.T("NavSkins"));
+        AddItem(topStack, NavSectionKind.Netplay, AuroraIconKind.WifiGlobe, SpectrumLoc.T("NavNetplay"));
+        AddItem(topStack, NavSectionKind.PlayerStats, AuroraIconKind.TimelineFilm, SpectrumLoc.T("NavStats"));
 
         rootGrid.Children.Add(topStack);
 
@@ -197,6 +199,8 @@ public class NavRailView : Border
                 NavSectionKind.Achievements => SpectrumLoc.T("NavAchievements"),
                 NavSectionKind.Catalog => SpectrumLoc.T("NavCatalog"),
                 NavSectionKind.SkinsAndOverlays => SpectrumLoc.T("NavSkins"),
+                NavSectionKind.Netplay => SpectrumLoc.T("NavNetplay"),
+                NavSectionKind.PlayerStats => SpectrumLoc.T("NavStats"),
                 NavSectionKind.Settings => SpectrumLoc.T("NavSettings"),
                 _ => item.Label.Text
             };
@@ -239,6 +243,8 @@ public class NavDockView : Border
         AddDockBtn(row, NavSectionKind.Achievements, AuroraIconKind.TrophyCrown, SpectrumLoc.T("NavAchievements"));
         AddDockBtn(row, NavSectionKind.Catalog, AuroraIconKind.ImportBox, SpectrumLoc.T("NavCatalog"));
         AddDockBtn(row, NavSectionKind.SkinsAndOverlays, AuroraIconKind.ShaderPrism, SpectrumLoc.T("NavSkins"));
+        AddDockBtn(row, NavSectionKind.Netplay, AuroraIconKind.WifiGlobe, SpectrumLoc.T("NavNetplay"));
+        AddDockBtn(row, NavSectionKind.PlayerStats, AuroraIconKind.TimelineFilm, SpectrumLoc.T("NavStats"));
         AddDockBtn(row, NavSectionKind.Settings, AuroraIconKind.SettingsCore, SpectrumLoc.T("NavSettings"));
         Child = row;
 

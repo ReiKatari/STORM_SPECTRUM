@@ -77,7 +77,7 @@ public sealed class VolumetricButton : Button
 public sealed class InstallerForm : Form
 {
     private const string AppDisplayName = "STORM SPECTRUM";
-    private static readonly string AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.5.0";
+    private static readonly string AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.6.0";
     private const string AppFolderName = "STORM SPECTRUM";
     private const string ExeName = "STORM SPECTRUM.exe";
     private const string IcoName = "app.ico";
@@ -135,6 +135,7 @@ public sealed class InstallerForm : Form
                 "it" => 8,
                 "pt" => 9,
                 "hi" => 10,
+                "id" or "in" => 11,
                 _ => 1 // default fallback -> "en"
             };
         }
@@ -146,7 +147,7 @@ public sealed class InstallerForm : Form
 
     private static string DetectDefaultLanguageCode()
     {
-        string[] langs = { "ru", "en", "de", "fr", "zh", "ko", "ja", "es", "it", "pt", "hi" };
+        string[] langs = { "ru", "en", "de", "fr", "zh", "ko", "ja", "es", "it", "pt", "hi", "id" };
         int idx = DetectDefaultLanguageIndex();
         return langs[Math.Clamp(idx, 0, langs.Length - 1)];
     }

@@ -68,7 +68,7 @@ public sealed partial class RomLibraryService
 
     public RomLibraryService()
     {
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.5.0 (Windows)");
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.6.0 (Windows)");
         try
         {
             var initial = SpectrumSettingsStore.Load();
@@ -202,6 +202,10 @@ public sealed partial class RomLibraryService
 
         try
         {
+            if (zipPath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+            {
+                return TryExtractMediaFrom7z(zipPath, out bytes, out innerEntryName);
+            }
             using var archive = ZipFile.OpenRead(zipPath);
             ZipArchiveEntry? match = null;
             foreach (var entry in archive.Entries)
@@ -227,6 +231,45 @@ public sealed partial class RomLibraryService
         {
             return false;
         }
+    }
+
+    private static bool TryExtractMediaFrom7z(string archivePath, out byte[] bytes, out string innerEntryName)
+    {
+        bytes = [];
+        innerEntryName = string.Empty;
+        string? sevenZip = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe"),
+            "7z.exe"
+        }.FirstOrDefault(p => p == "7z.exe" || File.Exists(p));
+        if (sevenZip == null) return false;
+        string tempDir = Path.Combine(Path.GetTempPath(), "STORM_SPECTRUM_7z", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var psi = new System.Diagnostics.ProcessStartInfo(sevenZip, $"x -y -o\"{tempDir}\" \"{archivePath}\"")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false
+            };
+            using var proc = System.Diagnostics.Process.Start(psi);
+            proc?.WaitForExit(15000);
+            var match = Directory.EnumerateFiles(tempDir, "*.*", SearchOption.AllDirectories)
+                .FirstOrDefault(f => SpectrumSystems.AllSupportedMediaExtensions.Contains(Path.GetExtension(f)));
+            if (match != null)
+            {
+                bytes = File.ReadAllBytes(match);
+                innerEntryName = Path.GetFileName(match);
+                return bytes.Length > 0;
+            }
+        }
+        catch { }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+        }
+        return false;
     }
 
     public unsafe SpectrumRomRecord? InspectMediaFile(string filePath)

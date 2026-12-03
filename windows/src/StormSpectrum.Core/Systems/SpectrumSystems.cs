@@ -212,7 +212,7 @@ public static class SpectrumSystems
         ".o", ".80", ".p", ".81", ".p81", ".t81",
         ".mdv", ".win", ".img", ".flp",
         ".mgt", ".sad", ".sbt",
-        ".ace", ".rom", ".bin", ".zip"
+        ".pzx", ".rzx", ".ace", ".rom", ".bin", ".zip", ".7z"
     };
 
     public static SpectrumSystemMetadata Get(StormSpectrumSystem system) =>

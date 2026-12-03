@@ -508,6 +508,10 @@ data class SpectrumCoreConfig(
     val showModBadge: Boolean = true,
     val accentColorKey: String = "storm_green",
     val showConsoleSkin: Boolean = false,
+    val showTouchControls: Boolean = true,
+    val hideTouchOnGamepad: Boolean = true,
+    val fastForwardMode: String = "toggle",
+    val screenViewLocked: Boolean = false,
 )
 
 @Serializable
@@ -595,4 +599,6 @@ enum class PhysicalAction(val defaultKeyCode: Int, val coreJoyMask: Int = 0) {
     REWIND(KeyEvent.KEYCODE_BUTTON_L2),
     QUICK_SAVE(KeyEvent.KEYCODE_BUTTON_Y),
     QUICK_LOAD(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+    HOLD_FAST_FORWARD(KeyEvent.KEYCODE_BUTTON_THUMBR),
+    OPEN_MENU(KeyEvent.KEYCODE_BUTTON_MODE),
 }

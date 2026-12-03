@@ -671,7 +671,7 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.5.0"))
+        assertTrue(coreH.contains("1.6.0"))
         val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")

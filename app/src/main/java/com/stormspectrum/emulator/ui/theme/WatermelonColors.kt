@@ -208,6 +208,10 @@ val ClassicOledWatermelonColors = WatermelonColors(
 
 fun baseWatermelonColorsFor(theme: Theme): WatermelonColors {
     return when (theme) {
+        Theme.SYSTEM -> {
+            val nightMode = android.content.res.Resources.getSystem().configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+            if (nightMode == android.content.res.Configuration.UI_MODE_NIGHT_NO) LightWatermelonColors else DarkWatermelonColors
+        }
         Theme.STORM_DAY -> LightWatermelonColors
         Theme.MIDNIGHT -> MidnightWatermelonColors
         Theme.CYBERPUNK -> CyberpunkWatermelonColors

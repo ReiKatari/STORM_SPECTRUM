@@ -64,7 +64,7 @@ static std::string get_ext_no_dot(const std::string& path) {
 
 static bool is_supported_media_ext(const std::string& ext) {
     static const char* const kExts[] = {
-        "tap", "tzx", "z80", "sna", "szx", "nex", "trd", "scl", "fdi", "udi", "dsk", "dck",
+        "tap", "tzx", "pzx", "z80", "sna", "szx", "rzx", "nex", "snx", "trd", "scl", "fdi", "udi", "dsk", "dck",
         "o", "80", "p", "81", "p81", "t81", "mdv", "win", "img", "flp", "mgt", "sad", "sbt", "ace", "rom", "bin"
     };
     for (const char* k : kExts) {

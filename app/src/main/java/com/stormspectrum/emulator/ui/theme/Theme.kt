@@ -14,6 +14,7 @@ enum class Theme(
     val displayName: String,
     @StringRes val subtitleRes: Int,
 ) {
+    SYSTEM(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, "system", "STORM SYSTEM", R.string.theme_sub_system),
     STORM_NIGHT(AppCompatDelegate.MODE_NIGHT_YES, "storm_night", "STORM NIGHT", R.string.theme_sub_night),
     STORM_DAY(AppCompatDelegate.MODE_NIGHT_NO, "storm_day", "STORM DAY", R.string.theme_sub_day),
     MIDNIGHT(AppCompatDelegate.MODE_NIGHT_YES, "midnight", "STORM MIDNIGHT", R.string.theme_sub_midnight),
@@ -34,6 +35,7 @@ enum class Theme(
     fun localizedSubtitle(): String = stringResource(subtitleRes)
 
     fun getThemeResId(): Int = when (this) {
+        SYSTEM -> R.style.AppTheme
         STORM_NIGHT -> R.style.AppTheme_Dark
         STORM_DAY -> R.style.AppTheme_Light
         MIDNIGHT -> R.style.AppTheme_Midnight
@@ -48,6 +50,7 @@ enum class Theme(
     companion object {
         fun fromPreference(value: String?): Theme {
             return when (value?.lowercase()?.trim()) {
+                "system" -> SYSTEM
                 "dark", "storm_night" -> STORM_NIGHT
                 "light", "storm_day" -> STORM_DAY
                 "midnight" -> MIDNIGHT

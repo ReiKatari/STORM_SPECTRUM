@@ -30,6 +30,10 @@ void librashader_set_preset(const std::string& path);
 bool vk_probe_info(std::string& out_device_name, std::string& out_device_api_ver, std::string& out_instance_api_ver);
 bool vk_probe_support(std::string& device_name);
 bool vk_init(ANativeWindow* window, const std::string& custom_driver_path);
+bool vk_init(ANativeWindow* window, const std::string& custom_driver_path,
+             const std::string& native_lib_dir, const std::string& tmp_dir);
+void vk_set_cache_dir(const std::string& cache_dir);
+void gles_set_cache_dir(const std::string& cache_dir);
 void vk_resize(int w, int h);
 void vk_render(const uint32_t* rgba, int w, int h, int vp_x, int vp_y, int vp_w, int vp_h, bool linear_filter, int rotation_deg);
 void vk_destroy();
@@ -313,9 +317,36 @@ JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_vkProbeInfo(JNI
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_vkInit(JNIEnv* env, jclass, jobject surface, jstring driverPath) {
     ANativeWindow* win = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
     if (!win) return JNI_FALSE;
-    bool ok = storm::vk_init(win, jstr_to_std(env, driverPath));
+    bool ok = storm::vk_init(win, jstr_to_std(env, driverPath), "", "");
     ANativeWindow_release(win);
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_vkInitWithCache(
+        JNIEnv* env, jclass, jobject surface, jstring driverPath, jstring cacheDir, jstring nativeLibDir) {
+    ANativeWindow* win = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+    if (!win) return JNI_FALSE;
+    std::string cdir = jstr_to_std(env, cacheDir);
+    if (!cdir.empty()) storm::vk_set_cache_dir(cdir);
+    bool ok = storm::vk_init(win, jstr_to_std(env, driverPath), jstr_to_std(env, nativeLibDir), cdir);
+    ANativeWindow_release(win);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesSetCacheDir(JNIEnv* env, jclass, jstring cacheDir) {
+    storm::gles_set_cache_dir(jstr_to_std(env, cacheDir));
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setPostProcessParams(
+        JNIEnv*, jclass, jboolean fsrEnabled, jint fsrQuality, jint fsrSharpness,
+        jboolean frameGenEnabled, jint depth3dMode, jint depth3dStrength) {
+    auto& st = storm::post_process_state();
+    st.fsr_mode.store(fsrEnabled != 0 ? 1 : 0, std::memory_order_relaxed);
+    st.fsr_quality.store(std::clamp(static_cast<int>(fsrQuality), 0, 3), std::memory_order_relaxed);
+    st.rcas_sharpness.store(static_cast<float>(std::clamp(fsrSharpness, 0, 100)) / 100.0f, std::memory_order_relaxed);
+    st.frame_gen_enabled.store(frameGenEnabled != 0, std::memory_order_relaxed);
+    st.depth_3d_mode.store(depth3dMode, std::memory_order_relaxed);
+    st.depth_3d_strength.store(static_cast<float>(std::clamp(depth3dStrength, 0, 100)) / 100.0f, std::memory_order_relaxed);
 }
 
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkResize(JNIEnv*, jclass, jint w, jint h) {

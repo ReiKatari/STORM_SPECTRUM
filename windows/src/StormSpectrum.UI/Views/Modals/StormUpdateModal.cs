@@ -45,6 +45,7 @@ public sealed class StormUpdateModal : AuroraGlassCard
 
     private CancellationTokenSource? _downloadCts;
     private bool _isDownloading;
+    private bool _hiddenToBackground;
     private ProgressBar? _progressBar;
     private TextBlock? _progressLeftText;
     private TextBlock? _progressSpeedText;
@@ -120,7 +121,7 @@ public sealed class StormUpdateModal : AuroraGlassCard
         _bodyHost = new StackPanel { Margin = new Thickness(18, 14, 18, 16), Spacing = 12 };
         _rootStack.Children.Add(_bodyHost);
         Content = _rootStack;
-        DetachedFromVisualTree += (_, _) => CancelInFlightDownload();
+        DetachedFromVisualTree += (_, _) => { if (!_hiddenToBackground) CancelInFlightDownload(); };
 
         RenderState(mode, result);
     }
@@ -479,7 +480,13 @@ public sealed class StormUpdateModal : AuroraGlassCard
             progStats.Children.Add(_progressPercentText);
             Grid.SetColumn(_progressPercentText, 2);
             progStack.Children.Add(progStats);
-            progStack.Children.Add(CreateSecondaryButton(SpectrumLoc.T("ActionCancel"), theme, () => _downloadCts?.Cancel()));
+            var dlBtnRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
+            var cancelDlBtn = CreateSecondaryButton(SpectrumLoc.T("ActionCancel"), theme, () => _downloadCts?.Cancel());
+            var hideBgBtn = CreateSecondaryButton(SpectrumLoc.T("UpdateHideBackground"), theme, () => { _hiddenToBackground = true; CloseRequested?.Invoke(); });
+            dlBtnRow.Children.Add(cancelDlBtn);
+            dlBtnRow.Children.Add(hideBgBtn);
+            Grid.SetColumn(hideBgBtn, 1);
+            progStack.Children.Add(dlBtnRow);
             _progressCard.Child = progStack;
             _bodyHost.Children.Add(_progressCard);
 
@@ -836,6 +843,7 @@ public sealed class StormUpdateModal : AuroraGlassCard
                     _progressBar.Value = pct;
                     _progressLeftText.Text = SpectrumLoc.Format("ProgressMbOfMbFmt", dlMb, totMb);
                     _progressPercentText.Text = $"{(int)pct}%";
+                    if (_hiddenToBackground) StormSpectrumUiState.Instance.NotifyStatus($"{SpectrumLoc.T("UpdateHideBackground")}: {(int)pct}%");
                 }
                 else
                 {

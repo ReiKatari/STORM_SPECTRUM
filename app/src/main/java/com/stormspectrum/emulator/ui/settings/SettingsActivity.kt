@@ -268,7 +268,8 @@ class SettingsActivity : AppCompatActivity() {
             "GAMEPAD" -> SettingsPage.GAMEPAD
             "SAVE_FILES" -> SettingsPage.SAVE_FILES
             "RETRO_ACHIEVEMENTS", "ACHIEVEMENTS" -> SettingsPage.RETRO_ACHIEVEMENTS
-            "LIBRARY", "BIOS_STORAGE" -> SettingsPage.LIBRARY
+            "LIBRARY" -> SettingsPage.LIBRARY
+            "BIOS_STORAGE" -> SettingsPage.SYSTEM
             "GENERAL", "APPEARANCE" -> SettingsPage.GENERAL
             "ABOUT", "ABOUT_UPDATES" -> SettingsPage.ABOUT
             else -> SettingsPage.HOME
@@ -390,6 +391,8 @@ private class SettingsDialogFlags {
     var showLicensesDialog by mutableStateOf(false)
     var showShaderPassFilterChoice by mutableStateOf(false)
     var showShaderPassScaleChoice by mutableStateOf(false)
+    var showShaderPresetChoice by mutableStateOf(false)
+    var showFastForwardModeChoice by mutableStateOf(false)
     var showVirtualJoyModeChoice by mutableStateOf(false)
 }
 
@@ -437,7 +440,7 @@ private fun SettingsScreen(
     val sessionBackgrounded by StormUpdateSession.isBackgrounded.collectAsState()
     val cleanAppVer = remember {
         val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
-        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw == "1.3.0" || raw == "1.4.0" || raw.isBlank()) "1.5.0" else raw
+        if (raw.isBlank()) "1.6.0" else raw
     }
 
     val runManualUpdateCheck: () -> Unit = {
@@ -1283,6 +1286,28 @@ private fun SettingsScreen(
                         checked = ov.useAnalogStick,
                         onCheckedChange = { c -> SpectrumPrefs.updateOverlayProfile(selectedControlSystem) { it.copy(useAnalogStick = c) } },
                     )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.ctrl_show_touch),
+                        summary = stringResource(R.string.ctrl_show_touch_sub),
+                        checked = cfg.showTouchControls,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showTouchControls = c) } },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.ctrl_hide_touch_gamepad),
+                        checked = cfg.hideTouchOnGamepad,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(hideTouchOnGamepad = c) } },
+                    )
+                    StormDsPreferenceCard(
+                        title = stringResource(R.string.ctrl_ff_mode),
+                        summary = stringResource(if (cfg.fastForwardMode.equals("hold", ignoreCase = true)) R.string.ctrl_ff_hold else R.string.ctrl_ff_toggle),
+                        onClick = { dlg.showFastForwardModeChoice = true },
+                    )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.vid_lock_screen_view),
+                        summary = stringResource(R.string.vid_lock_screen_view_sub),
+                        checked = cfg.screenViewLocked,
+                        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(screenViewLocked = c) } },
+                    )
                 }
 
                 SettingsPage.GAMEPAD -> {
@@ -1447,6 +1472,7 @@ private fun SettingsScreen(
                         Triple("es", "\uD83C\uDDEA\uD83C\uDDF8", "Espa\u00f1ol"),
                         Triple("it", "\uD83C\uDDEE\uD83C\uDDF9", "Italiano"),
                         Triple("pt-BR", "\uD83C\uDDE7\uD83C\uDDF7", "Portugu\u00eas (BR)"),
+                        Triple("id", "\uD83C\uDDEE\uD83C\uDDE9", "Bahasa Indonesia"),
                         Triple("ja", "\uD83C\uDDEF\uD83C\uDDF5", "\u65e5\u672c\u8a9e"),
                         Triple("zh-Hans", "\uD83C\uDDE8\uD83C\uDDF3", "\u7b80\u4f53\u4e2d\u6587"),
                         Triple("ko", "\uD83C\uDDF0\uD83C\uDDF7", "\ud55c\uad6d\uc5b4"),
@@ -1706,6 +1732,62 @@ private fun SettingsScreen(
             },
             onDismiss = { magicStudioSystem = null },
         )
+    }
+
+    if (dlg.showShaderPresetChoice) {
+        val activeShaderPath = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath
+        var selectedCat by remember { mutableStateOf<String?>(null) }
+        val customPresets = remember(shaderPresets) { shaderPresets.filter { !it.isBuiltIn || it.category == "custom" } }
+        if (selectedCat == null) {
+            val cats = buildList {
+                add("off" to stringResource(R.string.off_label))
+                add("featured" to "${stringResource(R.string.shader_cat_featured)} (${shaderPresets.count { it.featured }})")
+                add("handheld" to "${stringResource(R.string.shader_cat_handheld)} (${shaderPresets.count { it.category == "handheld" }})")
+                add("crt" to "${stringResource(R.string.shader_cat_crt)} (${shaderPresets.count { it.category == "crt" }})")
+                add("pixel" to "${stringResource(R.string.shader_cat_pixel)} (${shaderPresets.count { it.category == "pixel" }})")
+                add("upscale_aa" to "${stringResource(R.string.shader_cat_upscale_aa)} (${shaderPresets.count { it.category == "upscale_aa" }})")
+                add("analog_fx" to "${stringResource(R.string.shader_cat_analog_fx)} (${shaderPresets.count { it.category == "analog_fx" }})")
+                if (customPresets.isNotEmpty()) add("custom" to "${stringResource(R.string.shader_cat_custom)} (${customPresets.size})")
+            }
+            StormSettingsChoiceDialog(
+                title = stringResource(R.string.video_shader_catalog_title),
+                subtitle = shaderPresets.firstOrNull { it.path == activeShaderPath }?.localizedName() ?: stringResource(R.string.off_label),
+                icon = Icons.Filled.AutoAwesome,
+                options = cats.map { StormChoiceOption(title = it.second) },
+                selectedIndex = if (activeShaderPath.isBlank()) 0 else -1,
+                onSelect = { idx ->
+                    val chosen = cats.getOrNull(idx)?.first ?: return@StormSettingsChoiceDialog
+                    if (chosen == "off") {
+                        SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = "") }
+                        runCatching { NativeCore.setLibrashaderPreset("") }
+                        dlg.showShaderPresetChoice = false
+                    } else {
+                        selectedCat = chosen
+                    }
+                },
+                onDismiss = { dlg.showShaderPresetChoice = false },
+            )
+        } else {
+            val filtered = when (selectedCat) {
+                "featured" -> shaderPresets.filter { it.featured }
+                "custom" -> customPresets
+                else -> shaderPresets.filter { it.category == selectedCat }
+            }
+            StormSettingsChoiceDialog(
+                title = stringResource(R.string.vid_shaders),
+                subtitle = stringResource(R.string.video_shader_catalog_summary),
+                icon = Icons.Filled.AutoAwesome,
+                options = filtered.map { StormChoiceOption(title = it.localizedName()) },
+                selectedIndex = filtered.indexOfFirst { it.path == activeShaderPath }.coerceAtLeast(-1),
+                onSelect = { idx ->
+                    val chosen = filtered.getOrNull(idx) ?: return@StormSettingsChoiceDialog
+                    SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = chosen.path) }
+                    runCatching { NativeCore.setLibrashaderPreset(chosen.path) }
+                    dlg.showShaderPresetChoice = false
+                },
+                onDismiss = { selectedCat = null },
+            )
+        }
     }
 
     if (dlg.showVirtualJoyModeChoice) {
@@ -2264,18 +2346,18 @@ private fun SettingsVideoPageContent(
             },
             onSwitchToBalanced = { applyBalancedProfile() },
         )
-        shaderPresets.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                pair.forEach { preset ->
-                    val presetLabel = if (preset.displayNameRes != 0) stringResource(preset.displayNameRes) else preset.displayName
-                    GridSelectChip(presetLabel, activeShaderPath == preset.path, Modifier.weight(1f)) {
-                        SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = preset.path) }
-                        runCatching { NativeCore.setLibrashaderPreset(preset.path) }
-                    }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
+        val matchedPreset = shaderPresets.firstOrNull { it.path == activeShaderPath }
+        val activePresetLabel = when {
+            matchedPreset != null && matchedPreset.displayNameRes != 0 -> stringResource(matchedPreset.displayNameRes)
+            matchedPreset != null -> matchedPreset.displayName
+            activeShaderPath.isNotBlank() -> java.io.File(activeShaderPath).nameWithoutExtension
+            else -> stringResource(R.string.off_label)
         }
+        StormDsPreferenceCard(
+            title = stringResource(R.string.vid_shaders),
+            summary = "$activePresetLabel (${shaderPresets.size})",
+            onClick = { dlg.showShaderPresetChoice = true },
+        )
     }
 
     val activeShaderPath = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath
@@ -2904,6 +2986,26 @@ private fun SettingsAudioGeneralDialogs(
         )
     }
 
+    if (dlg.showFastForwardModeChoice) {
+        val opts = listOf(
+            "toggle" to stringResource(R.string.ctrl_ff_toggle),
+            "hold" to stringResource(R.string.ctrl_ff_hold),
+        )
+        val selIdx = if (cfg.fastForwardMode.equals("hold", ignoreCase = true)) 1 else 0
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.ctrl_ff_mode),
+            subtitle = opts[selIdx].second,
+            icon = Icons.Filled.Tune,
+            options = opts.map { StormChoiceOption(title = it.second) },
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val mode = opts.getOrElse(idx) { opts.first() }.first
+                SpectrumPrefs.updateCoreConfig { it.copy(fastForwardMode = mode) }
+            },
+            onDismiss = { dlg.showFastForwardModeChoice = false },
+        )
+    }
+
     if (dlg.showLanguageChoice) {
         val langs = listOf(
             "system" to "\uD83C\uDF10 ${stringResource(R.string.lang_system)}",
@@ -2914,6 +3016,7 @@ private fun SettingsAudioGeneralDialogs(
             "es" to "\uD83C\uDDEA\uD83C\uDDF8 Espa\u00f1ol",
             "it" to "\uD83C\uDDEE\uD83C\uDDF9 Italiano",
             "pt-BR" to "\uD83C\uDDE7\uD83C\uDDF7 Portugu\u00eas (BR)",
+            "id" to "\uD83C\uDDEE\uD83C\uDDE9 Bahasa Indonesia",
             "ja" to "\uD83C\uDDEF\uD83C\uDDF5 \u65e5\u672c\u8a9e",
             "zh-Hans" to "\uD83C\uDDE8\uD83C\uDDF3 \u7b80\u4f53\u4e2d\u6587",
             "ko" to "\uD83C\uDDF0\uD83C\uDDF7 \ud55c\uad6d\uc5b4",

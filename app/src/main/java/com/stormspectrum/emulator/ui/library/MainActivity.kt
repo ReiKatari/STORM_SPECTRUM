@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     private val searchQueryState = mutableStateOf("")
     private val isScanningState = mutableStateOf(false)
     private val showRaAccountDialogState = mutableStateOf(false)
+    private val showMultiplayerDialogState = mutableStateOf(false)
 
     private val latestUpdateState = mutableStateOf<DualMirrorUpdateBundle?>(null)
     private val showUpdateDialogState = mutableStateOf(false)
@@ -382,7 +383,15 @@ class MainActivity : AppCompatActivity() {
                             highlightRomUri = cand.localRom.uriString,
                         )
                     },
-                    onAddFolder = { folderPicker.launch(null) },
+                    onAddFolder = {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !android.os.Environment.isExternalStorageManager()) {
+                            runCatching {
+                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                            }
+                        }
+                        folderPicker.launch(null)
+                    },
+                    onOpenMultiplayer = { showMultiplayerDialogState.value = true },
                     onOpenSingleFile = { singleFilePicker.launch(arrayOf("*/*")) },
                     onRefresh = { rescanLibrary(forceRescan = true) },
                     onCheckUpdates = { runManualUpdateCheck() },
@@ -494,6 +503,12 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+                }
+
+                if (showMultiplayerDialogState.value) {
+                    com.stormspectrum.emulator.ui.emulator.MultiplayerHubOverlay(
+                        onDismiss = { showMultiplayerDialogState.value = false },
+                    )
                 }
 
                 if (showRaAccountDialogState.value) {

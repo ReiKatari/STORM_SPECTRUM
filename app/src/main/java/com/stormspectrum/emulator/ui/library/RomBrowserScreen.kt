@@ -225,6 +225,7 @@ fun RomBrowserScreen(
     onRefresh: () -> Unit,
     onCheckUpdates: () -> Unit = {},
     onOpenSettings: () -> Unit,
+    onOpenMultiplayer: () -> Unit = {},
     onLaunchRom: (RomEntry) -> Unit,
     onOpenRomDetails: (RomEntry) -> Unit = {},
     onToggleFavorite: (RomEntry) -> Unit,
@@ -292,6 +293,7 @@ fun RomBrowserScreen(
                 onRefresh = onRefresh,
                 onCheckUpdates = onCheckUpdates,
                 onOpenSettings = onOpenSettings,
+                onOpenMultiplayer = onOpenMultiplayer,
                 onOpenSgwStore = onOpenCatalog,
                 onLaunchRandomRom = {
                     val pool = if (roms.isNotEmpty()) roms else allRoms
@@ -868,6 +870,7 @@ private fun WatermelonLibraryHeader(
     onRefresh: () -> Unit,
     onCheckUpdates: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenMultiplayer: () -> Unit = {},
     onOpenSgwStore: (Boolean) -> Unit,
     onLaunchRandomRom: () -> Unit,
     onShowPlayerStats: () -> Unit,
@@ -1028,6 +1031,9 @@ private fun WatermelonLibraryHeader(
                         }
                         DropdownMenuItem(onClick = { overflowOpen = false; onShowPlayerStats() }) {
                             Text(stringResource(R.string.menu_player_stats))
+                        }
+                        DropdownMenuItem(onClick = { overflowOpen = false; onOpenMultiplayer() }) {
+                            Text(stringResource(R.string.menu_multiplayer))
                         }
                         DropdownMenuItem(onClick = { overflowOpen = false; onReportProblem() }) {
                             Text(stringResource(R.string.menu_report_problem))
@@ -1958,6 +1964,25 @@ private fun EmptyLibraryOnboarding(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Icon(Icons.Filled.CloudDownload, contentDescription = null, tint = colors.green, modifier = Modifier.size(17.dp))
                     Text(stringResource(R.string.sgw_open_catalog_cta), color = colors.green, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+            val emptyCtx = LocalContext.current
+            val volumes = remember { com.stormspectrum.emulator.data.RemovableStorageHelper.listStorageVolumes(emptyCtx) }
+            if (volumes.size > 1) {
+                Text(stringResource(R.string.storage_volumes_quick_title), color = colors.text3, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    volumes.take(3).forEach { v ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.surface2)
+                                .border(1.dp, colors.line, RoundedCornerShape(8.dp))
+                                .clickable(onClick = onAddFolder)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(v.label, color = colors.text2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
@@ -3006,7 +3031,7 @@ private fun ReportProblemDialog(
     val context = LocalContext.current
     val cleanVer = remember {
         val raw = BuildConfig.VERSION_NAME.trim().removePrefix("v").removePrefix("V")
-        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw == "1.3.0" || raw == "1.4.0" || raw.isBlank()) "1.5.0" else raw
+        if (raw == "1.0.0" || raw == "1.1.0" || raw == "1.2.0" || raw == "1.3.0" || raw == "1.4.0" || raw.isBlank()) "1.6.0" else raw
     }
     val diagnosticsText = remember(romsCount) {
         buildString {

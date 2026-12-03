@@ -75,6 +75,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
     private SpectrumTapeSnapshot _lastTapeStatus;
 
     public bool IsRunning => _isRunning;
+    public bool IsGamepadConnected => _gamepad.IsConnected;
     public bool IsPaused => _isPaused;
     public bool IsFastForward => _fastForwardActive;
     public bool IsHardcoreMode => _hardcoreMode;

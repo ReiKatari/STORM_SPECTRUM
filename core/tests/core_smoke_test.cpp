@@ -556,8 +556,8 @@ static bool test_rewind_xor_rle(const std::vector<uint8_t>& next_nex) {
 int main() {
     const char* ver = storm_spectrum_version();
     std::printf("STORM SPECTRUM Core Smoke Test (Version %s)\n", ver);
-    if (std::strcmp(ver, "1.5.0") != 0) {
-        std::printf("[FAIL] Expected version 1.5.0, got %s\n", ver);
+    if (std::strcmp(ver, "1.6.0") != 0) {
+        std::printf("[FAIL] Expected version 1.6.0, got %s\n", ver);
         return 1;
     }
 #ifdef _WIN32

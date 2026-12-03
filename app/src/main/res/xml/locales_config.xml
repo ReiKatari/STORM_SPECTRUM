@@ -10,5 +10,6 @@
     <locale android:name="ja" />
     <locale android:name="zh-Hans" />
     <locale android:name="ko" />
+    <locale android:name="id" />
     <locale android:name="hi" />
 </locale-config>

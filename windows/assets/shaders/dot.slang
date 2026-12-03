@@ -9,69 +9,56 @@ layout(push_constant) uniform Push {
     vec4 OriginalSize;
     vec4 OutputSize;
     uint FrameCount;
+    float DOT_GAMMA;
+    float DOT_SHINE;
+    float DOT_CONTRAST;
 } params;
+
+#pragma parameter DOT_GAMMA "Dot Gamma" 2.4 1.0 4.0 0.05
+#pragma parameter DOT_SHINE "Dot Shine" 0.05 0.0 0.3 0.01
+#pragma parameter DOT_CONTRAST "Dot Contrast" 1.0 0.5 1.5 0.05
 
 #pragma stage vertex
 layout(location = 0) in vec4 Position;
 layout(location = 1) in vec2 TexCoord;
 layout(location = 0) out vec2 vTexCoord;
-layout(location = 1) out vec2 pixel_no;
 
 void main() {
     gl_Position = global.MVP * Position;
     vTexCoord = TexCoord;
-    pixel_no = TexCoord * params.SourceSize.xy;
 }
 
 #pragma stage fragment
 layout(location = 0) in vec2 vTexCoord;
-layout(location = 1) in vec2 pixel_no;
 layout(location = 0) out vec4 FragColor;
 layout(set = 0, binding = 2) uniform sampler2D Source;
 
-const float DOT_GAMMA = 2.4;
-const float DOT_SHINE = 0.05;
-const float DOT_BLEND = 0.65;
-
-float dot_dist(vec2 coord, vec2 source) {
-    vec2 delta = coord - source;
-    return sqrt(dot(delta, delta));
+float dotDist(vec2 coord, vec2 srcOff) {
+    vec2 d = coord - srcOff;
+    return sqrt(dot(d, d));
 }
 
-float color_bloom(vec3 color) {
-    const vec3 gray_coeff = vec3(0.30, 0.59, 0.11);
-    float bright = dot(color, gray_coeff);
-    return mix(1.0 + DOT_SHINE, 1.0 - DOT_SHINE, bright);
+float dotBloom(vec3 col) {
+    float bright = dot(col, vec3(0.30, 0.59, 0.11));
+    return mix(1.0 + params.DOT_SHINE, 1.0 - params.DOT_SHINE, bright);
 }
 
-vec3 dot_lookup(vec2 pno, float dx, float dy, vec3 color) {
-    vec2 offset = vec2(dx, dy);
-    vec2 center = floor(pno) + vec2(0.5) + offset;
-    float d = dot_dist(pno, center);
-    float bloom = color_bloom(color);
-    float w = clamp(1.0 - d * d * (DOT_GAMMA / bloom), 0.0, 1.0);
-    return color * w;
-}
-
-vec3 texel_at(vec2 pno, float dx, float dy) {
-    vec2 uv = (floor(pno) + vec2(0.5) + vec2(dx, dy)) * params.SourceSize.zw;
-    return texture(Source, clamp(uv, 0.0, 1.0)).rgb;
+vec3 dotLookup(vec2 off, vec2 px) {
+    vec2 coord = (floor(px + off) + vec2(0.5)) * params.SourceSize.zw;
+    vec3 col = texture(Source, coord).rgb;
+    float d = dotDist(fract(px), off + vec2(0.5));
+    return col * exp(-params.DOT_GAMMA * d * d * dotBloom(col));
 }
 
 void main() {
-    vec3 mid_color = texel_at(pixel_no, 0.0, 0.0);
-
-    vec3 color = vec3(0.0);
-    color += dot_lookup(pixel_no, -1.0, -1.0, texel_at(pixel_no, -1.0, -1.0));
-    color += dot_lookup(pixel_no,  0.0, -1.0, texel_at(pixel_no,  0.0, -1.0));
-    color += dot_lookup(pixel_no,  1.0, -1.0, texel_at(pixel_no,  1.0, -1.0));
-    color += dot_lookup(pixel_no, -1.0,  0.0, texel_at(pixel_no, -1.0,  0.0));
-    color += dot_lookup(pixel_no,  0.0,  0.0, mid_color);
-    color += dot_lookup(pixel_no,  1.0,  0.0, texel_at(pixel_no,  1.0,  0.0));
-    color += dot_lookup(pixel_no, -1.0,  1.0, texel_at(pixel_no, -1.0,  1.0));
-    color += dot_lookup(pixel_no,  0.0,  1.0, texel_at(pixel_no,  0.0,  1.0));
-    color += dot_lookup(pixel_no,  1.0,  1.0, texel_at(pixel_no,  1.0,  1.0));
-
-    vec3 out_color = mix(1.2 * mid_color, color, DOT_BLEND);
-    FragColor = vec4(clamp(out_color, 0.0, 1.0), 1.0);
+    vec2 px = vTexCoord * params.SourceSize.xy;
+    vec3 mid = dotLookup(vec2(0.0, 0.0), px);
+    vec3 r = dotLookup(vec2(1.0, 0.0), px);
+    vec3 l = dotLookup(vec2(-1.0, 0.0), px);
+    vec3 u = dotLookup(vec2(0.0, -1.0), px);
+    vec3 d = dotLookup(vec2(0.0, 1.0), px);
+    vec3 res = (mid + 0.18 * (r + l + u + d)) * params.DOT_CONTRAST;
+    vec2 grid = abs(fract(px) - 0.5) * 2.0;
+    float dotMask = mix(0.84, 1.04, smoothstep(0.95, 0.45, max(grid.x, grid.y)));
+    FragColor = vec4(clamp(res * dotMask, 0.0, 1.0), 1.0);
 }

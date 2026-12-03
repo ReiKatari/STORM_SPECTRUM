@@ -2227,7 +2227,7 @@ private fun CoreEngineDialog(
             ) {
                 val cleanModeLabel = compilerStats.modeLabel().replace("STORM-Compiler", "STORM COMPILER")
                 Text(
-                    text = "STORM CORE | $cleanModeLabel | Native=${compilerStats.nativeJitActive} | Blocks=${compilerStats.compiledBlocks} | Hits=${compilerStats.cacheHits} | ${"%.2f".format(Locale.US, compilerStats.estimatedMhz)} MHz",
+                    text = "STORM CORE | $cleanModeLabel | ${stringResource(R.string.jit_active_short)}=${if (compilerStats.nativeJitActive) stringResource(R.string.enabled) else stringResource(R.string.disabled)} | ${stringResource(R.string.jit_blocks_short)}=${compilerStats.compiledBlocks} | ${stringResource(R.string.jit_hits_short)}=${compilerStats.cacheHits} | ${"%.2f".format(Locale.US, compilerStats.estimatedMhz)} MHz",
                     color = colors.green,
                     fontFamily = WatermelonMono,
                     fontSize = 11.sp,
@@ -2237,9 +2237,9 @@ private fun CoreEngineDialog(
             StormDsPreferenceCategory(title = stringResource(R.string.sys_storm_compiler_mode))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(
-                    NativeCore.JIT_INTERPRETER to "Interp",
-                    NativeCore.JIT_CACHED_BLOCK to "Cached",
-                    NativeCore.JIT_THREADED_SUPER to "Threaded",
+                    NativeCore.JIT_INTERPRETER to stringResource(R.string.jit_mode_interp_short),
+                    NativeCore.JIT_CACHED_BLOCK to stringResource(R.string.jit_mode_cached_short),
+                    NativeCore.JIT_THREADED_SUPER to stringResource(R.string.jit_mode_threaded_short),
                     NativeCore.JIT_STORM_COMPILER to "STORM COMPILER",
                 ).forEach { (mode, label) ->
                     val sel = cfg.jitMode == mode
