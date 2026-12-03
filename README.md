@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="logo.png" alt="STORM SPECTRUM Logo" width="160"/>
+<img src="logo.png" alt="STORM SPECTRUM Logo" width="220"/>
 
 # STORM SPECTRUM
 
 ### Unified Sinclair & ZX-Family Multi-System Emulator (`Android` & `Windows x64`)
 
-[![Version](https://img.shields.io/badge/Version-1.5.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
+[![Version](https://img.shields.io/badge/Version-1.6.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Platform](https://img.shields.io/badge/Platforms-Android%20%7C%20Windows%20x64-00E5FF?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Catalog](https://img.shields.io/badge/Catalog-STORM%20GAMES%20WORLD-8B5CF6?style=for-the-badge)](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 [![License](https://img.shields.io/badge/License-GPLv2%2B%20%2F%20MPL--2.0-10B981?style=for-the-badge)](LICENSE)
@@ -46,6 +46,13 @@
 - **Full Localization & Customization:** `11` UI languages (`en`, `ru`, `de`, `fr`, `es`, `it`, `pt-BR`, `ja`, `zh-Hans`, `ko`, `hi`), `9` themes (`MIDNIGHT` default), `13` accent colors, and `10` typography presets.
 
 ---
+
+## Что нового в версии 1.6.0
+
+- **Обновлённая фирменная иконка без границ**: увеличенная и более насыщенная неоновая иконка в едином стиле семейства STORM (Android Adaptive Icon, legacy/round и Windows x64).
+- **Унификация UI и управления**: приведение всех окон, фильтров, настроек, RetroAchievements, мультиплеера, статистики, тем, акцентов и 12 языков к единому стандарту STORM DS.
+- **Сенсорное управление, Fast-Forward и горячая кнопка меню**: отключение и автоскрытие сенсорных кнопок при подключении геймпада, режимы ускорения `Hold` и `Toggle`, горячая клавиша вызова меню.
+- **Графика и ядро**: центр драйверов ARM Mali PanVK (`malisx2`) + Adreno/Turnip, FSR1/FSR3, 3D-глубина, единый набор шейдеров, ускорение **STORM CORE / STORM COMPILER** и встроенные системные ROM.
 
 ## Что нового в версии 1.5.0
 
@@ -87,7 +94,7 @@
 
 ## Downloads & Build Artifacts
 
-Grab signed releases for **Android** (`STORM_SPECTRUM_1.5.0.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_1.5.0_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_1.5.0_Setup.exe`) from:
+Grab signed releases for **Android** (`STORM_SPECTRUM_1.6.0.apk`), **Windows Portable ZIP** (`STORM_SPECTRUM_1.6.0_Windows.zip`), and the signed **Windows Installer** (`STORM_SPECTRUM_1.6.0_Setup.exe`) from:
 - [GitHub Releases](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 - [STORM GAMES WORLD](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 
