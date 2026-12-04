@@ -622,12 +622,263 @@ public class SettingsView : UserControl
         filterCardPanel.Children.Add(filterDescTxt);
         AddSettingRow(0, "shader filter nearest bilinear lcd crt xbrz fsr1 fsr3 dot matrix lottes pixellate", SpectrumLoc.T("SetVideoFilter"), SpectrumLoc.T("SetVideoFilterSub"), filterCardPanel);
 
-        // Custom RetroArch Shader Importer (.glsl, .glslp, .slang, .slangp, .zip) + Nearest/Linear + Scale
+        // Custom RetroArch Shader Gallery + Category Pills + Live Before/After Skia Preview + Apply/Cancel
         var customShaderPanel = new StackPanel { Spacing = 8 };
+        var shaderAccent = StormThemeBrushes.AccentPrimaryColor;
+
+        StormVideoFilter stagedFilter = s.VideoFilter;
+        string stagedCustomShader = activeShaderPath;
+        bool stagedFilterLinear = s.ShaderFilterLinear;
+        int stagedScaleFactor = s.ShaderScaleFactor;
+        string activeCategory = "all";
+        string shaderQuery = string.Empty;
+
+        var previewControl = new StormShaderPreviewControl
+        {
+            Height = 165,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        previewControl.SetPreviewState(stagedFilter, stagedCustomShader, stagedFilterLinear, stagedScaleFactor, shaderAccent);
+
+        var previewOverlayGrid = new Grid { Height = 165, HorizontalAlignment = HorizontalAlignment.Stretch };
+        previewOverlayGrid.Children.Add(previewControl);
+
+        static Border BuildPreviewTag(string text, HorizontalAlignment align) => new()
+        {
+            HorizontalAlignment = align,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8),
+            Padding = new Thickness(7, 3),
+            CornerRadius = new CornerRadius(6),
+            IsHitTestVisible = false,
+            Background = new SolidColorBrush(Color.FromArgb(195, 7, 10, 18)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 10,
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White
+            }
+        };
+        previewOverlayGrid.Children.Add(BuildPreviewTag(SpectrumLoc.T("ShaderPreviewBefore"), HorizontalAlignment.Left));
+        previewOverlayGrid.Children.Add(BuildPreviewTag(SpectrumLoc.T("ShaderPreviewAfter"), HorizontalAlignment.Right));
+
+        var previewBox = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            ClipToBounds = true,
+            BorderBrush = StormThemeBrushes.SubtleBorder,
+            BorderThickness = new Thickness(1),
+            Background = Brushes.Black,
+            Child = previewOverlayGrid
+        };
+
+        var activeShaderLabel = new TextBlock
+        {
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        var applyShaderBtn = CreateActionButton(SpectrumLoc.T("ShaderApplyBtn"), Color.Parse("#10B981"), () => { });
+        var cancelShaderBtn = CreateActionButton(SpectrumLoc.T("ActionCancel"), Color.Parse("#64748B"), () => { });
+
+        var catRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        var shaderSearchBox = new AuroraSearchBox
+        {
+            PlaceholderText = SpectrumLoc.T("ShaderSearchHint"),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        var shaderCardsHost = new StackPanel { Spacing = 4 };
+        var shaderScroll = new ScrollViewer
+        {
+            MaxHeight = 160,
+            Content = shaderCardsHost
+        };
+
+        var catalogEntries = new List<(string Id, string Category, string Title, string Desc, StormVideoFilter Filter, string CustomPath)>
+        {
+            ("crt_scanlines", "crt", SpectrumLoc.T("FilterCrtScanlines"), SpectrumLoc.T("FilterCrtScanlinesDesc"), StormVideoFilter.CrtScanlines, string.Empty),
+            ("crt_lottes", "crt", SpectrumLoc.T("FilterCrtLottes"), SpectrumLoc.T("FilterCrtLottesDesc"), StormVideoFilter.CrtLottes, string.Empty),
+            ("lcd_grid", "handheld", SpectrumLoc.T("FilterLcdGrid"), SpectrumLoc.T("FilterLcdGridDesc"), StormVideoFilter.LcdGrid, string.Empty),
+            ("rgb_subpixel", "handheld", SpectrumLoc.T("FilterRgbSubpixel"), SpectrumLoc.T("FilterRgbSubpixelDesc"), StormVideoFilter.RgbSubpixel, string.Empty),
+            ("dot_matrix", "handheld", SpectrumLoc.T("FilterDotMatrix"), SpectrumLoc.T("FilterDotMatrixDesc"), StormVideoFilter.DotMatrix, string.Empty),
+            ("nearest", "pixel", SpectrumLoc.T("FilterNearest"), SpectrumLoc.T("FilterNearestDesc"), StormVideoFilter.Nearest, string.Empty),
+            ("pixellate", "pixel", SpectrumLoc.T("FilterPixellate"), SpectrumLoc.T("FilterPixellateDesc"), StormVideoFilter.Pixellate, string.Empty),
+            ("sharp_bilinear", "pixel", SpectrumLoc.T("FilterSharpBilinear"), SpectrumLoc.T("FilterSharpBilinearDesc"), StormVideoFilter.SharpBilinear, string.Empty),
+            ("bilinear", "upscale", SpectrumLoc.T("FilterBilinear"), SpectrumLoc.T("FilterBilinearDesc"), StormVideoFilter.Bilinear, string.Empty),
+            ("xbrz_lite", "upscale", SpectrumLoc.T("FilterXbrzLite"), SpectrumLoc.T("FilterXbrzLiteDesc"), StormVideoFilter.XbrzLite, string.Empty),
+            ("fsr1", "upscale", SpectrumLoc.T("FilterFsr1"), SpectrumLoc.T("FilterFsr1Desc"), StormVideoFilter.Fsr1, string.Empty),
+            ("fsr3", "upscale", SpectrumLoc.T("FilterFsr3"), SpectrumLoc.T("FilterFsr3Desc"), StormVideoFilter.Fsr3, string.Empty),
+        };
+
+        try
+        {
+            if (Directory.Exists(StormSpectrumPaths.CustomShadersDirectory))
+            {
+                foreach (var customFile in Directory.EnumerateFiles(StormSpectrumPaths.CustomShadersDirectory, "*.*", SearchOption.AllDirectories)
+                             .Where(f => f.EndsWith(".slangp", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".glslp", StringComparison.OrdinalIgnoreCase))
+                             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                {
+                    var inferred = RetroArchShaderService.InferFallbackFilter(customFile);
+                    catalogEntries.Add((
+                        "custom:" + customFile,
+                        "custom",
+                        Path.GetFileNameWithoutExtension(customFile),
+                        Path.GetFileName(customFile),
+                        inferred,
+                        customFile));
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        void RefreshShaderGalleryUi()
+        {
+            previewControl.SetPreviewState(stagedFilter, stagedCustomShader, stagedFilterLinear, stagedScaleFactor, shaderAccent);
+            bool hasPending = stagedFilter != s.VideoFilter || !string.Equals(stagedCustomShader, activeShaderPath, StringComparison.OrdinalIgnoreCase);
+            applyShaderBtn.IsEnabled = hasPending;
+            applyShaderBtn.Opacity = hasPending ? 1.0 : 0.48;
+            cancelShaderBtn.IsEnabled = hasPending;
+            cancelShaderBtn.Opacity = hasPending ? 1.0 : 0.48;
+
+            string stagedName = !string.IsNullOrWhiteSpace(stagedCustomShader)
+                ? Path.GetFileName(stagedCustomShader)
+                : catalogEntries.FirstOrDefault(e => string.IsNullOrEmpty(e.CustomPath) && e.Filter == stagedFilter).Title;
+            activeShaderLabel.Text = !string.IsNullOrWhiteSpace(stagedCustomShader)
+                ? $"{SpectrumLoc.T("ShaderActiveFileLabel")}: {stagedName}"
+                : $"{SpectrumLoc.T("ShaderActiveFileLabel")}: {stagedName}";
+
+            catRow.Children.Clear();
+            (string Key, string Label)[] cats =
+            [
+                ("all", SpectrumLoc.T("ShaderCatAll")),
+                ("handheld", SpectrumLoc.T("ShaderCatHandheld")),
+                ("crt", SpectrumLoc.T("ShaderCatCrt")),
+                ("pixel", SpectrumLoc.T("ShaderCatPixel")),
+                ("upscale", SpectrumLoc.T("ShaderCatUpscale")),
+                ("custom", SpectrumLoc.T("ShaderCatCustom")),
+            ];
+            foreach (var (catKey, catLabel) in cats)
+            {
+                bool sel = string.Equals(activeCategory, catKey, StringComparison.Ordinal);
+                var pill = new Border
+                {
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Padding = new Thickness(10, 4),
+                    CornerRadius = new CornerRadius(14),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Background = sel
+                        ? new SolidColorBrush(Color.FromArgb(48, shaderAccent.R, shaderAccent.G, shaderAccent.B))
+                        : StormThemeBrushes.RowSurface,
+                    BorderBrush = sel ? new SolidColorBrush(shaderAccent) : StormThemeBrushes.SubtleBorder,
+                    BorderThickness = new Thickness(1),
+                    Child = new TextBlock
+                    {
+                        Text = catLabel,
+                        FontSize = 11,
+                        FontWeight = sel ? FontWeight.Bold : FontWeight.Medium,
+                        Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.SecondaryText
+                    }
+                };
+                pill.PointerPressed += (_, _) =>
+                {
+                    activeCategory = catKey;
+                    RefreshShaderGalleryUi();
+                };
+                catRow.Children.Add(pill);
+            }
+
+            shaderCardsHost.Children.Clear();
+            string q = shaderQuery.Trim();
+            foreach (var entry in catalogEntries)
+            {
+                if (activeCategory != "all" && !string.Equals(entry.Category, activeCategory, StringComparison.Ordinal))
+                    continue;
+                if (!string.IsNullOrEmpty(q) &&
+                    !entry.Title.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                    !entry.Desc.Contains(q, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                bool selected = !string.IsNullOrWhiteSpace(entry.CustomPath)
+                    ? string.Equals(stagedCustomShader, entry.CustomPath, StringComparison.OrdinalIgnoreCase)
+                    : (string.IsNullOrWhiteSpace(stagedCustomShader) && stagedFilter == entry.Filter);
+
+                var card = new Border
+                {
+                    Padding = new Thickness(10, 6),
+                    CornerRadius = new CornerRadius(8),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Background = selected
+                        ? new SolidColorBrush(Color.FromArgb(36, shaderAccent.R, shaderAccent.G, shaderAccent.B))
+                        : StormThemeBrushes.RowSurface,
+                    BorderBrush = selected ? new SolidColorBrush(shaderAccent) : StormThemeBrushes.SubtleBorder,
+                    BorderThickness = new Thickness(1),
+                    Child = new StackPanel
+                    {
+                        Spacing = 2,
+                        Children =
+                        {
+                            new TextBlock
+                            {
+                                Text = entry.Title,
+                                FontSize = 11.5,
+                                FontWeight = FontWeight.Bold,
+                                Foreground = selected ? new SolidColorBrush(shaderAccent) : StormThemeBrushes.PrimaryText
+                            },
+                            new TextBlock
+                            {
+                                Text = entry.Desc,
+                                FontSize = 10.5,
+                                Foreground = StormThemeBrushes.SecondaryText,
+                                TextTrimming = TextTrimming.CharacterEllipsis
+                            }
+                        }
+                    }
+                };
+                card.PointerPressed += (_, _) =>
+                {
+                    stagedCustomShader = entry.CustomPath;
+                    stagedFilter = entry.Filter;
+                    RefreshShaderGalleryUi();
+                };
+                shaderCardsHost.Children.Add(card);
+            }
+        }
+
+        applyShaderBtn.PointerPressed += (_, _) =>
+        {
+            if (!applyShaderBtn.IsEnabled) return;
+            s.VideoFilter = stagedFilter;
+            s.CustomShaderPath = stagedCustomShader;
+            profile.RetroArchShaderPath = stagedCustomShader;
+            ui.SaveAndApplySettings();
+            RebuildCurrentTabContent();
+        };
+        cancelShaderBtn.PointerPressed += (_, _) =>
+        {
+            if (!cancelShaderBtn.IsEnabled) return;
+            stagedFilter = s.VideoFilter;
+            stagedCustomShader = activeShaderPath;
+            RefreshShaderGalleryUi();
+        };
+        shaderSearchBox.TextChanged += (_, _) =>
+        {
+            shaderQuery = shaderSearchBox.Text ?? string.Empty;
+            RefreshShaderGalleryUi();
+        };
+
         var shaderBtnsRow = new WrapPanel { Orientation = Orientation.Horizontal };
         var importShaderBtn = CreateActionButton(SpectrumLoc.T("ShaderImportBtn"), Color.Parse("#8B5CF6"), () => _ = PickAndImportCustomShaderAsync());
         importShaderBtn.Margin = new Thickness(0, 0, 8, 4);
         shaderBtnsRow.Children.Add(importShaderBtn);
+        var importShaderFolderBtn = CreateActionButton(SpectrumLoc.T("ShaderImportFolderBtn"), Color.Parse("#0EA5E9"), () => _ = PickAndImportShaderFolderAsync());
+        importShaderFolderBtn.Margin = new Thickness(0, 0, 8, 4);
+        shaderBtnsRow.Children.Add(importShaderFolderBtn);
         if (hasCustomShader)
         {
             var clearShaderBtn = CreateActionButton(SpectrumLoc.T("SetClearShaderBtn"), Color.Parse("#EF4444"), () =>
@@ -640,16 +891,19 @@ public class SettingsView : UserControl
             clearShaderBtn.Margin = new Thickness(0, 0, 8, 4);
             shaderBtnsRow.Children.Add(clearShaderBtn);
         }
+
+        var applyRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        applyRow.Children.Add(applyShaderBtn);
+        applyRow.Children.Add(cancelShaderBtn);
+
         customShaderPanel.Children.Add(shaderBtnsRow);
-        customShaderPanel.Children.Add(new TextBlock
-        {
-            Text = hasCustomShader
-                ? $"{SpectrumLoc.T("ShaderActiveFileLabel")}: {Path.GetFileName(activeShaderPath)}"
-                : SpectrumLoc.T("ShaderNoneImported"),
-            FontSize = 11,
-            Foreground = StormThemeBrushes.SecondaryText,
-            TextWrapping = TextWrapping.Wrap
-        });
+        customShaderPanel.Children.Add(catRow);
+        customShaderPanel.Children.Add(shaderSearchBox);
+        customShaderPanel.Children.Add(shaderScroll);
+        customShaderPanel.Children.Add(previewBox);
+        customShaderPanel.Children.Add(activeShaderLabel);
+        customShaderPanel.Children.Add(applyRow);
+        RefreshShaderGalleryUi();
 
         var shaderOptsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 10 };
         var sampCombo = CreateEnumCombo(
@@ -2137,6 +2391,48 @@ public class SettingsView : UserControl
             s.GetOverlayProfileForSystem(sys).RetroArchShaderPath = imported;
             ui.SaveAndApplySettings();
             ui.NotifyStatus(SpectrumLoc.Format("ShaderImportedFmt", Path.GetFileName(imported)));
+            RebuildCurrentTabContent();
+        }
+    }
+
+    private async Task PickAndImportShaderFolderAsync()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider == null) return;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = SpectrumLoc.T("ShaderImportFolderBtn"),
+            AllowMultiple = false
+        });
+        if (folders.Count == 0) return;
+        string? folderPath = folders[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return;
+
+        var ui = StormSpectrumUiState.Instance;
+        var s = ui.Settings;
+        string? lastImported = null;
+        int count = 0;
+        foreach (string file in Directory.EnumerateFiles(folderPath, "*.*", SearchOption.AllDirectories)
+                     .Where(f => f.EndsWith(".slangp", StringComparison.OrdinalIgnoreCase)
+                                 || f.EndsWith(".glslp", StringComparison.OrdinalIgnoreCase)
+                                 || f.EndsWith(".slang", StringComparison.OrdinalIgnoreCase)
+                                 || f.EndsWith(".glsl", StringComparison.OrdinalIgnoreCase))
+                     .Take(32))
+        {
+            string? imported = RetroArchShaderService.ImportShaderFile(file, s.ShaderFilterLinear, s.ShaderScaleFactor);
+            if (!string.IsNullOrWhiteSpace(imported))
+            {
+                lastImported = imported;
+                count++;
+            }
+        }
+        if (count > 0 && lastImported != null)
+        {
+            s.CustomShaderPath = lastImported;
+            var sys = ui.Emulator.IsRunning ? ui.Emulator.ActiveSystem : s.ActiveSystem;
+            s.GetOverlayProfileForSystem(sys).RetroArchShaderPath = lastImported;
+            ui.SaveAndApplySettings();
+            ui.NotifyStatus(SpectrumLoc.Format("ShaderImportedFmt", $"{Path.GetFileName(lastImported)} ({count})"));
             RebuildCurrentTabContent();
         }
     }

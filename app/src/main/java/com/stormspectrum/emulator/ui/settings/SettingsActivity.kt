@@ -125,6 +125,7 @@ import com.stormspectrum.emulator.ui.common.StormDsPreferenceCategory
 import com.stormspectrum.emulator.ui.common.StormDsSeekBarPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormSettingsChoiceDialog
+import com.stormspectrum.emulator.ui.common.StormShaderGalleryDialog
 import com.stormspectrum.emulator.ui.common.stormBottomSystemBarPadding
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
@@ -231,14 +232,14 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private val romFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    private val romFolderPicker = registerForActivityResult(
+        com.stormspectrum.emulator.data.DirectoryPickerContract()
+    ) { uri ->
         if (uri != null) {
-            runCatching {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            }
+            com.stormspectrum.emulator.data.DirectoryPickerContract.takePersistableUriPermissionSafe(
+                contentResolver,
+                uri,
+            )
             SpectrumPrefs.addRomFolder(uri.toString())
             lifecycleScope.launch {
                 RomRepository.scanFolders(this@SettingsActivity)
@@ -1658,8 +1659,10 @@ private fun SettingsScreen(
                     // 3. CREDITS section
                     StormDsPreferenceCategory(stringResource(R.string.about_cat_credits))
                     val creditsList = listOf(
-                        "STORM COMPILER Z80 / Z80N" to "STORM CORE C++20 JIT and cycle-accurate engine for ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81",
-                        "Sinclair QL / SAM Coupe / Jupiter Ace" to "Integrated Motorola 68008, Z80B, and Forth computer system cores",
+                        "Fuse + libspectrum (Philip Kendall & team)" to "GPLv2+ - ZX Spectrum 16K/48K/128K/+2/+2A/+3/Next/Pentagon/Scorpion/ATM Turbo",
+                        "EightyOne (Michael D. Wynne)" to "GPLv3 - Sinclair ZX80, ZX81 and Jupiter Ace emulation engine",
+                        "SimCoupe + SAASound + reSID (Simon Owen, Dave Hooper, Dag Lem)" to "GPLv2+ - MGT SAM Coupe and SAA1099 / SID audio synthesis",
+                        "sQLux (Graeme Gregory)" to "GPLv3 - Sinclair QL MC68008 emulation engine",
                         "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate chiptune and DAC audio synthesis",
                         "rcheevos" to "MIT - RetroAchievements runtime and memory evaluation",
                         "Oboe" to "Apache-2.0 - Low-latency Android C++ audio engine",
@@ -1736,58 +1739,16 @@ private fun SettingsScreen(
 
     if (dlg.showShaderPresetChoice) {
         val activeShaderPath = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath
-        var selectedCat by remember { mutableStateOf<String?>(null) }
-        val customPresets = remember(shaderPresets) { shaderPresets.filter { !it.isBuiltIn || it.category == "custom" } }
-        if (selectedCat == null) {
-            val cats = buildList {
-                add("off" to stringResource(R.string.off_label))
-                add("featured" to "${stringResource(R.string.shader_cat_featured)} (${shaderPresets.count { it.featured }})")
-                add("handheld" to "${stringResource(R.string.shader_cat_handheld)} (${shaderPresets.count { it.category == "handheld" }})")
-                add("crt" to "${stringResource(R.string.shader_cat_crt)} (${shaderPresets.count { it.category == "crt" }})")
-                add("pixel" to "${stringResource(R.string.shader_cat_pixel)} (${shaderPresets.count { it.category == "pixel" }})")
-                add("upscale_aa" to "${stringResource(R.string.shader_cat_upscale_aa)} (${shaderPresets.count { it.category == "upscale_aa" }})")
-                add("analog_fx" to "${stringResource(R.string.shader_cat_analog_fx)} (${shaderPresets.count { it.category == "analog_fx" }})")
-                if (customPresets.isNotEmpty()) add("custom" to "${stringResource(R.string.shader_cat_custom)} (${customPresets.size})")
-            }
-            StormSettingsChoiceDialog(
-                title = stringResource(R.string.video_shader_catalog_title),
-                subtitle = shaderPresets.firstOrNull { it.path == activeShaderPath }?.localizedName() ?: stringResource(R.string.off_label),
-                icon = Icons.Filled.AutoAwesome,
-                options = cats.map { StormChoiceOption(title = it.second) },
-                selectedIndex = if (activeShaderPath.isBlank()) 0 else -1,
-                onSelect = { idx ->
-                    val chosen = cats.getOrNull(idx)?.first ?: return@StormSettingsChoiceDialog
-                    if (chosen == "off") {
-                        SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = "") }
-                        runCatching { NativeCore.setLibrashaderPreset("") }
-                        dlg.showShaderPresetChoice = false
-                    } else {
-                        selectedCat = chosen
-                    }
-                },
-                onDismiss = { dlg.showShaderPresetChoice = false },
-            )
-        } else {
-            val filtered = when (selectedCat) {
-                "featured" -> shaderPresets.filter { it.featured }
-                "custom" -> customPresets
-                else -> shaderPresets.filter { it.category == selectedCat }
-            }
-            StormSettingsChoiceDialog(
-                title = stringResource(R.string.vid_shaders),
-                subtitle = stringResource(R.string.video_shader_catalog_summary),
-                icon = Icons.Filled.AutoAwesome,
-                options = filtered.map { StormChoiceOption(title = it.localizedName()) },
-                selectedIndex = filtered.indexOfFirst { it.path == activeShaderPath }.coerceAtLeast(-1),
-                onSelect = { idx ->
-                    val chosen = filtered.getOrNull(idx) ?: return@StormSettingsChoiceDialog
-                    SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = chosen.path) }
-                    runCatching { NativeCore.setLibrashaderPreset(chosen.path) }
-                    dlg.showShaderPresetChoice = false
-                },
-                onDismiss = { selectedCat = null },
-            )
-        }
+        StormShaderGalleryDialog(
+            activeShaderPath = activeShaderPath,
+            initialPresets = shaderPresets,
+            onApply = { chosen ->
+                SpectrumPrefs.updateOverlayProfile(shaderTabSystem) { it.copy(retroArchShaderPath = chosen.path) }
+                runCatching { NativeCore.setLibrashaderPreset(chosen.path) }
+                dlg.showShaderPresetChoice = false
+            },
+            onDismiss = { dlg.showShaderPresetChoice = false },
+        )
     }
 
     if (dlg.showVirtualJoyModeChoice) {
@@ -3174,8 +3135,10 @@ private fun SettingsAudioGeneralDialogs(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 listOf(
-                    "STORM COMPILER Z80 / Z80N" to "STORM CORE C++20 JIT and hardware timing engine for Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81",
-                    "Sinclair QL / SAM Coupe / Jupiter Ace" to "Integrated Motorola 68008, Z80B, and Z80A Forth system cores",
+                    "Fuse + libspectrum (Philip Kendall & team)" to "GPLv2+ - ZX Spectrum 16K/48K/128K/+2/+2A/+3/Next/Pentagon/Scorpion/ATM Turbo",
+                    "EightyOne (Michael D. Wynne)" to "GPLv3 - Sinclair ZX80, ZX81 and Jupiter Ace emulation engine",
+                    "SimCoupe + SAASound + reSID (Simon Owen, Dave Hooper, Dag Lem)" to "GPLv2+ - MGT SAM Coupe and SAA1099 / SID audio synthesis",
+                    "sQLux (Graeme Gregory)" to "GPLv3 - Sinclair QL MC68008 emulation engine",
                     "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate PSG and DAC synthesis",
                     "rcheevos" to "MIT License - RetroAchievements client runtime",
                     "Oboe" to "Apache License 2.0 - Google low-latency Android audio",

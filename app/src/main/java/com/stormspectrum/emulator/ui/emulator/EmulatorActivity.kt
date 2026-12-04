@@ -233,9 +233,7 @@ class EmulatorActivity : AppCompatActivity() {
 
         val initCfg = SpectrumPrefs.coreConfigState.value
         showBootSplashState.value = initCfg.showBootSplash
-        val wantVulkan = initCfg.graphicsBackend == 1 &&
-            com.stormspectrum.emulator.vulkandriver.VulkanDriverRepository.readGraphicsTelemetry(this).vulkanSupported
-        useVulkanState.value = wantVulkan
+        useVulkanState.value = (initCfg.graphicsBackend == 1)
 
         corePtr = NativeCore.create()
         if (corePtr == 0L) {
@@ -566,7 +564,13 @@ class EmulatorActivity : AppCompatActivity() {
                                 }
                                 refreshTelemetryNow()
                             },
-                            onApplyConfig = { applyNativeConfig() },
+                            onApplyConfig = {
+                                applyNativeConfig()
+                                applyPostProcessParams()
+                                val ov = SpectrumPrefs.getOverlayProfile(activeSystem)
+                                NativeCore.setLibrashaderPreset(ov.retroArchShaderPath)
+                                requestVideoRender()
+                            },
                             onCheatsUpdated = { list -> applyCheatsToCore(list) },
                             onRamResetSearch = { reg, sz ->
                                 synchronized(coreLock) {
@@ -637,6 +641,7 @@ class EmulatorActivity : AppCompatActivity() {
                             onShaderChanged = { sys, path ->
                                 if (sys == activeSystem) {
                                     NativeCore.setLibrashaderPreset(path)
+                                    requestVideoRender()
                                 }
                             },
                             onDismiss = { showOverlayDialogState.value = false },
@@ -941,6 +946,33 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
+    private fun activeFilterMode(): Int {
+        val cfg = SpectrumPrefs.coreConfigState.value
+        val perGame = if (::romEntry.isInitialized) {
+            SpectrumPrefs.getPerGameConfig(RomRepository.getRomStorageKey(romEntry))
+        } else {
+            PerGameSpectrumConfig()
+        }
+        return perGame.videoFilter ?: cfg.videoFilter
+    }
+
+    private fun requestVideoRender() {
+        runCatching { glView?.requestRender() }
+    }
+
+    private fun fallbackVulkanToGles() {
+        runningFlag.set(false)
+        if (vulkanReady.getAndSet(false)) {
+            runCatching { NativeCore.vkDestroy() }
+        }
+        runOnUiThread {
+            if (useVulkanState.value) {
+                useVulkanState.value = false
+                Toast.makeText(this, getString(R.string.toast_vulkan_fallback_gles), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun createGlSurfaceView(): GLSurfaceView = GLSurfaceView(this).apply {
         setEGLContextClientVersion(3)
         preserveEGLContextOnPause = true
@@ -950,6 +982,8 @@ class EmulatorActivity : AppCompatActivity() {
             private var nextFrameNs = System.nanoTime()
 
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+                val glesCache = java.io.File(cacheDir, "gles_pipeline").apply { mkdirs() }.absolutePath
+                NativeCore.glesSetCacheDir(glesCache)
                 NativeCore.glesInit(shaderSource)
                 nextFrameNs = System.nanoTime()
             }
@@ -964,10 +998,11 @@ class EmulatorActivity : AppCompatActivity() {
                 if (!pausedState.value && !showBootSplashState.value) {
                     stepEmulationFrame()
                 }
-                val linear = SpectrumPrefs.coreConfigState.value.videoFilter != NativeCore.FILTER_NEAREST
+                val mode = activeFilterMode()
+                val linear = mode != NativeCore.FILTER_NEAREST
                 synchronized(coreLock) {
                     if (corePtr != 0L) {
-                        NativeCore.glesRender(corePtr, glVpX, glVpY, glVpW, glVpH, linear)
+                        NativeCore.glesRender(corePtr, glVpX, glVpY, glVpW, glVpH, linear, mode)
                     }
                 }
                 framesCount++
@@ -1019,11 +1054,7 @@ class EmulatorActivity : AppCompatActivity() {
         val vkCacheDir = java.io.File(cacheDir, "vulkan_pipeline").apply { mkdirs() }.absolutePath
         val ok = NativeCore.vkInitWithCache(surface, resolvedDriver, vkCacheDir, applicationInfo.nativeLibraryDir)
         if (!ok) {
-            runningFlag.set(false)
-            runOnUiThread {
-                useVulkanState.value = false
-                Toast.makeText(this, getString(R.string.toast_vulkan_fallback_gles), Toast.LENGTH_SHORT).show()
-            }
+            fallbackVulkanToGles()
             return
         }
         vulkanReady.set(true)
@@ -1032,15 +1063,27 @@ class EmulatorActivity : AppCompatActivity() {
             var framesCount = 0
             var lastFpsMs = System.currentTimeMillis()
             var nextFrameNs = System.nanoTime()
+            var consecutiveVkFailures = 0
             while (runningFlag.get() && vulkanReady.get()) {
                 if (!pausedState.value && !showBootSplashState.value) {
                     stepEmulationFrame()
                 }
-                val linear = SpectrumPrefs.coreConfigState.value.videoFilter != NativeCore.FILTER_NEAREST
+                val mode = activeFilterMode()
+                val linear = mode != NativeCore.FILTER_NEAREST
+                var rendered = true
                 synchronized(coreLock) {
                     if (corePtr != 0L) {
-                        NativeCore.vkRender(corePtr, glVpX, vkVpY, glVpW, glVpH, linear)
+                        rendered = NativeCore.vkRender(corePtr, glVpX, vkVpY, glVpW, glVpH, linear, mode)
                     }
+                }
+                if (!rendered) {
+                    consecutiveVkFailures++
+                    if (consecutiveVkFailures >= 3) {
+                        fallbackVulkanToGles()
+                        break
+                    }
+                } else {
+                    consecutiveVkFailures = 0
                 }
                 framesCount++
                 val nowMs = System.currentTimeMillis()
@@ -1254,6 +1297,10 @@ class EmulatorActivity : AppCompatActivity() {
             NativeCore.audioPause(false)
         }
         applyNativeConfig()
+        applyPostProcessParams()
+        val overlayResume = SpectrumPrefs.getOverlayProfile(activeSystem)
+        NativeCore.setLibrashaderPreset(overlayResume.retroArchShaderPath)
+        requestVideoRender()
     }
 
     override fun onPause() {

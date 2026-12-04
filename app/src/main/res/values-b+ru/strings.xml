@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Эмулятор Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe и Jupiter Ace</string>
     <string name="about_third_party_licenses">Открытые ядра и лицензии</string>
-    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe и лицензии</string>
+    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe и лицензии</string>
     <string name="about_version_title">Версия</string>
     <string name="accent_amber">Киберпанк золото</string>
     <string name="accent_blue">Глубокий сапфир</string>
@@ -1315,4 +1315,27 @@
     <string name="jit_active_short">JIT</string>
     <string name="jit_blocks_short">Блоки</string>
     <string name="jit_hits_short">Попадания</string>
+    <string name="manage_rom_directories">Управление папками игр</string>
+    <string name="remove_rom_directory_title">Удалить каталог</string>
+    <string name="remove_rom_directory_message">Удалить %1$s из каталогов поиска игр?</string>
+    <string name="action_remove">Удалить</string>
+    <string name="add_directory">Добавить папку</string>
+    <string name="error_invalid_directory">Недействительный каталог</string>
+    <string name="error_invalid_directory_description">Выбранный каталог недоступен или не существует.</string>
+    <string name="move_to_background">В фоновый режим</string>
+    <string name="shader_cat_all">Все</string>
+    <string name="shader_cat_builtin">Встроенные</string>
+    <string name="shader_cat_favorites">Избранные</string>
+    <string name="shader_cat_handheld_short">Портативные (LCD)</string>
+    <string name="shader_cat_crt_short">ЭЛТ (CRT)</string>
+    <string name="shader_cat_pixel_short">Пиксель-арт</string>
+    <string name="shader_cat_upscale_short">Апскейл</string>
+    <string name="shader_cat_analog_short">Аналоговые</string>
+    <string name="shader_cat_custom_short">Пользовательские</string>
+    <string name="shader_import_folder_btn">Импорт папки</string>
+    <string name="shader_search_hint">Поиск шейдеров...</string>
+    <string name="shader_preview_before">ДО</string>
+    <string name="shader_preview_after">ПОСЛЕ</string>
+    <string name="shader_apply">Применить</string>
+    <string name="shader_folder_imported_fmt">Импортировано шейдеров из папки: %1$d</string>
 </resources>

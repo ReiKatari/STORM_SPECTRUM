@@ -53,12 +53,14 @@ public sealed class StormUpdateModal : AuroraGlassCard
     private Border? _progressCard;
     private StackPanel? _actionsPanel;
     private AuroraUpdateMirrorOption? _selectedOption;
+    private AuroraUpdateCheckResult? _currentResult;
 
     public event Action? CloseRequested;
 
     public StormUpdateModal(UpdateModalMode mode, AuroraUpdateCheckResult? result = null, Action? onRetry = null)
     {
         _onRetryCallback = onRetry;
+        _currentResult = result;
         Width = 560;
         MaxHeight = 640;
         Padding = new Thickness(0);
@@ -126,7 +128,11 @@ public sealed class StormUpdateModal : AuroraGlassCard
         RenderState(mode, result);
     }
 
-    public void UpdateState(UpdateModalMode mode, AuroraUpdateCheckResult? result = null) => RenderState(mode, result);
+    public void UpdateState(UpdateModalMode mode, AuroraUpdateCheckResult? result = null)
+    {
+        _currentResult = result;
+        RenderState(mode, result);
+    }
 
     public void CancelInFlightDownload()
     {
@@ -139,11 +145,17 @@ public sealed class StormUpdateModal : AuroraGlassCard
         }
     }
 
+    public void MoveToBackground()
+    {
+        _hiddenToBackground = true;
+        CloseRequested?.Invoke();
+    }
+
     public void RequestSafeClose()
     {
         if (_isDownloading)
         {
-            CancelInFlightDownload();
+            MoveToBackground();
             return;
         }
         CloseRequested?.Invoke();
@@ -481,11 +493,16 @@ public sealed class StormUpdateModal : AuroraGlassCard
             Grid.SetColumn(_progressPercentText, 2);
             progStack.Children.Add(progStats);
             var dlBtnRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
-            var cancelDlBtn = CreateSecondaryButton(SpectrumLoc.T("ActionCancel"), theme, () => _downloadCts?.Cancel());
-            var hideBgBtn = CreateSecondaryButton(SpectrumLoc.T("UpdateHideBackground"), theme, () => { _hiddenToBackground = true; CloseRequested?.Invoke(); });
-            dlBtnRow.Children.Add(cancelDlBtn);
+            var hideBgBtn = CreateSecondaryButton(SpectrumLoc.T("UpdateHideBackground"), theme, MoveToBackground);
+            var cancelDlBtn = CreateSecondaryButton(SpectrumLoc.T("ActionCancel"), theme, () =>
+            {
+                _hiddenToBackground = false;
+                StormSpectrumUiState.Instance.CancelBackgroundUpdate();
+                CancelInFlightDownload();
+            });
             dlBtnRow.Children.Add(hideBgBtn);
-            Grid.SetColumn(hideBgBtn, 1);
+            dlBtnRow.Children.Add(cancelDlBtn);
+            Grid.SetColumn(cancelDlBtn, 1);
             progStack.Children.Add(dlBtnRow);
             _progressCard.Child = progStack;
             _bodyHost.Children.Add(_progressCard);
@@ -618,6 +635,19 @@ public sealed class StormUpdateModal : AuroraGlassCard
             };
             _actionsPanel.Children.Add(linkBtn);
             _bodyHost.Children.Add(_actionsPanel);
+
+            if (StormSpectrumUiState.Instance.IsBackgroundUpdateDownloading)
+            {
+                _isDownloading = true;
+                _hiddenToBackground = false;
+                _downloadCts = StormSpectrumUiState.Instance.ActiveBackgroundUpdateCts;
+                _actionsPanel.IsVisible = false;
+                _progressCard.IsVisible = true;
+                _progressBar.IsIndeterminate = false;
+                _progressBar.Value = StormSpectrumUiState.Instance.BackgroundUpdatePercent;
+                _progressPercentText.Text = $"{StormSpectrumUiState.Instance.BackgroundUpdatePercent}%";
+                _progressLeftText.Text = StormSpectrumUiState.Instance.BackgroundUpdateStatusText;
+            }
             return;
         }
 
@@ -820,7 +850,10 @@ public sealed class StormUpdateModal : AuroraGlassCard
     {
         if (_isDownloading || string.IsNullOrWhiteSpace(result.DownloadUrl)) return;
         _isDownloading = true;
-        _downloadCts = new CancellationTokenSource();
+        _hiddenToBackground = false;
+        var cts = new CancellationTokenSource();
+        _downloadCts = cts;
+        StormSpectrumUiState.Instance.BeginBackgroundUpdate(result, cts);
         if (_actionsPanel != null) _actionsPanel.IsVisible = false;
         if (_progressCard != null) _progressCard.IsVisible = true;
 
@@ -843,7 +876,7 @@ public sealed class StormUpdateModal : AuroraGlassCard
                     _progressBar.Value = pct;
                     _progressLeftText.Text = SpectrumLoc.Format("ProgressMbOfMbFmt", dlMb, totMb);
                     _progressPercentText.Text = $"{(int)pct}%";
-                    if (_hiddenToBackground) StormSpectrumUiState.Instance.NotifyStatus($"{SpectrumLoc.T("UpdateHideBackground")}: {(int)pct}%");
+                    StormSpectrumUiState.Instance.ReportBackgroundUpdateProgress((int)pct, _progressLeftText.Text);
                 }
                 else
                 {
@@ -860,7 +893,7 @@ public sealed class StormUpdateModal : AuroraGlassCard
         try
         {
             var updater = new AuroraDualMirrorUpdater();
-            bool ok = await updater.DownloadAndVerifyAsync(result.DownloadUrl, destPath, result.ExpectedSha256, progress, _downloadCts.Token, AuroraDualMirrorUpdater.DefaultGitHubRepo);
+            bool ok = await updater.DownloadAndVerifyAsync(result.DownloadUrl, destPath, result.ExpectedSha256, progress, cts.Token, AuroraDualMirrorUpdater.DefaultGitHubRepo);
             _isDownloading = false;
             if (!ok)
             {
@@ -878,12 +911,21 @@ public sealed class StormUpdateModal : AuroraGlassCard
         catch (OperationCanceledException)
         {
             _isDownloading = false;
-            RenderState(UpdateModalMode.UpdateAvailable, result);
+            if (VisualRoot != null) RenderState(UpdateModalMode.UpdateAvailable, _currentResult ?? result);
         }
         catch (Exception ex)
         {
             _isDownloading = false;
             UpdateState(UpdateModalMode.Error, result with { ErrorMessage = ex.Message });
+        }
+        finally
+        {
+            StormSpectrumUiState.Instance.EndBackgroundUpdate();
+            if (ReferenceEquals(_downloadCts, cts))
+            {
+                _downloadCts = null;
+            }
+            cts.Dispose();
         }
     }
 

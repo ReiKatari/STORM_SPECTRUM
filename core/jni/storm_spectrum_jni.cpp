@@ -28,6 +28,8 @@ std::string librashader_status();
 void librashader_set_preset(const std::string& path);
 
 bool vk_probe_info(std::string& out_device_name, std::string& out_device_api_ver, std::string& out_instance_api_ver);
+bool vk_probe_info(std::string& out_device_name, std::string& out_device_api_ver, std::string& out_instance_api_ver,
+                   const std::string& custom_driver_path, const std::string& native_lib_dir, const std::string& tmp_dir);
 bool vk_probe_support(std::string& device_name);
 bool vk_init(ANativeWindow* window, const std::string& custom_driver_path);
 bool vk_init(ANativeWindow* window, const std::string& custom_driver_path,
@@ -35,7 +37,8 @@ bool vk_init(ANativeWindow* window, const std::string& custom_driver_path,
 void vk_set_cache_dir(const std::string& cache_dir);
 void gles_set_cache_dir(const std::string& cache_dir);
 void vk_resize(int w, int h);
-void vk_render(const uint32_t* rgba, int w, int h, int vp_x, int vp_y, int vp_w, int vp_h, bool linear_filter, int rotation_deg);
+bool vk_render(const uint32_t* rgba, int w, int h, int vp_x, int vp_y, int vp_w, int vp_h,
+               bool linear_filter, int rotation_deg, int display_mode);
 void vk_destroy();
 std::string vk_device_name();
 }
@@ -290,12 +293,12 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesResize(JNIEnv*
     storm::gles_resize(w, h);
 }
 
-JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear) {
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear, jint displayMode) {
     auto* ctx = reinterpret_cast<StormSpectrumContext*>(ptr);
     const uint32_t* rgba = nullptr;
     int w = 0, h = 0;
     if (storm_spectrum_get_raw_frame_rgba(ctx, &rgba, &w, &h) && rgba && w > 0 && h > 0) {
-        storm::gles_render(rgba, w, h, vpx, vpy, vpw, vph, 0, 0.0f, 0.0f, false, !linear);
+        storm::gles_render(rgba, w, h, vpx, vpy, vpw, vph, displayMode, 0.0f, 0.0f, false, !linear);
     }
 }
 
@@ -310,6 +313,15 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setLibrashaderPres
 JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_vkProbeInfo(JNIEnv* env, jclass) {
     std::string dev, dver, iver;
     bool ok = storm::vk_probe_info(dev, dver, iver);
+    std::string combined = (ok ? "1\t" : "0\t") + dev + "\t" + dver + "\t" + iver;
+    return safe_new_string_utf(env, combined.c_str());
+}
+
+JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_vkProbeInfoWithDriver(
+        JNIEnv* env, jclass, jstring driverPath, jstring nativeLibDir, jstring tmpDir) {
+    std::string dev, dver, iver;
+    bool ok = storm::vk_probe_info(
+        dev, dver, iver, jstr_to_std(env, driverPath), jstr_to_std(env, nativeLibDir), jstr_to_std(env, tmpDir));
     std::string combined = (ok ? "1\t" : "0\t") + dev + "\t" + dver + "\t" + iver;
     return safe_new_string_utf(env, combined.c_str());
 }
@@ -353,13 +365,14 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkResize(JNIEnv*, 
     storm::vk_resize(w, h);
 }
 
-JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear) {
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_vkRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear, jint displayMode) {
     auto* ctx = reinterpret_cast<StormSpectrumContext*>(ptr);
     const uint32_t* rgba = nullptr;
     int w = 0, h = 0;
     if (storm_spectrum_get_raw_frame_rgba(ctx, &rgba, &w, &h) && rgba && w > 0 && h > 0) {
-        storm::vk_render(rgba, w, h, vpx, vpy, vpw, vph, linear != 0, 0);
+        return storm::vk_render(rgba, w, h, vpx, vpy, vpw, vph, linear != 0, 0, displayMode) ? JNI_TRUE : JNI_FALSE;
     }
+    return JNI_TRUE;
 }
 
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkDestroy(JNIEnv*, jclass) {

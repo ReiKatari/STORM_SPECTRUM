@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Emulatore Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe e Jupiter Ace</string>
     <string name="about_third_party_licenses">Core open source e licenze</string>
-    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe e licenze</string>
+    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe e licenze</string>
     <string name="about_version_title">Versione</string>
     <string name="accent_amber">Oro cyber</string>
     <string name="accent_blue">Zaffiro profondo</string>
@@ -1315,4 +1315,27 @@
     <string name="jit_active_short">JIT</string>
     <string name="jit_blocks_short">Blocchi</string>
     <string name="jit_hits_short">Hit</string>
+    <string name="manage_rom_directories">Gestisci directory ROM</string>
+    <string name="remove_rom_directory_title">Rimuovere la directory?</string>
+    <string name="remove_rom_directory_message">Rimuovere %1$s dalle directory di ricerca delle ROM?</string>
+    <string name="action_remove">Rimuovi</string>
+    <string name="add_directory">Aggiungi directory</string>
+    <string name="error_invalid_directory">Cartella non valida</string>
+    <string name="error_invalid_directory_description">Non è possibile scrivere nella cartella selezionata. Selezionane un\'altra. Se stai selezionando un file compresso, prova a estrarne il contenuto.</string>
+    <string name="move_to_background">Continua in background</string>
+    <string name="shader_cat_all">Tutti</string>
+    <string name="shader_cat_builtin">Integrati</string>
+    <string name="shader_cat_favorites">Preferiti</string>
+    <string name="shader_cat_handheld_short">Portatili (LCD)</string>
+    <string name="shader_cat_crt_short">CRT</string>
+    <string name="shader_cat_pixel_short">Pixel Art</string>
+    <string name="shader_cat_upscale_short">Upscale</string>
+    <string name="shader_cat_analog_short">Analogici</string>
+    <string name="shader_cat_custom_short">Personalizzati</string>
+    <string name="shader_import_folder_btn">Importa cartella</string>
+    <string name="shader_search_hint">Cerca shader...</string>
+    <string name="shader_preview_before">PRIMA</string>
+    <string name="shader_preview_after">DOPO</string>
+    <string name="shader_apply">Applica</string>
+    <string name="shader_folder_imported_fmt">%1$d shader importati dalla cartella</string>
 </resources>

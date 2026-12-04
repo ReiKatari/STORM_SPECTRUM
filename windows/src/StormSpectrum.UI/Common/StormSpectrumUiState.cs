@@ -4,6 +4,7 @@
 using System.Globalization;
 using Avalonia.Media;
 using Storm.AuroraFluid.Kit.Platform;
+using Storm.AuroraFluid.Kit.Services;
 using StormSpectrum.Core.Configuration;
 using StormSpectrum.Core.Engine;
 using StormSpectrum.Core.Library;
@@ -72,6 +73,14 @@ public sealed class StormSpectrumUiState
     public bool CloseToTrayEnabled { get; private set; } = true;
     public bool ShowFpsOverlay { get; private set; } = false;
 
+    // Background self-update tracking (matching STORM DS MoveToBackground)
+    private CancellationTokenSource? _bgUpdateCts;
+    public bool IsBackgroundUpdateDownloading { get; private set; }
+    public int BackgroundUpdatePercent { get; private set; }
+    public string BackgroundUpdateStatusText { get; private set; } = string.Empty;
+    public AuroraUpdateCheckResult? BackgroundUpdateResult { get; private set; }
+    public CancellationTokenSource? ActiveBackgroundUpdateCts => _bgUpdateCts;
+
     private static string UiPrefsPath => Path.Combine(StormSpectrumPaths.ConfigDirectory, "ui_prefs.ini");
 
     public SpectrumFrameMetrics LastMetrics
@@ -100,6 +109,42 @@ public sealed class StormSpectrumUiState
     public event Action? RomUpdatesChanged;
     public event Action<int>? SettingsTabRequested;
     public event Action? CatalogUpdatesRequested;
+    public event Action? BackgroundUpdateChanged;
+    public event Action? RestoreUpdateModalRequested;
+
+    public void BeginBackgroundUpdate(AuroraUpdateCheckResult result, CancellationTokenSource cts)
+    {
+        _bgUpdateCts = cts;
+        BackgroundUpdateResult = result;
+        IsBackgroundUpdateDownloading = true;
+        BackgroundUpdatePercent = 0;
+        BackgroundUpdateStatusText = string.Empty;
+        BackgroundUpdateChanged?.Invoke();
+    }
+
+    public void ReportBackgroundUpdateProgress(int percent, string statusText)
+    {
+        BackgroundUpdatePercent = Math.Clamp(percent, 0, 100);
+        BackgroundUpdateStatusText = statusText ?? string.Empty;
+        BackgroundUpdateChanged?.Invoke();
+    }
+
+    public void EndBackgroundUpdate()
+    {
+        IsBackgroundUpdateDownloading = false;
+        _bgUpdateCts = null;
+        BackgroundUpdateChanged?.Invoke();
+    }
+
+    public void CancelBackgroundUpdate()
+    {
+        try { _bgUpdateCts?.Cancel(); } catch { }
+        IsBackgroundUpdateDownloading = false;
+        _bgUpdateCts = null;
+        BackgroundUpdateChanged?.Invoke();
+    }
+
+    public void RequestRestoreUpdateModal() => RestoreUpdateModalRequested?.Invoke();
 
     private StormSpectrumUiState()
     {

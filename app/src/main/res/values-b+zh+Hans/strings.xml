@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Sinclair ZX Spectrum、Next、Pentagon、Scorpion、ATM Turbo、ZX80、ZX81、QL、SAM Coupe 与 Jupiter Ace 模拟器</string>
     <string name="about_third_party_licenses">开源核心与许可证</string>
-    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux)、STORM COMPILER、rcheevos、librashader、Oboe 及开源许可证</string>
+    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux、rcheevos、librashader、Oboe 及开源许可证</string>
     <string name="about_version_title">版本</string>
     <string name="accent_amber">赛博金</string>
     <string name="accent_blue">深邃蓝宝石</string>
@@ -1315,4 +1315,27 @@
     <string name="jit_active_short">JIT</string>
     <string name="jit_blocks_short">代码块</string>
     <string name="jit_hits_short">命中</string>
+    <string name="manage_rom_directories">管理 ROM 目录</string>
+    <string name="remove_rom_directory_title">移除目录？</string>
+    <string name="remove_rom_directory_message">要从 ROM 搜索目录中移除 %1$s 吗？</string>
+    <string name="action_remove">移除</string>
+    <string name="add_directory">添加目录</string>
+    <string name="error_invalid_directory">无效目录</string>
+    <string name="error_invalid_directory_description">无法写入所选目录。请选择另一个目录。如果您选择的是压缩文件，请尝试解压出里面的内容。</string>
+    <string name="move_to_background">切换到后台</string>
+    <string name="shader_cat_all">全部</string>
+    <string name="shader_cat_builtin">内置</string>
+    <string name="shader_cat_favorites">收藏</string>
+    <string name="shader_cat_handheld_short">掌机 (LCD)</string>
+    <string name="shader_cat_crt_short">显像管 (CRT)</string>
+    <string name="shader_cat_pixel_short">像素艺术</string>
+    <string name="shader_cat_upscale_short">超分辨率</string>
+    <string name="shader_cat_analog_short">模拟信号</string>
+    <string name="shader_cat_custom_short">自定义</string>
+    <string name="shader_import_folder_btn">导入文件夹</string>
+    <string name="shader_search_hint">搜索着色器...</string>
+    <string name="shader_preview_before">之前</string>
+    <string name="shader_preview_after">之后</string>
+    <string name="shader_apply">应用</string>
+    <string name="shader_folder_imported_fmt">已从文件夹导入 %1$d 个着色器</string>
 </resources>

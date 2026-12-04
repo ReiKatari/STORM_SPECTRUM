@@ -116,11 +116,14 @@ class MainActivity : AppCompatActivity() {
     private var raBadgeJob: Job? = null
     private var sgwUpdateCheckJob: Job? = null
 
-    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    private val folderPicker = registerForActivityResult(
+        com.stormspectrum.emulator.data.DirectoryPickerContract()
+    ) { uri ->
         if (uri != null) {
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            com.stormspectrum.emulator.data.DirectoryPickerContract.takePersistableUriPermissionSafe(
+                contentResolver,
+                uri,
+            )
             SpectrumPrefs.addRomFolder(uri.toString())
             rescanLibrary(forceRescan = true)
         }
@@ -383,14 +386,8 @@ class MainActivity : AppCompatActivity() {
                             highlightRomUri = cand.localRom.uriString,
                         )
                     },
-                    onAddFolder = {
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !android.os.Environment.isExternalStorageManager()) {
-                            runCatching {
-                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
-                            }
-                        }
-                        folderPicker.launch(null)
-                    },
+                    onAddFolder = { folderPicker.launch(null) },
+                    onPickStorageVolume = { vol -> folderPicker.launch(vol.rootTreeUri) },
                     onOpenMultiplayer = { showMultiplayerDialogState.value = true },
                     onOpenSingleFile = { singleFilePicker.launch(arrayOf("*/*")) },
                     onRefresh = { rescanLibrary(forceRescan = true) },

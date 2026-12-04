@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.documentfile.provider.DocumentFile
+import androidx.preference.PreferenceManager
 import com.stormspectrum.emulator.BuildConfig
 import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.StormSpectrumApplication
@@ -179,11 +181,112 @@ object ShaderRepository {
                     isBuiltIn = false,
                     displayNameRes = 0,
                     descriptionRes = R.string.shader_custom_desc,
+                    category = "custom",
                 )
             )
         }
         return result
     }
+
+    private const val PREF_FAVORITE_SHADERS = "favorite_shader_ids"
+
+    fun getFavoriteShaderIds(context: Context): Set<String> {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        return prefs.getStringSet(PREF_FAVORITE_SHADERS, emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun toggleFavoriteShader(context: Context, shaderId: String): Set<String> {
+        if (shaderId.isBlank()) return getFavoriteShaderIds(context)
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val next = (prefs.getStringSet(PREF_FAVORITE_SHADERS, emptySet()) ?: emptySet()).toMutableSet()
+        if (!next.add(shaderId)) {
+            next.remove(shaderId)
+        }
+        prefs.edit().putStringSet(PREF_FAVORITE_SHADERS, next).apply()
+        return next
+    }
+
+    suspend fun importCustomShaderFolder(context: Context, treeUri: Uri): List<RetroArchShaderPreset> =
+        withContext(Dispatchers.IO) {
+            val docTree = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
+            val customRoot = customShadersDir(context)
+            val rawFolder = (docTree.name ?: "folder_${System.currentTimeMillis()}").trim()
+            val safeFolder = rawFolder.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "custom_folder" }
+            val dstRoot = File(customRoot, safeFolder).apply { mkdirs() }
+            val allowedExts = setOf("slangp", "slang", "glslp", "glsl", "png", "lut", "inc", "h", "params")
+
+            fun copyTree(dir: DocumentFile, dstDir: File, depth: Int) {
+                if (depth > 3) return
+                for (child in dir.listFiles()) {
+                    val name = child.name ?: continue
+                    val safeName = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    if (child.isDirectory) {
+                        val subDst = File(dstDir, safeName).apply { mkdirs() }
+                        copyTree(child, subDst, depth + 1)
+                    } else if (child.isFile) {
+                        val ext = safeName.substringAfterLast('.', "").lowercase()
+                        if (ext in allowedExts) {
+                            val dstFile = File(dstDir, safeName)
+                            runCatching {
+                                context.contentResolver.openInputStream(child.uri)?.use { input ->
+                                    FileOutputStream(dstFile).use { output -> input.copyTo(output) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            copyTree(docTree, dstRoot, 0)
+
+            val glslpFiles = dstRoot.walkTopDown()
+                .filter { it.isFile && it.name.endsWith(".glslp", ignoreCase = true) }
+                .sortedBy { it.name.lowercase() }
+                .toList()
+            for (glslpFile in glslpFiles) {
+                runCatching {
+                    val converted = RetroArchGlslToSlangConverter.convertGlslpToSlangp(
+                        glslpText = glslpFile.readText(),
+                        shaderDir = glslpFile.parentFile ?: dstRoot,
+                    ) { relPath ->
+                        resolveRelativeShaderText(glslpFile.parentFile ?: dstRoot, dstRoot, relPath)
+                    }
+                    File(glslpFile.parentFile ?: dstRoot, "${glslpFile.nameWithoutExtension}.slangp").writeText(converted)
+                }
+            }
+
+            val imported = mutableListOf<RetroArchShaderPreset>()
+            val existingSlangp = dstRoot.walkTopDown()
+                .filter { it.isFile && it.name.endsWith(".slangp", ignoreCase = true) }
+                .sortedBy { it.name.lowercase() }
+                .toList()
+            for (f in existingSlangp) {
+                imported += buildCustomPreset(customRoot, f)
+            }
+            if (imported.isEmpty()) {
+                val glslFiles = dstRoot.walkTopDown()
+                    .filter { it.isFile && it.name.endsWith(".glsl", ignoreCase = true) }
+                    .sortedBy { it.name.lowercase() }
+                    .toList()
+                for (g in glslFiles) {
+                    runCatching {
+                        val slangOut = File(g.parentFile ?: dstRoot, "${g.nameWithoutExtension}.slang")
+                        slangOut.writeText(RetroArchGlslToSlangConverter.convertGlslToSlang(g.readText()))
+                        imported += writeSinglePassWrapper(g.parentFile ?: dstRoot, g.nameWithoutExtension, slangOut.name, customRoot)
+                    }
+                }
+            }
+            if (imported.isEmpty()) {
+                val slangFiles = dstRoot.walkTopDown()
+                    .filter { it.isFile && it.name.endsWith(".slang", ignoreCase = true) }
+                    .sortedBy { it.name.lowercase() }
+                    .toList()
+                for (s in slangFiles) {
+                    imported += writeSinglePassWrapper(s.parentFile ?: dstRoot, s.nameWithoutExtension, s.name, customRoot)
+                }
+            }
+            imported
+        }
 
     suspend fun importCustomShader(context: Context, uri: Uri, displayName: String?): RetroArchShaderPreset? =
         withContext(Dispatchers.IO) {
@@ -385,6 +488,7 @@ object ShaderRepository {
             path = presetFile.absolutePath,
             isBuiltIn = false,
             descriptionRes = R.string.shader_custom_imported,
+            category = "custom",
         )
     }
 

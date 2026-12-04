@@ -632,7 +632,7 @@ public class BentoWorkspaceView : Grid
         }
     }
 
-    private async Task PickAndScanFolderAsync()
+    private async Task PickAndScanFolderAsync(string? suggestedPath = null)
     {
         var top = TopLevel.GetTopLevel(this);
         if (top?.StorageProvider == null)
@@ -641,10 +641,17 @@ public class BentoWorkspaceView : Grid
             return;
         }
 
+        IStorageFolder? startFolder = null;
+        if (!string.IsNullOrWhiteSpace(suggestedPath) && Directory.Exists(suggestedPath))
+        {
+            try { startFolder = await top.StorageProvider.TryGetFolderFromPathAsync(suggestedPath); } catch { }
+        }
+
         var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = SpectrumLoc.T("PickRomFolderTitle"),
-            AllowMultiple = false
+            AllowMultiple = false,
+            SuggestedStartLocation = startFolder
         });
         string? folderPath = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
         if (!string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
@@ -703,16 +710,7 @@ public class BentoWorkspaceView : Grid
                 foreach (var drv in DriveInfo.GetDrives().Where(d => d.IsReady && (d.DriveType == DriveType.Fixed || d.DriveType == DriveType.Removable)).Take(5))
                 {
                     string rootPath = drv.RootDirectory.FullName;
-                    var db = CreateActionButton(AuroraIconKind.ImportBox, $"{SpectrumLoc.T("EmptyQuickScanVolumes")}: {drv.Name}", async () =>
-                    {
-                        var settings = StormSpectrumUiState.Instance.Settings;
-                        if (!settings.RomDirectories.Contains(rootPath, StringComparer.OrdinalIgnoreCase))
-                        {
-                            settings.RomDirectories.Add(rootPath);
-                            StormSpectrumUiState.Instance.SaveSettings();
-                        }
-                        await StormSpectrumUiState.Instance.Library.ScanDirectoriesAsync(settings.RomDirectories);
-                    });
+                    var db = CreateActionButton(AuroraIconKind.ImportBox, $"{SpectrumLoc.T("EmptyQuickScanVolumes")}: {drv.Name}", async () => await PickAndScanFolderAsync(rootPath));
                     db.Button.Margin = new Thickness(4);
                     drvWrap.Children.Add(db.Button);
                 }

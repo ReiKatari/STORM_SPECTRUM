@@ -20,8 +20,15 @@ object SpectrumVulkanDriverSupport {
     private val MALI_MODEL_REGEX = Regex("(?:mali|immortalis)?[^a-z0-9]*(t\\d{2,4}|g\\d{2,3}(?:ae)?)")
 
     fun readGraphicsTelemetry(context: Context): GraphicsTelemetry {
-        val probe = runCatching { NativeCore.parseVkProbeInfo(NativeCore.vkProbeInfo()) }
-            .getOrDefault(ru.stormgames.spectrum.VkProbeInfo(false, "", "", ""))
+        val drvPath = runCatching { com.stormspectrum.emulator.data.SpectrumPrefs.coreConfigState.value.customVulkanDriverPath }.getOrDefault("")
+        val natDir = context.applicationInfo?.nativeLibraryDir.orEmpty()
+        val tmpDir = context.cacheDir?.absolutePath.orEmpty()
+        val probe = runCatching {
+            NativeCore.parseVkProbeInfo(NativeCore.vkProbeInfoWithDriver(drvPath, natDir, tmpDir))
+        }.getOrElse {
+            runCatching { NativeCore.parseVkProbeInfo(NativeCore.vkProbeInfo()) }
+                .getOrDefault(ru.stormgames.spectrum.VkProbeInfo(false, "", "", ""))
+        }
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val amGles = am?.deviceConfigurationInfo?.glEsVersion?.trim().orEmpty()
         val glesVer = amGles.ifBlank { "3.0" }

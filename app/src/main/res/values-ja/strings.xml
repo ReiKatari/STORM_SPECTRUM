@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Sinclair ZX Spectrum / Next / Pentagon / Scorpion / ATM Turbo / ZX80 / ZX81 / QL / SAM Coupe / Jupiter Ace エミュレータ</string>
     <string name="about_third_party_licenses">オープンソースコアとライセンス</string>
-    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux)、STORM COMPILER、rcheevos、librashader、Oboe とライセンス</string>
+    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux、rcheevos、librashader、Oboe とライセンス</string>
     <string name="about_version_title">バージョン</string>
     <string name="accent_amber">アンバーゴールド</string>
     <string name="accent_blue">ディープサファイア</string>
@@ -1315,4 +1315,27 @@
     <string name="jit_active_short">JIT</string>
     <string name="jit_blocks_short">ブロック</string>
     <string name="jit_hits_short">ヒット</string>
+    <string name="manage_rom_directories">ROMディレクトリの管理</string>
+    <string name="remove_rom_directory_title">ディレクトリを削除しますか？</string>
+    <string name="remove_rom_directory_message">ROM検索ディレクトリから %1$s を削除しますか？</string>
+    <string name="action_remove">削除</string>
+    <string name="add_directory">ディレクトリを追加</string>
+    <string name="error_invalid_directory">無効なディレクトリ</string>
+    <string name="error_invalid_directory_description">選択されたディレクトリへの書き込みができません。別のディレクトリを選択してください。圧縮ファイルを選択した場合は、中身を展開してお試しください。</string>
+    <string name="move_to_background">バックグラウンドへ移動</string>
+    <string name="shader_cat_all">すべて</string>
+    <string name="shader_cat_builtin">内蔵</string>
+    <string name="shader_cat_favorites">お気に入り</string>
+    <string name="shader_cat_handheld_short">携帯機 (LCD)</string>
+    <string name="shader_cat_crt_short">ブラウン管 (CRT)</string>
+    <string name="shader_cat_pixel_short">ピクセルアート</string>
+    <string name="shader_cat_upscale_short">アップスケール</string>
+    <string name="shader_cat_analog_short">アナログ</string>
+    <string name="shader_cat_custom_short">カスタム</string>
+    <string name="shader_import_folder_btn">フォルダをインポート</string>
+    <string name="shader_search_hint">シェーダーを検索...</string>
+    <string name="shader_preview_before">適用前</string>
+    <string name="shader_preview_after">適用後</string>
+    <string name="shader_apply">適用</string>
+    <string name="shader_folder_imported_fmt">フォルダから%1$d個のシェーダーをインポートしました</string>
 </resources>

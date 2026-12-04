@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Emulador de Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe e Jupiter Ace</string>
     <string name="about_third_party_licenses">Núcleos de código aberto e licenças</string>
-    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe e licenças</string>
+    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe e licenças</string>
     <string name="about_version_title">Versão</string>
     <string name="accent_amber">Ouro cyber</string>
     <string name="accent_blue">Safira profundo</string>
@@ -1315,4 +1315,27 @@
     <string name="jit_active_short">JIT</string>
     <string name="jit_blocks_short">Blocos</string>
     <string name="jit_hits_short">Acertos</string>
+    <string name="manage_rom_directories">Gerenciar diretórios de ROMs</string>
+    <string name="remove_rom_directory_title">Remover diretório?</string>
+    <string name="remove_rom_directory_message">Remover %1$s dos diretórios de pesquisa de ROMs?</string>
+    <string name="action_remove">Remover</string>
+    <string name="add_directory">Adicionar diretório</string>
+    <string name="error_invalid_directory">Diretório inválido</string>
+    <string name="error_invalid_directory_description">Não é possível escrever para o diretório selecionado. Por favor, selecione um diretório diferente. Se você estiver selecionando um arquivo compactado, tente extrair seu conteúdo.</string>
+    <string name="move_to_background">Mover para segundo plano</string>
+    <string name="shader_cat_all">Todos</string>
+    <string name="shader_cat_builtin">Integrados</string>
+    <string name="shader_cat_favorites">Favoritos</string>
+    <string name="shader_cat_handheld_short">Portatil (LCD)</string>
+    <string name="shader_cat_crt_short">CRT</string>
+    <string name="shader_cat_pixel_short">Pixel Art</string>
+    <string name="shader_cat_upscale_short">Upscale</string>
+    <string name="shader_cat_analog_short">Analogico</string>
+    <string name="shader_cat_custom_short">Personalizados</string>
+    <string name="shader_import_folder_btn">Importar pasta</string>
+    <string name="shader_search_hint">Buscar shaders...</string>
+    <string name="shader_preview_before">ANTES</string>
+    <string name="shader_preview_after">DEPOIS</string>
+    <string name="shader_apply">Aplicar</string>
+    <string name="shader_folder_imported_fmt">%1$d shader(s) importado(s) da pasta</string>
 </resources>

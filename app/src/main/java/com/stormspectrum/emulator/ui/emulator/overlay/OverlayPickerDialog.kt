@@ -66,6 +66,7 @@ import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDialogImmersiveEffect
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormDsSwitch
+import com.stormspectrum.emulator.ui.common.StormShaderGalleryDialog
 import com.stormspectrum.emulator.ui.settings.InterlockInlineHint
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.Theme
@@ -131,31 +132,11 @@ fun OverlayPickerDialog(
     var passOptionsTick by remember { mutableIntStateOf(0) }
     var shaderPresets by remember { mutableStateOf<List<RetroArchShaderPreset>>(emptyList()) }
     var showLocalMagicStudio by remember { mutableStateOf(false) }
+    var showShaderGallery by remember { mutableStateOf(false) }
 
     LaunchedEffect(shaderListRefresh) {
         shaderPresets = withContext(Dispatchers.IO) {
             ShaderRepository.listPresets(context)
-        }
-    }
-
-    val importShaderLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val doc = DocumentFile.fromSingleUri(context, uri)
-                val name = doc?.name ?: "custom.slangp"
-                val imported = ShaderRepository.importCustomShader(context, uri, name)
-                if (imported != null) {
-                    SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = imported.path) }
-                    runCatching { NativeCore.setLibrashaderPreset(imported.path) }
-                    onShaderChanged?.invoke(activeTab, imported.path)
-                    shaderListRefresh++
-                    Toast.makeText(context, context.getString(R.string.shader_import_success, imported.name), Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, context.getString(R.string.shader_import_failed), Toast.LENGTH_SHORT).show()
-                }
-            }
         }
     }
 
@@ -625,61 +606,67 @@ fun OverlayPickerDialog(
             )
 
             // RetroArch librashader preset (.slangp / .glslp / .glsl / .slang / .zip)
+            val activeShaderPreset = remember(shaderPresets, profile.retroArchShaderPath) {
+                shaderPresets.firstOrNull { it.path == profile.retroArchShaderPath }
+            }
+            val activeShaderTitle = activeShaderPreset?.localizedName()
+                ?: if (profile.retroArchShaderPath.isBlank()) stringResource(R.string.shader_off_name)
+                else File(profile.retroArchShaderPath).nameWithoutExtension
+            val activeShaderDesc = activeShaderPreset?.localizedDescription()
+                ?: if (profile.retroArchShaderPath.isBlank()) stringResource(R.string.shader_off_desc)
+                else profile.retroArchShaderPath
+
+            SectionTitle(stringResource(R.string.overlay_section_slangp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (profile.retroArchShaderPath.isNotBlank()) colors.greenDim else colors.surface2)
+                    .border(1.dp, if (profile.retroArchShaderPath.isNotBlank()) colors.green else colors.line, RoundedCornerShape(12.dp))
+                    .clickable { showShaderGallery = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    SectionTitle(stringResource(R.string.overlay_section_slangp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.green.copy(alpha = 0.14f)),
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = colors.green, modifier = Modifier.size(18.dp))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = stringResource(R.string.shader_import_formats_hint),
-                        color = colors.text3,
-                        fontFamily = WatermelonMono,
-                        fontSize = 9.5.sp,
+                        text = activeShaderTitle,
+                        color = if (profile.retroArchShaderPath.isNotBlank()) colors.green else colors.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = activeShaderDesc,
+                        color = colors.text2,
+                        fontSize = 10.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(colors.greenDim)
-                        .border(1.dp, colors.green.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                        .clickable { importShaderLauncher.launch(arrayOf("*/*")) }
-                        .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
+                        .background(colors.green)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.shader_import_btn), color = colors.green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                shaderPresets.forEach { preset: RetroArchShaderPreset ->
-                    val selected = profile.retroArchShaderPath == preset.path
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) colors.greenDim else colors.surface2)
-                            .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
-                            .clickable {
-                                SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = preset.path) }
-                                runCatching { NativeCore.setLibrashaderPreset(preset.path) }
-                                onShaderChanged?.invoke(activeTab, preset.path)
-                                passOptionsTick++
-                            }
-                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(preset.localizedName(), color = if (selected) colors.green else colors.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text(preset.localizedDescription(), color = colors.text2, fontSize = 10.sp)
-                        }
-                        if (selected) {
-                            Icon(Icons.Filled.Check, contentDescription = null, tint = colors.green, modifier = Modifier.size(16.dp))
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.vid_shaders),
+                        color = colors.onAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
                 }
             }
 
@@ -914,6 +901,23 @@ fun OverlayPickerDialog(
                 }
             }
         }
+    }
+
+    if (showShaderGallery) {
+        StormShaderGalleryDialog(
+            activeShaderPath = profile.retroArchShaderPath,
+            initialPresets = shaderPresets,
+            onApply = { chosen ->
+                SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(retroArchShaderPath = chosen.path) }
+                runCatching { NativeCore.setLibrashaderPreset(chosen.path) }
+                onShaderChanged?.invoke(activeTab, chosen.path)
+                shaderListRefresh++
+                passOptionsTick++
+                showShaderGallery = false
+            },
+            onImported = { shaderListRefresh++ },
+            onDismiss = { showShaderGallery = false },
+        )
     }
 
     if (showLocalMagicStudio) {

@@ -13,7 +13,7 @@
     <string name="about_sgw_title">STORM GAMES WORLD</string>
     <string name="about_tagline">Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe और Jupiter Ace</string>
     <string name="about_third_party_licenses">ओपन-सोर्स कोर और लाइसेंस</string>
-    <string name="about_third_party_licenses_sub">STORM CORE (Fuse, libspectrum, EightyOne, SimCoupe, sQLux), STORM COMPILER, rcheevos, librashader, Oboe और लाइसेंस</string>
+    <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe और लाइसेंस</string>
     <string name="about_version_title">संस्करण</string>
     <string name="accent_amber">एम्बर गोल्ड</string>
     <string name="accent_blue">गहरा नीला</string>
@@ -1315,4 +1315,27 @@
     <string name="jit_active_short">JIT</string>
     <string name="jit_blocks_short">ब्लॉक</string>
     <string name="jit_hits_short">हिट्स</string>
+    <string name="manage_rom_directories">ROM निर्देशिकाएँ प्रबंधित करें</string>
+    <string name="remove_rom_directory_title">निर्देशिका हटाएँ?</string>
+    <string name="remove_rom_directory_message">ROM खोज निर्देशिकाओं से %1$s को हटाएँ?</string>
+    <string name="action_remove">हटाएँ</string>
+    <string name="add_directory">निर्देशिका जोड़ें</string>
+    <string name="error_invalid_directory">अमान्य निर्देशिका</string>
+    <string name="error_invalid_directory_description">चयनित निर्देशिका में लिखना संभव नहीं है। कृपया कोई अन्य निर्देशिका चुनें। यदि आप संपीड़ित फ़ाइल चुन रहे हैं, तो उसकी सामग्री निकालें।</string>
+    <string name="move_to_background">पृष्ठभूमि में भेजें</string>
+    <string name="shader_cat_all">सभी</string>
+    <string name="shader_cat_builtin">अंतर्निहित</string>
+    <string name="shader_cat_favorites">पसंदीदा</string>
+    <string name="shader_cat_handheld_short">हैंडहेल्ड (LCD)</string>
+    <string name="shader_cat_crt_short">CRT</string>
+    <string name="shader_cat_pixel_short">पिक्सेल आर्ट</string>
+    <string name="shader_cat_upscale_short">अपस्केल</string>
+    <string name="shader_cat_analog_short">एनालॉग</string>
+    <string name="shader_cat_custom_short">कस्टम</string>
+    <string name="shader_import_folder_btn">फ़ोल्डर आयात करें</string>
+    <string name="shader_search_hint">शेडर खोजें...</string>
+    <string name="shader_preview_before">पहले</string>
+    <string name="shader_preview_after">बाद में</string>
+    <string name="shader_apply">लागू करें</string>
+    <string name="shader_folder_imported_fmt">फ़ोल्डर से %1$d शेडर आयात किए गए</string>
 </resources>

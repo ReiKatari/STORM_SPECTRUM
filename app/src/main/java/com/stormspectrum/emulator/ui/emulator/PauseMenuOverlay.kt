@@ -118,6 +118,7 @@ import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.BoxArtRepository
 import com.stormspectrum.emulator.data.RaGameSession
 import com.stormspectrum.emulator.data.RomRepository
+import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.CheatItem
 import com.stormspectrum.emulator.model.RomEntry
@@ -130,6 +131,7 @@ import com.stormspectrum.emulator.ui.common.StormDsPreferenceCategory
 import com.stormspectrum.emulator.ui.common.StormDsSwitch
 import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormSettingsChoiceDialog
+import com.stormspectrum.emulator.ui.common.StormShaderGalleryDialog
 import com.stormspectrum.emulator.ui.common.UnifiedBackButton
 import com.stormspectrum.emulator.ui.common.bouncingClickable
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
@@ -1578,15 +1580,15 @@ private fun VideoSettingsDialog(
         onConfigApplied()
     }
     val filterModes = listOf(
-        NativeCore.FILTER_RGB_SUBPIXEL to R.string.filter_rgb_subpixel,
-        NativeCore.FILTER_LCD_GRID to R.string.filter_lcd_grid,
-        NativeCore.FILTER_SHARP_BILINEAR to R.string.filter_sharp_bilinear,
-        NativeCore.FILTER_CRT_SCANLINES to R.string.filter_crt_scanlines,
-        NativeCore.FILTER_XBRZ_LITE to R.string.filter_xbrz_lite,
-        NativeCore.FILTER_NEAREST to R.string.filter_nearest,
-        NativeCore.FILTER_BILINEAR to R.string.filter_bilinear,
-        NativeCore.FILTER_FSR1 to R.string.filter_fsr1,
-        NativeCore.FILTER_FSR3 to R.string.filter_fsr3,
+        Triple(NativeCore.FILTER_RGB_SUBPIXEL, R.string.filter_rgb_subpixel, R.string.filter_rgb_subpixel_desc),
+        Triple(NativeCore.FILTER_LCD_GRID, R.string.filter_lcd_grid, R.string.filter_lcd_grid_desc),
+        Triple(NativeCore.FILTER_SHARP_BILINEAR, R.string.filter_sharp_bilinear, R.string.filter_sharp_bilinear_desc),
+        Triple(NativeCore.FILTER_CRT_SCANLINES, R.string.filter_crt_scanlines, R.string.filter_crt_scanlines_desc),
+        Triple(NativeCore.FILTER_XBRZ_LITE, R.string.filter_xbrz_lite, R.string.filter_xbrz_lite_desc),
+        Triple(NativeCore.FILTER_NEAREST, R.string.filter_nearest, R.string.filter_nearest_desc),
+        Triple(NativeCore.FILTER_BILINEAR, R.string.filter_bilinear, R.string.filter_bilinear_desc),
+        Triple(NativeCore.FILTER_FSR1, R.string.filter_fsr1, R.string.filter_fsr1_desc),
+        Triple(NativeCore.FILTER_FSR3, R.string.filter_fsr3, R.string.filter_fsr3_desc),
     )
     val fsrQualities = listOf(
         0 to R.string.vid_fsr_q_quality,
@@ -1601,6 +1603,15 @@ private fun VideoSettingsDialog(
     )
     var showFsrQualityChoice by remember { mutableStateOf(false) }
     var showDepth3dModeChoice by remember { mutableStateOf(false) }
+    var showShaderGallery by remember { mutableStateOf(false) }
+    val shaderPresets = remember(overlayProf.retroArchShaderPath, showShaderGallery) {
+        ShaderRepository.listPresets(context)
+    }
+    val activeShaderSummary = remember(shaderPresets, overlayProf.retroArchShaderPath) {
+        shaderPresets.firstOrNull { it.path == overlayProf.retroArchShaderPath }?.localizedName(context)
+            ?: overlayProf.retroArchShaderPath.takeIf { it.isNotBlank() }?.substringAfterLast('/')
+            ?: context.getString(R.string.off_label)
+    }
 
     StormDsDialogScaffold(
         onDismiss = onDismiss,
@@ -1628,7 +1639,7 @@ private fun VideoSettingsDialog(
 
             StormDsPreferenceCategory(title = stringResource(R.string.vid_builtin_filter))
 
-            filterModes.forEach { (id, titleRes) ->
+            filterModes.forEach { (id, titleRes, descRes) ->
                 val sel = activeFilter == id && !interlock.hasActiveSlangp
                 val isFsr3 = id == NativeCore.FILTER_FSR3
                 val lockedByMaxPerf = isFsr3 && interlock.isMaxPerformance
@@ -1650,13 +1661,21 @@ private fun VideoSettingsDialog(
                         }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
-                    Text(
-                        text = stringResource(titleRes),
-                        color = if (sel) colors.green else colors.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(titleRes),
+                            color = if (sel) colors.green else colors.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(descRes),
+                            color = colors.text3,
+                            fontSize = 10.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (lockedByMaxPerf && !interlock.builtinFiltersLocked) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1678,6 +1697,14 @@ private fun VideoSettingsDialog(
                     }
                 }
             }
+
+            StormDsPreferenceCard(
+                title = stringResource(R.string.vid_shaders),
+                summary = activeShaderSummary,
+                icon = Icons.Filled.AutoAwesome,
+                horizontalPadding = 0.dp,
+                onClick = { showShaderGallery = true },
+            )
 
             if (interlock.hasActiveSlangp) {
                 InterlockInlineHint(
@@ -1858,6 +1885,20 @@ private fun VideoSettingsDialog(
                 }
             }
         }
+    }
+
+    if (showShaderGallery) {
+        StormShaderGalleryDialog(
+            activeShaderPath = overlayProf.retroArchShaderPath,
+            initialPresets = shaderPresets,
+            onApply = { chosen ->
+                SpectrumPrefs.updateOverlayProfile(system) { it.copy(retroArchShaderPath = chosen.path) }
+                runCatching { NativeCore.setLibrashaderPreset(chosen.path) }
+                onConfigApplied()
+                showShaderGallery = false
+            },
+            onDismiss = { showShaderGallery = false },
+        )
     }
 
     if (showFsrQualityChoice) {

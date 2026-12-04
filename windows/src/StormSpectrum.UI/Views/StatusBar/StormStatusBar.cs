@@ -3,6 +3,7 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -21,6 +22,8 @@ public class StormStatusBar : Border
     private readonly TextBlock _gpuText;
     private readonly TextBlock _audioText;
     private readonly TextBlock _statusText;
+    private readonly Border _bgUpdatePill;
+    private readonly TextBlock _bgUpdateText;
     private readonly TextBlock _clockText;
     private readonly DispatcherTimer _timer;
     private long _lastMetricsPostTickMs;
@@ -69,14 +72,42 @@ public class StormStatusBar : Border
         grid.Children.Add(midStack);
         Grid.SetColumn(midStack, 1);
 
+        var rightRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        _bgUpdateText = new TextBlock
+        {
+            Text = string.Empty,
+            FontSize = 10.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _bgUpdatePill = new Border
+        {
+            IsVisible = false,
+            Padding = new Thickness(8, 2),
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.Parse("#0284C7")),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = _bgUpdateText
+        };
+        _bgUpdatePill.PointerPressed += (_, _) => StormSpectrumUiState.Instance.RequestRestoreUpdateModal();
+        rightRow.Children.Add(_bgUpdatePill);
+
         _clockText = new TextBlock
         {
             Text = $"{DateTime.Now:dd.MM.yyyy HH:mm}",
             FontSize = 11,
             VerticalAlignment = VerticalAlignment.Center
         };
-        grid.Children.Add(_clockText);
-        Grid.SetColumn(_clockText, 2);
+        rightRow.Children.Add(_clockText);
+        grid.Children.Add(rightRow);
+        Grid.SetColumn(rightRow, 2);
 
         Child = grid;
 
@@ -122,6 +153,8 @@ public class StormStatusBar : Border
             StormSpectrumUiState.Instance.EmulationStarted += OnEmulationStarted;
             StormSpectrumUiState.Instance.EmulationStopped -= OnEmulationStopped;
             StormSpectrumUiState.Instance.EmulationStopped += OnEmulationStopped;
+            StormSpectrumUiState.Instance.BackgroundUpdateChanged -= RefreshLiveIndicators;
+            StormSpectrumUiState.Instance.BackgroundUpdateChanged += RefreshLiveIndicators;
             ApplyLocalization();
         };
 
@@ -132,6 +165,7 @@ public class StormStatusBar : Border
             StormSpectrumUiState.Instance.Emulator.FrameCompleted -= OnFrameCompleted;
             StormSpectrumUiState.Instance.EmulationStarted -= OnEmulationStarted;
             StormSpectrumUiState.Instance.EmulationStopped -= OnEmulationStopped;
+            StormSpectrumUiState.Instance.BackgroundUpdateChanged -= RefreshLiveIndicators;
         };
 
         StormThemeBrushes.BindTheme(this, () =>
@@ -163,6 +197,12 @@ public class StormStatusBar : Border
         {
             _gpuText.Text = FormatGpuPillText();
             _audioText.Text = FormatAudioText(StormSpectrumUiState.Instance.IsEmulationActive ? StormSpectrumUiState.Instance.LastMetrics : null);
+            bool bgActive = StormSpectrumUiState.Instance.IsBackgroundUpdateDownloading;
+            _bgUpdatePill.IsVisible = bgActive;
+            if (bgActive)
+            {
+                _bgUpdateText.Text = SpectrumLoc.Format("UpdateBackgroundBadgeFormat", StormSpectrumUiState.Instance.BackgroundUpdatePercent);
+            }
         });
     }
 

@@ -157,6 +157,14 @@ public class StormSpectrumMainView : Grid
         StormSpectrumUiState.Instance.EmulationStopped += () => SwitchToEmulation(false);
         StormSpectrumUiState.Instance.FullscreenChanged += OnFullscreenChanged;
         StormSpectrumUiState.Instance.UpdateCheckRequested += manual => _ = CheckAndShowUpdateModalAsync(manual);
+        StormSpectrumUiState.Instance.RestoreUpdateModalRequested += () =>
+        {
+            var res = StormSpectrumUiState.Instance.BackgroundUpdateResult;
+            if (res == null) return;
+            var modal = new StormUpdateModal(StormUpdateModal.UpdateModalMode.UpdateAvailable, res, onRetry: () => _ = CheckAndShowUpdateModalAsync(true));
+            modal.CloseRequested += () => _modalHost.Dismiss();
+            _modalHost.Show(modal);
+        };
         StormSpectrumUiState.Instance.RomModalRequested += ShowRomModal;
         StormSpectrumUiState.Instance.CoverViewerRequested += ShowCoverViewer;
         SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(ApplyHeaderTextsAndTheme);
@@ -557,7 +565,7 @@ public class StormSpectrumMainView : Grid
         _netplayView.IsVisible = section == NavSectionKind.Netplay;
         _statsView.IsVisible = section == NavSectionKind.PlayerStats;
         _settingsView.IsVisible = section == NavSectionKind.Settings;
-        if (_statsView.IsVisible) _statsView.Refresh();
+        if (_statsView.IsVisible) _statsView.RefreshData();
         if (_catalogView.IsVisible) _ = _catalogView.EnsureLoadedAsync();
         if (_skinsView.IsVisible) _skinsView.RefreshBody();
         if (_achievementsView.IsVisible) _achievementsView.RefreshData();

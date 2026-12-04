@@ -221,6 +221,7 @@ fun RomBrowserScreen(
     onOpenCatalog: (openUpdates: Boolean) -> Unit = {},
     onUpdateRomFromSgw: (SgwUpdateCandidate) -> Unit = {},
     onAddFolder: () -> Unit,
+    onPickStorageVolume: (com.stormspectrum.emulator.data.StorageVolumeDescriptor) -> Unit = { _ -> onAddFolder() },
     onOpenSingleFile: () -> Unit,
     onRefresh: () -> Unit,
     onCheckUpdates: () -> Unit = {},
@@ -490,6 +491,7 @@ fun RomBrowserScreen(
                             onLongPressRom = { contextRom = it },
                             onUpdateRomFromSgw = onUpdateRomFromSgw,
                             onAddFolder = onAddFolder,
+                            onPickStorageVolume = onPickStorageVolume,
                             onOpenSingleFile = onOpenSingleFile,
                             onOpenCatalog = onOpenCatalog,
                             onJumpToIndex = { targetIdx ->
@@ -568,6 +570,7 @@ fun RomBrowserScreen(
                         onLongPressRom = { contextRom = it },
                         onUpdateRomFromSgw = onUpdateRomFromSgw,
                         onAddFolder = onAddFolder,
+                        onPickStorageVolume = onPickStorageVolume,
                         onOpenSingleFile = onOpenSingleFile,
                         onOpenCatalog = onOpenCatalog,
                         onJumpToIndex = { targetIdx ->
@@ -696,6 +699,7 @@ private fun LibraryItemsArea(
     onLongPressRom: (RomEntry) -> Unit,
     onUpdateRomFromSgw: (SgwUpdateCandidate) -> Unit,
     onAddFolder: () -> Unit,
+    onPickStorageVolume: (com.stormspectrum.emulator.data.StorageVolumeDescriptor) -> Unit = { _ -> onAddFolder() },
     onOpenSingleFile: () -> Unit,
     onOpenCatalog: (Boolean) -> Unit,
     onJumpToIndex: (Int) -> Unit,
@@ -725,6 +729,7 @@ private fun LibraryItemsArea(
                 EmptyLibraryOnboarding(
                     isScanning = isScanning,
                     onAddFolder = onAddFolder,
+                    onPickStorageVolume = onPickStorageVolume,
                     onOpenSingleFile = onOpenSingleFile,
                     onOpenCatalog = { onOpenCatalog(false) },
                 )
@@ -1905,6 +1910,7 @@ private fun CompactLandscapeSidebar(
 private fun EmptyLibraryOnboarding(
     isScanning: Boolean,
     onAddFolder: () -> Unit,
+    onPickStorageVolume: (com.stormspectrum.emulator.data.StorageVolumeDescriptor) -> Unit = { _ -> onAddFolder() },
     onOpenSingleFile: () -> Unit,
     onOpenCatalog: () -> Unit,
 ) {
@@ -1977,7 +1983,7 @@ private fun EmptyLibraryOnboarding(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(colors.surface2)
                                 .border(1.dp, colors.line, RoundedCornerShape(8.dp))
-                                .clickable(onClick = onAddFolder)
+                                .clickable { onPickStorageVolume(v) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text(v.label, color = colors.text2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)

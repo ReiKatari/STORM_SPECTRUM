@@ -621,6 +621,7 @@ fun StormSettingsChoiceDialog(
     icon: ImageVector = Icons.Filled.Tune,
     options: List<StormChoiceOption>,
     selectedIndex: Int,
+    dismissOnSelect: Boolean = true,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -658,7 +659,9 @@ fun StormSettingsChoiceDialog(
                         )
                         .clickable(enabled = opt.enabled) {
                             onSelect(idx)
-                            onDismiss()
+                            if (dismissOnSelect) {
+                                onDismiss()
+                            }
                         }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
@@ -725,13 +728,13 @@ fun StormDsSwitch(
         label = "ds_switch_thumb",
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 0.dp,
+        targetValue = if (checked) 22.dp else 0.dp,
         animationSpec = tween(180),
         label = "ds_switch_offset",
     )
     Box(
         modifier = modifier
-            .size(width = 38.dp, height = 20.dp)
+            .size(width = 44.dp, height = 22.dp)
             .alpha(if (enabled) 1f else 0.38f)
             .let { base ->
                 if (onCheckedChange != null && enabled) {
@@ -755,7 +758,7 @@ fun StormDsSwitch(
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(20.dp)
+                .size(22.dp)
                 .shadow(2.dp, CircleShape)
                 .clip(CircleShape)
                 .background(thumbColor),
