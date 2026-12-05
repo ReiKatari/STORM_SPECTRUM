@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">DOPO</string>
     <string name="shader_apply">Applica</string>
     <string name="shader_folder_imported_fmt">%1$d shader importati dalla cartella</string>
+    <string name="ctrl_keep_hotkeys_gamepad">Mantieni scorciatoie visibili</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">Mantieni visibili sullo schermo i tasti di pausa e azioni rapide quando nascondi i controlli touch con il gamepad</string>
 </resources>

@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">NACHHER</string>
     <string name="shader_apply">Anwenden</string>
     <string name="shader_folder_imported_fmt">%1$d Shader aus Ordner importiert</string>
+    <string name="ctrl_keep_hotkeys_gamepad">Hotkeys sichtbar lassen</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">Pausen- und Schnellzugriffs-Hotkeys eingeblendet lassen, wenn Touch-Tasten fur ein Gamepad ausgeblendet werden</string>
 </resources>

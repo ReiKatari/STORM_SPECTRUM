@@ -1298,6 +1298,14 @@ private fun SettingsScreen(
                         checked = cfg.hideTouchOnGamepad,
                         onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(hideTouchOnGamepad = c) } },
                     )
+                    if (cfg.hideTouchOnGamepad) {
+                        StormDsSwitchPreferenceCard(
+                            title = stringResource(R.string.ctrl_keep_hotkeys_gamepad),
+                            summary = stringResource(R.string.ctrl_keep_hotkeys_gamepad_sub),
+                            checked = cfg.keepHotkeysOnGamepad,
+                            onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(keepHotkeysOnGamepad = c) } },
+                        )
+                    }
                     StormDsPreferenceCard(
                         title = stringResource(R.string.ctrl_ff_mode),
                         summary = stringResource(if (cfg.fastForwardMode.equals("hold", ignoreCase = true)) R.string.ctrl_ff_hold else R.string.ctrl_ff_toggle),

@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">बाद में</string>
     <string name="shader_apply">लागू करें</string>
     <string name="shader_folder_imported_fmt">फ़ोल्डर से %1$d शेडर आयात किए गए</string>
+    <string name="ctrl_keep_hotkeys_gamepad">हॉटककी स्क्रीन पर रखें</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">गेमपैड से टच बटन छिपाते समय पॉज और क्विक एक्शन बटन स्क्रीन पर बनाए रखें</string>
 </resources>

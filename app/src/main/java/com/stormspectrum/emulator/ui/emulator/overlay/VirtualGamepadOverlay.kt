@@ -202,6 +202,7 @@ fun VirtualGamepadOverlay(
     onTypeMacro: (String) -> Unit = {},
     onEmulatorAction: (MagicEmulatorAction) -> Unit = {},
     modifier: Modifier = Modifier,
+    hideGameplayControls: Boolean = false,
 ) {
     val context = LocalContext.current
     val vibrator = remember(context) { resolveVibrator(context) }
@@ -215,8 +216,8 @@ fun VirtualGamepadOverlay(
     }
     val baseScale = (profile.scalePercent.coerceIn(70, 145) / 100f)
     val showTapeButton = profile.showTapeBtn && system.hasTapeDeck
-    val hideStandardPad = activeMagicProfile?.hideDefaultGamepad == true
-    val magicWidgets = activeMagicProfile?.widgets.orEmpty()
+    val hideStandardPad = (activeMagicProfile?.hideDefaultGamepad == true) || hideGameplayControls
+    val magicWidgets = if (hideGameplayControls) emptyList() else activeMagicProfile?.widgets.orEmpty()
 
     var rawTouchMask by remember { mutableIntStateOf(0) }
     val pointerButtons = remember { mutableMapOf<Int, Int>() }

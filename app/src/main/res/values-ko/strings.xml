@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">적용 후</string>
     <string name="shader_apply">적용</string>
     <string name="shader_folder_imported_fmt">폴더에서 셰이더 %1$d개 가져옴</string>
+    <string name="ctrl_keep_hotkeys_gamepad">단축키 항상 표시</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">게임패드 연결로 터치 버튼을 숨길 때도 일시정지 및 빠른 작업 버튼을 화면에 남깁니다</string>
 </resources>

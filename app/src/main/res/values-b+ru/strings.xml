@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">ПОСЛЕ</string>
     <string name="shader_apply">Применить</string>
     <string name="shader_folder_imported_fmt">Импортировано шейдеров из папки: %1$d</string>
+    <string name="ctrl_keep_hotkeys_gamepad">Оставлять горячие клавиши</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">Показывать кнопки паузы и быстрых действий на экране при скрытии сенсорных кнопок геймпадом</string>
 </resources>

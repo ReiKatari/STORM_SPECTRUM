@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">DEPOIS</string>
     <string name="shader_apply">Aplicar</string>
     <string name="shader_folder_imported_fmt">%1$d shader(s) importado(s) da pasta</string>
+    <string name="ctrl_keep_hotkeys_gamepad">Manter atalhos visiveis</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">Manter os botoes de pausa e acoes rapidas na tela ao ocultar os controles de toque com um controle</string>
 </resources>

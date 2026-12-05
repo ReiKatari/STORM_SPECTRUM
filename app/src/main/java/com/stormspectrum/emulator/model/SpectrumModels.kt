@@ -510,6 +510,7 @@ data class SpectrumCoreConfig(
     val showConsoleSkin: Boolean = false,
     val showTouchControls: Boolean = true,
     val hideTouchOnGamepad: Boolean = true,
+    val keepHotkeysOnGamepad: Boolean = false,
     val fastForwardMode: String = "toggle",
     val screenViewLocked: Boolean = false,
 )

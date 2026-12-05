@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">DESPUES</string>
     <string name="shader_apply">Aplicar</string>
     <string name="shader_folder_imported_fmt">%1$d shader(s) importados de la carpeta</string>
+    <string name="ctrl_keep_hotkeys_gamepad">Mantener atajos visibles</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">Mantener en pantalla los botones de pausa y acciones rapidas al ocultar los controles tactiles con un mando</string>
 </resources>

@@ -134,6 +134,8 @@ class EmulatorActivity : AppCompatActivity() {
     private val pausedState = mutableStateOf(false)
     private val fastForwardState = mutableStateOf(false)
     private val isGamepadConnectedState = mutableStateOf(false)
+    private var inputManagerRef: InputManager? = null
+    private var inputDeviceListener: InputManager.InputDeviceListener? = null
     private val keyboardVisibleState = mutableStateOf(false)
     private val showTapeDeckState = mutableStateOf(false)
     private val showSkinsDialogState = mutableStateOf(false)
@@ -244,6 +246,7 @@ class EmulatorActivity : AppCompatActivity() {
         applyNativeConfig()
         applyPostProcessParams()
         val im = getSystemService(Context.INPUT_SERVICE) as? InputManager
+        inputManagerRef = im
         fun refreshGp() {
             val has = InputDevice.getDeviceIds().any { id ->
                 val d = InputDevice.getDevice(id) ?: return@any false
@@ -251,16 +254,26 @@ class EmulatorActivity : AppCompatActivity() {
                 val src = d.sources
                 val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
                     (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-                isPad && d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)[0]
+                if (!isPad) return@any false
+                d.hasKeys(
+                    KeyEvent.KEYCODE_BUTTON_A,
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_BUTTON_X,
+                    KeyEvent.KEYCODE_BUTTON_Y,
+                    KeyEvent.KEYCODE_BUTTON_START,
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                ).any { it } || (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
             }
             isGamepadConnectedState.value = has
         }
         refreshGp()
-        im?.registerInputDeviceListener(object : InputManager.InputDeviceListener {
+        val gpListener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) = refreshGp()
             override fun onInputDeviceRemoved(deviceId: Int) = refreshGp()
             override fun onInputDeviceChanged(deviceId: Int) = refreshGp()
-        }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }
+        inputDeviceListener = gpListener
+        im?.registerInputDeviceListener(gpListener, android.os.Handler(android.os.Looper.getMainLooper()))
         val overlayInit = SpectrumPrefs.getOverlayProfile(activeSystem)
         NativeCore.setLibrashaderPreset(overlayInit.retroArchShaderPath)
 
@@ -365,8 +378,9 @@ class EmulatorActivity : AppCompatActivity() {
                         )
                     }
 
-                    // Touch Gamepad Overlay (N1: explicit disable + auto-hide on physical gamepad)
-                    val touchVisible = coreCfg.showTouchControls && !(coreCfg.hideTouchOnGamepad && isGamepadConnectedState.value)
+                    // Touch Gamepad Overlay (N1: explicit disable + auto-hide on physical gamepad + optional keep hotkeys)
+                    val hideGameplayForGamepad = coreCfg.hideTouchOnGamepad && isGamepadConnectedState.value
+                    val touchVisible = coreCfg.showTouchControls && (!hideGameplayForGamepad || coreCfg.keepHotkeysOnGamepad)
                     if (touchVisible) VirtualGamepadOverlay(
                         system = activeSystem,
                         profile = overlayProfile,
@@ -429,6 +443,7 @@ class EmulatorActivity : AppCompatActivity() {
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
+                        hideGameplayControls = hideGameplayForGamepad,
                     )
 
                     // Interactive Spectrum/QL/ZX81/SAM/Ace Matrix Keyboard
@@ -1319,6 +1334,11 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        inputDeviceListener?.let { listener ->
+            runCatching { inputManagerRef?.unregisterInputDeviceListener(listener) }
+        }
+        inputDeviceListener = null
+        inputManagerRef = null
         telemetryJob?.cancel()
         stopVulkanRenderLoop()
         NativeCore.audioStop()

@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">SESUDAH</string>
     <string name="shader_apply">Terapkan</string>
     <string name="shader_folder_imported_fmt">%1$d shader diimpor dari folder</string>
+    <string name="ctrl_keep_hotkeys_gamepad">Tampilkan tombol pintas</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">Tetap tampilkan tombol jeda dan aksi cepat di layar saat tombol sentuh disembunyikan karena gamepad</string>
 </resources>

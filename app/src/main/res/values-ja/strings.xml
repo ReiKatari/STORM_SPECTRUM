@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">適用後</string>
     <string name="shader_apply">適用</string>
     <string name="shader_folder_imported_fmt">フォルダから%1$d個のシェーダーをインポートしました</string>
+    <string name="ctrl_keep_hotkeys_gamepad">ホットキーを表示したままにする</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">物理ゲームパッド接続時にタッチボタンを隠してもポーズやクイック操作ボタンを画面に残します</string>
 </resources>

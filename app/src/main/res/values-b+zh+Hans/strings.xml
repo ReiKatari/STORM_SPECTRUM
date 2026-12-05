@@ -1338,4 +1338,6 @@
     <string name="shader_preview_after">之后</string>
     <string name="shader_apply">应用</string>
     <string name="shader_folder_imported_fmt">已从文件夹导入 %1$d 个着色器</string>
+    <string name="ctrl_keep_hotkeys_gamepad">保留快捷键显示</string>
+    <string name="ctrl_keep_hotkeys_gamepad_sub">连接实体手柄隐藏虚拟按键时，仍在屏幕上保留暂停与快捷操作按钮</string>
 </resources>
