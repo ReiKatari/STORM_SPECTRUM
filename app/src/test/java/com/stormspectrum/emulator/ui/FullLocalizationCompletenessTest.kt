@@ -23,6 +23,7 @@ class FullLocalizationCompletenessTest {
         "values-b+es",
         "values-b+fr",
         "values-b+hi",
+        "values-b+id",
         "values-b+it",
         "values-b+pt+BR",
         "values-b+ru",
@@ -31,7 +32,7 @@ class FullLocalizationCompletenessTest {
         "values-ja",
         "values-ko",
     )
-    private val expectedWindowsLangs = listOf("en", "ru", "de", "fr", "es", "it", "pt-BR", "ja", "zh-Hans", "ko", "hi")
+    private val expectedWindowsLangs = listOf("en", "ru", "de", "fr", "es", "it", "pt-BR", "ja", "zh-Hans", "ko", "hi", "id")
     private val expectedInstallerLangs = listOf("ru", "en", "de", "fr", "zh", "ko", "ja", "es", "it", "pt", "hi")
 
     private fun resolveRepoRoot(): File {

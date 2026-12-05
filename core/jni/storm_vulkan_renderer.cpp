@@ -648,9 +648,9 @@ static VkInstance create_compat_instance(const VkFuncs& fns, uint32_t& out_inst_
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.pApplicationName = "STORM SPECTRUM";
-    app.applicationVersion = VK_MAKE_VERSION(1, 6, 0);
+    app.applicationVersion = VK_MAKE_VERSION(1, 7, 0);
     app.pEngineName = "STORM SPECTRUM";
-    app.engineVersion = VK_MAKE_VERSION(1, 6, 0);
+    app.engineVersion = VK_MAKE_VERSION(1, 7, 0);
     app.apiVersion = req_api;
 
     VkInstanceCreateInfo ici{};

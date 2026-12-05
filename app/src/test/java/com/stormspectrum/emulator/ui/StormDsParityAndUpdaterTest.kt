@@ -86,7 +86,7 @@ class StormDsParityAndUpdaterTest {
         val valueDirs = resRoot.listFiles { f -> f.isDirectory && f.name.startsWith("values") }
             ?.sortedBy { it.name }
             ?: emptyList()
-        assertEquals("Expected 11 Android locale values directories", 11, valueDirs.size)
+        assertEquals("Expected 12 Android locale values directories", 12, valueDirs.size)
 
         valueDirs.forEach { dir ->
             val xml = File(dir, "strings.xml").readText(Charsets.UTF_8)
@@ -367,7 +367,7 @@ class StormDsParityAndUpdaterTest {
         val legacyCompilerRegex = Regex("""STORM[- ]Compiler|STORM-COMPILER""")
         val resRoot = File(repoRoot, "app/src/main/res")
         val valueDirs = resRoot.listFiles { f -> f.isDirectory && f.name.startsWith("values") } ?: emptyArray()
-        assertEquals(11, valueDirs.size)
+        assertEquals(12, valueDirs.size)
         valueDirs.forEach { dir ->
             val xml = File(dir, "strings.xml").readText(Charsets.UTF_8)
             assertTrue("${dir.name}/strings.xml must contain STORM COMPILER", xml.contains("STORM COMPILER"))
@@ -671,10 +671,31 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.6.0"))
+        assertTrue(coreH.contains("1.7.0"))
         val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
         assertTrue("SGW All chip/tab must precede SgwPlatform.entries", idxAll in 0 until idxPlats)
+    }
+
+    @Test
+    fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
+        val repoRoot = resolveRepoRoot()
+        val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
+        assertTrue(gradleText.contains("versionCode = 10700"))
+        assertTrue(gradleText.contains("versionName = \"1.7.0\""))
+        assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
+
+        val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)
+        assertTrue(jitCpp.contains("sysconf(_SC_PAGESIZE)"))
+        assertTrue(jitCpp.contains("IrKind::Exx"))
+        assertTrue(jitCpp.contains("IrKind::Z80nAddHlA"))
+        assertTrue(jitCpp.contains("IrKind::JpCcNn"))
+        assertTrue(jitCpp.contains("IrKind::JrCcE"))
+
+        val vulkanCpp = File(repoRoot, "core/jni/storm_vulkan_renderer.cpp").readText(Charsets.UTF_8)
+        assertTrue(vulkanCpp.contains("VK_MAKE_VERSION(1, 7, 0)"))
+        assertTrue(vulkanCpp.contains("VK_KHR_portability_subset"))
+        assertTrue(vulkanCpp.contains("VK_API_VERSION_1_0"))
     }
 }
