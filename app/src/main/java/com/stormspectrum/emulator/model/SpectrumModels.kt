@@ -234,6 +234,20 @@ enum class SpectrumJoystickMode(val id: Int) {
     }
 }
 
+enum class RightStickMode(val id: Int) {
+    KEMPSTON(0),
+    SINCLAIR_1(1),
+    SINCLAIR_2(2),
+    CURSOR(3),
+    MOUSE(4),
+    CUSTOM_KEYS(5);
+
+    companion object {
+        fun fromId(id: Int): RightStickMode =
+            entries.firstOrNull { it.id == id } ?: KEMPSTON
+    }
+}
+
 enum class OverlayLayoutPreset(val key: String) {
     CLASSIC_ARCADE("classic_arcade"),
     WIDE_GRIP("wide_grip"),
@@ -271,7 +285,8 @@ data class OrientationControlsLayout(
     val quickLoadBtnPos: CustomControlPos,
     val btnJumpPos: CustomControlPos = CustomControlPos(0.895f, 0.50f, 1.0f),
     val btnTurboPos: CustomControlPos = CustomControlPos(0.715f, 0.62f, 1.0f),
-    val screenshotBtnPos: CustomControlPos = CustomControlPos(0.945f, 0.20f, 1.0f),
+    val screenshotBtnPos: CustomControlPos = CustomControlPos(0.940f, 0.145f, 1.0f),
+    val rightStickPos: CustomControlPos = CustomControlPos(0.585f, 0.785f, 0.90f),
 ) {
     companion object {
         fun defaultPortrait(): OrientationControlsLayout {
@@ -279,8 +294,8 @@ data class OrientationControlsLayout(
             return OrientationControlsLayout(
                 dpadPos = CustomControlPos(0.185f, 0.745f, 1.0f),
                 fireClusterPos = CustomControlPos(0.815f, 0.745f, 1.0f),
-                btnFire1Pos = CustomControlPos(0.910f, 0.688f, 1.0f),
-                btnFire2Pos = CustomControlPos(0.705f, 0.802f, 1.0f),
+                btnFire1Pos = CustomControlPos(0.905f, 0.690f, 1.0f),
+                btnFire2Pos = CustomControlPos(0.720f, 0.795f, 1.0f),
                 enterPos = CustomControlPos(0.665f, 0.922f, 1.0f),
                 spacePos = CustomControlPos(0.335f, 0.922f, 1.0f),
                 keyboardTogglePos = CustomControlPos(0.185f, 0.575f, 1.0f),
@@ -290,9 +305,10 @@ data class OrientationControlsLayout(
                 menuBtnPos = CustomControlPos(0.500f, qy, 1.0f),
                 quickSaveBtnPos = CustomControlPos(0.690f, qy, 1.0f),
                 quickLoadBtnPos = CustomControlPos(0.880f, qy, 1.0f),
-                btnJumpPos = CustomControlPos(0.895f, 0.50f, 1.0f),
-                btnTurboPos = CustomControlPos(0.715f, 0.62f, 1.0f),
-                screenshotBtnPos = CustomControlPos(0.945f, 0.20f, 1.0f),
+                btnJumpPos = CustomControlPos(0.895f, 0.500f, 1.0f),
+                btnTurboPos = CustomControlPos(0.715f, 0.620f, 1.0f),
+                screenshotBtnPos = CustomControlPos(0.940f, 0.145f, 1.0f),
+                rightStickPos = CustomControlPos(0.585f, 0.785f, 0.90f),
             )
         }
 
@@ -301,7 +317,7 @@ data class OrientationControlsLayout(
             return OrientationControlsLayout(
                 dpadPos = CustomControlPos(0.105f, 0.615f, 1.0f),
                 fireClusterPos = CustomControlPos(0.895f, 0.615f, 1.0f),
-                btnFire1Pos = CustomControlPos(0.948f, 0.530f, 1.0f),
+                btnFire1Pos = CustomControlPos(0.945f, 0.530f, 1.0f),
                 btnFire2Pos = CustomControlPos(0.825f, 0.695f, 1.0f),
                 enterPos = CustomControlPos(0.895f, 0.905f, 1.0f),
                 spacePos = CustomControlPos(0.105f, 0.905f, 1.0f),
@@ -315,6 +331,7 @@ data class OrientationControlsLayout(
                 btnJumpPos = CustomControlPos(0.820f, 0.500f, 1.0f),
                 btnTurboPos = CustomControlPos(0.745f, 0.675f, 1.0f),
                 screenshotBtnPos = CustomControlPos(0.755f, qy, 1.0f),
+                rightStickPos = CustomControlPos(0.750f, 0.775f, 0.90f),
             )
         }
     }
@@ -331,6 +348,7 @@ data class ScreenRectConfig(
     val heightFraction: Float = 0.46f,
     val aspectMode: Int = 0,
     val rotationDeg: Int = 0,
+    val visible: Boolean = true,
 )
 
 @Serializable
@@ -352,9 +370,20 @@ data class SystemOverlayProfile(
     val showQuickLoadBtn: Boolean = true,
     val showKeyboardBtn: Boolean = true,
     val showTapeBtn: Boolean = true,
+    val showDpad: Boolean = true,
+    val showFire1Btn: Boolean = true,
+    val showFire2Btn: Boolean = true,
+    val showSpaceBtn: Boolean = true,
+    val showEnterBtn: Boolean = true,
     val separateFireButtons: Boolean = false,
     val fireSpacingPercent: Int = 150,
     val useAnalogStick: Boolean = false,
+    val showRightStick: Boolean = false,
+    val rightStickMode: Int = RightStickMode.KEMPSTON.id,
+    val rightStickUpVkey: Int = NativeCore.VKEY_Q,
+    val rightStickDownVkey: Int = NativeCore.VKEY_A,
+    val rightStickLeftVkey: Int = NativeCore.VKEY_O,
+    val rightStickRightVkey: Int = NativeCore.VKEY_P,
     val joystickProtocol: Int = 0,
     val turboFireEnabled: Boolean = false,
     val showJumpBtn: Boolean = false,
@@ -362,10 +391,10 @@ data class SystemOverlayProfile(
     val showScreenshotBtn: Boolean = false,
     val fastForwardHoldMode: Boolean = false,
     val portraitScreen: ScreenRectConfig = ScreenRectConfig(
-        useCustom = false, screenPreset = 0, hideSkinInFullscreen = true, centerX = 0.50f, centerY = 0.32f, widthFraction = 0.94f, heightFraction = 0.46f, aspectMode = 0, rotationDeg = 0,
+        useCustom = false, screenPreset = 0, hideSkinInFullscreen = true, centerX = 0.50f, centerY = 0.32f, widthFraction = 0.94f, heightFraction = 0.46f, aspectMode = 0, rotationDeg = 0, visible = true,
     ),
     val landscapeScreen: ScreenRectConfig = ScreenRectConfig(
-        useCustom = false, screenPreset = 0, hideSkinInFullscreen = true, centerX = 0.50f, centerY = 0.50f, widthFraction = 0.68f, heightFraction = 0.88f, aspectMode = 0, rotationDeg = 0,
+        useCustom = false, screenPreset = 0, hideSkinInFullscreen = true, centerX = 0.50f, centerY = 0.50f, widthFraction = 0.68f, heightFraction = 0.88f, aspectMode = 0, rotationDeg = 0, visible = true,
     ),
     val portraitControls: OrientationControlsLayout = OrientationControlsLayout.defaultPortrait(),
     val landscapeControls: OrientationControlsLayout = OrientationControlsLayout.defaultLandscape(),
@@ -409,8 +438,8 @@ data class RomEntry(
     }
 
     val displayTitle: String get() {
-        val base = fileName.substringBeforeLast('.')
-        return if (base.isNotBlank()) base else internalTitle.ifBlank { fileName }
+        val base = fileName.substringBeforeLast('.').replace('_', ' ').replace(Regex("""\s+"""), " ").trim()
+        return if (base.isNotBlank()) base else internalTitle.ifBlank { fileName.replace('_', ' ') }
     }
 
     val cleanTitleBeforeYear: String get() {

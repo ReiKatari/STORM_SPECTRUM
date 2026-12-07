@@ -1885,16 +1885,17 @@ private fun SgwEntryCoverBox(
     val colors = watermelon
     val context = LocalContext.current
     val remoteUrl = entry.coverUrl?.takeIf { it.isNotBlank() }
+    var remoteFailed by remember(entry.entryKey, remoteUrl) { mutableStateOf(false) }
 
-    LaunchedEffect(entry.entryKey, remoteUrl) {
-        if (remoteUrl == null) {
+    LaunchedEffect(entry.entryKey, remoteUrl, remoteFailed) {
+        if (remoteUrl == null || remoteFailed) {
             onResolveCover()
         }
     }
 
     val modelData: Any? = when {
         coverFile != null && coverFile.exists() && coverFile.length() > 128L -> coverFile
-        remoteUrl != null -> remoteUrl
+        remoteUrl != null && !remoteFailed -> remoteUrl
         else -> null
     }
 
@@ -1914,6 +1915,11 @@ private fun SgwEntryCoverBox(
                 imageLoader = imageLoader,
                 contentDescription = entry.title,
                 contentScale = ContentScale.Crop,
+                onError = {
+                    if (modelData == remoteUrl) {
+                        remoteFailed = true
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

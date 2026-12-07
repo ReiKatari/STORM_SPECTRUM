@@ -375,8 +375,8 @@ object SpectrumPrefs {
     }
 
     fun getRomViewMode(): RomViewMode {
-        val name = prefs.getString("rom_view_mode", RomViewMode.GRID.name) ?: RomViewMode.GRID.name
-        return runCatching { RomViewMode.valueOf(name) }.getOrDefault(RomViewMode.GRID)
+        val name = prefs.getString("rom_view_mode", RomViewMode.LIST.name) ?: RomViewMode.LIST.name
+        return runCatching { RomViewMode.valueOf(name) }.getOrDefault(RomViewMode.LIST)
     }
 
     fun setRomViewMode(mode: RomViewMode) {

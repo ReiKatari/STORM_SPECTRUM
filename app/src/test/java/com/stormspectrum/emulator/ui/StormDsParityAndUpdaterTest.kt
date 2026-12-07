@@ -682,8 +682,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 10701"))
-        assertTrue(gradleText.contains("versionName = \"1.7.1\""))
+        assertTrue(gradleText.contains("versionCode = 10702"))
+        assertTrue(gradleText.contains("versionName = \"1.7.2\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)

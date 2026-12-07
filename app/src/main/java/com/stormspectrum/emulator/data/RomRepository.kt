@@ -27,6 +27,7 @@ object RomRepository {
         "o", "80",
         "p", "81", "p81", "t81",
         "ace", "sad", "sbt", "mdv",
+        "win", "flp",
         "rom", "bin",
     )
     val ARCHIVE_EXTENSIONS = setOf("zip", "7z")
@@ -56,7 +57,7 @@ object RomRepository {
             }
             val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: continue
             if (!rootDoc.exists() || !rootDoc.isDirectory) continue
-            scanDocumentDir(context, rootDoc, existingByUri, result, depth = 0, forceRescan = forceRescan)
+            scanDocumentDir(context, rootDoc, existingByUri, result, depth = 0, forceRescan = forceRescan, folderPath = rootDoc.name ?: "")
         }
 
         val fallbackDir = getDefaultFallbackRomsDir(context)
@@ -101,7 +102,7 @@ object RomRepository {
                 out.add(prev)
                 continue
             }
-            val inspected = inspectUri(context, uri, name)?.let { fresh ->
+            val inspected = inspectUri(context, uri, name, dir.absolutePath)?.let { fresh ->
                 if (prev != null) {
                     fresh.copy(
                         isFavorite = prev.isFavorite,
@@ -128,12 +129,14 @@ object RomRepository {
         out: MutableList<RomEntry>,
         depth: Int,
         forceRescan: Boolean,
+        folderPath: String = "",
     ) {
         if (depth > 8) return
         val children = dir.listFiles()
         for (child in children) {
             if (child.isDirectory) {
-                scanDocumentDir(context, child, existingByUri, out, depth + 1, forceRescan)
+                val subPath = if (folderPath.isBlank()) (child.name ?: "") else "$folderPath/${child.name ?: ""}"
+                scanDocumentDir(context, child, existingByUri, out, depth + 1, forceRescan, subPath)
                 continue
             }
             val name = child.name ?: continue
@@ -149,7 +152,7 @@ object RomRepository {
                 continue
             }
 
-            val inspected = inspectUri(context, child.uri, name)?.let { fresh ->
+            val inspected = inspectUri(context, child.uri, name, folderPath)?.let { fresh ->
                 if (prev != null) {
                     fresh.copy(
                         isFavorite = prev.isFavorite,
@@ -169,14 +172,32 @@ object RomRepository {
         }
     }
 
-    fun inspectUri(context: Context, uri: Uri, fileNameHint: String? = null): RomEntry? {
+    private fun inferSystemFromPathHint(pathHint: String?): Int? {
+        val l = pathHint?.lowercase()?.replace('_', ' ') ?: return null
+        return when {
+            "spectrum next" in l || "zx next" in l -> NativeCore.SYS_ZX_SPECTRUM_NEXT
+            "pentagon" in l -> NativeCore.SYS_PENTAGON
+            "scorpion" in l -> NativeCore.SYS_SCORPION
+            "atm turbo" in l || "atm-turbo" in l -> NativeCore.SYS_ATM_TURBO
+            "zx80" in l || "zx-80" in l -> NativeCore.SYS_ZX80
+            "zx81" in l || "zx-81" in l -> NativeCore.SYS_ZX81
+            "sinclair ql" in l -> NativeCore.SYS_SINCLAIR_QL
+            "sam coupe" in l -> NativeCore.SYS_SAM_COUPE
+            "jupiter ace" in l -> NativeCore.SYS_JUPITER_ACE
+            "zx spectrum" in l -> NativeCore.SYS_ZX_SPECTRUM
+            else -> null
+        }
+    }
+
+    fun inspectUri(context: Context, uri: Uri, fileNameHint: String? = null, pathHint: String? = null): RomEntry? {
         val name = fileNameHint ?: resolveFileName(context, uri)
         val ext = name.substringAfterLast('.', "").lowercase()
         val romBytesPair = runCatching { extractRomBytes(context, uri, name, ext) }.getOrNull() ?: return null
         val (bytes, innerName) = romBytesPair
         if (bytes.isEmpty()) return null
         val innerExt = innerName.substringAfterLast('.', "").lowercase()
-        val sysId = NativeCore.detectSystemFromMedia(
+        val folderSys = inferSystemFromPathHint(pathHint)
+        val sysId = folderSys ?: NativeCore.detectSystemFromMedia(
             extLower = innerExt,
             bytes = bytes,
             defaultSystem = SpectrumPrefs.coreConfigState.value.activeSystem,

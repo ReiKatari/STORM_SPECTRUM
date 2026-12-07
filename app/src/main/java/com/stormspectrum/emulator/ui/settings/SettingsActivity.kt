@@ -114,6 +114,7 @@ import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.data.StormSpectrumStorage
 import com.stormspectrum.emulator.model.AppOrientation
 import com.stormspectrum.emulator.model.PhysicalAction
+import com.stormspectrum.emulator.model.RightStickMode
 import com.stormspectrum.emulator.model.SpectrumCoreConfig
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
@@ -395,6 +396,7 @@ private class SettingsDialogFlags {
     var showShaderPresetChoice by mutableStateOf(false)
     var showFastForwardModeChoice by mutableStateOf(false)
     var showVirtualJoyModeChoice by mutableStateOf(false)
+    var showRightStickModeChoice by mutableStateOf(false)
 }
 
 @Composable
@@ -680,6 +682,7 @@ private fun SettingsScreen(
         SettingsSearchEntry(stringResource(R.string.audio_covox), stringResource(R.string.set_audio_title), SettingsPage.AUDIO, Icons.Filled.GraphicEq),
         SettingsSearchEntry(stringResource(R.string.ctrl_gamepad), stringResource(R.string.set_controls_title), SettingsPage.GAMEPAD, Icons.Filled.Gamepad),
         SettingsSearchEntry(stringResource(R.string.opt_joystick_type), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.SportsEsports),
+        SettingsSearchEntry(stringResource(R.string.right_stick_mode_title), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.Gamepad),
         SettingsSearchEntry(stringResource(R.string.ctrl_per_system_profile), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.Devices),
         SettingsSearchEntry(stringResource(R.string.skin_title), stringResource(R.string.set_controls_title), SettingsPage.CONTROLS, Icons.Filled.Devices),
         SettingsSearchEntry(stringResource(R.string.save_auto_exit_title), stringResource(R.string.set_save_files), SettingsPage.SAVE_FILES, Icons.Filled.Save),
@@ -1178,7 +1181,14 @@ private fun SettingsScreen(
                         summary = stringResource(R.string.ctrl_gamepad_sub),
                         onClick = { currentPageName = SettingsPage.GAMEPAD.name },
                     )
-                    val joyNames = listOf("Kempston", "Sinclair 1 (Interface II)", "Sinclair 2", "Cursor (Protek)", "Fuller", "Mega Drive 3-Button")
+                    val joyNames = listOf(
+                        stringResource(R.string.joy_kempston),
+                        stringResource(R.string.joy_sinclair1),
+                        stringResource(R.string.joy_sinclair2),
+                        stringResource(R.string.joy_cursor),
+                        stringResource(R.string.joy_fuller),
+                        stringResource(R.string.joy_md3),
+                    )
                     StormDsPreferenceCard(
                         title = stringResource(R.string.opt_joystick_type),
                         summary = joyNames.getOrElse(cfg.joystickType.coerceIn(0, 5)) { joyNames.first() },
@@ -1287,6 +1297,40 @@ private fun SettingsScreen(
                         checked = ov.useAnalogStick,
                         onCheckedChange = { c -> SpectrumPrefs.updateOverlayProfile(selectedControlSystem) { it.copy(useAnalogStick = c) } },
                     )
+                    StormDsSwitchPreferenceCard(
+                        title = stringResource(R.string.layout_comp_right_stick),
+                        summary = stringResource(R.string.layout_comp_right_stick_desc),
+                        checked = ov.showRightStick,
+                        onCheckedChange = { c -> SpectrumPrefs.updateOverlayProfile(selectedControlSystem) { it.copy(showRightStick = c) } },
+                    )
+                    if (ov.showRightStick) {
+                        val rsMode = RightStickMode.fromId(ov.rightStickMode)
+                        val rsModeLabel = stringResource(
+                            when (rsMode) {
+                                RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston
+                                RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1
+                                RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2
+                                RightStickMode.CURSOR -> R.string.rstick_mode_cursor
+                                RightStickMode.MOUSE -> R.string.rstick_mode_mouse
+                                RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom
+                            },
+                        )
+                        val rsModeDesc = stringResource(
+                            when (rsMode) {
+                                RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston_desc
+                                RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1_desc
+                                RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2_desc
+                                RightStickMode.CURSOR -> R.string.rstick_mode_cursor_desc
+                                RightStickMode.MOUSE -> R.string.rstick_mode_mouse_desc
+                                RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom_desc
+                            },
+                        )
+                        StormDsPreferenceCard(
+                            title = stringResource(R.string.right_stick_mode_title),
+                            summary = "$rsModeLabel\n$rsModeDesc",
+                            onClick = { dlg.showRightStickModeChoice = true },
+                        )
+                    }
                     StormDsSwitchPreferenceCard(
                         title = stringResource(R.string.ctrl_show_touch),
                         summary = stringResource(R.string.ctrl_show_touch_sub),
@@ -1786,6 +1830,46 @@ private fun SettingsScreen(
                 SpectrumPrefs.updateOverlayProfile(selectedControlSystem) { it.copy(joystickProtocol = chosen.id) }
             },
             onDismiss = { dlg.showVirtualJoyModeChoice = false },
+        )
+    }
+
+    if (dlg.showRightStickModeChoice) {
+        val rsModes = RightStickMode.entries
+        val curRsMode = RightStickMode.fromId(SpectrumPrefs.getOverlayProfile(selectedControlSystem).rightStickMode)
+        val selIdx = rsModes.indexOf(curRsMode).coerceAtLeast(0)
+        val opts = rsModes.map { mode ->
+            val titleRes = when (mode) {
+                RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston
+                RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1
+                RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2
+                RightStickMode.CURSOR -> R.string.rstick_mode_cursor
+                RightStickMode.MOUSE -> R.string.rstick_mode_mouse
+                RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom
+            }
+            val descRes = when (mode) {
+                RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston_desc
+                RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1_desc
+                RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2_desc
+                RightStickMode.CURSOR -> R.string.rstick_mode_cursor_desc
+                RightStickMode.MOUSE -> R.string.rstick_mode_mouse_desc
+                RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom_desc
+            }
+            StormChoiceOption(
+                title = stringResource(titleRes),
+                subtitle = stringResource(descRes),
+            )
+        }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.right_stick_mode_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Gamepad,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                val chosen = rsModes.getOrElse(idx) { RightStickMode.KEMPSTON }
+                SpectrumPrefs.updateOverlayProfile(selectedControlSystem) { it.copy(rightStickMode = chosen.id) }
+            },
+            onDismiss = { dlg.showRightStickModeChoice = false },
         )
     }
 

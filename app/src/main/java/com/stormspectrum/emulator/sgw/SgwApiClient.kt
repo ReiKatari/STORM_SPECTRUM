@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 object SgwApiClient {
     const val BASE_URL = "https://stormgamesworld.ru"
-    private const val USER_AGENT = "STORM-SPECTRUM/1.6.0 (Android)"
+    private const val USER_AGENT = "STORM-SPECTRUM/1.7.2 (Android)"
 
     private val REGION_TAG_REGEX = Regex("""\[(US|EU|JP|WW|AU|RU)\]""", RegexOption.IGNORE_CASE)
     private val COVER_BRACKET_GROUP_REGEX = Regex("""\[([^\]]+)\]""")
@@ -310,16 +310,13 @@ object SgwApiClient {
     val downloadClient: OkHttpClient by lazy { SgwSmartDns.createHttpClient() }
 
     val imageHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .dns(SgwSmartDns)
-            .protocols(listOf(Protocol.HTTP_1_1))
-            .retryOnConnectionFailure(true)
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(25, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
+        SgwSmartDns.createFastHttpClient(
+            connectTimeoutSec = 10L,
+            readTimeoutSec = 20L,
+            writeTimeoutSec = 15L,
+            callTimeoutSec = 25L,
+            maxRequestsPerHost = 12,
+        )
     }
 
     private data class ParsedTranslationRelease(
@@ -776,7 +773,6 @@ object SgwApiClient {
         val coverUrl = rawCover
             .takeIf { it.isNotBlank() }
             ?.let(::resolveUrl)
-            ?.takeUnless { isCoverConflictingWithRegions(it, regions) }
 
         val version = stripVersionPrefix(o.optCleanString("version"))
         val gameVersion = stripVersionPrefix(o.optCleanString("gameVersion"))

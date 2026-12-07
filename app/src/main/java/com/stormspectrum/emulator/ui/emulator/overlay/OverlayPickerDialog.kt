@@ -61,6 +61,7 @@ import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumGameControlDb
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
+import com.stormspectrum.emulator.model.RightStickMode
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDialogImmersiveEffect
@@ -106,6 +107,24 @@ private fun SpectrumJoystickMode.labelRes(): Int = when (this) {
     SpectrumJoystickMode.CURSOR -> R.string.joy_cursor
     SpectrumJoystickMode.QAOP_SPACE -> R.string.joy_qaop_space
     SpectrumJoystickMode.ZX_KM_ENTER -> R.string.joy_zx_km_enter
+}
+
+private fun RightStickMode.labelRes(): Int = when (this) {
+    RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston
+    RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1
+    RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2
+    RightStickMode.CURSOR -> R.string.rstick_mode_cursor
+    RightStickMode.MOUSE -> R.string.rstick_mode_mouse
+    RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom
+}
+
+private fun RightStickMode.descRes(): Int = when (this) {
+    RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston_desc
+    RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1_desc
+    RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2_desc
+    RightStickMode.CURSOR -> R.string.rstick_mode_cursor_desc
+    RightStickMode.MOUSE -> R.string.rstick_mode_mouse_desc
+    RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom_desc
 }
 
 @Composable
@@ -525,6 +544,50 @@ fun OverlayPickerDialog(
                 onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(useAnalogStick = c) } },
             )
             ToggleLine(
+                title = stringResource(R.string.layout_comp_right_stick),
+                checked = profile.showRightStick,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showRightStick = c) } },
+            )
+            if (profile.showRightStick) {
+                val activeRsMode = RightStickMode.fromId(profile.rightStickMode)
+                SectionTitle(stringResource(R.string.right_stick_mode_title))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    RightStickMode.entries.forEach { mode ->
+                        val selected = activeRsMode == mode
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.green else colors.surface2)
+                                .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(rightStickMode = mode.id) }
+                                }
+                                .padding(start = 11.dp, end = 11.dp, top = 8.dp, bottom = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(mode.labelRes()),
+                                color = if (selected) colors.onAccent else colors.text,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(activeRsMode.descRes()),
+                    color = colors.text2,
+                    fontSize = 11.sp,
+                )
+            }
+            ToggleLine(
                 title = stringResource(R.string.overlay_separate_fire),
                 checked = profile.separateFireButtons,
                 onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(separateFireButtons = c) } },
@@ -544,9 +607,46 @@ fun OverlayPickerDialog(
                 checked = profile.hapticsEnabled,
                 onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(hapticsEnabled = c) } },
             )
+            ToggleLine(
+                title = stringResource(R.string.ctrl_hide_touch_gamepad),
+                checked = coreCfg.hideTouchOnGamepad,
+                onToggle = { c -> SpectrumPrefs.updateCoreConfig { it.copy(hideTouchOnGamepad = c) } },
+            )
+            if (coreCfg.hideTouchOnGamepad) {
+                ToggleLine(
+                    title = stringResource(R.string.ctrl_keep_hotkeys_gamepad),
+                    checked = coreCfg.keepHotkeysOnGamepad,
+                    onToggle = { c -> SpectrumPrefs.updateCoreConfig { it.copy(keepHotkeysOnGamepad = c) } },
+                )
+            }
 
             // Button Visibility Toggles
             SectionTitle(stringResource(R.string.overlay_section_visibility))
+            ToggleLine(
+                title = stringResource(R.string.layout_comp_dpad),
+                checked = profile.showDpad,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showDpad = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.layout_comp_fire1),
+                checked = profile.showFire1Btn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showFire1Btn = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.layout_comp_fire2),
+                checked = profile.showFire2Btn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showFire2Btn = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.layout_comp_space),
+                checked = profile.showSpaceBtn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showSpaceBtn = c) } },
+            )
+            ToggleLine(
+                title = stringResource(R.string.layout_comp_enter),
+                checked = profile.showEnterBtn,
+                onToggle = { c -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(showEnterBtn = c) } },
+            )
             ToggleLine(
                 title = stringResource(R.string.overlay_quick_strip),
                 checked = profile.showQuickStrip,

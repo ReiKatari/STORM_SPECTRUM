@@ -136,13 +136,13 @@ fun MagicWidgetShape.toComposeShape(): Shape = when (this) {
     MagicWidgetShape.HEXAGON -> MAGIC_HEXAGON_SHAPE
 }
 
-private data class MagicVkeyEntry(
+internal data class MagicVkeyEntry(
     val code: Int,
     val shortLabel: String,
     val group: String,
 )
 
-private val VKEY_CATALOG: List<MagicVkeyEntry> = listOf(
+internal val VKEY_CATALOG: List<MagicVkeyEntry> = listOf(
     MagicVkeyEntry(NativeCore.VKEY_SPACE, "SPACE", "Core"),
     MagicVkeyEntry(NativeCore.VKEY_ENTER, "ENTER", "Core"),
     MagicVkeyEntry(NativeCore.VKEY_CAPS_SHIFT, "CAPS", "Core"),
@@ -215,7 +215,7 @@ private val VKEY_CATALOG: List<MagicVkeyEntry> = listOf(
 
 private val VKEY_NAME_MAP: Map<Int, String> = VKEY_CATALOG.associate { it.code to it.shortLabel }
 
-private fun vkeyLabel(vkey: Int): String = VKEY_NAME_MAP[vkey] ?: "NONE"
+internal fun vkeyLabel(vkey: Int): String = VKEY_NAME_MAP[vkey] ?: "NONE"
 
 private val JOY_FLAG_OPTIONS: List<Pair<Int, String>> = listOf(
     NativeCore.JOY_UP to "UP",

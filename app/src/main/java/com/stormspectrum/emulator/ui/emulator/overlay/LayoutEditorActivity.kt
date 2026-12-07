@@ -48,17 +48,20 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +102,7 @@ import com.stormspectrum.emulator.model.MagicControlProfile
 import com.stormspectrum.emulator.model.MagicWidgetShape
 import com.stormspectrum.emulator.model.OrientationControlsLayout
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
+import com.stormspectrum.emulator.model.RightStickMode
 import com.stormspectrum.emulator.model.ScreenRectConfig
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
@@ -117,6 +121,7 @@ import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import com.stormspectrum.emulator.ui.emulator.skin.computeGameViewportRect
 import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import com.stormspectrum.emulator.ui.theme.Manrope
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
@@ -127,6 +132,7 @@ import kotlin.math.roundToInt
 
 private enum class EditorControlTarget(val displayTag: String) {
     DPAD("D-PAD"),
+    RIGHT_STICK("R-STICK"),
     FIRE_CLUSTER("F1 / F2"),
     FIRE1("F1"),
     FIRE2("F2"),
@@ -237,6 +243,7 @@ private fun LayoutEditorScreen(
     var selectedMagicWidgetId by remember { mutableStateOf<String?>(null) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showResetAllConfirm by remember { mutableStateOf(false) }
+    var showElementsDialog by remember { mutableStateOf(false) }
     var showMagicStudio by remember { mutableStateOf(false) }
     var showAddMagicButtonDialog by remember { mutableStateOf(false) }
     var editingMagicWidget by remember { mutableStateOf<MagicButtonWidget?>(null) }
@@ -337,6 +344,7 @@ private fun LayoutEditorScreen(
 
         fun getTargetPos(t: EditorControlTarget): CustomControlPos = when (t) {
             EditorControlTarget.DPAD -> currentControls.dpadPos
+            EditorControlTarget.RIGHT_STICK -> currentControls.rightStickPos
             EditorControlTarget.FIRE_CLUSTER -> currentControls.fireClusterPos
             EditorControlTarget.FIRE1 -> currentControls.btnFire1Pos
             EditorControlTarget.FIRE2 -> currentControls.btnFire2Pos
@@ -358,6 +366,7 @@ private fun LayoutEditorScreen(
             updateControls(recordUndo = recordUndo) { c ->
                 when (t) {
                     EditorControlTarget.DPAD -> c.copy(dpadPos = nextPos)
+                    EditorControlTarget.RIGHT_STICK -> c.copy(rightStickPos = nextPos)
                     EditorControlTarget.FIRE_CLUSTER -> c.copy(fireClusterPos = nextPos)
                     EditorControlTarget.FIRE1 -> c.copy(btnFire1Pos = nextPos)
                     EditorControlTarget.FIRE2 -> c.copy(btnFire2Pos = nextPos)
@@ -377,6 +386,33 @@ private fun LayoutEditorScreen(
             }
         }
 
+        fun canHideTarget(t: EditorControlTarget): Boolean = when (t) {
+            EditorControlTarget.MENU -> profile.showQuickStrip
+            else -> true
+        }
+
+        fun hideTarget(t: EditorControlTarget) {
+            when (t) {
+                EditorControlTarget.DPAD -> setDraftProfile(profile.copy(showDpad = false))
+                EditorControlTarget.RIGHT_STICK -> setDraftProfile(profile.copy(showRightStick = false))
+                EditorControlTarget.FIRE_CLUSTER -> setDraftProfile(profile.copy(showFire1Btn = false, showFire2Btn = false))
+                EditorControlTarget.FIRE1 -> setDraftProfile(profile.copy(showFire1Btn = false))
+                EditorControlTarget.FIRE2 -> setDraftProfile(profile.copy(showFire2Btn = false))
+                EditorControlTarget.JUMP -> setDraftProfile(profile.copy(showJumpBtn = false))
+                EditorControlTarget.TURBO -> setDraftProfile(profile.copy(showTurboBtn = false))
+                EditorControlTarget.SPACE -> setDraftProfile(profile.copy(showSpaceBtn = false))
+                EditorControlTarget.ENTER -> setDraftProfile(profile.copy(showEnterBtn = false))
+                EditorControlTarget.KBD -> setDraftProfile(profile.copy(showKeyboardBtn = false))
+                EditorControlTarget.TAPE -> setDraftProfile(profile.copy(showTapeBtn = false))
+                EditorControlTarget.REWIND -> setDraftProfile(profile.copy(showRewindBtn = false))
+                EditorControlTarget.FAST_FORWARD -> setDraftProfile(profile.copy(showFastForwardBtn = false))
+                EditorControlTarget.QUICK_SAVE -> setDraftProfile(profile.copy(showQuickSaveBtn = false))
+                EditorControlTarget.QUICK_LOAD -> setDraftProfile(profile.copy(showQuickLoadBtn = false))
+                EditorControlTarget.SCREENSHOT -> setDraftProfile(profile.copy(showScreenshotBtn = false))
+                EditorControlTarget.MENU -> if (profile.showQuickStrip) setDraftProfile(profile.copy(showMenuBtn = false))
+            }
+        }
+
         val rawSkinId = SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(activeSystem), activeSystem)
         val skinId = if (coreCfg.showConsoleSkin) rawSkinId else SpectrumSkinId.NONE
         val viewportRect = computeGameViewportRect(
@@ -390,7 +426,7 @@ private fun LayoutEditorScreen(
             customScreen = currentScreenCfg,
         )
 
-        if (skinId != SpectrumSkinId.NONE && !(currentScreenCfg.screenPreset == 2 && currentScreenCfg.hideSkinInFullscreen)) {
+        if (currentScreenCfg.visible && skinId != SpectrumSkinId.NONE && !(currentScreenCfg.screenPreset == 2 && currentScreenCfg.hideSkinInFullscreen)) {
             ConsoleSkinOverlayView(
                 skinId = skinId,
                 screenRect = viewportRect,
@@ -453,6 +489,7 @@ private fun LayoutEditorScreen(
         val latestPushUndo by rememberUpdatedState(::pushUndoSnapshot)
         val latestUpdateScreenCfg by rememberUpdatedState(::updateScreenCfg)
 
+        if (currentScreenCfg.visible) {
         Box(
             modifier = Modifier
                 .offset { IntOffset(viewportRect.left.roundToInt(), viewportRect.top.roundToInt()) }
@@ -566,81 +603,138 @@ private fun LayoutEditorScreen(
                 }
             }
         }
+        } else {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surface2.copy(alpha = 0.90f))
+                    .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                    .clickable { showElementsDialog = true }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.layout_screen_hidden_hint,
+                        stringResource(if (isLandscape) R.string.layout_landscape else R.string.layout_portrait),
+                    ),
+                    color = colors.text2,
+                    fontFamily = Manrope,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
 
         // Draggable Main Virtual Controls (per-orientation)
         if (draftMagicProfile?.hideDefaultGamepad != true) {
-        val dpadLabel = if (profile.useAnalogStick) "STICK" else "D-PAD"
-        DraggableNode(
-            label = dpadLabel,
-            pos = currentControls.dpadPos,
-            containerW = w,
-            containerH = h,
-            baseSizeDp = 98,
-            accent = colors.green,
-            selected = selectedTarget == EditorControlTarget.DPAD,
-            snapToGrid = snapToGrid,
-            liveTestMode = liveTestMode,
-            isLivePressed = livePressedLabel == dpadLabel,
-            onLivePressChange = { pressed ->
-                livePressedLabel = if (pressed) dpadLabel else if (livePressedLabel == dpadLabel) null else livePressedLabel
-            },
-            onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.DPAD },
-            onDragStart = {
-                selectedMagicWidgetId = null
-                selectedTarget = EditorControlTarget.DPAD
-                pushUndoSnapshot()
-            },
-            onMove = { next -> setTargetPos(EditorControlTarget.DPAD, next) },
-        )
+        if (profile.showDpad) {
+            val dpadLabel = if (profile.useAnalogStick) "STICK" else "D-PAD"
+            DraggableNode(
+                label = dpadLabel,
+                pos = currentControls.dpadPos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 98,
+                accent = colors.green,
+                selected = selectedTarget == EditorControlTarget.DPAD,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == dpadLabel,
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) dpadLabel else if (livePressedLabel == dpadLabel) null else livePressedLabel
+                },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.DPAD },
+                onDragStart = {
+                    selectedMagicWidgetId = null
+                    selectedTarget = EditorControlTarget.DPAD
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.DPAD, next) },
+            )
+        }
+
+        if (profile.showRightStick) {
+            DraggableRightStickNode(
+                mode = RightStickMode.fromId(profile.rightStickMode),
+                pos = currentControls.rightStickPos,
+                containerW = w,
+                containerH = h,
+                accent = Color(0xFF38BDF8),
+                selected = selectedTarget == EditorControlTarget.RIGHT_STICK,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "R-STICK",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "R-STICK" else if (livePressedLabel == "R-STICK") null else livePressedLabel
+                },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.RIGHT_STICK },
+                onDragStart = {
+                    selectedMagicWidgetId = null
+                    selectedTarget = EditorControlTarget.RIGHT_STICK
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.RIGHT_STICK, next) },
+            )
+        }
 
         if (profile.separateFireButtons) {
+            if (profile.showFire1Btn) {
+                DraggableNode(
+                    label = "F1",
+                    pos = currentControls.btnFire1Pos,
+                    containerW = w,
+                    containerH = h,
+                    baseSizeDp = 64,
+                    accent = colors.green,
+                    selected = selectedTarget == EditorControlTarget.FIRE1,
+                    snapToGrid = snapToGrid,
+                    liveTestMode = liveTestMode,
+                    isLivePressed = livePressedLabel == "F1",
+                    onLivePressChange = { pressed ->
+                        livePressedLabel = if (pressed) "F1" else if (livePressedLabel == "F1") null else livePressedLabel
+                    },
+                    onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE1 },
+                    onDragStart = {
+                        selectedMagicWidgetId = null
+                        selectedTarget = EditorControlTarget.FIRE1
+                        pushUndoSnapshot()
+                    },
+                    onMove = { next -> setTargetPos(EditorControlTarget.FIRE1, next) },
+                )
+            }
+            if (profile.showFire2Btn) {
+                DraggableNode(
+                    label = "F2",
+                    pos = currentControls.btnFire2Pos,
+                    containerW = w,
+                    containerH = h,
+                    baseSizeDp = 64,
+                    accent = colors.red,
+                    selected = selectedTarget == EditorControlTarget.FIRE2,
+                    snapToGrid = snapToGrid,
+                    liveTestMode = liveTestMode,
+                    isLivePressed = livePressedLabel == "F2",
+                    onLivePressChange = { pressed ->
+                        livePressedLabel = if (pressed) "F2" else if (livePressedLabel == "F2") null else livePressedLabel
+                    },
+                    onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE2 },
+                    onDragStart = {
+                        selectedMagicWidgetId = null
+                        selectedTarget = EditorControlTarget.FIRE2
+                        pushUndoSnapshot()
+                    },
+                    onMove = { next -> setTargetPos(EditorControlTarget.FIRE2, next) },
+                )
+            }
+        } else if (profile.showFire1Btn || profile.showFire2Btn) {
+            val clusterLabel = when {
+                profile.showFire1Btn && profile.showFire2Btn -> "F1 / F2"
+                profile.showFire1Btn -> "F1"
+                else -> "F2"
+            }
             DraggableNode(
-                label = "F1",
-                pos = currentControls.btnFire1Pos,
-                containerW = w,
-                containerH = h,
-                baseSizeDp = 64,
-                accent = colors.green,
-                selected = selectedTarget == EditorControlTarget.FIRE1,
-                snapToGrid = snapToGrid,
-                liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "F1",
-                onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "F1" else if (livePressedLabel == "F1") null else livePressedLabel
-                },
-                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE1 },
-                onDragStart = {
-                    selectedMagicWidgetId = null
-                    selectedTarget = EditorControlTarget.FIRE1
-                    pushUndoSnapshot()
-                },
-                onMove = { next -> setTargetPos(EditorControlTarget.FIRE1, next) },
-            )
-            DraggableNode(
-                label = "F2",
-                pos = currentControls.btnFire2Pos,
-                containerW = w,
-                containerH = h,
-                baseSizeDp = 64,
-                accent = colors.red,
-                selected = selectedTarget == EditorControlTarget.FIRE2,
-                snapToGrid = snapToGrid,
-                liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "F2",
-                onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "F2" else if (livePressedLabel == "F2") null else livePressedLabel
-                },
-                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE2 },
-                onDragStart = {
-                    selectedMagicWidgetId = null
-                    selectedTarget = EditorControlTarget.FIRE2
-                    pushUndoSnapshot()
-                },
-                onMove = { next -> setTargetPos(EditorControlTarget.FIRE2, next) },
-            )
-        } else {
-            DraggableNode(
-                label = "F1 / F2",
+                label = clusterLabel,
                 pos = currentControls.fireClusterPos,
                 containerW = w,
                 containerH = h,
@@ -649,9 +743,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.FIRE_CLUSTER,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "F1 / F2",
+                isLivePressed = livePressedLabel == clusterLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "F1 / F2" else if (livePressedLabel == "F1 / F2") null else livePressedLabel
+                    livePressedLabel = if (pressed) clusterLabel else if (livePressedLabel == clusterLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FIRE_CLUSTER },
                 onDragStart = {
@@ -713,51 +807,55 @@ private fun LayoutEditorScreen(
             )
         }
 
-        DraggableNode(
-            label = "SPACE",
-            pos = currentControls.spacePos,
-            containerW = w,
-            containerH = h,
-            baseSizeDp = 66,
-            accent = colors.green,
-            selected = selectedTarget == EditorControlTarget.SPACE,
-            snapToGrid = snapToGrid,
-            liveTestMode = liveTestMode,
-            isLivePressed = livePressedLabel == "SPACE",
-            onLivePressChange = { pressed ->
-                livePressedLabel = if (pressed) "SPACE" else if (livePressedLabel == "SPACE") null else livePressedLabel
-            },
-            onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.SPACE },
-            onDragStart = {
-                selectedMagicWidgetId = null
-                selectedTarget = EditorControlTarget.SPACE
-                pushUndoSnapshot()
-            },
-            onMove = { next -> setTargetPos(EditorControlTarget.SPACE, next) },
-        )
+        if (profile.showSpaceBtn) {
+            DraggableNode(
+                label = "SPACE",
+                pos = currentControls.spacePos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 66,
+                accent = colors.green,
+                selected = selectedTarget == EditorControlTarget.SPACE,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "SPACE",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "SPACE" else if (livePressedLabel == "SPACE") null else livePressedLabel
+                },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.SPACE },
+                onDragStart = {
+                    selectedMagicWidgetId = null
+                    selectedTarget = EditorControlTarget.SPACE
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.SPACE, next) },
+            )
+        }
 
-        DraggableNode(
-            label = "ENTER",
-            pos = currentControls.enterPos,
-            containerW = w,
-            containerH = h,
-            baseSizeDp = 66,
-            accent = colors.green,
-            selected = selectedTarget == EditorControlTarget.ENTER,
-            snapToGrid = snapToGrid,
-            liveTestMode = liveTestMode,
-            isLivePressed = livePressedLabel == "ENTER",
-            onLivePressChange = { pressed ->
-                livePressedLabel = if (pressed) "ENTER" else if (livePressedLabel == "ENTER") null else livePressedLabel
-            },
-            onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.ENTER },
-            onDragStart = {
-                selectedMagicWidgetId = null
-                selectedTarget = EditorControlTarget.ENTER
-                pushUndoSnapshot()
-            },
-            onMove = { next -> setTargetPos(EditorControlTarget.ENTER, next) },
-        )
+        if (profile.showEnterBtn) {
+            DraggableNode(
+                label = "ENTER",
+                pos = currentControls.enterPos,
+                containerW = w,
+                containerH = h,
+                baseSizeDp = 66,
+                accent = colors.green,
+                selected = selectedTarget == EditorControlTarget.ENTER,
+                snapToGrid = snapToGrid,
+                liveTestMode = liveTestMode,
+                isLivePressed = livePressedLabel == "ENTER",
+                onLivePressChange = { pressed ->
+                    livePressedLabel = if (pressed) "ENTER" else if (livePressedLabel == "ENTER") null else livePressedLabel
+                },
+                onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.ENTER },
+                onDragStart = {
+                    selectedMagicWidgetId = null
+                    selectedTarget = EditorControlTarget.ENTER
+                    pushUndoSnapshot()
+                },
+                onMove = { next -> setTargetPos(EditorControlTarget.ENTER, next) },
+            )
+        }
 
         if (profile.showKeyboardBtn) {
             DraggableNode(
@@ -1084,6 +1182,20 @@ private fun LayoutEditorScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
+                            .background(if (showElementsDialog) colors.greenDim else colors.surface2)
+                            .border(1.dp, if (showElementsDialog) colors.green else colors.line, RoundedCornerShape(8.dp))
+                            .clickable { showElementsDialog = true }
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Extension, contentDescription = null, tint = colors.green, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.layout_elements_btn), color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
                             .background(if (toolbarAtBottom) colors.greenDim else colors.surface2)
                             .border(1.dp, if (toolbarAtBottom) colors.green else Color.Transparent, RoundedCornerShape(8.dp))
                             .clickable { toolbarAtBottom = !toolbarAtBottom }
@@ -1277,6 +1389,90 @@ private fun LayoutEditorScreen(
                             .padding(horizontal = 7.dp, vertical = 4.dp),
                     ) {
                         Icon(Icons.Filled.Delete, contentDescription = null, tint = colors.red, modifier = Modifier.size(14.dp))
+                    }
+                }
+            } else if (!liveTestMode) {
+                val selPos = getTargetPos(selectedTarget)
+                val selPct = (selPos.scale.coerceIn(0.70f, 1.40f) * 100f).roundToInt()
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface.copy(alpha = 0.94f))
+                        .border(1.dp, colors.green.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = selectedTarget.displayTag,
+                        color = colors.green,
+                        fontFamily = WatermelonMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "$selPct%",
+                        color = colors.text2,
+                        fontFamily = WatermelonMono,
+                        fontSize = 10.5.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surface2)
+                            .clickable {
+                                val nextScale = (selPos.scale - 0.10f).coerceIn(0.70f, 1.40f)
+                                setTargetPos(selectedTarget, selPos.copy(scale = nextScale), recordUndo = true)
+                            }
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Filled.Remove, contentDescription = null, tint = colors.text, modifier = Modifier.size(13.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surface2)
+                            .clickable {
+                                val nextScale = (selPos.scale + 0.10f).coerceIn(0.70f, 1.40f)
+                                setTargetPos(selectedTarget, selPos.copy(scale = nextScale), recordUndo = true)
+                            }
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = colors.green, modifier = Modifier.size(13.dp))
+                    }
+                    if (selectedTarget == EditorControlTarget.RIGHT_STICK) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(colors.greenDim)
+                                .border(1.dp, colors.green.copy(alpha = 0.5f), RoundedCornerShape(7.dp))
+                                .clickable { showElementsDialog = true }
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(rightStickModeLabelRes(RightStickMode.fromId(profile.rightStickMode))),
+                                color = colors.green,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (canHideTarget(selectedTarget)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(colors.surface2)
+                                .clickable { hideTarget(selectedTarget) }
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = colors.red, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text(stringResource(R.string.layout_hide_control), color = colors.red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }
@@ -1623,9 +1819,22 @@ private fun LayoutEditorScreen(
 
                     // Control Behavior Toggles
                     EditorSwitchCard(
+                        label = stringResource(
+                            R.string.layout_comp_screen,
+                            stringResource(if (isLandscape) R.string.layout_landscape else R.string.layout_portrait),
+                        ),
+                        checked = currentScreenCfg.visible,
+                        onCheckedChange = { c -> updateScreenCfg { it.copy(visible = c) } },
+                    )
+                    EditorSwitchCard(
                         label = stringResource(R.string.overlay_analog_stick),
                         checked = profile.useAnalogStick,
                         onCheckedChange = { c -> setDraftProfile(profile.copy(useAnalogStick = c)) },
+                    )
+                    EditorSwitchCard(
+                        label = stringResource(R.string.layout_comp_right_stick),
+                        checked = profile.showRightStick,
+                        onCheckedChange = { c -> setDraftProfile(profile.copy(showRightStick = c)) },
                     )
                     EditorSwitchCard(
                         label = stringResource(R.string.overlay_separate_fire),
@@ -1652,6 +1861,24 @@ private fun LayoutEditorScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     val visibilityItems = listOf(
+                        Triple(stringResource(R.string.layout_comp_dpad), profile.showDpad) {
+                            setDraftProfile(profile.copy(showDpad = !profile.showDpad))
+                        },
+                        Triple("R-STICK", profile.showRightStick) {
+                            setDraftProfile(profile.copy(showRightStick = !profile.showRightStick))
+                        },
+                        Triple("F1", profile.showFire1Btn) {
+                            setDraftProfile(profile.copy(showFire1Btn = !profile.showFire1Btn))
+                        },
+                        Triple("F2", profile.showFire2Btn) {
+                            setDraftProfile(profile.copy(showFire2Btn = !profile.showFire2Btn))
+                        },
+                        Triple("SPACE", profile.showSpaceBtn) {
+                            setDraftProfile(profile.copy(showSpaceBtn = !profile.showSpaceBtn))
+                        },
+                        Triple("ENTER", profile.showEnterBtn) {
+                            setDraftProfile(profile.copy(showEnterBtn = !profile.showEnterBtn))
+                        },
                         Triple(stringResource(R.string.overlay_quick_strip), profile.showQuickStrip) {
                             setDraftProfile(profile.copy(showQuickStrip = !profile.showQuickStrip))
                         },
@@ -1706,6 +1933,23 @@ private fun LayoutEditorScreen(
                     }
                 }
             }
+        }
+
+        if (showElementsDialog) {
+            LayoutElementsDialog(
+                system = activeSystem,
+                isLandscape = isLandscape,
+                profile = profile,
+                screenVisible = currentScreenCfg.visible,
+                coreCfg = coreCfg,
+                onToggleScreenVisible = { vis -> updateScreenCfg { it.copy(visible = vis) } },
+                onUpdateProfile = { next -> setDraftProfile(next, recordUndo = true) },
+                onOpenScreenGeometry = {
+                    showElementsDialog = false
+                    panelExpanded = true
+                },
+                onDismiss = { showElementsDialog = false },
+            )
         }
 
         if (showResetAllConfirm) {
@@ -2369,7 +2613,456 @@ private fun DraggableIconNode(
             .clickable(enabled = !liveTestMode) { latestOnSelect() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        val iconSizeDp = (20 * pos.scale.coerceIn(0.70f, 1.40f)).roundToInt().dp
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(iconSizeDp))
+    }
+}
+
+private fun rightStickModeLabelRes(mode: RightStickMode): Int = when (mode) {
+    RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston
+    RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1
+    RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2
+    RightStickMode.CURSOR -> R.string.rstick_mode_cursor
+    RightStickMode.MOUSE -> R.string.rstick_mode_mouse
+    RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom
+}
+
+private fun rightStickModeDescRes(mode: RightStickMode): Int = when (mode) {
+    RightStickMode.KEMPSTON -> R.string.rstick_mode_kempston_desc
+    RightStickMode.SINCLAIR_1 -> R.string.rstick_mode_sinclair1_desc
+    RightStickMode.SINCLAIR_2 -> R.string.rstick_mode_sinclair2_desc
+    RightStickMode.CURSOR -> R.string.rstick_mode_cursor_desc
+    RightStickMode.MOUSE -> R.string.rstick_mode_mouse_desc
+    RightStickMode.CUSTOM_KEYS -> R.string.rstick_mode_custom_desc
+}
+
+@Composable
+private fun DraggableRightStickNode(
+    mode: RightStickMode,
+    pos: CustomControlPos,
+    containerW: Float,
+    containerH: Float,
+    accent: Color,
+    selected: Boolean,
+    snapToGrid: Boolean,
+    liveTestMode: Boolean,
+    isLivePressed: Boolean,
+    onLivePressChange: (Boolean) -> Unit,
+    onSelect: () -> Unit,
+    onDragStart: () -> Unit,
+    onMove: (CustomControlPos) -> Unit,
+) {
+    val density = LocalDensity.current
+    val scaledSizeDp = (92 * pos.scale.coerceIn(0.70f, 1.40f)).roundToInt()
+    val sizePx = with(density) { scaledSizeDp.dp.toPx() }
+    val xPx = pos.xFraction * containerW
+    val yPx = pos.yFraction * containerH
+    val latestPos by rememberUpdatedState(pos)
+    val latestW by rememberUpdatedState(containerW)
+    val latestH by rememberUpdatedState(containerH)
+    val latestSnap by rememberUpdatedState(snapToGrid)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnMove by rememberUpdatedState(onMove)
+    val latestOnLivePress by rememberUpdatedState(onLivePressChange)
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((xPx - sizePx / 2f).roundToInt(), (yPx - sizePx / 2f).roundToInt()) }
+            .size(scaledSizeDp.dp)
+            .clip(CircleShape)
+            .background(
+                when {
+                    isLivePressed -> accent.copy(alpha = 0.55f)
+                    selected -> accent.copy(alpha = 0.36f)
+                    else -> accent.copy(alpha = 0.22f)
+                },
+            )
+            .border(
+                width = if (isLivePressed || selected) 3.dp else 2.dp,
+                color = if (isLivePressed || selected) Color.White else accent,
+                shape = CircleShape,
+            )
+            .pointerInput("R-STICK", liveTestMode) {
+                if (liveTestMode) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        latestOnSelect()
+                        latestOnLivePress(true)
+                        waitForUpOrCancellation()
+                        latestOnLivePress(false)
+                    }
+                } else {
+                    detectDragGestures(
+                        onDragStart = { latestOnDragStart() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val cw = latestW
+                        val ch = latestH
+                        val cur = latestPos
+                        val nx = snapFraction((cur.xFraction * cw + dragAmount.x) / cw, latestSnap, 0.03f, 0.97f)
+                        val ny = snapFraction((cur.yFraction * ch + dragAmount.y) / ch, latestSnap, 0.05f, 0.95f)
+                        latestOnMove(cur.copy(xFraction = nx, yFraction = ny))
+                    }
+                }
+            }
+            .clickable(enabled = !liveTestMode) { latestOnSelect() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size((scaledSizeDp * 0.54f).roundToInt().dp)
+                .clip(CircleShape)
+                .background(Color(0xBB0A1120))
+                .border(1.5.dp, accent.copy(alpha = 0.9f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "R",
+                    color = Color.White,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = mode.name.take(4),
+                    color = accent,
+                    fontFamily = WatermelonMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 7.5.sp,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutElementsDialog(
+    system: SpectrumSystem,
+    isLandscape: Boolean,
+    profile: SystemOverlayProfile,
+    screenVisible: Boolean,
+    coreCfg: com.stormspectrum.emulator.model.SpectrumCoreConfig,
+    onToggleScreenVisible: (Boolean) -> Unit,
+    onUpdateProfile: (SystemOverlayProfile) -> Unit,
+    onOpenScreenGeometry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = watermelon
+    var bindingDir by remember { mutableStateOf<String?>(null) }
+    val activeRightMode = RightStickMode.fromId(profile.rightStickMode)
+
+    StormDsDialogScaffold(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.layout_elements_title),
+        subtitle = stringResource(R.string.layout_elements_subtitle),
+        icon = Icons.Filled.Extension,
+        iconTint = colors.green,
+        maxWidth = 520.dp,
+        maxHeightFraction = 0.85f,
+        showBottomBackButton = true,
+    ) {
+        StormDialogImmersiveEffect()
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ElementsGroupHeader(stringResource(R.string.layout_group_screens))
+            EditorSwitchCard(
+                label = stringResource(
+                    R.string.layout_comp_screen,
+                    stringResource(if (isLandscape) R.string.layout_landscape else R.string.layout_portrait),
+                ),
+                checked = screenVisible,
+                onCheckedChange = onToggleScreenVisible,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.greenDim)
+                    .border(1.dp, colors.green.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenScreenGeometry)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.layout_geometry_fmt,
+                        system.label,
+                        stringResource(if (isLandscape) R.string.layout_landscape else R.string.layout_portrait),
+                    ),
+                    color = colors.green,
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            ElementsGroupHeader(stringResource(R.string.layout_group_sticks))
+            EditorSwitchCard(
+                label = stringResource(R.string.layout_comp_dpad),
+                checked = profile.showDpad,
+                onCheckedChange = { c -> onUpdateProfile(profile.copy(showDpad = c)) },
+            )
+            if (profile.showDpad) {
+                EditorSwitchCard(
+                    label = stringResource(R.string.overlay_analog_stick),
+                    checked = profile.useAnalogStick,
+                    onCheckedChange = { c -> onUpdateProfile(profile.copy(useAnalogStick = c)) },
+                )
+            }
+            EditorSwitchCard(
+                label = stringResource(R.string.layout_comp_right_stick),
+                checked = profile.showRightStick,
+                onCheckedChange = { c -> onUpdateProfile(profile.copy(showRightStick = c)) },
+            )
+            if (profile.showRightStick) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface2)
+                        .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.right_stick_mode_title),
+                        color = colors.text,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    RightStickMode.entries.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            pair.forEach { mode ->
+                                QuickToggleChip(
+                                    label = stringResource(rightStickModeLabelRes(mode)),
+                                    active = activeRightMode == mode,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onUpdateProfile(profile.copy(rightStickMode = mode.id)) },
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Text(
+                        text = stringResource(rightStickModeDescRes(activeRightMode)),
+                        color = colors.text2,
+                        fontFamily = Manrope,
+                        fontSize = 11.sp,
+                    )
+                    if (activeRightMode == RightStickMode.CUSTOM_KEYS) {
+                        val dirs = listOf(
+                            Triple("UP", R.string.act_up, profile.rightStickUpVkey),
+                            Triple("DOWN", R.string.act_down, profile.rightStickDownVkey),
+                            Triple("LEFT", R.string.act_left, profile.rightStickLeftVkey),
+                            Triple("RIGHT", R.string.act_right, profile.rightStickRightVkey),
+                        )
+                        dirs.chunked(2).forEach { rowDirs ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                rowDirs.forEach { (dirKey, labelRes, vk) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(colors.surface)
+                                            .border(1.dp, colors.line, RoundedCornerShape(9.dp))
+                                            .clickable { bindingDir = dirKey }
+                                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(stringResource(labelRes), color = colors.text2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(vkeyLabel(vk), color = colors.green, fontFamily = WatermelonMono, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ElementsGroupHeader(stringResource(R.string.layout_group_gameplay))
+            EditorSwitchCard(stringResource(R.string.layout_comp_fire1), profile.showFire1Btn) { c ->
+                onUpdateProfile(profile.copy(showFire1Btn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.layout_comp_fire2), profile.showFire2Btn) { c ->
+                onUpdateProfile(profile.copy(showFire2Btn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.overlay_separate_fire), profile.separateFireButtons) { c ->
+                onUpdateProfile(profile.copy(separateFireButtons = c))
+            }
+            EditorSwitchCard(stringResource(R.string.layout_comp_space), profile.showSpaceBtn) { c ->
+                onUpdateProfile(profile.copy(showSpaceBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.layout_comp_enter), profile.showEnterBtn) { c ->
+                onUpdateProfile(profile.copy(showEnterBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.overlay_show_jump_btn), profile.showJumpBtn) { c ->
+                onUpdateProfile(profile.copy(showJumpBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.overlay_show_turbo_btn), profile.showTurboBtn) { c ->
+                onUpdateProfile(profile.copy(showTurboBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.layout_comp_kbd), profile.showKeyboardBtn) { c ->
+                onUpdateProfile(profile.copy(showKeyboardBtn = c))
+            }
+            if (system.hasTapeDeck) {
+                EditorSwitchCard(stringResource(R.string.layout_comp_tape), profile.showTapeBtn) { c ->
+                    onUpdateProfile(profile.copy(showTapeBtn = c))
+                }
+            }
+
+            ElementsGroupHeader(stringResource(R.string.layout_group_hotkeys))
+            EditorSwitchCard(stringResource(R.string.overlay_quick_strip), profile.showQuickStrip) { c ->
+                onUpdateProfile(profile.copy(showQuickStrip = c))
+            }
+            EditorSwitchCard(stringResource(R.string.qbtn_menu), profile.showMenuBtn) { c ->
+                onUpdateProfile(profile.copy(showMenuBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.act_rewind), profile.showRewindBtn) { c ->
+                onUpdateProfile(profile.copy(showRewindBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.act_fast_forward), profile.showFastForwardBtn) { c ->
+                onUpdateProfile(profile.copy(showFastForwardBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.act_quick_save), profile.showQuickSaveBtn) { c ->
+                onUpdateProfile(profile.copy(showQuickSaveBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.act_quick_load), profile.showQuickLoadBtn) { c ->
+                onUpdateProfile(profile.copy(showQuickLoadBtn = c))
+            }
+            EditorSwitchCard(stringResource(R.string.pause_screenshot), profile.showScreenshotBtn) { c ->
+                onUpdateProfile(profile.copy(showScreenshotBtn = c))
+            }
+
+            ElementsGroupHeader(stringResource(R.string.layout_group_gamepad))
+            EditorSwitchCard(stringResource(R.string.ctrl_show_touch), coreCfg.showTouchControls) { c ->
+                SpectrumPrefs.updateCoreConfig { it.copy(showTouchControls = c) }
+            }
+            EditorSwitchCard(stringResource(R.string.ctrl_hide_touch_gamepad), coreCfg.hideTouchOnGamepad) { c ->
+                SpectrumPrefs.updateCoreConfig { it.copy(hideTouchOnGamepad = c) }
+            }
+            if (coreCfg.hideTouchOnGamepad) {
+                EditorSwitchCard(stringResource(R.string.ctrl_keep_hotkeys_gamepad), coreCfg.keepHotkeysOnGamepad) { c ->
+                    SpectrumPrefs.updateCoreConfig { it.copy(keepHotkeysOnGamepad = c) }
+                }
+            }
+        }
+    }
+
+    bindingDir?.let { dirKey ->
+        val dirLabel = when (dirKey) {
+            "UP" -> stringResource(R.string.act_up)
+            "DOWN" -> stringResource(R.string.act_down)
+            "LEFT" -> stringResource(R.string.act_left)
+            else -> stringResource(R.string.act_right)
+        }
+        val currentVk = when (dirKey) {
+            "UP" -> profile.rightStickUpVkey
+            "DOWN" -> profile.rightStickDownVkey
+            "LEFT" -> profile.rightStickLeftVkey
+            else -> profile.rightStickRightVkey
+        }
+        RightStickKeyPickerDialog(
+            directionLabel = dirLabel,
+            selectedVkey = currentVk,
+            onSelect = { vk ->
+                val updated = when (dirKey) {
+                    "UP" -> profile.copy(rightStickUpVkey = vk)
+                    "DOWN" -> profile.copy(rightStickDownVkey = vk)
+                    "LEFT" -> profile.copy(rightStickLeftVkey = vk)
+                    else -> profile.copy(rightStickRightVkey = vk)
+                }
+                onUpdateProfile(updated)
+                bindingDir = null
+            },
+            onDismiss = { bindingDir = null },
+        )
+    }
+}
+
+@Composable
+private fun ElementsGroupHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        color = watermelon.green,
+        fontFamily = WatermelonMono,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun RightStickKeyPickerDialog(
+    directionLabel: String,
+    selectedVkey: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = watermelon
+    StormDsDialogScaffold(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.rstick_bind_dir_title, directionLabel),
+        icon = Icons.Filled.Edit,
+        iconTint = colors.green,
+        maxWidth = 480.dp,
+        maxHeightFraction = 0.85f,
+        showBottomBackButton = true,
+    ) {
+        StormDialogImmersiveEffect()
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            VKEY_CATALOG.chunked(4).forEach { rowKeys ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    rowKeys.forEach { entry ->
+                        val sel = entry.code == selectedVkey
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (sel) colors.green else colors.surface2)
+                                .border(1.dp, if (sel) colors.green else colors.line, RoundedCornerShape(9.dp))
+                                .clickable { onSelect(entry.code) }
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = entry.shortLabel,
+                                color = if (sel) colors.onAccent else colors.text,
+                                fontFamily = WatermelonMono,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    repeat(4 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }
 

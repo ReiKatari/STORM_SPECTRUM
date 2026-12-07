@@ -96,7 +96,7 @@ class MainActivity : AppCompatActivity() {
     private val modFilterState = mutableStateOf<RomModFilter>(RomModFilter.NONE)
     private val sortModeState = mutableStateOf(RomSortMode.TITLE)
     private val sortAscendingState = mutableStateOf(true)
-    private val viewModeState = mutableStateOf(RomViewMode.GRID)
+    private val viewModeState = mutableStateOf(RomViewMode.LIST)
     private val searchQueryState = mutableStateOf("")
     private val isScanningState = mutableStateOf(false)
     private val showRaAccountDialogState = mutableStateOf(false)

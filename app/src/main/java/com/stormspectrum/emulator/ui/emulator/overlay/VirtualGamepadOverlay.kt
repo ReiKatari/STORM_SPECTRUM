@@ -99,6 +99,7 @@ import com.stormspectrum.emulator.model.MagicControlProfile
 import com.stormspectrum.emulator.model.MagicEmulatorAction
 import com.stormspectrum.emulator.model.MagicWidgetShape
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
+import com.stormspectrum.emulator.model.RightStickMode
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.model.SystemOverlayProfile
@@ -123,7 +124,12 @@ private const val MASK_ENTER = 1 shl 8
 private const val MASK_SPACE = 1 shl 9
 private const val MASK_KBD = 1 shl 10
 private const val MASK_TAPE = 1 shl 11
+private const val MASK_RS_UP = 1 shl 12
+private const val MASK_RS_DOWN = 1 shl 13
+private const val MASK_RS_LEFT = 1 shl 14
+private const val MASK_RS_RIGHT = 1 shl 15
 private const val DPAD_DIRECTION_MASK = MASK_UP or MASK_DOWN or MASK_LEFT or MASK_RIGHT
+private const val RIGHT_STICK_DIRECTION_MASK = MASK_RS_UP or MASK_RS_DOWN or MASK_RS_LEFT or MASK_RS_RIGHT
 
 private fun resolveVibrator(context: Context): Vibrator? = runCatching {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -155,6 +161,8 @@ private enum class QuickActionId {
 private data class ResolvedControlRects(
     val dpadCenter: Offset,
     val dpadRadius: Float,
+    val rightStickCenter: Offset,
+    val rightStickRadius: Float,
     val btnFire1Center: Offset,
     val btnFire1Radius: Float,
     val btnFire2Center: Offset,
@@ -164,20 +172,29 @@ private data class ResolvedControlRects(
     val btnTurboCenter: Offset,
     val btnTurboRadius: Float,
     val spaceCenter: Offset,
+    val spaceW: Float,
+    val spaceH: Float,
     val enterCenter: Offset,
-    val pillW: Float,
-    val pillH: Float,
+    val enterW: Float,
+    val enterH: Float,
     val kbdCenter: Offset,
+    val kbdW: Float,
+    val kbdH: Float,
     val tapeCenter: Offset,
-    val shoulderW: Float,
-    val shoulderH: Float,
+    val tapeW: Float,
+    val tapeH: Float,
     val menuCenter: Offset,
+    val menuBtnRadius: Float,
     val rewindCenter: Offset,
+    val rewindBtnRadius: Float,
     val fastForwardCenter: Offset,
+    val fastForwardBtnRadius: Float,
     val quickSaveCenter: Offset,
+    val quickSaveBtnRadius: Float,
     val quickLoadCenter: Offset,
+    val quickLoadBtnRadius: Float,
     val screenshotCenter: Offset,
-    val quickBtnRadius: Float,
+    val screenshotBtnRadius: Float,
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -232,6 +249,18 @@ fun VirtualGamepadOverlay(
     val toggledMagicIds = remember { mutableStateMapOf<String, Boolean>() }
     var magicStateEpoch by remember { mutableIntStateOf(0) }
 
+    var stickDx by remember { mutableFloatStateOf(0f) }
+    var stickDy by remember { mutableFloatStateOf(0f) }
+    var stickPointerId by remember { mutableIntStateOf(-1) }
+    val stickDxProvider = remember { { stickDx } }
+    val stickDyProvider = remember { { stickDy } }
+
+    var rightStickDx by remember { mutableFloatStateOf(0f) }
+    var rightStickDy by remember { mutableFloatStateOf(0f) }
+    var rightStickPointerId by remember { mutableIntStateOf(-1) }
+    val rightStickDxProvider = remember { { rightStickDx } }
+    val rightStickDyProvider = remember { { rightStickDy } }
+
     LaunchedEffect(activeMagicProfile?.id, hideStandardPad) {
         toggledMagicIds.clear()
         heldMagicIds.clear()
@@ -239,15 +268,15 @@ fun VirtualGamepadOverlay(
         if (hideStandardPad) {
             pointerButtons.clear()
             rawTouchMask = 0
+            stickPointerId = -1
+            stickDx = 0f
+            stickDy = 0f
+            rightStickPointerId = -1
+            rightStickDx = 0f
+            rightStickDy = 0f
         }
         magicStateEpoch++
     }
-
-    var stickDx by remember { mutableFloatStateOf(0f) }
-    var stickDy by remember { mutableFloatStateOf(0f) }
-    var stickPointerId by remember { mutableIntStateOf(-1) }
-    val stickDxProvider = remember { { stickDx } }
-    val stickDyProvider = remember { { stickDy } }
 
     // Turbo Fire Auto-Pulse (~15 Hz) without blocking touch tracking
     val turboButtonHeld = (rawTouchMask and MASK_TURBO) != 0
@@ -311,6 +340,12 @@ fun VirtualGamepadOverlay(
         magicTurboPulseOn,
         magicStateEpoch,
         profile.joystickProtocol,
+        profile.showRightStick,
+        profile.rightStickMode,
+        profile.rightStickUpVkey,
+        profile.rightStickDownVkey,
+        profile.rightStickLeftVkey,
+        profile.rightStickRightVkey,
         activeMagicProfile,
         resolvedControlScheme,
         system,
@@ -430,6 +465,52 @@ fun VirtualGamepadOverlay(
                 }
             }
 
+            // Merge Right Stick directional output
+            if (profile.showRightStick) {
+                val rsUp = (rawTouchMask and MASK_RS_UP) != 0
+                val rsDown = (rawTouchMask and MASK_RS_DOWN) != 0
+                val rsLeft = (rawTouchMask and MASK_RS_LEFT) != 0
+                val rsRight = (rawTouchMask and MASK_RS_RIGHT) != 0
+                when (RightStickMode.fromId(profile.rightStickMode)) {
+                    RightStickMode.KEMPSTON -> {
+                        if (rsUp) desiredJoyMask = desiredJoyMask or NativeCore.JOY_UP
+                        if (rsDown) desiredJoyMask = desiredJoyMask or NativeCore.JOY_DOWN
+                        if (rsLeft) desiredJoyMask = desiredJoyMask or NativeCore.JOY_LEFT
+                        if (rsRight) desiredJoyMask = desiredJoyMask or NativeCore.JOY_RIGHT
+                    }
+                    RightStickMode.SINCLAIR_1 -> {
+                        if (rsLeft) add(NativeCore.VKEY_6)
+                        if (rsRight) add(NativeCore.VKEY_7)
+                        if (rsDown) add(NativeCore.VKEY_8)
+                        if (rsUp) add(NativeCore.VKEY_9)
+                    }
+                    RightStickMode.SINCLAIR_2 -> {
+                        if (rsLeft) add(NativeCore.VKEY_1)
+                        if (rsRight) add(NativeCore.VKEY_2)
+                        if (rsDown) add(NativeCore.VKEY_3)
+                        if (rsUp) add(NativeCore.VKEY_4)
+                    }
+                    RightStickMode.CURSOR -> {
+                        if (rsLeft) add(NativeCore.VKEY_5)
+                        if (rsDown) add(NativeCore.VKEY_6)
+                        if (rsUp) add(NativeCore.VKEY_7)
+                        if (rsRight) add(NativeCore.VKEY_8)
+                    }
+                    RightStickMode.MOUSE -> {
+                        if (rsUp) add(NativeCore.VKEY_UP)
+                        if (rsDown) add(NativeCore.VKEY_DOWN)
+                        if (rsLeft) add(NativeCore.VKEY_LEFT)
+                        if (rsRight) add(NativeCore.VKEY_RIGHT)
+                    }
+                    RightStickMode.CUSTOM_KEYS -> {
+                        if (rsUp && profile.rightStickUpVkey != 0) add(profile.rightStickUpVkey)
+                        if (rsDown && profile.rightStickDownVkey != 0) add(profile.rightStickDownVkey)
+                        if (rsLeft && profile.rightStickLeftVkey != 0) add(profile.rightStickLeftVkey)
+                        if (rsRight && profile.rightStickRightVkey != 0) add(profile.rightStickRightVkey)
+                    }
+                }
+            }
+
             // Merge active MagicButtonWidgets
             for (widget in magicWidgets) {
                 val active = (heldMagicIds[widget.id] == true) || (toggledMagicIds[widget.id] == true)
@@ -520,27 +601,43 @@ fun VirtualGamepadOverlay(
             safeLeftPx, safeTopPx, safeRightPx, safeBottomPx,
         ) {
             val minDim = minOf(w, h)
-            val dpadR = (minDim * 0.175f * baseScale * layout.dpadPos.scale).coerceIn(88f, 215f)
-            val fireR = (minDim * 0.092f * baseScale * layout.fireClusterPos.scale).coerceIn(50f, 114f)
+            val dpadR = (minDim * 0.175f * baseScale * layout.dpadPos.scale).coerceIn(72f, 235f)
+            val rightStickR = (minDim * 0.160f * baseScale * layout.rightStickPos.scale).coerceIn(66f, 220f)
+            val fireR = (minDim * 0.092f * baseScale * layout.fireClusterPos.scale).coerceIn(44f, 128f)
             val f1R = if (profile.separateFireButtons) {
-                (minDim * 0.092f * baseScale * layout.btnFire1Pos.scale).coerceIn(50f, 114f)
+                (minDim * 0.092f * baseScale * layout.btnFire1Pos.scale).coerceIn(44f, 128f)
             } else {
                 fireR
             }
             val f2R = if (profile.separateFireButtons) {
-                (minDim * 0.092f * baseScale * layout.btnFire2Pos.scale).coerceIn(50f, 114f)
+                (minDim * 0.092f * baseScale * layout.btnFire2Pos.scale).coerceIn(44f, 128f)
             } else {
                 fireR
             }
-            val pillW = (minDim * 0.165f * baseScale).coerceIn(104f, 190f)
-            val pillH = pillW * 0.40f
-            val shW = (minDim * 0.240f * baseScale).coerceIn(140f, 275f)
-            val shH = shW * 0.40f
-            val jumpR = (fireR * 0.84f * layout.btnJumpPos.scale).coerceIn(42f, 98f)
-            val turboR = (fireR * 0.84f * layout.btnTurboPos.scale).coerceIn(42f, 98f)
-            val qBtnR = (minDim * 0.052f * baseScale).coerceIn(36f, 64f)
+            val basePillW = (minDim * 0.165f * baseScale).coerceIn(96f, 200f)
+            val spaceW = (basePillW * layout.spacePos.scale.coerceIn(0.70f, 1.40f)).coerceIn(72f, 270f)
+            val spaceH = spaceW * 0.40f
+            val enterW = (basePillW * layout.enterPos.scale.coerceIn(0.70f, 1.40f)).coerceIn(72f, 270f)
+            val enterH = enterW * 0.40f
+            val baseShW = (minDim * 0.240f * baseScale).coerceIn(128f, 285f)
+            val kbdW = (baseShW * layout.keyboardTogglePos.scale.coerceIn(0.70f, 1.40f)).coerceIn(92f, 360f)
+            val kbdH = kbdW * 0.40f
+            val tapeW = (baseShW * layout.tapeQuickPos.scale.coerceIn(0.70f, 1.40f)).coerceIn(92f, 360f)
+            val tapeH = tapeW * 0.40f
+            val jumpR = (fireR * 0.84f * layout.btnJumpPos.scale).coerceIn(38f, 108f)
+            val turboR = (fireR * 0.84f * layout.btnTurboPos.scale).coerceIn(38f, 108f)
+            val qBaseR = (minDim * 0.052f * baseScale).coerceIn(34f, 66f)
+            fun qScaledR(pos: com.stormspectrum.emulator.model.CustomControlPos): Float =
+                (qBaseR * pos.scale.coerceIn(0.70f, 1.40f)).coerceIn(24f, 92f)
+            val menuR = qScaledR(layout.menuBtnPos)
+            val rewindR = qScaledR(layout.rewindBtnPos)
+            val ffR = qScaledR(layout.fastForwardBtnPos)
+            val qSaveR = qScaledR(layout.quickSaveBtnPos)
+            val qLoadR = qScaledR(layout.quickLoadBtnPos)
+            val shotR = qScaledR(layout.screenshotBtnPos)
 
             val dpadC: Offset
+            val rightStickC = Offset(w * layout.rightStickPos.xFraction, h * layout.rightStickPos.yFraction)
             val fireBase: Offset
             val spaceC: Offset
             val enterC: Offset
@@ -615,11 +712,13 @@ fun VirtualGamepadOverlay(
                 btnFire1 = clampCircle(Offset(clampedBaseX + dx, fireBase.y - dy), fireR)
             }
 
-            fun clampQuick(xf: Float, yf: Float): Offset = clampCircle(Offset(w * xf, h * yf), qBtnR, 6f)
+            fun clampQuick(xf: Float, yf: Float, r: Float): Offset = clampCircle(Offset(w * xf, h * yf), r, 6f)
 
             ResolvedControlRects(
                 dpadCenter = clampCircle(dpadC, dpadR),
                 dpadRadius = dpadR,
+                rightStickCenter = clampCircle(rightStickC, rightStickR),
+                rightStickRadius = rightStickR,
                 btnFire1Center = btnFire1,
                 btnFire1Radius = f1R,
                 btnFire2Center = btnFire2,
@@ -628,41 +727,54 @@ fun VirtualGamepadOverlay(
                 btnJumpRadius = jumpR,
                 btnTurboCenter = clampCircle(Offset(w * layout.btnTurboPos.xFraction, h * layout.btnTurboPos.yFraction), turboR),
                 btnTurboRadius = turboR,
-                spaceCenter = clampBox(spaceC, pillW * 0.55f, pillH, 6f),
-                enterCenter = clampBox(enterC, pillW * 0.55f, pillH, 6f),
-                pillW = pillW,
-                pillH = pillH,
-                kbdCenter = clampBox(kbdC, shW * 0.50f, shH * 0.50f, 8f),
-                tapeCenter = clampBox(tapeC, shW * 0.50f, shH * 0.50f, 8f),
-                shoulderW = shW,
-                shoulderH = shH,
-                menuCenter = clampQuick(layout.menuBtnPos.xFraction, layout.menuBtnPos.yFraction),
-                rewindCenter = clampQuick(layout.rewindBtnPos.xFraction, layout.rewindBtnPos.yFraction),
-                fastForwardCenter = clampQuick(layout.fastForwardBtnPos.xFraction, layout.fastForwardBtnPos.yFraction),
-                quickSaveCenter = clampQuick(layout.quickSaveBtnPos.xFraction, layout.quickSaveBtnPos.yFraction),
-                quickLoadCenter = clampQuick(layout.quickLoadBtnPos.xFraction, layout.quickLoadBtnPos.yFraction),
-                screenshotCenter = clampQuick(layout.screenshotBtnPos.xFraction, layout.screenshotBtnPos.yFraction),
-                quickBtnRadius = qBtnR,
+                spaceCenter = clampBox(spaceC, spaceW * 0.55f, spaceH, 6f),
+                spaceW = spaceW,
+                spaceH = spaceH,
+                enterCenter = clampBox(enterC, enterW * 0.55f, enterH, 6f),
+                enterW = enterW,
+                enterH = enterH,
+                kbdCenter = clampBox(kbdC, kbdW * 0.50f, kbdH * 0.50f, 8f),
+                kbdW = kbdW,
+                kbdH = kbdH,
+                tapeCenter = clampBox(tapeC, tapeW * 0.50f, tapeH * 0.50f, 8f),
+                tapeW = tapeW,
+                tapeH = tapeH,
+                menuCenter = clampQuick(layout.menuBtnPos.xFraction, layout.menuBtnPos.yFraction, menuR),
+                menuBtnRadius = menuR,
+                rewindCenter = clampQuick(layout.rewindBtnPos.xFraction, layout.rewindBtnPos.yFraction, rewindR),
+                rewindBtnRadius = rewindR,
+                fastForwardCenter = clampQuick(layout.fastForwardBtnPos.xFraction, layout.fastForwardBtnPos.yFraction, ffR),
+                fastForwardBtnRadius = ffR,
+                quickSaveCenter = clampQuick(layout.quickSaveBtnPos.xFraction, layout.quickSaveBtnPos.yFraction, qSaveR),
+                quickSaveBtnRadius = qSaveR,
+                quickLoadCenter = clampQuick(layout.quickLoadBtnPos.xFraction, layout.quickLoadBtnPos.yFraction, qLoadR),
+                quickLoadBtnRadius = qLoadR,
+                screenshotCenter = clampQuick(layout.screenshotBtnPos.xFraction, layout.screenshotBtnPos.yFraction, shotR),
+                screenshotBtnRadius = shotR,
             )
         }
 
-        fun resolveDirectionalMask(dx: Float, dy: Float): Int {
+        fun resolveAnalogAngleMask(dx: Float, dy: Float, radius: Float, upBit: Int, downBit: Int, leftBit: Int, rightBit: Int): Int {
             val dist = hypot(dx, dy)
+            val deadzone = radius * 0.14f
+            if (dist < deadzone) return 0
+            var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+            if (angle < 0.0) angle += 360.0
+            return when {
+                angle >= 337.5 || angle < 22.5 -> rightBit
+                angle < 67.5 -> rightBit or downBit
+                angle < 112.5 -> downBit
+                angle < 157.5 -> downBit or leftBit
+                angle < 202.5 -> leftBit
+                angle < 247.5 -> leftBit or upBit
+                angle < 292.5 -> upBit
+                else -> upBit or rightBit
+            }
+        }
+
+        fun resolveDirectionalMask(dx: Float, dy: Float): Int {
             if (profile.useAnalogStick) {
-                val deadzone = rects.dpadRadius * 0.14f
-                if (dist < deadzone) return 0
-                var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
-                if (angle < 0.0) angle += 360.0
-                return when {
-                    angle >= 337.5 || angle < 22.5 -> MASK_RIGHT
-                    angle < 67.5 -> MASK_RIGHT or MASK_DOWN
-                    angle < 112.5 -> MASK_DOWN
-                    angle < 157.5 -> MASK_DOWN or MASK_LEFT
-                    angle < 202.5 -> MASK_LEFT
-                    angle < 247.5 -> MASK_LEFT or MASK_UP
-                    angle < 292.5 -> MASK_UP
-                    else -> MASK_UP or MASK_RIGHT
-                }
+                return resolveAnalogAngleMask(dx, dy, rects.dpadRadius, MASK_UP, MASK_DOWN, MASK_LEFT, MASK_RIGHT)
             }
             val dead = rects.dpadRadius * 0.22f
             var mask = 0
@@ -672,6 +784,9 @@ fun VirtualGamepadOverlay(
             if (dy > dead) mask = mask or MASK_DOWN
             return mask
         }
+
+        fun resolveRightStickMask(dx: Float, dy: Float): Int =
+            resolveAnalogAngleMask(dx, dy, rects.rightStickRadius, MASK_RS_UP, MASK_RS_DOWN, MASK_RS_LEFT, MASK_RS_RIGHT)
 
         fun updateStickDisplacement(dx: Float, dy: Float) {
             val maxTravel = rects.dpadRadius * 0.44f
@@ -686,6 +801,19 @@ fun VirtualGamepadOverlay(
             }
         }
 
+        fun updateRightStickDisplacement(dx: Float, dy: Float) {
+            val maxTravel = rects.rightStickRadius * 0.44f
+            val dist = hypot(dx, dy)
+            if (dist > maxTravel && dist > 0.001f) {
+                val s = maxTravel / dist
+                rightStickDx = dx * s
+                rightStickDy = dy * s
+            } else {
+                rightStickDx = dx
+                rightStickDy = dy
+            }
+        }
+
         fun resolveNonDpadMaskAt(pt: Offset): Int {
             fun distSqTo(c: Offset): Float {
                 val cx = pt.x - c.x
@@ -694,8 +822,8 @@ fun VirtualGamepadOverlay(
             }
             val f1HitR2 = (rects.btnFire1Radius * 1.16f) * (rects.btnFire1Radius * 1.16f)
             val f2HitR2 = (rects.btnFire2Radius * 1.16f) * (rects.btnFire2Radius * 1.16f)
-            val d1 = distSqTo(rects.btnFire1Center)
-            val d2 = distSqTo(rects.btnFire2Center)
+            val d1 = if (profile.showFire1Btn) distSqTo(rects.btnFire1Center) else Float.MAX_VALUE
+            val d2 = if (profile.showFire2Btn) distSqTo(rects.btnFire2Center) else Float.MAX_VALUE
             if (d1 <= f1HitR2 && d2 <= f2HitR2) {
                 return if (d1 <= d2) MASK_FIRE1 else MASK_FIRE2
             }
@@ -714,18 +842,26 @@ fun VirtualGamepadOverlay(
             fun insideRect(c: Offset, rw: Float, rh: Float): Boolean =
                 abs(pt.x - c.x) <= rw * 0.60f && abs(pt.y - c.y) <= rh * 0.85f
 
-            if (insideRect(rects.spaceCenter, rects.pillW, rects.pillH)) return MASK_SPACE
-            if (insideRect(rects.enterCenter, rects.pillW, rects.pillH)) return MASK_ENTER
-            if (profile.showKeyboardBtn && insideRect(rects.kbdCenter, rects.shoulderW, rects.shoulderH)) return MASK_KBD
-            if (showTapeButton && insideRect(rects.tapeCenter, rects.shoulderW, rects.shoulderH)) return MASK_TAPE
+            if (profile.showSpaceBtn && insideRect(rects.spaceCenter, rects.spaceW, rects.spaceH)) return MASK_SPACE
+            if (profile.showEnterBtn && insideRect(rects.enterCenter, rects.enterW, rects.enterH)) return MASK_ENTER
+            if (profile.showKeyboardBtn && insideRect(rects.kbdCenter, rects.kbdW, rects.kbdH)) return MASK_KBD
+            if (showTapeButton && insideRect(rects.tapeCenter, rects.tapeW, rects.tapeH)) return MASK_TAPE
             return 0
         }
 
         fun isInsideDpadArea(pt: Offset, radiusMultiplier: Float = 1.25f): Boolean {
-            if (hideStandardPad) return false
+            if (hideStandardPad || !profile.showDpad) return false
             val dx = pt.x - rects.dpadCenter.x
             val dy = pt.y - rects.dpadCenter.y
             val hitR = rects.dpadRadius * radiusMultiplier
+            return dx * dx + dy * dy <= hitR * hitR
+        }
+
+        fun isInsideRightStickArea(pt: Offset, radiusMultiplier: Float = 1.25f): Boolean {
+            if (hideStandardPad || !profile.showRightStick) return false
+            val dx = pt.x - rects.rightStickCenter.x
+            val dy = pt.y - rects.rightStickCenter.y
+            val hitR = rects.rightStickRadius * radiusMultiplier
             return dx * dx + dy * dy <= hitR * hitR
         }
 
@@ -812,6 +948,13 @@ fun VirtualGamepadOverlay(
                                 updateStickDisplacement(dx, dy)
                                 pointerButtons[pid] = resolveDirectionalMask(dx, dy)
                                 changed = true
+                            } else if (rightStickPointerId == -1 && isInsideRightStickArea(pt, 1.25f)) {
+                                rightStickPointerId = pid
+                                val dx = pt.x - rects.rightStickCenter.x
+                                val dy = pt.y - rects.rightStickCenter.y
+                                updateRightStickDisplacement(dx, dy)
+                                pointerButtons[pid] = resolveRightStickMask(dx, dy)
+                                changed = true
                             } else if (!hideStandardPad) {
                                 val mask = resolveNonDpadMaskAt(pt)
                                 if (mask != 0) {
@@ -854,12 +997,33 @@ fun VirtualGamepadOverlay(
                                             changed = true
                                         }
                                     }
+                                } else if (pid == rightStickPointerId) {
+                                    val dx = pt.x - rects.rightStickCenter.x
+                                    val dy = pt.y - rects.rightStickCenter.y
+                                    updateRightStickDisplacement(dx, dy)
+                                    val mask = resolveRightStickMask(dx, dy)
+                                    val prev = pointerButtons[pid] ?: 0
+                                    if (mask != prev) {
+                                        pointerButtons[pid] = mask
+                                        changed = true
+                                    }
                                 } else if (stickPointerId == -1 && isInsideDpadArea(pt, 1.25f)) {
                                     stickPointerId = pid
                                     val dx = pt.x - rects.dpadCenter.x
                                     val dy = pt.y - rects.dpadCenter.y
                                     updateStickDisplacement(dx, dy)
                                     val mask = resolveDirectionalMask(dx, dy)
+                                    val prev = pointerButtons[pid] ?: 0
+                                    if (mask != prev) {
+                                        pointerButtons[pid] = mask
+                                        changed = true
+                                    }
+                                } else if (rightStickPointerId == -1 && isInsideRightStickArea(pt, 1.25f)) {
+                                    rightStickPointerId = pid
+                                    val dx = pt.x - rects.rightStickCenter.x
+                                    val dy = pt.y - rects.rightStickCenter.y
+                                    updateRightStickDisplacement(dx, dy)
+                                    val mask = resolveRightStickMask(dx, dy)
                                     val prev = pointerButtons[pid] ?: 0
                                     if (mask != prev) {
                                         pointerButtons[pid] = mask
@@ -891,6 +1055,11 @@ fun VirtualGamepadOverlay(
                                 stickDx = 0f
                                 stickDy = 0f
                             }
+                            if (pid == rightStickPointerId) {
+                                rightStickPointerId = -1
+                                rightStickDx = 0f
+                                rightStickDy = 0f
+                            }
                             if (pointerButtons.remove(pid) != null) changed = true
                         }
                         MotionEvent.ACTION_CANCEL -> {
@@ -905,6 +1074,9 @@ fun VirtualGamepadOverlay(
                             stickPointerId = -1
                             stickDx = 0f
                             stickDy = 0f
+                            rightStickPointerId = -1
+                            rightStickDx = 0f
+                            rightStickDy = 0f
                             if (pointerButtons.isNotEmpty()) {
                                 pointerButtons.clear()
                                 changed = true
@@ -923,52 +1095,74 @@ fun VirtualGamepadOverlay(
                             rawTouchMask = combined
                         }
                     }
-                    pointerButtons.isNotEmpty() || stickPointerId != -1 || pointerQuickButtons.isNotEmpty() || pointerMagicWidgets.isNotEmpty()
+                    pointerButtons.isNotEmpty() || stickPointerId != -1 || rightStickPointerId != -1 || pointerQuickButtons.isNotEmpty() || pointerMagicWidgets.isNotEmpty()
                 },
         ) {
             if (!hideStandardPad) {
-                if (profile.useAnalogStick) {
+                if (profile.showDpad) {
+                    if (profile.useAnalogStick) {
+                        ModernAnalogStick(
+                            center = rects.dpadCenter,
+                            radius = rects.dpadRadius,
+                            stickDxProvider = stickDxProvider,
+                            stickDyProvider = stickDyProvider,
+                            style = style,
+                            touchMaskProvider = touchMaskProvider,
+                            directionMaskBitMask = DPAD_DIRECTION_MASK,
+                            stickId = "left",
+                        )
+                    } else {
+                        Modern3DDpad(
+                            center = rects.dpadCenter,
+                            radius = rects.dpadRadius,
+                            style = style,
+                            touchMaskProvider = touchMaskProvider,
+                        )
+                    }
+                }
+
+                if (profile.showRightStick) {
                     ModernAnalogStick(
-                        center = rects.dpadCenter,
-                        radius = rects.dpadRadius,
-                        stickDxProvider = stickDxProvider,
-                        stickDyProvider = stickDyProvider,
+                        center = rects.rightStickCenter,
+                        radius = rects.rightStickRadius,
+                        stickDxProvider = rightStickDxProvider,
+                        stickDyProvider = rightStickDyProvider,
                         style = style,
                         touchMaskProvider = touchMaskProvider,
-                    )
-                } else {
-                    Modern3DDpad(
-                        center = rects.dpadCenter,
-                        radius = rects.dpadRadius,
-                        style = style,
-                        touchMaskProvider = touchMaskProvider,
+                        directionMaskBitMask = RIGHT_STICK_DIRECTION_MASK,
+                        stickId = "right",
+                        centerLabel = "R",
                     )
                 }
 
-                ConcaveCircleButton(
-                    label = "F2",
-                    center = rects.btnFire2Center,
-                    radius = rects.btnFire2Radius,
-                    topColor = style.fire2Top,
-                    bottomColor = style.fire2Bottom,
-                    borderGlow = style.glow,
-                    textColor = style.labelColor,
-                    keyBit = MASK_FIRE2,
-                    touchMaskProvider = touchMaskProvider,
-                    fontSize = 16.sp,
-                )
-                ConcaveCircleButton(
-                    label = "F1",
-                    center = rects.btnFire1Center,
-                    radius = rects.btnFire1Radius,
-                    topColor = style.fire1Top,
-                    bottomColor = style.fire1Bottom,
-                    borderGlow = style.glow,
-                    textColor = style.labelColor,
-                    keyBit = MASK_FIRE1,
-                    touchMaskProvider = touchMaskProvider,
-                    fontSize = 17.sp,
-                )
+                if (profile.showFire2Btn) {
+                    ConcaveCircleButton(
+                        label = "F2",
+                        center = rects.btnFire2Center,
+                        radius = rects.btnFire2Radius,
+                        topColor = style.fire2Top,
+                        bottomColor = style.fire2Bottom,
+                        borderGlow = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_FIRE2,
+                        touchMaskProvider = touchMaskProvider,
+                        fontSize = 16.sp,
+                    )
+                }
+                if (profile.showFire1Btn) {
+                    ConcaveCircleButton(
+                        label = "F1",
+                        center = rects.btnFire1Center,
+                        radius = rects.btnFire1Radius,
+                        topColor = style.fire1Top,
+                        bottomColor = style.fire1Bottom,
+                        borderGlow = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_FIRE1,
+                        touchMaskProvider = touchMaskProvider,
+                        fontSize = 17.sp,
+                    )
+                }
 
                 if (profile.showJumpBtn) {
                     ConcaveCircleButton(
@@ -1000,38 +1194,42 @@ fun VirtualGamepadOverlay(
                     )
                 }
 
-                PillButton(
-                    label = "SPACE",
-                    center = rects.spaceCenter,
-                    widthPx = rects.pillW,
-                    heightPx = rects.pillH,
-                    bgColor = style.pillBg,
-                    borderColor = style.dpadBorder,
-                    glowColor = style.glow,
-                    textColor = style.labelColor,
-                    keyBit = MASK_SPACE,
-                    touchMaskProvider = touchMaskProvider,
-                )
-                PillButton(
-                    label = "ENTER",
-                    center = rects.enterCenter,
-                    widthPx = rects.pillW,
-                    heightPx = rects.pillH,
-                    bgColor = style.pillBg,
-                    borderColor = style.dpadBorder,
-                    glowColor = style.glow,
-                    textColor = style.labelColor,
-                    keyBit = MASK_ENTER,
-                    touchMaskProvider = touchMaskProvider,
-                )
+                if (profile.showSpaceBtn) {
+                    PillButton(
+                        label = "SPACE",
+                        center = rects.spaceCenter,
+                        widthPx = rects.spaceW,
+                        heightPx = rects.spaceH,
+                        bgColor = style.pillBg,
+                        borderColor = style.dpadBorder,
+                        glowColor = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_SPACE,
+                        touchMaskProvider = touchMaskProvider,
+                    )
+                }
+                if (profile.showEnterBtn) {
+                    PillButton(
+                        label = "ENTER",
+                        center = rects.enterCenter,
+                        widthPx = rects.enterW,
+                        heightPx = rects.enterH,
+                        bgColor = style.pillBg,
+                        borderColor = style.dpadBorder,
+                        glowColor = style.glow,
+                        textColor = style.labelColor,
+                        keyBit = MASK_ENTER,
+                        touchMaskProvider = touchMaskProvider,
+                    )
+                }
 
                 if (profile.showKeyboardBtn) {
                     ShoulderButton(
                         label = "KBD",
                         isLeft = true,
                         center = rects.kbdCenter,
-                        widthPx = rects.shoulderW,
-                        heightPx = rects.shoulderH,
+                        widthPx = rects.kbdW,
+                        heightPx = rects.kbdH,
                         topColor = style.auxTop,
                         bottomColor = style.auxBottom,
                         borderGlow = style.glow,
@@ -1046,8 +1244,8 @@ fun VirtualGamepadOverlay(
                         label = "TAPE",
                         isLeft = false,
                         center = rects.tapeCenter,
-                        widthPx = rects.shoulderW,
-                        heightPx = rects.shoulderH,
+                        widthPx = rects.tapeW,
+                        heightPx = rects.tapeH,
                         topColor = style.auxTop,
                         bottomColor = style.auxBottom,
                         borderGlow = style.glow,
@@ -1102,7 +1300,7 @@ fun VirtualGamepadOverlay(
             FloatingQuickActionButton(
                 icon = Icons.Filled.History,
                 center = rects.rewindCenter,
-                radiusPx = rects.quickBtnRadius,
+                radiusPx = rects.rewindBtnRadius,
                 accent = Color(0xFF94A3B8),
                 borderGlow = style.glow,
                 active = false,
@@ -1124,7 +1322,7 @@ fun VirtualGamepadOverlay(
             FloatingQuickActionButton(
                 icon = Icons.Filled.FastForward,
                 center = rects.fastForwardCenter,
-                radiusPx = rects.quickBtnRadius,
+                radiusPx = rects.fastForwardBtnRadius,
                 accent = style.glow,
                 borderGlow = style.glow,
                 active = fastForwardActive,
@@ -1149,7 +1347,7 @@ fun VirtualGamepadOverlay(
             FloatingQuickActionButton(
                 icon = Icons.Filled.Save,
                 center = rects.quickSaveCenter,
-                radiusPx = rects.quickBtnRadius,
+                radiusPx = rects.quickSaveBtnRadius,
                 accent = Color(0xFF38BDF8),
                 borderGlow = style.glow,
                 active = false,
@@ -1171,7 +1369,7 @@ fun VirtualGamepadOverlay(
             FloatingQuickActionButton(
                 icon = Icons.Filled.Upload,
                 center = rects.quickLoadCenter,
-                radiusPx = rects.quickBtnRadius,
+                radiusPx = rects.quickLoadBtnRadius,
                 accent = Color(0xFFA855F7),
                 borderGlow = style.glow,
                 active = false,
@@ -1193,7 +1391,7 @@ fun VirtualGamepadOverlay(
             FloatingQuickActionButton(
                 icon = Icons.Filled.CameraAlt,
                 center = rects.screenshotCenter,
-                radiusPx = rects.quickBtnRadius,
+                radiusPx = rects.screenshotBtnRadius,
                 accent = Color(0xFF22C55E),
                 borderGlow = style.glow,
                 active = false,
@@ -1215,7 +1413,7 @@ fun VirtualGamepadOverlay(
             FloatingQuickActionButton(
                 icon = Icons.Filled.Menu,
                 center = rects.menuCenter,
-                radiusPx = rects.quickBtnRadius,
+                radiusPx = rects.menuBtnRadius,
                 accent = Color.White,
                 borderGlow = style.glow,
                 active = false,
@@ -1598,23 +1796,27 @@ private fun ModernAnalogStick(
     stickDyProvider: () -> Float,
     style: SpectrumButtonStyle,
     touchMaskProvider: () -> Int,
+    directionMaskBitMask: Int = DPAD_DIRECTION_MASK,
+    stickId: String = "left",
+    centerLabel: String? = null,
 ) {
+    val density = LocalDensity.current
     val targetDx = stickDxProvider()
     val targetDy = stickDyProvider()
     val stickSpring = remember { spring<Float>(stiffness = 680f, dampingRatio = 0.68f) }
-    val animDx by animateFloatAsState(targetDx, stickSpring, label = "stickDx")
-    val animDy by animateFloatAsState(targetDy, stickSpring, label = "stickDy")
+    val animDx by animateFloatAsState(targetDx, stickSpring, label = "${stickId}_stickDx")
+    val animDy by animateFloatAsState(targetDy, stickSpring, label = "${stickId}_stickDy")
 
-    val isDeflected by remember(radius) {
+    val isDeflected by remember(radius, directionMaskBitMask) {
         derivedStateOf {
             hypot(stickDxProvider(), stickDyProvider()) > radius * 0.06f ||
-                (touchMaskProvider() and DPAD_DIRECTION_MASK) != 0
+                (touchMaskProvider() and directionMaskBitMask) != 0
         }
     }
     val activeGlowAnim by animateFloatAsState(
         targetValue = if (isDeflected) 1f else 0f,
         animationSpec = spring(stiffness = 680f, dampingRatio = 0.72f),
-        label = "stickActiveGlow",
+        label = "${stickId}_stickActiveGlow",
     )
 
     val socketR = radius * 0.98f
@@ -1746,6 +1948,32 @@ private fun ModernAnalogStick(
             center = thumbCenter,
             style = Stroke(width = 1.8f),
         )
+    }
+
+    if (!centerLabel.isNullOrBlank()) {
+        val labelBoxPx = thumbR * 0.85f
+        val labelBoxDp = with(density) { labelBoxPx.toDp() }
+        Box(
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        (center.x + animDx - labelBoxPx * 0.5f).roundToInt(),
+                        (center.y + animDy - labelBoxPx * 0.5f).roundToInt(),
+                    )
+                }
+                .size(labelBoxDp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = centerLabel,
+                color = lerp(style.labelColor.copy(alpha = 0.72f), style.glow, activeGlowAnim),
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
     }
 }
 

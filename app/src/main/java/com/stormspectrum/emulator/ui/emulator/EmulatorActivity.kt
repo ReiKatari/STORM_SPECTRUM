@@ -362,14 +362,23 @@ class EmulatorActivity : AppCompatActivity() {
                     }
 
                     // Render surface
+                    val surfaceVis = if (configScreen.visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
                     if (isVulkan) {
-                        AndroidView(factory = { vkView!! }, modifier = Modifier.fillMaxSize())
+                        AndroidView(
+                            factory = { vkView!! },
+                            update = { it.visibility = surfaceVis },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     } else {
-                        AndroidView(factory = { glView!! }, modifier = Modifier.fillMaxSize())
+                        AndroidView(
+                            factory = { glView!! },
+                            update = { it.visibility = surfaceVis },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
 
                     // 3D Console Bezel Skin
-                    if (skinId != SpectrumSkinId.NONE && !(configScreen.screenPreset == 2 && configScreen.hideSkinInFullscreen)) {
+                    if (configScreen.visible && skinId != SpectrumSkinId.NONE && !(configScreen.screenPreset == 2 && configScreen.hideSkinInFullscreen)) {
                         ConsoleSkinOverlayView(
                             skinId = skinId,
                             screenRect = vp,

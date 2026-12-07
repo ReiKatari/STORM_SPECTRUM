@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Delete
@@ -69,6 +70,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.VideogameAsset
@@ -835,6 +837,125 @@ fun PauseMenuOverlay(
                         focusRequester = if (tile == displayedTiles.firstOrNull()) resumeFocusRequester else null,
                         onClick = tile.onClick,
                     )
+                }
+            }
+
+            // Quick Touch Input Controls (1:1 STORM DS parity)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalEdge, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val touchActive = coreCfg.showTouchControls
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (!touchActive) colors.red.copy(alpha = 0.16f) else colors.surface2)
+                        .border(
+                            1.dp,
+                            if (!touchActive) colors.red else colors.line,
+                            RoundedCornerShape(10.dp),
+                        )
+                        .bouncingClickable {
+                            SpectrumPrefs.updateCoreConfig { it.copy(showTouchControls = !it.showTouchControls) }
+                        }
+                        .padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = if (touchActive) Icons.Filled.TouchApp else Icons.Filled.Block,
+                        contentDescription = null,
+                        tint = if (!touchActive) colors.red else colors.green,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.pause_quick_touch_controls),
+                        color = if (!touchActive) colors.red else colors.text,
+                        fontFamily = Manrope,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                val autoHide = coreCfg.hideTouchOnGamepad
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (autoHide) colors.green.copy(alpha = 0.16f) else colors.surface2)
+                        .border(
+                            1.dp,
+                            if (autoHide) colors.green else colors.line,
+                            RoundedCornerShape(10.dp),
+                        )
+                        .bouncingClickable {
+                            SpectrumPrefs.updateCoreConfig { it.copy(hideTouchOnGamepad = !it.hideTouchOnGamepad) }
+                        }
+                        .padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Gamepad,
+                        contentDescription = null,
+                        tint = if (autoHide) colors.green else colors.text2,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.pause_quick_auto_hide_gamepad),
+                        color = if (autoHide) colors.green else colors.text,
+                        fontFamily = Manrope,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (autoHide) {
+                    val keepHk = coreCfg.keepHotkeysOnGamepad
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (keepHk) colors.green.copy(alpha = 0.16f) else colors.surface2)
+                            .border(
+                                1.dp,
+                                if (keepHk) colors.green else colors.line,
+                                RoundedCornerShape(10.dp),
+                            )
+                            .bouncingClickable {
+                                SpectrumPrefs.updateCoreConfig { it.copy(keepHotkeysOnGamepad = !it.keepHotkeysOnGamepad) }
+                            }
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Bolt,
+                            contentDescription = null,
+                            tint = if (keepHk) colors.green else colors.text2,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.pause_quick_keep_hotkeys),
+                            color = if (keepHk) colors.green else colors.text,
+                            fontFamily = Manrope,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 

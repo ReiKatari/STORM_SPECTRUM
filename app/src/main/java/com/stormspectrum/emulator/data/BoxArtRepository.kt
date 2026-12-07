@@ -6,34 +6,39 @@ import android.util.Log
 import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.sgw.SgwApiClient
+import com.stormspectrum.emulator.sgw.SgwSmartDns
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
  * Multi-source boxart repository (STORM DS 2.2.0 parity):
  * 1. Libretro Thumbnails via cached GitHub directory tree index + fuzzy title match
- *    across Sinclair ZX Spectrum, +3, ZX81, QL, MGT SAM Coupe (raw + jsDelivr + Fastly CDNs).
+ *    across Sinclair ZX Spectrum, +3, ZX81, QL, MGT SAM Coupe (jsDelivr -> Fastly -> Libretro -> Raw CDNs).
  * 2. RetroAchievements official boxart / title art via independent toggle.
  * 3. Custom user-selected cover image & STORM GAMES WORLD cached covers.
  */
 object BoxArtRepository {
     private const val TAG = "BoxArtRepository"
-    private const val USER_AGENT = "STORM-SPECTRUM/1.6.0 (Android)"
+    private const val USER_AGENT = "STORM-SPECTRUM/1.7.2 (Android)"
     private const val FUZZY_MATCH_THRESHOLD = 0.56
     private const val INDEX_TTL_MS = 7L * 24 * 60 * 60 * 1000
+    private const val MAX_CONCURRENT_COVER_DOWNLOADS = 6
 
     private const val REPO_ZX_SPECTRUM = "Sinclair_-_ZX_Spectrum"
     private const val REPO_ZX_SPECTRUM_PLUS3 = "Sinclair_-_ZX_Spectrum_+3"
@@ -49,12 +54,16 @@ object BoxArtRepository {
         val regionScore: Int,
     )
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val client: OkHttpClient by lazy {
+        SgwSmartDns.createFastHttpClient(
+            connectTimeoutSec = 8L,
+            readTimeoutSec = 15L,
+            writeTimeoutSec = 15L,
+            callTimeoutSec = 20L,
+            maxRequestsPerHost = 12,
+        )
+    }
+    private val coverDownloadSemaphore = Semaphore(MAX_CONCURRENT_COVER_DOWNLOADS)
 
     private val repoMutexes = ConcurrentHashMap<String, Mutex>()
     private val repoIndexCache = ConcurrentHashMap<String, List<IndexEntry>>()
@@ -102,6 +111,7 @@ object BoxArtRepository {
         return listOf(
             "https://cdn.jsdelivr.net/gh/libretro-thumbnails/$repo@master/$folder/$encoded",
             "https://fastly.jsdelivr.net/gh/libretro-thumbnails/$repo@master/$folder/$encoded",
+            "https://thumbnails.libretro.com/$repo/$folder/$encoded",
             "https://raw.githubusercontent.com/libretro-thumbnails/$repo/master/$folder/$encoded",
         )
     }
@@ -179,22 +189,48 @@ object BoxArtRepository {
         regions: List<String>,
         explicitCoverUrl: String?,
     ): File? = withContext(Dispatchers.IO) {
+        val safeKey = "${system.name.lowercase()}_${cleanSearchQuery(title).hashCode()}_${regions.joinToString("_")}"
+            .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val dest = File(sgwCoverCacheDir(context), "sgw_$safeKey.img")
+        if (dest.isFile && dest.length() > 128L) return@withContext dest
+
         if (!explicitCoverUrl.isNullOrBlank()) {
-            val safeKey = "${system.name.lowercase()}_${cleanSearchQuery(title).hashCode()}_${regions.joinToString("_")}"
-                .replace(Regex("[^a-zA-Z0-9_-]"), "_")
-            val dest = File(sgwCoverCacheDir(context), "sgw_$safeKey.img")
-            if (dest.isFile && dest.length() > 128L) return@withContext dest
-            val ok = runCatching {
-                val req = Request.Builder().url(explicitCoverUrl).header("User-Agent", USER_AGENT).build()
-                SgwApiClient.imageHttpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use false
-                    val bytes = resp.body?.bytes() ?: return@use false
-                    if (bytes.size < 128) return@use false
-                    FileOutputStream(dest).use { it.write(bytes) }
-                    true
+            if (downloadToFile(explicitCoverUrl, dest, SgwApiClient.imageHttpClient)) {
+                return@withContext dest
+            }
+        }
+
+        // Fallback to Libretro Thumbnails (Named_Boxarts -> Named_Titles -> Named_Snaps),
+        // preserving [US]/[EU] boxarts on [RU]/[WW] entries rather than dropping them.
+        val titleVariants = buildTitleCandidatesForQuery(title)
+        if (titleVariants.isEmpty()) return@withContext null
+        val repos = reposForSystem(system)
+        val libretroDest = File(sgwCoverCacheDir(context), "sgw_lr_$safeKey.png")
+        if (libretroDest.isFile && libretroDest.length() > 128L) return@withContext libretroDest
+
+        for (repo in repos) {
+            val entries = ensureRepoIndex(context, repo, forceRefresh = false)
+            if (entries.isNotEmpty()) {
+                val matches = findTopIndexMatches(repo, titleVariants, entries, regions, limit = 4)
+                for (match in matches) {
+                    for (url in buildImageUrls(repo, match.fileName, match.folder)) {
+                        if (downloadToFile(url, libretroDest)) return@withContext libretroDest
+                    }
                 }
-            }.getOrDefault(false)
-            if (ok) return@withContext dest
+            }
+        }
+
+        val probeCandidates = buildDirectProbeNames(titleVariants)
+        for (repo in repos) {
+            for (folder in listOf("Named_Boxarts", "Named_Titles", "Named_Snaps")) {
+                for (name in probeCandidates) {
+                    val sanitized = sanitizeLibretroFileName(name)
+                    if (sanitized.isBlank()) continue
+                    for (url in buildImageUrls(repo, "$sanitized.png", folder)) {
+                        if (downloadToFile(url, libretroDest)) return@withContext libretroDest
+                    }
+                }
+            }
         }
         null
     }
@@ -202,17 +238,8 @@ object BoxArtRepository {
     suspend fun cacheSgwCoverForRom(context: Context, rom: RomEntry, coverUrl: String): File? = withContext(Dispatchers.IO) {
         if (coverUrl.isBlank()) return@withContext null
         val dest = getSgwCoverFile(context, rom)
-        if (dest.isFile && dest.length() > 0L) return@withContext dest
-        runCatching {
-            val req = Request.Builder().url(coverUrl).header("User-Agent", USER_AGENT).build()
-            SgwApiClient.imageHttpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val bytes = resp.body?.bytes() ?: return@use null
-                if (bytes.size < 128) return@use null
-                FileOutputStream(dest).use { it.write(bytes) }
-                dest
-            }
-        }.getOrNull()
+        if (dest.isFile && dest.length() > 128L) return@withContext dest
+        if (downloadToFile(coverUrl, dest, SgwApiClient.imageHttpClient)) dest else null
     }
 
     suspend fun saveCustomCover(context: Context, rom: RomEntry, uri: Uri): File? = withContext(Dispatchers.IO) {
@@ -294,8 +321,8 @@ object BoxArtRepository {
         for (repo in repos) {
             val indexEntries = ensureRepoIndex(context, repo, forceRefresh)
             if (indexEntries.isNotEmpty()) {
-                val match = findBestIndexMatch(repo, candidates, indexEntries)
-                if (match != null) {
+                val matches = findTopIndexMatches(repo, candidates, indexEntries, emptyList(), limit = 4)
+                for (match in matches) {
                     for (url in buildImageUrls(repo, match.fileName, match.folder)) {
                         if (downloadToFile(url, dest)) return dest.absolutePath
                     }
@@ -304,12 +331,15 @@ object BoxArtRepository {
         }
 
         // Direct fast CDN probe if GitHub index wasn't available or didn't contain title
-        val primaryRepo = repos.first()
-        for (title in candidates.take(3)) {
-            val sanitized = sanitizeLibretroFileName(title)
-            for (folder in listOf("Named_Boxarts", "Named_Titles")) {
-                for (url in buildImageUrls(primaryRepo, "$sanitized.png", folder)) {
-                    if (downloadToFile(url, dest)) return dest.absolutePath
+        val probeNames = buildDirectProbeNames(candidates)
+        for (repo in repos) {
+            for (folder in listOf("Named_Boxarts", "Named_Titles", "Named_Snaps")) {
+                for (title in probeNames) {
+                    val sanitized = sanitizeLibretroFileName(title)
+                    if (sanitized.isBlank()) continue
+                    for (url in buildImageUrls(repo, "$sanitized.png", folder)) {
+                        if (downloadToFile(url, dest)) return dest.absolutePath
+                    }
                 }
             }
         }
@@ -342,21 +372,62 @@ object BoxArtRepository {
         return null
     }
 
-    private fun downloadToFile(url: String, dest: File): Boolean {
-        return runCatching {
-            val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use false
-                val bytes = resp.body?.bytes() ?: return@use false
-                if (bytes.size < 128) return@use false
-                dest.parentFile?.mkdirs()
-                FileOutputStream(dest).use { it.write(bytes) }
-                true
+    private suspend fun downloadToFile(
+        url: String,
+        dest: File,
+        httpClient: OkHttpClient = client,
+    ): Boolean {
+        return coverDownloadSemaphore.withPermit {
+            val maxAttempts = 2
+            for (attempt in 0 until maxAttempts) {
+                var retryable = false
+                val ok = runCatching {
+                    val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        val code = resp.code
+                        if (code == 404 || code == 410) {
+                            return@use false
+                        }
+                        if (code == 408 || code == 429 || code in 500..599) {
+                            retryable = true
+                            return@use false
+                        }
+                        if (!resp.isSuccessful) return@use false
+                        val ctype = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+                        if ("text/html" in ctype || "application/json" in ctype) {
+                            return@use false
+                        }
+                        val bytes = resp.body?.bytes() ?: return@use false
+                        if (!isValidImageBytes(bytes)) return@use false
+                        dest.parentFile?.mkdirs()
+                        val tmp = File(dest.parentFile, "${dest.name}.tmp")
+                        FileOutputStream(tmp).use { it.write(bytes) }
+                        if (!tmp.renameTo(dest)) {
+                            tmp.copyTo(dest, overwrite = true)
+                            tmp.delete()
+                        }
+                        true
+                    }
+                }.getOrElse { err ->
+                    retryable = err is IOException
+                    Log.d(TAG, "Cover download failed for $url: ${err.message}")
+                    false
+                }
+                if (ok) return@withPermit true
+                if (!retryable || attempt + 1 >= maxAttempts) break
+                delay(220L * (attempt + 1))
             }
-        }.getOrElse {
-            Log.d(TAG, "Cover download failed for $url: ${it.message}")
             false
         }
+    }
+
+    private fun isValidImageBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 128) return false
+        val head = bytes.copyOfRange(0, minOf(32, bytes.size)).decodeToString().trimStart().lowercase(Locale.ROOT)
+        if (head.startsWith("<html") || head.startsWith("<!doctype") || head.startsWith("<head") || head.startsWith("<?xml")) {
+            return false
+        }
+        return true
     }
 
     private suspend fun ensureRepoIndex(
@@ -454,42 +525,104 @@ object BoxArtRepository {
         }
     }
 
-    private fun findBestIndexMatch(
+    private fun findTopIndexMatches(
         repo: String,
         candidates: List<String>,
         entries: List<IndexEntry>,
-    ): IndexEntry? {
+        preferredRegions: List<String>,
+        limit: Int = 4,
+    ): List<IndexEntry> {
         val exactMap = exactIndexMap[repo].orEmpty()
         val normCandidates = candidates.map { normalizeTitle(it) }.filter { it.isNotBlank() }.distinct()
+        val exactMatches = LinkedHashSet<IndexEntry>()
         for (norm in normCandidates) {
-            val exact = exactMap[norm]
-            if (!exact.isNullOrEmpty()) {
-                return exact.maxByOrNull { it.regionScore }
+            val bucket = exactMap[norm]
+            if (!bucket.isNullOrEmpty()) {
+                bucket.sortedByDescending {
+                    it.regionScore + regionBonusForSgw(it.fileName, preferredRegions)
+                }.forEach { exactMatches.add(it) }
             }
+        }
+        if (exactMatches.isNotEmpty()) {
+            return exactMatches.take(limit)
         }
 
         val queryTokensList = normCandidates.map { it.split(' ').filter { t -> t.isNotBlank() }.toSet() }
             .filter { it.isNotEmpty() }
-        if (queryTokensList.isEmpty()) return null
+        if (queryTokensList.isEmpty()) return emptyList()
 
-        var bestEntry: IndexEntry? = null
-        var bestScore = FUZZY_MATCH_THRESHOLD
+        val scored = ArrayList<Pair<IndexEntry, Double>>()
         for (entry in entries) {
             if (entry.tokens.isEmpty()) continue
+            var maxForEntry = 0.0
             for (qTokens in queryTokensList) {
                 val intersection = qTokens.intersect(entry.tokens).size
                 if (intersection == 0) continue
                 val union = qTokens.union(entry.tokens).size
                 val jaccard = intersection.toDouble() / union.toDouble()
-                val bonus = (entry.regionScore * 0.005).coerceAtMost(0.06)
+                val bonus = ((entry.regionScore + regionBonusForSgw(entry.fileName, preferredRegions)) * 0.005)
+                    .coerceAtMost(0.08)
                 val total = jaccard + bonus
-                if (total > bestScore) {
-                    bestScore = total
-                    bestEntry = entry
+                if (total > maxForEntry) {
+                    maxForEntry = total
+                }
+            }
+            if (maxForEntry > FUZZY_MATCH_THRESHOLD) {
+                scored += entry to maxForEntry
+            }
+        }
+        return scored.sortedByDescending { it.second }.map { it.first }.distinct().take(limit)
+    }
+
+    private fun regionBonusForSgw(fileName: String, preferredRegions: List<String>): Int {
+        if (preferredRegions.isEmpty()) return 0
+        val upperRegions = preferredRegions.map { it.trim().uppercase(Locale.ROOT) }
+        var bonus = 0
+        for (reg in upperRegions) {
+            when {
+                reg in setOf("US", "USA") && fileName.contains("(USA", ignoreCase = true) -> bonus += 4
+                reg in setOf("EU", "EUR") && fileName.contains("(Europe", ignoreCase = true) -> bonus += 4
+                reg in setOf("JP", "JPN") && fileName.contains("(Japan", ignoreCase = true) -> bonus += 4
+                reg in setOf("RU", "RUS", "WW", "WORLD") -> {
+                    // Never drop [US]/[EU] boxarts for [RU]/[WW] entries; boost available Western/World releases
+                    if (fileName.contains("(Europe", ignoreCase = true)) bonus += 3
+                    else if (fileName.contains("(World", ignoreCase = true)) bonus += 3
+                    else if (fileName.contains("(USA", ignoreCase = true)) bonus += 2
                 }
             }
         }
-        return bestEntry
+        return bonus
+    }
+
+    private fun buildTitleCandidatesForQuery(rawTitle: String): List<String> {
+        val list = ArrayList<String>(6)
+        val trimmed = rawTitle.trim()
+        val stripped = rawTitle.replace(Regex("""\[[^]]*]|\([^)]*\)"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        if (stripped.isNotBlank()) list += stripped
+        if (trimmed.isNotBlank() && trimmed != stripped) list += trimmed
+        if (stripped.contains(" - ")) list += stripped.substringBefore(" - ").trim()
+        if (stripped.contains(": ")) list += stripped.replace(": ", " - ")
+        for (base in list.toList()) {
+            if (base.startsWith("The ", ignoreCase = true)) {
+                list += "${base.substring(4).trim()}, The"
+            } else if (base.endsWith(", The", ignoreCase = true)) {
+                list += "The ${base.dropLast(5).trim()}"
+            }
+        }
+        return list.filter { it.isNotBlank() }.distinct()
+    }
+
+    private fun buildDirectProbeNames(candidates: List<String>): List<String> {
+        val out = LinkedHashSet<String>()
+        for (base in candidates.take(3)) {
+            out += base
+            out += "$base (Europe)"
+            out += "$base (USA)"
+            out += "$base (World)"
+        }
+        return out.toList()
     }
 
     private fun buildTitleCandidates(rom: RomEntry): List<String> {
