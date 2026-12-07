@@ -106,7 +106,7 @@
     <string name="card_style_minimal">极简扁平</string>
     <string name="card_style_title">游戏卡片样式</string>
     <string name="cat_emulation_hardware">模拟与硬件</string>
-    <string name="cat_features_tools">网络与成就</string>
+    <string name="cat_features_tools">翻译器、金手指与成就</string>
     <string name="cat_interface_info">界面与信息</string>
     <string name="cat_library_saves">游戏库与存档</string>
     <string name="cheat_code_hint">POKE (地址,数值) 或金手指代码</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">发现新版本</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">立即更新</string>
+    <string name="update_dialog_update_now">更新</string>
     <string name="update_dialog_whats_new">更新内容:</string>
     <string name="update_dual_mirror_desc">通过 stormgamesworld.ru 与 GitHub 双镜像检查</string>
     <string name="update_error_default">检查更新失败，请检查网络连接。</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">触控按键</string>
     <string name="pause_quick_auto_hide_gamepad">连接手柄隐藏</string>
     <string name="pause_quick_keep_hotkeys">保留快捷键</string>
+    <string name="mp_settings_subtitle">局域网主机、客户端与本地联机测试</string>
+    <string name="vid_sinclair_display">Sinclair 显示器</string>
+    <string name="audio_ula_beeper">ULA 蜂鸣器</string>
+    <string name="audio_turbosound_fm">TurboSound FM (双 AY 芯片)</string>
+    <string name="ram_poke_generator">POKE 金手指生成器</string>
+    <string name="qbtn_tape">磁带</string>
+    <string name="qbtn_rewind">倒带</string>
+    <string name="qbtn_qsave">快存</string>
+    <string name="qbtn_qload">快读</string>
+    <string name="qbtn_shot">截图</string>
+    <string name="qbtn_jump">跳</string>
+    <string name="qbtn_turbo">连发</string>
+    <string name="qbtn_ff">快进</string>
+    <string name="qbtn_kbd">键盘</string>
+    <string name="qbtn_space">空格</string>
+    <string name="qbtn_enter">回车</string>
 </resources>

@@ -112,7 +112,7 @@ class StormDsParityAndUpdaterTest {
             "Очистить кэш шейдеров",
             "Что нового:",
             "Источник скачивания",
-            "Обновить сейчас",
+            "Обновить",
             "В фоновый режим",
         ).forEach { expected ->
             assertTrue("Missing canonical Russian STORM DS string '$expected' in values-b+ru", ruXml.contains(expected))
@@ -671,7 +671,7 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.7.1"))
+        assertTrue(coreH.contains("1.7.3"))
         val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
@@ -682,8 +682,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 10702"))
-        assertTrue(gradleText.contains("versionName = \"1.7.2\""))
+        assertTrue(gradleText.contains("versionCode = 10703"))
+        assertTrue(gradleText.contains("versionName = \"1.7.3\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)
@@ -703,5 +703,58 @@ class StormDsParityAndUpdaterTest {
         val emuText = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/EmulatorActivity.kt").readText(Charsets.UTF_8)
         assertTrue(emuText.contains("unregisterInputDeviceListener"))
         assertTrue(emuText.contains("hideGameplayControls = hideGameplayForGamepad"))
+    }
+
+    @Test
+    fun storm_spectrum_173_auto_discovery_sgw_refresh_and_unified_ui_contracts() {
+        val repoRoot = resolveRepoRoot()
+
+        // 1. All 10 platform folders and zx-spectrum path hints
+        assertEquals(10, com.stormspectrum.emulator.data.RomRepository.AUTO_PLATFORM_FOLDER_NAMES.size)
+        assertEquals(
+            NativeCore.SYS_ZX_SPECTRUM,
+            com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Sinclair ZX Spectrum"),
+        )
+        assertEquals(
+            NativeCore.SYS_ZX_SPECTRUM,
+            com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/sdcard/roms/zx-spectrum"),
+        )
+        assertEquals(
+            NativeCore.SYS_ZX_SPECTRUM_NEXT,
+            com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Sinclair ZX Spectrum Next"),
+        )
+        assertEquals(
+            NativeCore.SYS_PENTAGON,
+            com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Pentagon 128"),
+        )
+        assertEquals(
+            NativeCore.SYS_SCORPION,
+            com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Scorpion ZS-256"),
+        )
+        assertEquals(
+            NativeCore.SYS_ATM_TURBO,
+            com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/ATM Turbo"),
+        )
+
+        // 2. TopBar Multiplayer Groups button, #00E5FF accent, and 22f / 24f mark aspect
+        val browserSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/RomBrowserScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(browserSrc.contains("Icons.Rounded.Groups"))
+        assertTrue(browserSrc.contains("color = Color(0xFF00E5FF)"))
+        val markSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/common/WatermelonMark.kt").readText(Charsets.UTF_8)
+        assertTrue(markSrc.contains("22f / 24f"))
+
+        // 3. SGW dynamic update counter & replacement fixes
+        val replaceSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/sgw/RomFileReplacementManager.kt").readText(Charsets.UTF_8)
+        assertTrue(replaceSrc.contains("RomRepository.scanFolders(context, forceRescan = true)"))
+        assertTrue(replaceSrc.contains("SgwVersionMatcher.isTranslatedCatalogEntry(entry)"))
+        val mainSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/MainActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(mainSrc.contains("SgwCatalogRepository.recomputeUpdates("))
+
+        // 4. Settings category & update button text
+        val ruXml = File(repoRoot, "app/src/main/res/values-b+ru/strings.xml").readText(Charsets.UTF_8)
+        assertTrue(ruXml.contains("Переводчик, читы и достижения"))
+        assertTrue(ruXml.contains("<string name=\"update_dialog_update_now\">Обновить</string>"))
+        val enXml = File(repoRoot, "app/src/main/res/values/strings.xml").readText(Charsets.UTF_8)
+        assertTrue(enXml.contains("<string name=\"update_dialog_update_now\">Update</string>"))
     }
 }

@@ -106,7 +106,7 @@
     <string name="card_style_minimal">फ़्लैट मिनिमल</string>
     <string name="card_style_title">लाइब्रेरी कार्ड शैली</string>
     <string name="cat_emulation_hardware">इम्यूलेशन और हार्डवेयर</string>
-    <string name="cat_features_tools">नेटवर्क और उपलब्धियां</string>
+    <string name="cat_features_tools">अनुवादक, चीट्स और उपलब्धियां</string>
     <string name="cat_interface_info">इंटरफेस और जानकारी</string>
     <string name="cat_library_saves">लाइब्रेरी और सेव फाइलें</string>
     <string name="cheat_code_hint">POKE (पता,मान) या चीट कोड</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">अपडेट उपलब्ध है</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">अभी अपडेट करें</string>
+    <string name="update_dialog_update_now">अपडेट करें</string>
     <string name="update_dialog_whats_new">नया क्या है:</string>
     <string name="update_dual_mirror_desc">stormgamesworld.ru और GitHub के माध्यम से दोहरी मिरर जाँच</string>
     <string name="update_error_default">अपडेट की जाँच करने में विफल। इंटरनेट कनेक्शन जाँचें।</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">टच नियंत्रण</string>
     <string name="pause_quick_auto_hide_gamepad">गेमपैड पर छिपाएँ</string>
     <string name="pause_quick_keep_hotkeys">शॉर्टकट रखें</string>
+    <string name="mp_settings_subtitle">LAN होस्ट, क्लाइंट और लूपबैक नेटप्ले</string>
+    <string name="vid_sinclair_display">Sinclair डिस्प्ले</string>
+    <string name="audio_ula_beeper">ULA बीपर</string>
+    <string name="audio_turbosound_fm">TurboSound FM (डुअल AY)</string>
+    <string name="ram_poke_generator">POKE चीट जनरेटर</string>
+    <string name="qbtn_tape">टेप</string>
+    <string name="qbtn_rewind">रिवाइंड</string>
+    <string name="qbtn_qsave">सेव</string>
+    <string name="qbtn_qload">लोड</string>
+    <string name="qbtn_shot">स्क्रीनशॉट</string>
+    <string name="qbtn_jump">कूद</string>
+    <string name="qbtn_turbo">टर्बो</string>
+    <string name="qbtn_ff">तेज</string>
+    <string name="qbtn_kbd">कीबोर्ड</string>
+    <string name="qbtn_space">स्पेस</string>
+    <string name="qbtn_enter">एंटर</string>
 </resources>

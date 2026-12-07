@@ -106,7 +106,7 @@
     <string name="card_style_minimal">Flat Minimal (Минимализм)</string>
     <string name="card_style_title">Стиль карточек игр</string>
     <string name="cat_emulation_hardware">Эмуляция и оборудование</string>
-    <string name="cat_features_tools">Сеть и достижения</string>
+    <string name="cat_features_tools">Переводчик, читы и достижения</string>
     <string name="cat_interface_info">Интерфейс и сведения</string>
     <string name="cat_library_saves">Библиотека и сохранения</string>
     <string name="cheat_code_hint">POKE (адрес,значение) или чит-код</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f МБ/с</string>
     <string name="update_dialog_title">Доступно обновление</string>
     <string name="update_dialog_unit_mb">МБ</string>
-    <string name="update_dialog_update_now">Обновить сейчас</string>
+    <string name="update_dialog_update_now">Обновить</string>
     <string name="update_dialog_whats_new">Что нового:</string>
     <string name="update_dual_mirror_desc">Двойная проверка через stormgamesworld.ru и GitHub</string>
     <string name="update_error_default">Не удалось проверить обновления. Проверьте подключение к сети.</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">Сенсорные кнопки</string>
     <string name="pause_quick_auto_hide_gamepad">Скрывать с геймпадом</string>
     <string name="pause_quick_keep_hotkeys">Оставлять горячие клавиши</string>
+    <string name="mp_settings_subtitle">Локальная сеть LAN: хост, клиент и локальный тест</string>
+    <string name="vid_sinclair_display">Дисплей Sinclair</string>
+    <string name="audio_ula_beeper">Бипер ULA</string>
+    <string name="audio_turbosound_fm">TurboSound FM (двойной AY)</string>
+    <string name="ram_poke_generator">Генератор читов POKE</string>
+    <string name="qbtn_tape">ЛЕНТА</string>
+    <string name="qbtn_rewind">ПЕРЕМОТКА</string>
+    <string name="qbtn_qsave">СОХРАНИТЬ</string>
+    <string name="qbtn_qload">ЗАГРУЗИТЬ</string>
+    <string name="qbtn_shot">СНИМОК</string>
+    <string name="qbtn_jump">ПРЫЖОК</string>
+    <string name="qbtn_turbo">ТУРБО</string>
+    <string name="qbtn_ff">УСКОРЕНИЕ</string>
+    <string name="qbtn_kbd">КЛАВИШИ</string>
+    <string name="qbtn_space">ПРОБЕЛ</string>
+    <string name="qbtn_enter">ВВОД</string>
 </resources>

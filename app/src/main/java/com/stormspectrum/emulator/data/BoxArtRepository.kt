@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object BoxArtRepository {
     private const val TAG = "BoxArtRepository"
-    private const val USER_AGENT = "STORM-SPECTRUM/1.7.2 (Android)"
+    private const val USER_AGENT = "STORM-SPECTRUM/1.7.3 (Android)"
     private const val FUZZY_MATCH_THRESHOLD = 0.56
     private const val INDEX_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val MAX_CONCURRENT_COVER_DOWNLOADS = 6

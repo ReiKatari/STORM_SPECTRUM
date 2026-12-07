@@ -73,6 +73,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -130,6 +131,7 @@ import com.stormspectrum.emulator.ui.common.StormShaderGalleryDialog
 import com.stormspectrum.emulator.ui.common.stormBottomSystemBarPadding
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
+import com.stormspectrum.emulator.ui.emulator.MultiplayerHubOverlay
 import com.stormspectrum.emulator.ui.emulator.overlay.ButtonThemeManager
 import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
 import com.stormspectrum.emulator.ui.emulator.overlay.MagicControlsStudioDialog
@@ -301,7 +303,11 @@ class SettingsActivity : AppCompatActivity() {
                     onStartBindKey = { action -> awaitingActionState.value = action },
                     onCancelBindKey = { awaitingActionState.value = null },
                     onExportBackup = { backupExportPicker.launch("storm_spectrum_backup.json") },
-                    onAddRomFolder = { romFolderPicker.launch(null) },
+                    onAddRomFolder = {
+                        romFolderPicker.launch(
+                            com.stormspectrum.emulator.data.DirectoryPickerContract.defaultGamesInitialUri(),
+                        )
+                    },
                 )
             }
         }
@@ -433,6 +439,7 @@ private fun SettingsScreen(
     var skinDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
     var overlayDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
     var magicStudioSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
+    var showMultiplayerDialog by remember { mutableStateOf(false) }
     var shaderPassRefresh by remember { mutableIntStateOf(0) }
     val dlg = remember { SettingsDialogFlags() }
     var foundUpdate by remember { mutableStateOf<DualMirrorUpdateBundle?>(null) }
@@ -850,6 +857,7 @@ private fun SettingsScreen(
                         stringResource(R.string.cat_features_tools),
                         listOf(
                             Triple(Icons.Filled.EmojiEvents, stringResource(R.string.set_ra_title), raLiveSub to { currentPageName = SettingsPage.RETRO_ACHIEVEMENTS.name }),
+                            Triple(Icons.Rounded.Groups, stringResource(R.string.mp_title), stringResource(R.string.mp_settings_subtitle) to { showMultiplayerDialog = true }),
                         ),
                     )
                     renderCategory(
@@ -1766,6 +1774,10 @@ private fun SettingsScreen(
 
     skinDialogSystem?.let { sys ->
         ConsoleSkinPickerDialog(initialSystem = sys, onDismiss = { skinDialogSystem = null })
+    }
+
+    if (showMultiplayerDialog) {
+        MultiplayerHubOverlay(onDismiss = { showMultiplayerDialog = false })
     }
 
     overlayDialogSystem?.let { sys ->

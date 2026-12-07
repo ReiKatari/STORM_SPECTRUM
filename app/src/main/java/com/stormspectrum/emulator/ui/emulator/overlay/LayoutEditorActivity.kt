@@ -758,8 +758,9 @@ private fun LayoutEditorScreen(
         }
 
         if (profile.showJumpBtn) {
+            val jmpLabel = stringResource(R.string.qbtn_jump)
             DraggableNode(
-                label = "JMP",
+                label = jmpLabel,
                 pos = currentControls.btnJumpPos,
                 containerW = w,
                 containerH = h,
@@ -768,9 +769,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.JUMP,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "JMP",
+                isLivePressed = livePressedLabel == jmpLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "JMP" else if (livePressedLabel == "JMP") null else livePressedLabel
+                    livePressedLabel = if (pressed) jmpLabel else if (livePressedLabel == jmpLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.JUMP },
                 onDragStart = {
@@ -783,8 +784,9 @@ private fun LayoutEditorScreen(
         }
 
         if (profile.showTurboBtn) {
+            val trbLabel = stringResource(R.string.qbtn_turbo)
             DraggableNode(
-                label = "TRB",
+                label = trbLabel,
                 pos = currentControls.btnTurboPos,
                 containerW = w,
                 containerH = h,
@@ -793,9 +795,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.TURBO,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "TRB",
+                isLivePressed = livePressedLabel == trbLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "TRB" else if (livePressedLabel == "TRB") null else livePressedLabel
+                    livePressedLabel = if (pressed) trbLabel else if (livePressedLabel == trbLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.TURBO },
                 onDragStart = {
@@ -808,8 +810,9 @@ private fun LayoutEditorScreen(
         }
 
         if (profile.showSpaceBtn) {
+            val spaceLabel = stringResource(R.string.qbtn_space)
             DraggableNode(
-                label = "SPACE",
+                label = spaceLabel,
                 pos = currentControls.spacePos,
                 containerW = w,
                 containerH = h,
@@ -818,9 +821,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.SPACE,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "SPACE",
+                isLivePressed = livePressedLabel == spaceLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "SPACE" else if (livePressedLabel == "SPACE") null else livePressedLabel
+                    livePressedLabel = if (pressed) spaceLabel else if (livePressedLabel == spaceLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.SPACE },
                 onDragStart = {
@@ -833,8 +836,9 @@ private fun LayoutEditorScreen(
         }
 
         if (profile.showEnterBtn) {
+            val enterLabel = stringResource(R.string.qbtn_enter)
             DraggableNode(
-                label = "ENTER",
+                label = enterLabel,
                 pos = currentControls.enterPos,
                 containerW = w,
                 containerH = h,
@@ -843,9 +847,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.ENTER,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "ENTER",
+                isLivePressed = livePressedLabel == enterLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "ENTER" else if (livePressedLabel == "ENTER") null else livePressedLabel
+                    livePressedLabel = if (pressed) enterLabel else if (livePressedLabel == enterLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.ENTER },
                 onDragStart = {
@@ -858,8 +862,9 @@ private fun LayoutEditorScreen(
         }
 
         if (profile.showKeyboardBtn) {
+            val kbdLabel = stringResource(R.string.qbtn_kbd)
             DraggableNode(
-                label = "KBD",
+                label = kbdLabel,
                 pos = currentControls.keyboardTogglePos,
                 containerW = w,
                 containerH = h,
@@ -868,9 +873,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.KBD,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "KBD",
+                isLivePressed = livePressedLabel == kbdLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "KBD" else if (livePressedLabel == "KBD") null else livePressedLabel
+                    livePressedLabel = if (pressed) kbdLabel else if (livePressedLabel == kbdLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.KBD },
                 onDragStart = {
@@ -883,8 +888,9 @@ private fun LayoutEditorScreen(
         }
 
         if (profile.showTapeBtn && activeSystem.hasTapeDeck) {
+            val tapeLabel = stringResource(R.string.qbtn_tape)
             DraggableNode(
-                label = "TAPE",
+                label = tapeLabel,
                 pos = currentControls.tapeQuickPos,
                 containerW = w,
                 containerH = h,
@@ -893,9 +899,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.TAPE,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "TAPE",
+                isLivePressed = livePressedLabel == tapeLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "TAPE" else if (livePressedLabel == "TAPE") null else livePressedLabel
+                    livePressedLabel = if (pressed) tapeLabel else if (livePressedLabel == tapeLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.TAPE },
                 onDragStart = {
@@ -942,9 +948,10 @@ private fun LayoutEditorScreen(
 
         // Separately Draggable Quick Action Buttons
         if (profile.showQuickStrip && profile.showRewindBtn) {
+            val rewindLabel = stringResource(R.string.qbtn_rewind)
             DraggableIconNode(
                 icon = Icons.Filled.History,
-                label = "REWIND",
+                label = rewindLabel,
                 pos = currentControls.rewindBtnPos,
                 containerW = w,
                 containerH = h,
@@ -952,9 +959,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.REWIND,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "REWIND",
+                isLivePressed = livePressedLabel == rewindLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "REWIND" else if (livePressedLabel == "REWIND") null else livePressedLabel
+                    livePressedLabel = if (pressed) rewindLabel else if (livePressedLabel == rewindLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.REWIND },
                 onDragStart = {
@@ -966,9 +973,10 @@ private fun LayoutEditorScreen(
             )
         }
         if (profile.showQuickStrip && profile.showFastForwardBtn) {
+            val ffLabel = stringResource(R.string.qbtn_ff)
             DraggableIconNode(
                 icon = Icons.Filled.FastForward,
-                label = "FF",
+                label = ffLabel,
                 pos = currentControls.fastForwardBtnPos,
                 containerW = w,
                 containerH = h,
@@ -976,9 +984,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.FAST_FORWARD,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "FF",
+                isLivePressed = livePressedLabel == ffLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "FF" else if (livePressedLabel == "FF") null else livePressedLabel
+                    livePressedLabel = if (pressed) ffLabel else if (livePressedLabel == ffLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.FAST_FORWARD },
                 onDragStart = {
@@ -990,9 +998,10 @@ private fun LayoutEditorScreen(
             )
         }
         if (profile.showQuickStrip && profile.showQuickSaveBtn) {
+            val qsaveLabel = stringResource(R.string.qbtn_qsave)
             DraggableIconNode(
                 icon = Icons.Filled.Save,
-                label = "QSAVE",
+                label = qsaveLabel,
                 pos = currentControls.quickSaveBtnPos,
                 containerW = w,
                 containerH = h,
@@ -1000,9 +1009,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.QUICK_SAVE,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "QSAVE",
+                isLivePressed = livePressedLabel == qsaveLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "QSAVE" else if (livePressedLabel == "QSAVE") null else livePressedLabel
+                    livePressedLabel = if (pressed) qsaveLabel else if (livePressedLabel == qsaveLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.QUICK_SAVE },
                 onDragStart = {
@@ -1014,9 +1023,10 @@ private fun LayoutEditorScreen(
             )
         }
         if (profile.showQuickStrip && profile.showQuickLoadBtn) {
+            val qloadLabel = stringResource(R.string.qbtn_qload)
             DraggableIconNode(
                 icon = Icons.Filled.Upload,
-                label = "QLOAD",
+                label = qloadLabel,
                 pos = currentControls.quickLoadBtnPos,
                 containerW = w,
                 containerH = h,
@@ -1024,9 +1034,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.QUICK_LOAD,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "QLOAD",
+                isLivePressed = livePressedLabel == qloadLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "QLOAD" else if (livePressedLabel == "QLOAD") null else livePressedLabel
+                    livePressedLabel = if (pressed) qloadLabel else if (livePressedLabel == qloadLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.QUICK_LOAD },
                 onDragStart = {
@@ -1038,9 +1048,10 @@ private fun LayoutEditorScreen(
             )
         }
         if (profile.showScreenshotBtn) {
+            val shotLabel = stringResource(R.string.qbtn_shot)
             DraggableIconNode(
                 icon = Icons.Filled.CameraAlt,
-                label = "SHOT",
+                label = shotLabel,
                 pos = currentControls.screenshotBtnPos,
                 containerW = w,
                 containerH = h,
@@ -1048,9 +1059,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.SCREENSHOT,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "SHOT",
+                isLivePressed = livePressedLabel == shotLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "SHOT" else if (livePressedLabel == "SHOT") null else livePressedLabel
+                    livePressedLabel = if (pressed) shotLabel else if (livePressedLabel == shotLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.SCREENSHOT },
                 onDragStart = {
@@ -1062,9 +1073,10 @@ private fun LayoutEditorScreen(
             )
         }
         if (profile.showMenuBtn || !profile.showQuickStrip) {
+            val menuLabel = stringResource(R.string.qbtn_menu)
             DraggableIconNode(
                 icon = Icons.Filled.Menu,
-                label = "MENU",
+                label = menuLabel,
                 pos = currentControls.menuBtnPos,
                 containerW = w,
                 containerH = h,
@@ -1072,9 +1084,9 @@ private fun LayoutEditorScreen(
                 selected = selectedTarget == EditorControlTarget.MENU,
                 snapToGrid = snapToGrid,
                 liveTestMode = liveTestMode,
-                isLivePressed = livePressedLabel == "MENU",
+                isLivePressed = livePressedLabel == menuLabel,
                 onLivePressChange = { pressed ->
-                    livePressedLabel = if (pressed) "MENU" else if (livePressedLabel == "MENU") null else livePressedLabel
+                    livePressedLabel = if (pressed) menuLabel else if (livePressedLabel == menuLabel) null else livePressedLabel
                 },
                 onSelect = { selectedMagicWidgetId = null; selectedTarget = EditorControlTarget.MENU },
                 onDragStart = {
@@ -1873,10 +1885,10 @@ private fun LayoutEditorScreen(
                         Triple("F2", profile.showFire2Btn) {
                             setDraftProfile(profile.copy(showFire2Btn = !profile.showFire2Btn))
                         },
-                        Triple("SPACE", profile.showSpaceBtn) {
+                        Triple(stringResource(R.string.qbtn_space), profile.showSpaceBtn) {
                             setDraftProfile(profile.copy(showSpaceBtn = !profile.showSpaceBtn))
                         },
-                        Triple("ENTER", profile.showEnterBtn) {
+                        Triple(stringResource(R.string.qbtn_enter), profile.showEnterBtn) {
                             setDraftProfile(profile.copy(showEnterBtn = !profile.showEnterBtn))
                         },
                         Triple(stringResource(R.string.overlay_quick_strip), profile.showQuickStrip) {
@@ -1900,16 +1912,16 @@ private fun LayoutEditorScreen(
                         Triple(stringResource(R.string.pause_screenshot), profile.showScreenshotBtn) {
                             setDraftProfile(profile.copy(showScreenshotBtn = !profile.showScreenshotBtn))
                         },
-                        Triple("KBD", profile.showKeyboardBtn) {
+                        Triple(stringResource(R.string.qbtn_kbd), profile.showKeyboardBtn) {
                             setDraftProfile(profile.copy(showKeyboardBtn = !profile.showKeyboardBtn))
                         },
-                        Triple("TAPE", profile.showTapeBtn) {
+                        Triple(stringResource(R.string.qbtn_tape), profile.showTapeBtn) {
                             setDraftProfile(profile.copy(showTapeBtn = !profile.showTapeBtn))
                         },
-                        Triple("JMP", profile.showJumpBtn) {
+                        Triple(stringResource(R.string.qbtn_jump), profile.showJumpBtn) {
                             setDraftProfile(profile.copy(showJumpBtn = !profile.showJumpBtn))
                         },
-                        Triple("TRB", profile.showTurboBtn) {
+                        Triple(stringResource(R.string.qbtn_turbo), profile.showTurboBtn) {
                             setDraftProfile(profile.copy(showTurboBtn = !profile.showTurboBtn))
                         },
                     )

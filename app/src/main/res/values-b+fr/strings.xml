@@ -106,7 +106,7 @@
     <string name="card_style_minimal">Plat minimal</string>
     <string name="card_style_title">Style des cartes de jeux</string>
     <string name="cat_emulation_hardware">Émulation et matériel</string>
-    <string name="cat_features_tools">Réseau et succès</string>
+    <string name="cat_features_tools">Traducteur, codes et succès</string>
     <string name="cat_interface_info">Interface et informations</string>
     <string name="cat_library_saves">Bibliothèque et sauvegardes</string>
     <string name="cheat_code_hint">POKE (Adr,Val) ou code de triche</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f Mo/s</string>
     <string name="update_dialog_title">Mise à jour disponible</string>
     <string name="update_dialog_unit_mb">Mo</string>
-    <string name="update_dialog_update_now">Mettre à jour maintenant</string>
+    <string name="update_dialog_update_now">Mettre à jour</string>
     <string name="update_dialog_whats_new">Nouveautés :</string>
     <string name="update_dual_mirror_desc">Vérification double miroir via stormgamesworld.ru et GitHub</string>
     <string name="update_error_default">Impossible de vérifier les mises à jour. Vérifiez votre connexion.</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">Commandes tactiles</string>
     <string name="pause_quick_auto_hide_gamepad">Masquer avec manette</string>
     <string name="pause_quick_keep_hotkeys">Garder raccourcis</string>
+    <string name="mp_settings_subtitle">Hôte LAN, client et test local</string>
+    <string name="vid_sinclair_display">Écran Sinclair</string>
+    <string name="audio_ula_beeper">Beeper ULA</string>
+    <string name="audio_turbosound_fm">TurboSound FM (double AY)</string>
+    <string name="ram_poke_generator">Générateur de codes POKE</string>
+    <string name="qbtn_tape">CASSETTE</string>
+    <string name="qbtn_rewind">RETOUR</string>
+    <string name="qbtn_qsave">SAUVER</string>
+    <string name="qbtn_qload">CHARGER</string>
+    <string name="qbtn_shot">CAPTURE</string>
+    <string name="qbtn_jump">SAUT</string>
+    <string name="qbtn_turbo">TURBO</string>
+    <string name="qbtn_ff">AVANCE</string>
+    <string name="qbtn_kbd">CLAVIER</string>
+    <string name="qbtn_space">ESPACE</string>
+    <string name="qbtn_enter">ENTRÉE</string>
 </resources>

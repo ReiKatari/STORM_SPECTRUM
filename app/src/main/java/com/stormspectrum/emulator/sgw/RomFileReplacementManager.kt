@@ -2,6 +2,7 @@ package com.stormspectrum.emulator.sgw
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
@@ -90,7 +91,8 @@ object RomFileReplacementManager {
                 )
 
             val resolvedName = writtenDoc.name ?: cleanTargetName
-            val inspected = (RomRepository.inspectUri(context, writtenDoc.uri, resolvedName) ?: inspectedPayload).copy(
+            val pathHint = targetDirDoc.uri.path ?: targetDirDoc.name
+            val inspected = (RomRepository.inspectUri(context, writtenDoc.uri, resolvedName, pathHint) ?: inspectedPayload).copy(
                 uriString = writtenDoc.uri.toString(),
                 fileName = resolvedName,
             )
@@ -104,7 +106,7 @@ object RomFileReplacementManager {
 
             partFile.delete()
             extractedTempFile?.delete()
-            RomRepository.scanFolders(context)
+            RomRepository.scanFolders(context, forceRescan = true)
 
             SgwReplaceResult(
                 success = true,
@@ -198,6 +200,9 @@ object RomFileReplacementManager {
             // 5. Delete oldRom AND any pre-existing file matching cleanTargetName BEFORE calling createFile
             if (oldUri != null) {
                 var oldDeleted = deleteDocumentSafely(context, oldUri)
+                if (!oldDeleted) {
+                    oldDeleted = deleteViaParentDirectFileFallback(parentDirDoc, oldRom.fileName)
+                }
                 if (!oldDeleted && oldRom.fileName.equals(cleanTargetName, ignoreCase = true)) {
                     Log.w(TAG, "Primary delete failed for ${oldRom.uriString}, retrying via deleteMatchingFilesIgnoreCase")
                     deleteMatchingFilesIgnoreCase(context, parentDirDoc, cleanTargetName)
@@ -206,7 +211,10 @@ object RomFileReplacementManager {
                     }
                 }
                 if (!oldDeleted) {
-                    Log.w(TAG, "Failed to delete old ROM before replacement: ${oldRom.uriString}")
+                    Log.w(TAG, "Failed to delete old ROM before replacement (removing stale entry): ${oldRom.uriString}")
+                    SpectrumPrefs.removeSgwInstalledMeta(oldRom.uriString)
+                    val pruned = SpectrumPrefs.getCachedRoms().filterNot { it.uriString == oldRom.uriString }
+                    SpectrumPrefs.saveCachedRoms(pruned)
                 }
             }
             deleteMatchingFilesIgnoreCase(context, parentDirDoc, cleanTargetName)
@@ -219,7 +227,8 @@ object RomFileReplacementManager {
                 )
 
             val resolvedNewName = finalDoc.name ?: cleanTargetName
-            val finalRom = (RomRepository.inspectUri(context, finalDoc.uri, resolvedNewName) ?: inspectedPayload).copy(
+            val parentPathHint = parentDirDoc.uri.path ?: parentDirDoc.name
+            val finalRom = (RomRepository.inspectUri(context, finalDoc.uri, resolvedNewName, parentPathHint) ?: inspectedPayload).copy(
                 fileName = resolvedNewName,
                 uriString = finalDoc.uri.toString(),
                 isFavorite = oldRom.isFavorite,
@@ -247,7 +256,7 @@ object RomFileReplacementManager {
 
             partFile.delete()
             extractedTempFile?.delete()
-            RomRepository.scanFolders(context)
+            RomRepository.scanFolders(context, forceRescan = true)
 
             SgwReplaceResult(
                 success = true,
@@ -273,6 +282,7 @@ object RomFileReplacementManager {
         } else {
             entry.crc?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
         }
+        val isTranslated = SgwVersionMatcher.isTranslatedCatalogEntry(entry)
         SpectrumPrefs.saveSgwInstalledMeta(
             SgwInstalledMeta(
                 uriString = rom.uriString,
@@ -284,8 +294,8 @@ object RomFileReplacementManager {
                 internalBuild = 0,
                 md5 = rom.md5.ifBlank { entry.md5.orEmpty() }.takeIf { it.isNotBlank() },
                 crc32 = crcHex,
-                isRussian = entry.hasTranslation,
-                isTranslated = entry.hasTranslation,
+                isRussian = isTranslated,
+                isTranslated = isTranslated,
                 isStormTeam = entry.isStormTeam,
                 translatorTeam = entry.translatorTeam?.takeIf { it.isNotBlank() },
                 fileName = fileName,
@@ -785,6 +795,28 @@ object RomFileReplacementManager {
         return migratedSaves to migratedStates
     }
 
+    private fun resolvePrimaryExternalFile(uri: Uri): File? {
+        if (uri.scheme == "file") return uri.path?.let(::File)
+        if (uri.scheme == "content" && uri.authority == "com.android.externalstorage.documents") {
+            val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+            if (docId.startsWith("primary:", ignoreCase = true)) {
+                val rel = docId.substringAfter(':').trimStart('/')
+                val base = Environment.getExternalStorageDirectory()?.absolutePath ?: "/storage/emulated/0"
+                return if (rel.isEmpty()) File(base) else File(base, rel)
+            }
+        }
+        return null
+    }
+
+    private fun deleteViaParentDirectFileFallback(parentDirDoc: DocumentFile, fileName: String): Boolean {
+        val parentFile = resolvePrimaryExternalFile(parentDirDoc.uri) ?: return false
+        if (!parentFile.isDirectory) return false
+        val exact = File(parentFile, fileName)
+        if (exact.exists() && exact.delete()) return true
+        val match = parentFile.listFiles()?.firstOrNull { !it.isDirectory && it.name.equals(fileName, ignoreCase = true) }
+        return match != null && match.delete()
+    }
+
     private fun deleteDocumentSafely(context: Context, uri: Uri): Boolean {
         return runCatching {
             if (uri.scheme == "file") {
@@ -802,6 +834,10 @@ object RomFileReplacementManager {
                 c.uri == uri || (targetId != null && runCatching { DocumentsContract.getDocumentId(c.uri) }.getOrNull() == targetId)
             }
             if (matchedChild?.delete() == true) return true
+            val directFile = resolvePrimaryExternalFile(uri)
+            if (directFile != null && (!directFile.exists() || directFile.delete())) {
+                return true
+            }
             DocumentFile.fromSingleUri(context, uri)?.exists() != true
         }.getOrDefault(false)
     }

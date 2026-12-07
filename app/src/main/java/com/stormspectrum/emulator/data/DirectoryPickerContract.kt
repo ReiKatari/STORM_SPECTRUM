@@ -40,6 +40,9 @@ class DirectoryPickerContract(
     }
 
     companion object {
+        fun defaultGamesInitialUri(): Uri =
+            DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:GAMES")
+
         fun takePersistableUriPermissionSafe(contentResolver: ContentResolver, uri: Uri) {
             val readWrite = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             try {

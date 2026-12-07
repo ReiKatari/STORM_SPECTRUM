@@ -106,7 +106,7 @@
     <string name="card_style_minimal">フラットミニマル</string>
     <string name="card_style_title">ライブラリカードスタイル</string>
     <string name="cat_emulation_hardware">エミュレーションとハードウェア</string>
-    <string name="cat_features_tools">ネットワークと実績</string>
+    <string name="cat_features_tools">翻訳、チート、実績</string>
     <string name="cat_interface_info">インターフェースと情報</string>
     <string name="cat_library_saves">ライブラリとセーブデータ</string>
     <string name="cheat_code_hint">POKE (アドレス,値) またはチートコード</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/秒</string>
     <string name="update_dialog_title">アップデート利用可能</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">今すぐ更新</string>
+    <string name="update_dialog_update_now">更新</string>
     <string name="update_dialog_whats_new">更新内容:</string>
     <string name="update_dual_mirror_desc">stormgamesworld.ru と GitHub のデュアルミラー確認</string>
     <string name="update_error_default">アップデートの確認に失敗しました。ネットワーク接続を確認してください。</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">タッチ操作</string>
     <string name="pause_quick_auto_hide_gamepad">パッド接続時非表示</string>
     <string name="pause_quick_keep_hotkeys">ホットキー維持</string>
+    <string name="mp_settings_subtitle">LANホスト、クライアント、ローカルテスト</string>
+    <string name="vid_sinclair_display">Sinclair ディスプレイ</string>
+    <string name="audio_ula_beeper">ULA ビーパー</string>
+    <string name="audio_turbosound_fm">TurboSound FM (デュアルAY)</string>
+    <string name="ram_poke_generator">POKE チートジェネレーター</string>
+    <string name="qbtn_tape">テープ</string>
+    <string name="qbtn_rewind">巻戻し</string>
+    <string name="qbtn_qsave">保存</string>
+    <string name="qbtn_qload">読込</string>
+    <string name="qbtn_shot">撮影</string>
+    <string name="qbtn_jump">ジャンプ</string>
+    <string name="qbtn_turbo">連射</string>
+    <string name="qbtn_ff">早送り</string>
+    <string name="qbtn_kbd">キーボード</string>
+    <string name="qbtn_space">スペース</string>
+    <string name="qbtn_enter">エンター</string>
 </resources>

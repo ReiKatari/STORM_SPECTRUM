@@ -106,7 +106,7 @@
     <string name="card_style_minimal">Flach Minimal</string>
     <string name="card_style_title">Bibliotheks-Kartenstil</string>
     <string name="cat_emulation_hardware">Emulation und Hardware</string>
-    <string name="cat_features_tools">Netzwerk und Erfolge</string>
+    <string name="cat_features_tools">Übersetzer, Cheats und Erfolge</string>
     <string name="cat_interface_info">Benutzeroberfläche und Info</string>
     <string name="cat_library_saves">Bibliothek und Speicherdaten</string>
     <string name="cheat_code_hint">POKE (Adr,Wert) oder Cheat-Code</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">Update verfügbar</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">Jetzt aktualisieren</string>
+    <string name="update_dialog_update_now">Aktualisieren</string>
     <string name="update_dialog_whats_new">Neuigkeiten:</string>
     <string name="update_dual_mirror_desc">Dual-Mirror über stormgamesworld.ru &amp; GitHub</string>
     <string name="update_error_default">Updates konnten nicht geprüft werden. Internetverbindung prüfen.</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">Touch-Steuerung</string>
     <string name="pause_quick_auto_hide_gamepad">Bei Gamepad ausblenden</string>
     <string name="pause_quick_keep_hotkeys">Hotkeys behalten</string>
+    <string name="mp_settings_subtitle">LAN-Host, Client &amp; lokaler Test</string>
+    <string name="vid_sinclair_display">Sinclair-Anzeige</string>
+    <string name="audio_ula_beeper">ULA-Beeper</string>
+    <string name="audio_turbosound_fm">TurboSound FM (Doppel-AY)</string>
+    <string name="ram_poke_generator">POKE-Cheat-Generator</string>
+    <string name="qbtn_tape">KASSETTE</string>
+    <string name="qbtn_rewind">RÜCKLAUF</string>
+    <string name="qbtn_qsave">SPEICHERN</string>
+    <string name="qbtn_qload">LADEN</string>
+    <string name="qbtn_shot">FOTO</string>
+    <string name="qbtn_jump">SPRUNG</string>
+    <string name="qbtn_turbo">TURBO</string>
+    <string name="qbtn_ff">VORLAUF</string>
+    <string name="qbtn_kbd">TASTATUR</string>
+    <string name="qbtn_space">LEERTASTE</string>
+    <string name="qbtn_enter">EINGABE</string>
 </resources>

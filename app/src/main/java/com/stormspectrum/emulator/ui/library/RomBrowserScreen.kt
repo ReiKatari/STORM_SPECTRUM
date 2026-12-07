@@ -98,6 +98,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.outlined.StarOutline
@@ -961,7 +962,7 @@ private fun WatermelonLibraryHeader(
                             }
                             withStyle(
                                 SpanStyle(
-                                    color = if (!colors.isDark) colors.green else Color(0xFF00E5FF),
+                                    color = Color(0xFF00E5FF),
                                     fontWeight = FontWeight.Bold,
                                 ),
                             ) {
@@ -977,6 +978,16 @@ private fun WatermelonLibraryHeader(
                 }
 
                 Spacer(Modifier.weight(1f))
+
+                // 0. Multiplayer / LAN Netplay (Fleet Order)
+                IconButton(onClick = onOpenMultiplayer, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = stringResource(R.string.menu_multiplayer),
+                        tint = colors.text2,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
 
                 // 1. STORM GAMES WORLD (DS Order)
                 Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {

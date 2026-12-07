@@ -106,7 +106,7 @@
     <string name="card_style_minimal">Plano minimal</string>
     <string name="card_style_title">Estilo de tarjetas de juegos</string>
     <string name="cat_emulation_hardware">Emulación y hardware</string>
-    <string name="cat_features_tools">Red y logros</string>
+    <string name="cat_features_tools">Traductor, trucos y logros</string>
     <string name="cat_interface_info">Interfaz e información</string>
     <string name="cat_library_saves">Biblioteca y partidas guardadas</string>
     <string name="cheat_code_hint">POKE (Dir,Val) o código de truco</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">Actualización disponible</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">Actualizar ahora</string>
+    <string name="update_dialog_update_now">Actualizar</string>
     <string name="update_dialog_whats_new">Novedades:</string>
     <string name="update_dual_mirror_desc">Comprobación en doble espejo vía stormgamesworld.ru y GitHub</string>
     <string name="update_error_default">No se pudieron comprobar las actualizaciones. Revisa tu conexión.</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">Controles táctiles</string>
     <string name="pause_quick_auto_hide_gamepad">Ocultar con mando</string>
     <string name="pause_quick_keep_hotkeys">Mantener atajos</string>
+    <string name="mp_settings_subtitle">Anfitrión LAN, cliente y prueba local</string>
+    <string name="vid_sinclair_display">Pantalla Sinclair</string>
+    <string name="audio_ula_beeper">Zumbador ULA</string>
+    <string name="audio_turbosound_fm">TurboSound FM (doble AY)</string>
+    <string name="ram_poke_generator">Generador de trucos POKE</string>
+    <string name="qbtn_tape">CINTA</string>
+    <string name="qbtn_rewind">REBOBINAR</string>
+    <string name="qbtn_qsave">GUARDAR</string>
+    <string name="qbtn_qload">CARGAR</string>
+    <string name="qbtn_shot">CAPTURA</string>
+    <string name="qbtn_jump">SALTO</string>
+    <string name="qbtn_turbo">TURBO</string>
+    <string name="qbtn_ff">AVANCE</string>
+    <string name="qbtn_kbd">TECLADO</string>
+    <string name="qbtn_space">ESPACIO</string>
+    <string name="qbtn_enter">ENTRAR</string>
 </resources>

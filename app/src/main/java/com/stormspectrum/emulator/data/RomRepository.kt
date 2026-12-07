@@ -2,6 +2,8 @@ package com.stormspectrum.emulator.data
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -16,9 +18,25 @@ import ru.stormgames.spectrum.NativeCore
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.zip.ZipInputStream
 
 object RomRepository {
+    const val AUTO_PLATFORM_BASE_PATH = "/storage/emulated/0/GAMES/PERSONAL COMPUTERS"
+
+    val AUTO_PLATFORM_FOLDER_NAMES = listOf(
+        "Sinclair ZX Spectrum",
+        "Sinclair ZX Spectrum Next",
+        "Pentagon 128",
+        "Scorpion ZS-256",
+        "ATM Turbo",
+        "Sinclair ZX80",
+        "Sinclair ZX81",
+        "Sinclair QL",
+        "MGT SAM Coupe",
+        "Jupiter Ace",
+    )
+
     val ROM_EXTENSIONS = setOf(
         "tap", "tzx", "pzx",
         "z80", "sna", "szx", "rzx",
@@ -43,34 +61,112 @@ object RomRepository {
         } == true
     }
 
+    fun getAutoPlatformDirs(): List<File> {
+        val baseCandidates = listOfNotNull(
+            File(AUTO_PLATFORM_BASE_PATH),
+            runCatching { File(Environment.getExternalStorageDirectory(), "GAMES/PERSONAL COMPUTERS") }.getOrNull(),
+        ).distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+
+        val out = mutableListOf<File>()
+        val seen = HashSet<String>()
+        for (base in baseCandidates) {
+            if (!base.isDirectory || !base.canRead()) continue
+            for (folderName in AUTO_PLATFORM_FOLDER_NAMES) {
+                val dir = File(base, folderName)
+                if (dir.isDirectory && dir.canRead()) {
+                    val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+                    if (seen.add(key)) {
+                        out.add(dir)
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    fun hasAutoPlatformRoms(): Boolean {
+        return getAutoPlatformDirs().any { dir ->
+            dir.walkTopDown().maxDepth(8).any { f ->
+                f.isFile && f.extension.lowercase() in (ROM_EXTENSIONS + ARCHIVE_EXTENSIONS)
+            }
+        }
+    }
+
+    private fun resolvePrimaryExternalPath(treeUri: Uri): String? {
+        if (treeUri.authority != "com.android.externalstorage.documents") return null
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+        if (!docId.startsWith("primary:", ignoreCase = true)) return null
+        val rel = docId.substringAfter(':').trimStart('/')
+        val base = Environment.getExternalStorageDirectory()?.absolutePath ?: "/storage/emulated/0"
+        val resolved = if (rel.isEmpty()) File(base) else File(base, rel)
+        return runCatching { resolved.canonicalPath }.getOrDefault(resolved.absolutePath)
+    }
+
+    private fun isCoveredByScannedRoots(dir: File, scannedRoots: Set<String>): Boolean {
+        val canon = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+        return scannedRoots.any { root ->
+            canon == root || canon.startsWith("$root${File.separator}")
+        }
+    }
+
     suspend fun scanFolders(context: Context, forceRescan: Boolean = false): List<RomEntry> = withContext(Dispatchers.IO) {
         val existingByUri = SpectrumPrefs.getCachedRoms().associateBy { it.uriString }
         val result = mutableListOf<RomEntry>()
         val folders = SpectrumPrefs.getRomFolders()
+        val scannedRoots = HashSet<String>()
 
         for (folderStr in folders) {
             val treeUri = runCatching { Uri.parse(folderStr) }.getOrNull() ?: continue
             if (treeUri.scheme == "file") {
                 val dir = treeUri.path?.let { File(it) } ?: continue
-                if (dir.isDirectory) scanLocalDir(context, dir, existingByUri, result, depth = 0, forceRescan = forceRescan)
+                if (dir.isDirectory && dir.canRead()) {
+                    val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+                    if (scannedRoots.add(key)) {
+                        scanLocalDir(context, dir, existingByUri, result, depth = 0, forceRescan = forceRescan)
+                    }
+                }
                 continue
             }
             val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: continue
             if (!rootDoc.exists() || !rootDoc.isDirectory) continue
+            resolvePrimaryExternalPath(treeUri)?.let { scannedRoots.add(it) }
             scanDocumentDir(context, rootDoc, existingByUri, result, depth = 0, forceRescan = forceRescan, folderPath = rootDoc.name ?: "")
         }
 
         val fallbackDir = getDefaultFallbackRomsDir(context)
-        if (fallbackDir.isDirectory) {
-            scanLocalDir(context, fallbackDir, existingByUri, result, depth = 0, forceRescan = forceRescan)
+        if (fallbackDir.isDirectory && fallbackDir.canRead()) {
+            val key = runCatching { fallbackDir.canonicalPath }.getOrDefault(fallbackDir.absolutePath)
+            if (scannedRoots.add(key)) {
+                scanLocalDir(context, fallbackDir, existingByUri, result, depth = 0, forceRescan = forceRescan)
+            }
         }
 
         val appLocalRoms = File(context.getExternalFilesDir(null) ?: context.filesDir, "roms")
-        if (appLocalRoms.isDirectory && appLocalRoms.canonicalPath != fallbackDir.canonicalPath) {
-            scanLocalDir(context, appLocalRoms, existingByUri, result, depth = 0, forceRescan = forceRescan)
+        if (appLocalRoms.isDirectory && appLocalRoms.canRead()) {
+            val key = runCatching { appLocalRoms.canonicalPath }.getOrDefault(appLocalRoms.absolutePath)
+            if (scannedRoots.add(key)) {
+                scanLocalDir(context, appLocalRoms, existingByUri, result, depth = 0, forceRescan = forceRescan)
+            }
         }
 
-        val deduped = result.distinctBy { it.uriString }
+        for (platformDir in getAutoPlatformDirs()) {
+            if (!isCoveredByScannedRoots(platformDir, scannedRoots)) {
+                val key = runCatching { platformDir.canonicalPath }.getOrDefault(platformDir.absolutePath)
+                if (scannedRoots.add(key)) {
+                    scanLocalDir(context, platformDir, existingByUri, result, depth = 0, forceRescan = forceRescan)
+                }
+            }
+        }
+
+        val dedupedByUri = result.distinctBy { it.uriString }
+        val seenLogical = HashSet<Triple<Int, String, String>>()
+        val deduped = dedupedByUri.filter { entry ->
+            if (entry.md5.isBlank()) {
+                true
+            } else {
+                seenLogical.add(Triple(entry.systemId, entry.fileName.lowercase(Locale.ROOT), entry.md5))
+            }
+        }
         SpectrumPrefs.saveCachedRoms(deduped)
         deduped
     }
@@ -172,15 +268,19 @@ object RomRepository {
         }
     }
 
-    private fun inferSystemFromPathHint(pathHint: String?): Int? {
-        val l = pathHint?.lowercase()?.replace('_', ' ') ?: return null
+    internal fun inferSystemFromPathHint(pathHint: String?): Int? {
+        val l = pathHint?.lowercase()
+            ?.replace('_', ' ')
+            ?.replace('-', ' ')
+            ?.replace('é', 'e')
+            ?: return null
         return when {
             "spectrum next" in l || "zx next" in l -> NativeCore.SYS_ZX_SPECTRUM_NEXT
             "pentagon" in l -> NativeCore.SYS_PENTAGON
             "scorpion" in l -> NativeCore.SYS_SCORPION
-            "atm turbo" in l || "atm-turbo" in l -> NativeCore.SYS_ATM_TURBO
-            "zx80" in l || "zx-80" in l -> NativeCore.SYS_ZX80
-            "zx81" in l || "zx-81" in l -> NativeCore.SYS_ZX81
+            "atm turbo" in l -> NativeCore.SYS_ATM_TURBO
+            "zx80" in l || "zx 80" in l -> NativeCore.SYS_ZX80
+            "zx81" in l || "zx 81" in l -> NativeCore.SYS_ZX81
             "sinclair ql" in l -> NativeCore.SYS_SINCLAIR_QL
             "sam coupe" in l -> NativeCore.SYS_SAM_COUPE
             "jupiter ace" in l -> NativeCore.SYS_JUPITER_ACE

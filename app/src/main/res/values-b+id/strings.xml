@@ -106,7 +106,7 @@
     <string name="card_style_minimal">Flat Minimal</string>
     <string name="card_style_title">Library card style</string>
     <string name="cat_emulation_hardware">Emulation and Hardware</string>
-    <string name="cat_features_tools">Network and Achievements</string>
+    <string name="cat_features_tools">Penerjemah, Cheat dan Pencapaian</string>
     <string name="cat_interface_info">Interface and Info</string>
     <string name="cat_library_saves">Library and Saves</string>
     <string name="cheat_code_hint">POKE (Addr,Val) or Cheat Code</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">Update Available</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">Update Now</string>
+    <string name="update_dialog_update_now">Perbarui</string>
     <string name="update_dialog_whats_new">What\'s new:</string>
     <string name="update_dual_mirror_desc">Dual-mirror check via stormgamesworld.ru and GitHub</string>
     <string name="update_error_default">Failed to check for updates. Check internet connection.</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">Kontrol sentuh</string>
     <string name="pause_quick_auto_hide_gamepad">Sembunyikan dgn gamepad</string>
     <string name="pause_quick_keep_hotkeys">Pertahankan pintasan</string>
+    <string name="mp_settings_subtitle">Host LAN, Klien &amp; Uji Lokal</string>
+    <string name="vid_sinclair_display">Layar Sinclair</string>
+    <string name="audio_ula_beeper">Beeper ULA</string>
+    <string name="audio_turbosound_fm">TurboSound FM (AY Ganda)</string>
+    <string name="ram_poke_generator">Pembuat Cheat POKE</string>
+    <string name="qbtn_tape">KASET</string>
+    <string name="qbtn_rewind">PUTAR ULANG</string>
+    <string name="qbtn_qsave">SIMPAN</string>
+    <string name="qbtn_qload">MUAT</string>
+    <string name="qbtn_shot">TANGKAP</string>
+    <string name="qbtn_jump">LOMPAT</string>
+    <string name="qbtn_turbo">TURBO</string>
+    <string name="qbtn_ff">CEPAT</string>
+    <string name="qbtn_kbd">PAPAN KETIK</string>
+    <string name="qbtn_space">SPASI</string>
+    <string name="qbtn_enter">ENTER</string>
 </resources>

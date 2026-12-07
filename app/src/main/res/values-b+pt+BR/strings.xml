@@ -106,7 +106,7 @@
     <string name="card_style_minimal">Plano minimal</string>
     <string name="card_style_title">Estilo dos cartões</string>
     <string name="cat_emulation_hardware">Emulação e hardware</string>
-    <string name="cat_features_tools">Rede e conquistas</string>
+    <string name="cat_features_tools">Tradutor, trapaças e conquistas</string>
     <string name="cat_interface_info">Interface e informações</string>
     <string name="cat_library_saves">Biblioteca e salvamentos</string>
     <string name="cheat_code_hint">POKE (End,Val) ou código de trapaça</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">Atualização disponível</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">Atualizar agora</string>
+    <string name="update_dialog_update_now">Atualizar</string>
     <string name="update_dialog_whats_new">Novidades:</string>
     <string name="update_dual_mirror_desc">Verificação dupla via stormgamesworld.ru e GitHub</string>
     <string name="update_error_default">Falha ao verificar atualizações. Verifique sua conexão.</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">Controles táteis</string>
     <string name="pause_quick_auto_hide_gamepad">Ocultar com controle</string>
     <string name="pause_quick_keep_hotkeys">Manter atalhos</string>
+    <string name="mp_settings_subtitle">Host LAN, cliente e teste local</string>
+    <string name="vid_sinclair_display">Tela Sinclair</string>
+    <string name="audio_ula_beeper">Beeper ULA</string>
+    <string name="audio_turbosound_fm">TurboSound FM (AY duplo)</string>
+    <string name="ram_poke_generator">Gerador de trapaças POKE</string>
+    <string name="qbtn_tape">FITA</string>
+    <string name="qbtn_rewind">VOLTAR</string>
+    <string name="qbtn_qsave">SALVAR</string>
+    <string name="qbtn_qload">CARREGAR</string>
+    <string name="qbtn_shot">CAPTURA</string>
+    <string name="qbtn_jump">PULO</string>
+    <string name="qbtn_turbo">TURBO</string>
+    <string name="qbtn_ff">AVANÇO</string>
+    <string name="qbtn_kbd">TECLADO</string>
+    <string name="qbtn_space">ESPAÇO</string>
+    <string name="qbtn_enter">ENTER</string>
 </resources>

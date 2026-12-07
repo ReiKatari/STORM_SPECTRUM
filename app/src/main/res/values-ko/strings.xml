@@ -106,7 +106,7 @@
     <string name="card_style_minimal">플랫 미니멀</string>
     <string name="card_style_title">라이브러리 카드 스타일</string>
     <string name="cat_emulation_hardware">에뮬레이션 및 하드웨어</string>
-    <string name="cat_features_tools">네트워크 및 도전 과제</string>
+    <string name="cat_features_tools">번역기, 치트 및 도전 과제</string>
     <string name="cat_interface_info">인터페이스 및 정보</string>
     <string name="cat_library_saves">라이브러리 및 저장 데이터</string>
     <string name="cheat_code_hint">POKE (주소,값) 또는 치트 코드</string>
@@ -819,7 +819,7 @@
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">업데이트 가능</string>
     <string name="update_dialog_unit_mb">MB</string>
-    <string name="update_dialog_update_now">지금 업데이트</string>
+    <string name="update_dialog_update_now">업데이트</string>
     <string name="update_dialog_whats_new">새로운 기능:</string>
     <string name="update_dual_mirror_desc">stormgamesworld.ru 및 GitHub 듀얼 미러 확인</string>
     <string name="update_error_default">업데이트를 확인할 수 없습니다. 네트워크 연결을 확인하세요.</string>
@@ -1377,4 +1377,20 @@
     <string name="pause_quick_touch_controls">터치 컨트롤</string>
     <string name="pause_quick_auto_hide_gamepad">패드 연결 시 숨김</string>
     <string name="pause_quick_keep_hotkeys">단축키 유지</string>
+    <string name="mp_settings_subtitle">LAN 호스트, 클라이언트 및 로컬 테스트</string>
+    <string name="vid_sinclair_display">Sinclair 디스플레이</string>
+    <string name="audio_ula_beeper">ULA 비퍼</string>
+    <string name="audio_turbosound_fm">TurboSound FM (듀얼 AY)</string>
+    <string name="ram_poke_generator">POKE 치트 생성기</string>
+    <string name="qbtn_tape">테이프</string>
+    <string name="qbtn_rewind">되감기</string>
+    <string name="qbtn_qsave">빠른저장</string>
+    <string name="qbtn_qload">빠른로드</string>
+    <string name="qbtn_shot">캡처</string>
+    <string name="qbtn_jump">점프</string>
+    <string name="qbtn_turbo">터보</string>
+    <string name="qbtn_ff">빨리감기</string>
+    <string name="qbtn_kbd">키보드</string>
+    <string name="qbtn_space">스페이스</string>
+    <string name="qbtn_enter">엔터</string>
 </resources>

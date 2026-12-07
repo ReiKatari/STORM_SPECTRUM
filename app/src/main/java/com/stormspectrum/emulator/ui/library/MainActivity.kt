@@ -386,7 +386,11 @@ class MainActivity : AppCompatActivity() {
                             highlightRomUri = cand.localRom.uriString,
                         )
                     },
-                    onAddFolder = { folderPicker.launch(null) },
+                    onAddFolder = {
+                        folderPicker.launch(
+                            com.stormspectrum.emulator.data.DirectoryPickerContract.defaultGamesInitialUri(),
+                        )
+                    },
                     onPickStorageVolume = { vol -> folderPicker.launch(vol.rootTreeUri) },
                     onOpenMultiplayer = { showMultiplayerDialogState.value = true },
                     onOpenSingleFile = { singleFilePicker.launch(arrayOf("*/*")) },
@@ -585,7 +589,11 @@ class MainActivity : AppCompatActivity() {
         if (SpectrumPrefs.consumeRomFoldersDirty()) {
             rescanLibrary(forceRescan = true)
         } else {
-            romsState.value = SpectrumPrefs.getCachedRoms()
+            val currentRoms = SpectrumPrefs.getCachedRoms()
+            romsState.value = currentRoms
+            lifecycleScope.launch {
+                SgwCatalogRepository.recomputeUpdates(currentRoms)
+            }
         }
     }
 
@@ -644,7 +652,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rescanLibrary(forceRescan: Boolean) {
-        if (SpectrumPrefs.getRomFolders().isEmpty() && !RomRepository.hasLocalFallbackRoms(this)) {
+        if (SpectrumPrefs.getRomFolders().isEmpty() &&
+            !RomRepository.hasLocalFallbackRoms(this) &&
+            !RomRepository.hasAutoPlatformRoms()
+        ) {
             SpectrumPrefs.saveCachedRoms(emptyList())
             romsState.value = emptyList()
             lifecycleScope.launch { SgwCatalogRepository.recomputeUpdates(emptyList()) }

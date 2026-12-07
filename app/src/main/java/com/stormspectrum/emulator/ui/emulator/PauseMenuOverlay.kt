@@ -1936,7 +1936,7 @@ private fun VideoSettingsDialog(
                 horizontalPadding = 0.dp,
             )
 
-            StormDsPreferenceCategory(title = "Sinclair Display")
+            StormDsPreferenceCategory(title = stringResource(R.string.vid_sinclair_display))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(1, 2, 3, 4).forEach { scale ->
                     val sel = cfg.resolutionScale == scale
@@ -1983,10 +1983,10 @@ private fun VideoSettingsDialog(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(
-                    0 to "No Border",
-                    1 to "Normal",
-                    2 to "Full Overscan",
-                ).forEach { (bMode, label) ->
+                    0 to R.string.border_none,
+                    1 to R.string.border_normal,
+                    2 to R.string.border_full,
+                ).forEach { (bMode, labelRes) ->
                     val sel = cfg.borderMode == bMode
                     Box(
                         contentAlignment = Alignment.Center,
@@ -2001,7 +2001,7 @@ private fun VideoSettingsDialog(
                             }
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                     ) {
-                        Text(label, color = if (sel) colors.green else colors.text2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(labelRes), color = if (sel) colors.green else colors.text2, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -2095,7 +2095,7 @@ private fun AudioMixerDialog(
                 },
             )
             MixerVolumeSlider(
-                label = "ULA Beeper",
+                label = stringResource(R.string.audio_ula_beeper),
                 value = cfg.beeperVolume,
                 onCommit = { v ->
                     SpectrumPrefs.updateCoreConfig { it.copy(beeperVolume = v) }
@@ -2112,7 +2112,7 @@ private fun AudioMixerDialog(
             )
 
             StormDsSwitchPreferenceCard(
-                title = "AY-3-8912 / YM2149 Sound Chip",
+                title = stringResource(R.string.audio_ay_enabled),
                 checked = cfg.ayEnabled,
                 onCheckedChange = { v ->
                     SpectrumPrefs.updateCoreConfig { it.copy(ayEnabled = v) }
@@ -2121,7 +2121,7 @@ private fun AudioMixerDialog(
                 horizontalPadding = 0.dp,
             )
             StormDsSwitchPreferenceCard(
-                title = "TurboSound FM (Dual AY)",
+                title = stringResource(R.string.audio_turbosound_fm),
                 checked = cfg.turbosoundEnabled,
                 onCheckedChange = { v ->
                     SpectrumPrefs.updateCoreConfig { it.copy(turbosoundEnabled = v) }
@@ -2130,7 +2130,7 @@ private fun AudioMixerDialog(
                 horizontalPadding = 0.dp,
             )
             StormDsSwitchPreferenceCard(
-                title = "Covox 8-bit DAC",
+                title = stringResource(R.string.audio_covox),
                 checked = cfg.covoxEnabled,
                 onCheckedChange = { v ->
                     SpectrumPrefs.updateCoreConfig { it.copy(covoxEnabled = v) }
@@ -2139,7 +2139,7 @@ private fun AudioMixerDialog(
                 horizontalPadding = 0.dp,
             )
             StormDsSwitchPreferenceCard(
-                title = "Dynamic Rate Control",
+                title = stringResource(R.string.audio_drc),
                 checked = cfg.dynamicRateControl,
                 onCheckedChange = { v ->
                     SpectrumPrefs.updateCoreConfig { it.copy(dynamicRateControl = v) }
@@ -2150,10 +2150,10 @@ private fun AudioMixerDialog(
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(
-                    NativeCore.AY_STEREO_ABC to "ABC Stereo",
-                    NativeCore.AY_STEREO_ACB to "ACB Stereo",
-                    NativeCore.AY_STEREO_MONO to "Mono",
-                ).forEach { (mode, label) ->
+                    NativeCore.AY_STEREO_ABC to R.string.ay_stereo_abc,
+                    NativeCore.AY_STEREO_ACB to R.string.ay_stereo_acb,
+                    NativeCore.AY_STEREO_MONO to R.string.ay_stereo_mono,
+                ).forEach { (mode, labelRes) ->
                     val sel = cfg.ayStereoMode == mode
                     Box(
                         contentAlignment = Alignment.Center,
@@ -2168,7 +2168,7 @@ private fun AudioMixerDialog(
                             }
                             .padding(vertical = 8.dp),
                     ) {
-                        Text(label, color = if (sel) colors.green else colors.text2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(labelRes), color = if (sel) colors.green else colors.text2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2242,7 +2242,7 @@ private fun CheatsDialog(
 
             StormDsPreferenceCard(
                 title = stringResource(R.string.pause_ram_finder),
-                summary = "POKE Cheat Generator",
+                summary = stringResource(R.string.ram_poke_generator),
                 enabled = !raHardcoreActive,
                 horizontalPadding = 0.dp,
                 onClick = onOpenRamFinder,
@@ -2420,7 +2420,7 @@ private fun CoreEngineDialog(
                 }
             }
 
-            StormDsPreferenceCategory(title = "CPU Turbo MHz")
+            StormDsPreferenceCategory(title = stringResource(R.string.opt_cpu_turbo))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(0 to "3.5", 7 to "7", 14 to "14", 28 to "28", 56 to "56").forEach { (mhz, label) ->
                     val sel = cfg.cpuTurboMhz == mhz
@@ -2442,7 +2442,7 @@ private fun CoreEngineDialog(
                 }
             }
 
-            StormDsPreferenceCategory(title = "System & Submodel")
+            StormDsPreferenceCategory(title = stringResource(R.string.opt_system_model))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 SpectrumSystem.entries.forEach { sys ->
                     val sel = sys == activeSystem
