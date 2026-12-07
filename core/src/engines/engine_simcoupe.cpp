@@ -1,4 +1,5 @@
 #include "storm_engine_interface.hpp"
+#include "../storm_internal.hpp"
 #include "SimCoupe.h"
 #include "CPU.h"
 #include "Drive.h"
@@ -104,21 +105,35 @@ public:
         storm::simcoupe_bridge::g_audio.reserve(4096u);
 
         Options::g_config = Config{};
+        static char arg0[] = "storm_spectrum";
+        static char arg1[] = "-mainmem";
+        static char arg_256[] = "256";
+        static char arg_512[] = "512";
+        char* argv[] = { arg0, arg1, (submodel == STORM_MODEL_SAM_256K) ? arg_256 : arg_512 };
+        if (!Main::Init(3, argv)) {
+            return false;
+        }
         SetOption(mainmem, submodel == STORM_MODEL_SAM_256K ? 256 : 512);
         SetOption(externalmem, 1);
         SetOption(firstrun, false);
-
-        static char arg0[] = "storm_spectrum";
-        char* argv[] = { arg0 };
-        if (!Main::Init(1, argv)) {
-            return false;
-        }
+        SetOption(dosboot, true);
+        SetOption(autoload, true);
+        SetOption(autoboot, true);
+        SetOption(fastreset, true);
+        SetOption(turbodisk, cfg.tape_fast_load != 0);
+        SetOption(turbotape, cfg.tape_fast_load != 0);
+        SetOption(tapetraps, cfg.tape_fast_load != 0);
+        SetOption(audiosync, true);
+        SetOption(profile, false);
+        SetOption(status, false);
+        SetOption(drivelights, 0);
         initialized_ = true;
         return true;
     }
 
     void shutdown() override {
         boot_f9_pending_ = false;
+        boot_f9_hold_ = 0;
         cleanup_temp_tape();
         if (initialized_) {
             initialized_ = false;
@@ -129,25 +144,44 @@ public:
     void reset(bool hard_reset) override {
         if (!initialized_) return;
         boot_f9_pending_ = false;
+        boot_f9_hold_ = 0;
         CPU::Reset(hard_reset);
     }
 
     void apply_config(const StormSpectrumConfig& cfg) override {
         cfg_ = cfg;
+        SetOption(turbodisk, cfg.tape_fast_load != 0);
+        SetOption(turbotape, cfg.tape_fast_load != 0);
+        SetOption(tapetraps, cfg.tape_fast_load != 0);
+        SetOption(audiosync, true);
+        SetOption(profile, false);
+        SetOption(status, false);
+        SetOption(drivelights, 0);
     }
 
     bool load_media(const uint8_t* data, size_t size, const std::string& filename, const std::string& ext) override {
         if (!initialized_ || !data || size == 0) return false;
         boot_f9_pending_ = false;
         boot_f9_frames_ = 0;
+        boot_f9_hold_ = 0;
+        SetOption(dosboot, true);
+        SetOption(autoload, true);
+        SetOption(autoboot, true);
+        SetOption(fastreset, true);
+        SetOption(turbodisk, cfg_.tape_fast_load != 0);
+        SetOption(turbotape, cfg_.tape_fast_load != 0);
+        SetOption(tapetraps, cfg_.tape_fast_load != 0);
+        SetOption(audiosync, true);
+        SetOption(profile, false);
+        SetOption(status, false);
+        SetOption(drivelights, 0);
 
         if (ext == "tap" || ext == "tzx") {
             cleanup_temp_tape();
-            std::error_code ec;
             std::string base = std::filesystem::path(filename).filename().string();
             if (base.empty()) base = "tape." + ext;
             static uint64_t s_tape_seq = 0;
-            auto tmp = std::filesystem::temp_directory_path(ec) /
+            std::filesystem::path tmp = std::filesystem::path(storm::storm_resolve_writable_temp_dir(cfg_.bios_dir)) /
                        ("storm_sam_" + std::to_string(++s_tape_seq) + "_" + base);
             {
                 std::ofstream ofs(tmp, std::ios::binary);
@@ -157,20 +191,25 @@ public:
             }
             temp_tape_path_ = tmp.string();
             CPU::Reset(true);
+            CPU::Reset(false);
             if (!Tape::Insert(temp_tape_path_)) {
                 return false;
             }
             Tape::Play();
-            SetOption(autoload, true);
-            SetOption(autoboot, true);
             IO::QueueAutoBoot(AutoLoadType::Tape);
+            if (cfg_.tape_fast_load != 0) {
+                fast_boot_frames(180);
+            }
             return true;
         }
         std::vector<uint8_t> buf(data, data + size);
         if (pFloppy1 && pFloppy1->Insert(buf)) {
             CPU::Reset(true);
-            boot_f9_pending_ = true;
-            boot_f9_frames_ = 0;
+            CPU::Reset(false);
+            IO::QueueAutoBoot(AutoLoadType::Disk);
+            if (cfg_.tape_fast_load != 0) {
+                fast_boot_frames(340);
+            }
             return true;
         }
         return false;
@@ -205,6 +244,7 @@ public:
         sync(STORM_JOY_RIGHT, HK_RIGHT);
         sync(STORM_JOY_FIRE1, HK_SPACE);
         Keyboard::Update();
+        IO::UpdateInput();
     }
 
     void set_key(int vkey, bool pressed) override {
@@ -213,12 +253,14 @@ public:
         if (hk == HK_NONE) return;
         Keyboard::SetKey(hk, pressed, 0, hk < 128 ? hk : 0);
         Keyboard::Update();
+        IO::UpdateInput();
     }
 
     void release_all_keys() override {
         if (initialized_) {
             Keyboard::Purge();
             Keyboard::Update();
+            IO::UpdateInput();
         }
     }
 
@@ -226,15 +268,20 @@ public:
                    std::vector<int16_t>& out_audio_interleaved, int& out_audio_sample_rate) override {
         if (!initialized_) return false;
         if (boot_f9_pending_) {
-            if (boot_f9_frames_ == 30) {
-                Keyboard::SetKey(HK_LWIN, true, 0, 0);
-                Keyboard::SetKey(HK_F9, true, 0, 0);
+            if (boot_f9_hold_ == 0 && (IO::TestStartupScreen(false) || boot_f9_frames_ >= 145)) {
+                Keyboard::SetKey(HK_KP9, true, 0, 0);
                 Keyboard::Update();
-            } else if (boot_f9_frames_ == 36) {
-                Keyboard::SetKey(HK_F9, false, 0, 0);
-                Keyboard::SetKey(HK_LWIN, false, 0, 0);
-                Keyboard::Update();
-                boot_f9_pending_ = false;
+                IO::UpdateInput();
+                boot_f9_hold_ = 1;
+            } else if (boot_f9_hold_ > 0) {
+                ++boot_f9_hold_;
+                if (boot_f9_hold_ >= 6) {
+                    Keyboard::SetKey(HK_KP9, false, 0, 0);
+                    Keyboard::Update();
+                    IO::UpdateInput();
+                    boot_f9_hold_ = 0;
+                    boot_f9_pending_ = false;
+                }
             }
             ++boot_f9_frames_;
         }
@@ -327,6 +374,16 @@ public:
     }
 
 private:
+    void fast_boot_frames(int max_frames) {
+        std::vector<uint32_t> tmp_rgba;
+        std::vector<int16_t> tmp_aud;
+        int w = 0, h = 0, sr = 0;
+        float fps = 0.0f;
+        for (int i = 0; i < max_frames; ++i) {
+            run_frame(tmp_rgba, w, h, fps, tmp_aud, sr);
+        }
+    }
+
     void cleanup_temp_tape() {
         if (!temp_tape_path_.empty()) {
             if (initialized_) Tape::Eject();
@@ -345,6 +402,7 @@ private:
     std::string temp_tape_path_;
     bool boot_f9_pending_ = false;
     uint64_t boot_f9_frames_ = 0;
+    int boot_f9_hold_ = 0;
 };
 
 } // namespace

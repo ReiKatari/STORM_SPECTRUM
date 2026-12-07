@@ -11,7 +11,7 @@
     <string name="about_privacy_policy_sub">在 GitHub 上查看 STORM SPECTRUM 隐私政策</string>
     <string name="about_sgw_sub">官方门户、ROM 游戏库与本地化翻译</string>
     <string name="about_sgw_title">STORM GAMES WORLD</string>
-    <string name="about_tagline">Sinclair ZX Spectrum、Next、Pentagon、Scorpion、ATM Turbo、ZX80、ZX81、QL、SAM Coupe 与 Jupiter Ace 模拟器</string>
+    <string name="about_tagline">Sinclair ZX Spectrum、Next、ZX80、ZX81、QL、SAM Coupe 与 Jupiter Ace 模拟器</string>
     <string name="about_third_party_licenses">开源核心与许可证</string>
     <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux、rcheevos、librashader、Oboe 及开源许可证</string>
     <string name="about_version_title">版本</string>
@@ -139,7 +139,7 @@
     <string name="display_name_file">文件名</string>
     <string name="display_name_header">内部标题 (ROM 头文件)</string>
     <string name="display_name_mode">游戏标题显示方式</string>
-    <string name="empty_library_desc">请选择包含 Spectrum、Next、Pentagon、ZX80/81、QL、SAM Coupe 或 Jupiter Ace 文件 (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) 的文件夹，或打开单个文件。</string>
+    <string name="empty_library_desc">请选择包含 Spectrum、Next、ZX80/81、QL、SAM Coupe 或 Jupiter Ace 文件 (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) 的文件夹，或打开单个文件。</string>
     <string name="empty_library_title">游戏库为空</string>
     <string name="empty_slot">空</string>
     <string name="enabled">已启用</string>
@@ -653,7 +653,7 @@
     <string name="sgw_sort_translations_first">翻译优先</string>
     <string name="sgw_sort_updates_first">更新优先</string>
     <string name="sgw_status_installed">已安装</string>
-    <string name="sgw_store_subtitle">ZX Spectrum、Next、Pentagon、Scorpion、ATM Turbo、ZX80/81、QL、SAM Coupe 与 Jupiter Ace</string>
+    <string name="sgw_store_subtitle">ZX Spectrum、Next、ZX80/81、QL、SAM Coupe 与 Jupiter Ace</string>
     <string name="sgw_store_title">STORM GAMES WORLD</string>
     <string name="sgw_tab_catalog">目录</string>
     <string name="sgw_tab_translations">翻译</string>
@@ -787,7 +787,7 @@
     <string name="toggle_libretro_covers">Libretro 官方封面</string>
     <string name="toggle_libretro_covers_sub">来自 Libretro ZX Spectrum 索引的官方封面 (GitHub + jsDelivr)</string>
     <string name="toggle_mod_badge">汉化与 Mod 徽章</string>
-    <string name="toggle_platform_badge">平台徽章 (ZX / Next / Pentagon / QL / SAM / Ace)</string>
+    <string name="toggle_platform_badge">平台徽章 (ZX / Next / QL / SAM / Ace)</string>
     <string name="toggle_ra_badge">RetroAchievements 奖杯角标</string>
     <string name="toggle_ra_covers">RetroAchievements 封面</string>
     <string name="toggle_ra_covers_sub">按 ROM 哈希从 RetroAchievements 下载封面</string>

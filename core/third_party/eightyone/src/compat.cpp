@@ -67,7 +67,7 @@ extern "C" void WavStart( void )
 
 extern "C" int WavFlashLoad( void )
 {
-  return 0;
+  return (zx81.TZXin && TZXFile.FlashLoad) ? 1 : 0;
 }
 
 extern "C" void WavRecordByte( int Byte )

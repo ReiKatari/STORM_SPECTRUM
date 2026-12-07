@@ -252,6 +252,11 @@ void add_bas_proc(char *name, bas_err (*command)())
 #define BN_MAKEDIR "MakeDir"
 #endif
 
+static bas_err QL_dev_use_noop(void)
+{
+	return 0;
+}
+
 void init_bas_exts()
 {
 	/* The list is built again each time the QL starts: after a reset the
@@ -279,6 +284,9 @@ void init_bas_exts()
 	add_bas_fun(BN_SCR_LLEN, UQLX_scr_llen);
 	add_bas_fun(BN_SCR_BASE, UQLX_scr_base);
 	add_bas_proc(BN_EMU_SPEED, EMU_speed);
+	add_bas_proc("FLP_USE", QL_dev_use_noop);
+	add_bas_proc("MDV_USE", QL_dev_use_noop);
+	add_bas_proc("WIN_USE", QL_dev_use_noop);
 
 	// Universal EMU_ commands
 	add_bas_proc(BN_EMU_EXIT, Kill_UQLX);

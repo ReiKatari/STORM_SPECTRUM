@@ -11,7 +11,7 @@
     <string name="about_privacy_policy_sub">GitHub で STORM SPECTRUM のプライバシーポリシーを表示</string>
     <string name="about_sgw_sub">公式ポータル・ROM カタログ・翻訳プロジェクト</string>
     <string name="about_sgw_title">STORM GAMES WORLD</string>
-    <string name="about_tagline">Sinclair ZX Spectrum / Next / Pentagon / Scorpion / ATM Turbo / ZX80 / ZX81 / QL / SAM Coupe / Jupiter Ace エミュレータ</string>
+    <string name="about_tagline">Sinclair ZX Spectrum / Next / ZX80 / ZX81 / QL / SAM Coupe / Jupiter Ace エミュレータ</string>
     <string name="about_third_party_licenses">オープンソースコアとライセンス</string>
     <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux、rcheevos、librashader、Oboe とライセンス</string>
     <string name="about_version_title">バージョン</string>
@@ -139,7 +139,7 @@
     <string name="display_name_file">ファイル名</string>
     <string name="display_name_header">内部タイトル (ROMヘッダ)</string>
     <string name="display_name_mode">ゲームタイトルの表示形式</string>
-    <string name="empty_library_desc">Spectrum、Next、Pentagon、ZX80/81、QL、SAM Coupe、Jupiter Ace のファイル (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) が入ったフォルダを選択するか、単一ファイルを開いてください。</string>
+    <string name="empty_library_desc">Spectrum、Next、ZX80/81、QL、SAM Coupe、Jupiter Ace のファイル (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) が入ったフォルダを選択するか、単一ファイルを開いてください。</string>
     <string name="empty_library_title">ライブラリにゲームがありません</string>
     <string name="empty_slot">空き</string>
     <string name="enabled">有効</string>
@@ -653,7 +653,7 @@
     <string name="sgw_sort_translations_first">翻訳優先</string>
     <string name="sgw_sort_updates_first">アップデート優先</string>
     <string name="sgw_status_installed">インストール済み</string>
-    <string name="sgw_store_subtitle">ZX Spectrum、Next、Pentagon、Scorpion、ATM Turbo、ZX80/81、QL、SAM Coupe、Jupiter Ace</string>
+    <string name="sgw_store_subtitle">ZX Spectrum、Next、ZX80/81、QL、SAM Coupe、Jupiter Ace</string>
     <string name="sgw_store_title">STORM GAMES WORLD</string>
     <string name="sgw_tab_catalog">カタログ</string>
     <string name="sgw_tab_translations">翻訳</string>
@@ -787,7 +787,7 @@
     <string name="toggle_libretro_covers">Libretro ボックスアート</string>
     <string name="toggle_libretro_covers_sub">Libretro ZX Spectrum データベースの公式カバーアート (GitHub + jsDelivr)</string>
     <string name="toggle_mod_badge">翻訳・Modバッジ</string>
-    <string name="toggle_platform_badge">プラットフォームバッジ (ZX / Next / Pentagon / QL / SAM / Ace)</string>
+    <string name="toggle_platform_badge">プラットフォームバッジ (ZX / Next / QL / SAM / Ace)</string>
     <string name="toggle_ra_badge">RetroAchievements トロフィーバッジ</string>
     <string name="toggle_ra_covers">RetroAchievements カバー</string>
     <string name="toggle_ra_covers_sub">ROMハッシュからRetroAchievementsのカバーを取得</string>

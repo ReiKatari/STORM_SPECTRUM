@@ -244,9 +244,6 @@ class MainActivity : AppCompatActivity() {
                                 RomFilter.HAS_SAVES -> rom.uriString in savesSet
                                 RomFilter.ZX_SPECTRUM,
                                 RomFilter.ZX_SPECTRUM_NEXT,
-                                RomFilter.PENTAGON,
-                                RomFilter.SCORPION,
-                                RomFilter.ATM_TURBO,
                                 RomFilter.ZX80,
                                 RomFilter.ZX81,
                                 RomFilter.SINCLAIR_QL,

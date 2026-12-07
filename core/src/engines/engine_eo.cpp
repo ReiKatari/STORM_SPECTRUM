@@ -25,7 +25,12 @@ extern TTZXFile TZXFile;
 extern int WinR, WinL, WinT, WinB, TVP;
 extern WORD* TVFB;
 extern uint8_t memory[1024 * 1024];
-extern "C" int load_snap(char* filename);
+extern "C" {
+extern z80_t z80;
+extern uint8_t acecolour[1024];
+extern uint8_t acelatch;
+int load_snap(char* filename);
+}
 
 namespace {
 std::vector<int16_t>* g_eo_audio_sink = nullptr;
@@ -143,6 +148,7 @@ public:
         }
 
         eo_init(&cfg81_);
+        TZXFile.FlashLoad = (cfg_.tape_fast_load != 0);
         initialized_ = true;
         return true;
     }
@@ -164,6 +170,7 @@ public:
     void apply_config(const StormSpectrumConfig& cfg) override {
         cfg_ = cfg;
         if (!initialized_) return;
+        TZXFile.FlashLoad = (cfg.tape_fast_load != 0);
         cfg81_.BorderSize = (cfg.border_mode == 0) ? BORDERNONE : (cfg.border_mode == 2 ? BORDERLARGE : BORDERNORMAL);
         eo_settv(&cfg81_);
     }
@@ -173,41 +180,69 @@ public:
         eo_init(&cfg81_);
         boot_macro_.clear();
         boot_ticks_ = 0;
+        zx81_post_load_run_pending_ = false;
+        zx81_post_load_idle_frames_ = 0;
+        TZXFile.FlashLoad = (cfg_.tape_fast_load != 0);
 
         if (ext == "o" || ext == "80") {
-            // ZX80 raw memory image starts at 0x4000
+            // ZX80 raw memory image starts at 0x4000 (snapshot at end of ROM LOAD: JP 0x0283)
             size_t cpy = std::min<size_t>(size, 16384);
             std::memcpy(memory + 0x4000, data, cpy);
+            z80.pc.w = 0x0283;
+            z80.sp.w = 0x7FFC;
+            z80.iy.w = 0x4000;
+            z80.i = 0x0E;
+            z80.im = 1;
+            z80.iff1 = 0;
+            z80.iff2 = 0;
             zx81.TZXin = 0;
+            schedule_zx80_run_macro();
+            if (cfg_.tape_fast_load != 0) {
+                fast_step_eo(50);
+            }
             return true;
         }
         if (ext == "p" || ext == "81" || ext == "p81") {
+            zx81.TZXin = 0;
             eo_loadp(data, size);
+            if (cfg_.tape_fast_load != 0) {
+                fast_step_eo(20);
+            }
             return true;
         }
         if (ext == "ace") {
-            // Jupiter Ace tape (TZX) or raw snapshot at 0x2000+
-            zx81.TZXin = 1;
-            if (TZXFile.LoadFile(data, size, false)) {
-                TZXFile.Start();
+            if (size >= 7 && std::memcmp(data, "ZXTape!", 7) == 0 && TZXFile.LoadFile(data, size, false)) {
+                zx81.TZXin = 1;
                 schedule_ace_load_macro();
+                if (cfg_.tape_fast_load != 0) {
+                    fast_step_eo(180);
+                }
                 return true;
             }
-            size_t cpy = std::min<size_t>(size, 16384);
-            std::memcpy(memory + 0x2000, data, cpy);
-            return true;
+            // Genuine EightyOne RLE-compressed .ace snapshot (matches snap.c load_snap_ace)
+            if (load_ace_snapshot_mem(data, size)) {
+                zx81.TZXin = 0;
+                fast_step_eo(4);
+                return true;
+            }
+            return false;
         }
         // .tzx / .t81 / .tap
         zx81.TZXin = 1;
         if (TZXFile.LoadFile(data, size, false)) {
-            TZXFile.Start();
             if (system_ == STORM_SYS_ZX80) {
                 schedule_zx80_load_macro();
             } else {
                 schedule_zx81_load_macro();
+                zx81_post_load_run_pending_ = true;
+                zx81_post_load_idle_frames_ = 0;
+            }
+            if (cfg_.tape_fast_load != 0) {
+                fast_step_eo(650);
             }
             return true;
         }
+        zx81.TZXin = 0;
         eo_loadp(data, size);
         return true;
     }
@@ -248,13 +283,26 @@ public:
     bool run_frame(std::vector<uint32_t>& out_rgba, int& out_w, int& out_h, float& out_fps,
                    std::vector<int16_t>& out_audio_interleaved, int& out_audio_sample_rate) override {
         if (!initialized_ || !TVFB) return false;
-        step_boot_macro();
         out_audio_interleaved.clear();
         out_audio_sample_rate = 44100;
-        g_eo_audio_sink = &out_audio_interleaved;
-        eo_tick();
-        g_eo_audio_sink = nullptr;
-        ++frames_exec_;
+        int burst = (cfg_.tape_fast_load != 0 && zx81.TZXin && TZXFile.Playing) ? 8 : 1;
+        for (int b = 0; b < burst; ++b) {
+            step_boot_macro();
+            g_eo_audio_sink = (b == burst - 1) ? &out_audio_interleaved : nullptr;
+            eo_tick();
+            g_eo_audio_sink = nullptr;
+            ++frames_exec_;
+            if (b + 1 < burst && (!TZXFile.Playing && boot_macro_.empty())) {
+                if (out_audio_interleaved.empty()) {
+                    step_boot_macro();
+                    g_eo_audio_sink = &out_audio_interleaved;
+                    eo_tick();
+                    g_eo_audio_sink = nullptr;
+                    ++frames_exec_;
+                }
+                break;
+            }
+        }
 
         int w = std::max(1, WinR - WinL);
         int h = std::max(1, WinB - WinT);
@@ -338,18 +386,81 @@ private:
         boot_macro_.push_back({ f + hold + 1, VK_SHIFT, false });
     }
 
+    void fast_step_eo(int max_frames) {
+        g_eo_audio_sink = nullptr;
+        for (int i = 0; i < max_frames; ++i) {
+            step_boot_macro();
+            eo_tick();
+            ++frames_exec_;
+            if (i > 20 && boot_macro_.empty() && !(zx81.TZXin && TZXFile.Playing) && !zx81_post_load_run_pending_) {
+                break;
+            }
+        }
+    }
+
+    bool load_ace_snapshot_mem(const uint8_t* data, size_t size) {
+        if (!data || size < 16) return false;
+        size_t pos = 0;
+        int memptr = 0x2000;
+        while (pos < size && memptr < 65536) {
+            uint8_t c = data[pos++];
+            if (c != 0xED) {
+                memory[memptr++] = c;
+            } else {
+                if (pos >= size) break;
+                uint8_t len = data[pos++];
+                if (len == 0) break;
+                if (pos >= size) break;
+                uint8_t val = data[pos++];
+                for (int k = 0; k < len && memptr < 65536; ++k) {
+                    memory[memptr++] = val;
+                }
+            }
+        }
+        zx81.RAMTOP = (static_cast<int>(memory[0x2081]) * 256) - 1;
+        if (zx81.RAMTOP == -1) zx81.RAMTOP = 65535;
+        int rp = 0x2100;
+        z80.af.b.l  = memory[rp]; z80.af.b.h  = memory[rp + 1]; rp += 4;
+        z80.bc.b.l  = memory[rp]; z80.bc.b.h  = memory[rp + 1]; rp += 4;
+        z80.de.b.l  = memory[rp]; z80.de.b.h  = memory[rp + 1]; rp += 4;
+        z80.hl.b.l  = memory[rp]; z80.hl.b.h  = memory[rp + 1]; rp += 4;
+        z80.ix.b.l  = memory[rp]; z80.ix.b.h  = memory[rp + 1]; rp += 4;
+        z80.iy.b.l  = memory[rp]; z80.iy.b.h  = memory[rp + 1]; rp += 4;
+        z80.sp.b.l  = memory[rp]; z80.sp.b.h  = memory[rp + 1]; rp += 4;
+        z80.pc.b.l  = memory[rp]; z80.pc.b.h  = memory[rp + 1]; rp += 4;
+        z80.af_.b.l = memory[rp]; z80.af_.b.h = memory[rp + 1]; rp += 4;
+        z80.bc_.b.l = memory[rp]; z80.bc_.b.h = memory[rp + 1]; rp += 4;
+        z80.de_.b.l = memory[rp]; z80.de_.b.h = memory[rp + 1]; rp += 4;
+        z80.hl_.b.l = memory[rp]; z80.hl_.b.h = memory[rp + 1]; rp += 4;
+        z80.im   = memory[rp]; rp += 4;
+        z80.iff1 = memory[rp]; rp += 4;
+        z80.iff2 = memory[rp]; rp += 4;
+        z80.i    = memory[rp]; rp += 4;
+        z80.r    = memory[rp];
+        z80.r7   = static_cast<uint8_t>(z80.r & 0x80u);
+        acelatch = 7;
+        std::memset(acecolour, 7, sizeof(acecolour));
+        return true;
+    }
+
+    void schedule_zx80_run_macro() {
+        // ZX80: 'R' enters RUN keyword after returning from LOAD, then RETURN
+        enqueue_key(10, 4, 'R');
+        enqueue_key(18, 4, VK_RETURN);
+    }
+
     void schedule_zx80_load_macro() {
         // ZX80: 'W' enters LOAD keyword, then RETURN executes
-        enqueue_key(25, 3, 'W');
-        enqueue_key(32, 4, VK_RETURN);
+        enqueue_key(30, 4, 'W');
+        enqueue_key(38, 4, VK_RETURN);
     }
 
     void schedule_zx81_load_macro() {
-        // ZX81: 'J' (LOAD), Shift+P ("), Shift+P ("), RETURN
-        enqueue_key(25, 3, 'J');
-        enqueue_shifted_key(31, 3, 'P');
-        enqueue_shifted_key(38, 3, 'P');
-        enqueue_key(45, 4, VK_RETURN);
+        // ZX81 16K RAM clear finishes around frame 135 before showing [K] prompt
+        enqueue_key(150, 6, 'J');
+        enqueue_shifted_key(164, 6, 'P');
+        enqueue_shifted_key(178, 6, 'P');
+        enqueue_key(192, 6, VK_RETURN);
     }
 
     void schedule_ace_load_macro() {
@@ -369,6 +480,16 @@ private:
             else         PCKeyUp(ev.key);
             boot_macro_.pop_front();
         }
+        if (zx81_post_load_run_pending_ && boot_macro_.empty() && !(zx81.TZXin && TZXFile.Playing)) {
+            if (++zx81_post_load_idle_frames_ >= 35) {
+                zx81_post_load_run_pending_ = false;
+                // ZX81 system variable PPC (0x4007..0x4008): high byte bit 7 set (>= 0x8000) indicates immediate command mode (0/0 prompt)
+                if ((memory[0x4008] & 0x80u) != 0) {
+                    enqueue_key(boot_ticks_ + 2, 5, 'R');
+                    enqueue_key(boot_ticks_ + 14, 5, VK_RETURN);
+                }
+            }
+        }
         ++boot_ticks_;
     }
 
@@ -381,6 +502,8 @@ private:
     uint64_t frames_exec_ = 0;
     std::deque<EoKeyEvent> boot_macro_;
     uint64_t boot_ticks_ = 0;
+    bool zx81_post_load_run_pending_ = false;
+    int zx81_post_load_idle_frames_ = 0;
 };
 
 } // namespace

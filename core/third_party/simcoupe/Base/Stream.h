@@ -66,7 +66,7 @@ protected:
 class MemStream final : public Stream
 {
 public:
-    MemStream(const std::vector<uint8_t>& mem_file);
+    MemStream(const std::vector<uint8_t>& mem_file, const std::string& virtual_path = "<memory>");
 
     fs::file_time_type LastWriteTime() const override { return {}; }
 

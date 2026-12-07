@@ -71,7 +71,16 @@ std::unique_ptr<Disk>
 Disk::Open(const std::vector<uint8_t>& mem_file, const std::string& file_desc)
 {
     if (auto stream = std::make_unique<MemStream>(mem_file))
-        return std::make_unique<FileDisk>(std::move(stream));
+    {
+        switch (GetType(*stream))
+        {
+        case DiskType::EDSK: return std::make_unique<EDSKDisk>(std::move(stream));
+        case DiskType::SAD:  return std::make_unique<SADDisk>(std::move(stream));
+        case DiskType::MGT:  return std::make_unique<MGTDisk>(std::move(stream));
+        case DiskType::SBT:
+        default:             return std::make_unique<FileDisk>(std::move(stream));
+        }
+    }
 
     return nullptr;
 }

@@ -79,20 +79,20 @@ enum class SpectrumSkinId(
     NEXT_NEON("next_neon", SpectrumSystem.ZX_SPECTRUM_NEXT, R.string.skin_next_neon),
     NEXT_OBSIDIAN("next_obsidian", SpectrumSystem.ZX_SPECTRUM_NEXT, R.string.skin_next_obsidian),
 
-    // Pentagon 128 (3 3D shells)
-    PENTAGON_CLASSIC("pentagon_classic", SpectrumSystem.PENTAGON, R.string.skin_pentagon_classic),
-    PENTAGON_SOVIET_BEIGE("pentagon_soviet_beige", SpectrumSystem.PENTAGON, R.string.skin_pentagon_soviet_beige),
-    PENTAGON_1024_OBSIDIAN("pentagon_1024_obsidian", SpectrumSystem.PENTAGON, R.string.skin_pentagon_1024_obsidian),
+    // Pentagon 128 (3 3D shells mapped under ZX Spectrum)
+    PENTAGON_CLASSIC("pentagon_classic", SpectrumSystem.ZX_SPECTRUM, R.string.skin_pentagon_classic),
+    PENTAGON_SOVIET_BEIGE("pentagon_soviet_beige", SpectrumSystem.ZX_SPECTRUM, R.string.skin_pentagon_soviet_beige),
+    PENTAGON_1024_OBSIDIAN("pentagon_1024_obsidian", SpectrumSystem.ZX_SPECTRUM, R.string.skin_pentagon_1024_obsidian),
 
-    // Scorpion ZS-256 (3 3D shells)
-    SCORPION_ZS256("scorpion_zs256", SpectrumSystem.SCORPION, R.string.skin_scorpion_zs256),
-    SCORPION_TURBO_PLUS("scorpion_turbo_plus", SpectrumSystem.SCORPION, R.string.skin_scorpion_turbo_plus),
-    SCORPION_NEON("scorpion_neon", SpectrumSystem.SCORPION, R.string.skin_scorpion_neon),
+    // Scorpion ZS-256 (3 3D shells mapped under ZX Spectrum)
+    SCORPION_ZS256("scorpion_zs256", SpectrumSystem.ZX_SPECTRUM, R.string.skin_scorpion_zs256),
+    SCORPION_TURBO_PLUS("scorpion_turbo_plus", SpectrumSystem.ZX_SPECTRUM, R.string.skin_scorpion_turbo_plus),
+    SCORPION_NEON("scorpion_neon", SpectrumSystem.ZX_SPECTRUM, R.string.skin_scorpion_neon),
 
-    // ATM Turbo (3 3D shells)
-    ATM_TURBO_1("atm_turbo_1", SpectrumSystem.ATM_TURBO, R.string.skin_atm_turbo_1),
-    ATM_TURBO_2PLUS("atm_turbo_2plus", SpectrumSystem.ATM_TURBO, R.string.skin_atm_turbo_2plus),
-    ATM_CYBERPUNK("atm_cyberpunk", SpectrumSystem.ATM_TURBO, R.string.skin_atm_cyberpunk),
+    // ATM Turbo (3 3D shells mapped under ZX Spectrum)
+    ATM_TURBO_1("atm_turbo_1", SpectrumSystem.ZX_SPECTRUM, R.string.skin_atm_turbo_1),
+    ATM_TURBO_2PLUS("atm_turbo_2plus", SpectrumSystem.ZX_SPECTRUM, R.string.skin_atm_turbo_2plus),
+    ATM_CYBERPUNK("atm_cyberpunk", SpectrumSystem.ZX_SPECTRUM, R.string.skin_atm_cyberpunk),
 
     // Sinclair ZX80 (2 3D shells)
     ZX80_WHITE_WEDGE("zx80_wedge", SpectrumSystem.ZX80, R.string.skin_zx80_wedge),
@@ -123,17 +123,17 @@ enum class SpectrumSkinId(
     NEXT_BEZEL_CRT_ARCADE("next_bezel_crt_arcade", SpectrumSystem.ZX_SPECTRUM_NEXT, R.string.skin_next_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
     NEXT_BEZEL_NEON_PILLAR("next_bezel_neon_pillar", SpectrumSystem.ZX_SPECTRUM_NEXT, R.string.skin_next_bezel_neon_pillar, StudioBezelStyle.NEON_PILLAR),
 
-    PENTAGON_BEZEL_HARDWARE("pentagon_bezel_hardware", SpectrumSystem.PENTAGON, R.string.skin_pentagon_bezel_hardware, StudioBezelStyle.HARDWARE),
-    PENTAGON_BEZEL_CRT_ARCADE("pentagon_bezel_crt_arcade", SpectrumSystem.PENTAGON, R.string.skin_pentagon_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
-    PENTAGON_BEZEL_NEON_PILLAR("pentagon_bezel_neon_pillar", SpectrumSystem.PENTAGON, R.string.skin_pentagon_bezel_neon_pillar, StudioBezelStyle.NEON_PILLAR),
+    PENTAGON_BEZEL_HARDWARE("pentagon_bezel_hardware", SpectrumSystem.ZX_SPECTRUM, R.string.skin_pentagon_bezel_hardware, StudioBezelStyle.HARDWARE),
+    PENTAGON_BEZEL_CRT_ARCADE("pentagon_bezel_crt_arcade", SpectrumSystem.ZX_SPECTRUM, R.string.skin_pentagon_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
+    PENTAGON_BEZEL_NEON_PILLAR("pentagon_bezel_neon_pillar", SpectrumSystem.ZX_SPECTRUM, R.string.skin_pentagon_bezel_neon_pillar, StudioBezelStyle.NEON_PILLAR),
 
-    SCORPION_BEZEL_HARDWARE("scorpion_bezel_hardware", SpectrumSystem.SCORPION, R.string.skin_scorpion_bezel_hardware, StudioBezelStyle.HARDWARE),
-    SCORPION_BEZEL_CRT_ARCADE("scorpion_bezel_crt_arcade", SpectrumSystem.SCORPION, R.string.skin_scorpion_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
-    SCORPION_BEZEL_NEON_PILLAR("scorpion_bezel_neon_pillar", SpectrumSystem.SCORPION, R.string.skin_scorpion_bezel_neon_pillar, StudioBezelStyle.NEON_PILLAR),
+    SCORPION_BEZEL_HARDWARE("scorpion_bezel_hardware", SpectrumSystem.ZX_SPECTRUM, R.string.skin_scorpion_bezel_hardware, StudioBezelStyle.HARDWARE),
+    SCORPION_BEZEL_CRT_ARCADE("scorpion_bezel_crt_arcade", SpectrumSystem.ZX_SPECTRUM, R.string.skin_scorpion_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
+    SCORPION_BEZEL_NEON_PILLAR("scorpion_bezel_neon_pillar", SpectrumSystem.ZX_SPECTRUM, R.string.skin_scorpion_bezel_neon_pillar, StudioBezelStyle.NEON_PILLAR),
 
-    ATM_BEZEL_HARDWARE("atm_bezel_hardware", SpectrumSystem.ATM_TURBO, R.string.skin_atm_bezel_hardware, StudioBezelStyle.HARDWARE),
-    ATM_BEZEL_CRT_ARCADE("atm_bezel_crt_arcade", SpectrumSystem.ATM_TURBO, R.string.skin_atm_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
-    ATM_BEZEL_NEON_PILLAR("atm_bezel_neon_pillar", SpectrumSystem.ATM_TURBO, R.string.skin_atm_bezel_neon_pillar, StudioBezelStyle.NEON_PILLAR),
+    ATM_BEZEL_HARDWARE("atm_bezel_hardware", SpectrumSystem.ZX_SPECTRUM, R.string.skin_atm_bezel_hardware, StudioBezelStyle.HARDWARE),
+    ATM_BEZEL_CRT_ARCADE("atm_bezel_crt_arcade", SpectrumSystem.ZX_SPECTRUM, R.string.skin_atm_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
+    ATM_BEZEL_NEON_PILLAR("atm_bezel_neon_pillar", SpectrumSystem.ZX_SPECTRUM, R.string.skin_atm_bezel_neon_pillar, StudioBezelStyle.NEON_PILLAR),
 
     ZX80_BEZEL_HARDWARE("zx80_bezel_hardware", SpectrumSystem.ZX80, R.string.skin_zx80_bezel_hardware, StudioBezelStyle.HARDWARE),
     ZX80_BEZEL_CRT_ARCADE("zx80_bezel_crt_arcade", SpectrumSystem.ZX80, R.string.skin_zx80_bezel_crt_arcade, StudioBezelStyle.CRT_ARCADE),
@@ -173,9 +173,6 @@ enum class SpectrumSkinId(
         fun studioHardwareBezelFor(system: SpectrumSystem): SpectrumSkinId = when (system) {
             SpectrumSystem.ZX_SPECTRUM -> ZX_BEZEL_HARDWARE
             SpectrumSystem.ZX_SPECTRUM_NEXT -> NEXT_BEZEL_HARDWARE
-            SpectrumSystem.PENTAGON -> PENTAGON_BEZEL_HARDWARE
-            SpectrumSystem.SCORPION -> SCORPION_BEZEL_HARDWARE
-            SpectrumSystem.ATM_TURBO -> ATM_BEZEL_HARDWARE
             SpectrumSystem.ZX80 -> ZX80_BEZEL_HARDWARE
             SpectrumSystem.ZX81 -> ZX81_BEZEL_HARDWARE
             SpectrumSystem.SINCLAIR_QL -> QL_BEZEL_HARDWARE
@@ -228,9 +225,6 @@ private data class SkinColors(
 private fun resolveSystemBasePalette(system: SpectrumSystem): SkinColors = when (system) {
     SpectrumSystem.ZX_SPECTRUM -> SkinColors(Color(0xFF1B1F27), Color(0xFF0A0C10), Color(0xFF6B7280), Color(0xFF14171E), Color(0xFF38BDF8), Color(0xFFEF4444), Color(0xFFF8FAFC), Color(0xFFFF2442), HardwareShellForm.SINCLAIR_RAINBOW, false, true, true, "sinclair ZX Spectrum", "48K / 128K", true)
     SpectrumSystem.ZX_SPECTRUM_NEXT -> SkinColors(Color(0xFF151923), Color(0xFF080A0F), Color(0xFF00E5FF), Color(0xFF0D1119), Color(0xFF00E5FF), Color(0xFFEC4899), Color(0xFFE0F2FE), Color(0xFF00E5FF), HardwareShellForm.NEXT_PRISM, false, true, true, "ZX Spectrum Next", "Z80N 28MHz", true)
-    SpectrumSystem.PENTAGON -> SkinColors(Color(0xFF282C36), Color(0xFF11141A), Color(0xFF64748B), Color(0xFF151820), Color(0xFFEF4444), Color(0xFF94A3B8), Color(0xFFF1F5F9), Color(0xFFFF2442), HardwareShellForm.SOVIET_INDUSTRIAL, false, true, false, "PENTAGON 128K", "BETA DISK TR-DOS", true)
-    SpectrumSystem.SCORPION -> SkinColors(Color(0xFF222630), Color(0xFF0E1016), Color(0xFFF59E0B), Color(0xFF11141B), Color(0xFFF59E0B), Color(0xFF94A3B8), Color(0xFFFEF3C7), Color(0xFFF59E0B), HardwareShellForm.SOVIET_INDUSTRIAL, false, true, false, "SCORPION ZS-256", "TURBO+ GMX", true)
-    SpectrumSystem.ATM_TURBO -> SkinColors(Color(0xFF1D2430), Color(0xFF0B0F15), Color(0xFF10B981), Color(0xFF10151D), Color(0xFF10B981), Color(0xFF38BDF8), Color(0xFFECFDF5), Color(0xFF10B981), HardwareShellForm.SOVIET_INDUSTRIAL, false, true, false, "ATM TURBO 2+", "EGA + COVOX", true)
     SpectrumSystem.ZX80 -> SkinColors(Color(0xFFEAECEF), Color(0xFFC5CBD4), Color(0xFF2563EB), Color(0xFF1E293B), Color(0xFF2563EB), Color(0xFF64748B), Color(0xFF0F172A), Color(0xFFEF4444), HardwareShellForm.ZX_MEMBRANE_WEDGE, false, true, false, "SINCLAIR ZX80", "1980 WEDGE", false)
     SpectrumSystem.ZX81 -> SkinColors(Color(0xFF1B1D23), Color(0xFF0A0B0E), Color(0xFF475569), Color(0xFF111318), Color(0xFFEF4444), Color(0xFFE2E8F0), Color(0xFFF8FAFC), Color(0xFFFF2442), HardwareShellForm.ZX_MEMBRANE_WEDGE, false, true, false, "SINCLAIR ZX81", "1981 MEMBRANE", true)
     SpectrumSystem.SINCLAIR_QL -> SkinColors(Color(0xFF181A1F), Color(0xFF08090C), Color(0xFF4B5563), Color(0xFF101216), Color(0xFFE5E7EB), Color(0xFFDC2626), Color(0xFFF9FAFB), Color(0xFF22C55E), HardwareShellForm.QL_MICRODRIVE, false, true, false, "sinclair QL", "68008 MICRODRIVE", true)

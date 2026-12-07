@@ -100,10 +100,7 @@ object BoxArtRepository {
         SpectrumSystem.SAM_COUPE -> listOf(REPO_SAM_COUPE, REPO_ZX_SPECTRUM)
         SpectrumSystem.JUPITER_ACE -> listOf(REPO_ZX81, REPO_ZX_SPECTRUM)
         SpectrumSystem.ZX_SPECTRUM,
-        SpectrumSystem.ZX_SPECTRUM_NEXT,
-        SpectrumSystem.PENTAGON,
-        SpectrumSystem.SCORPION,
-        SpectrumSystem.ATM_TURBO -> listOf(REPO_ZX_SPECTRUM, REPO_ZX_SPECTRUM_PLUS3)
+        SpectrumSystem.ZX_SPECTRUM_NEXT -> listOf(REPO_ZX_SPECTRUM, REPO_ZX_SPECTRUM_PLUS3)
     }
 
     private fun buildImageUrls(repo: String, fileName: String, folder: String = "Named_Boxarts"): List<String> {

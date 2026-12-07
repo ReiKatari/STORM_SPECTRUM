@@ -152,7 +152,7 @@ class StormDsParityAndUpdaterTest {
     @Test
     fun spectrumSystemsSkinsButtonStylesAndNativeKeysPresent() {
         val systems = SpectrumSystem.entries
-        assertEquals(10, systems.size)
+        assertEquals(7, systems.size)
         systems.forEach { sys ->
             val skins = SpectrumSkinId.forSystem(sys)
             assertTrue("Expected >= 3 skins for $sys", skins.size >= 3)
@@ -500,22 +500,19 @@ class StormDsParityAndUpdaterTest {
             emulatorSrc.contains("onScreenshotClick = { captureScreenshot() }"),
         )
 
-        // 2. SgwModels.kt contains all 10 exact live SGW site platform names
+        // 2. SgwModels.kt contains all 7 exact live SGW site platform names
         val sgwModelsSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/sgw/SgwModels.kt")
             .readText(Charsets.UTF_8)
-        val expected10Platforms = listOf(
+        val expectedPlatforms = listOf(
             "Sinclair ZX Spectrum",
             "Sinclair ZX Spectrum Next",
-            "Pentagon 128",
-            "Scorpion ZS-256",
-            "ATM Turbo",
             "Sinclair ZX80",
             "Sinclair ZX81",
             "Sinclair QL",
             "MGT SAM Coupe",
             "Jupiter Ace",
         )
-        expected10Platforms.forEach { name ->
+        expectedPlatforms.forEach { name ->
             assertTrue("Missing SGW platform '$name' in SgwModels.kt", sgwModelsSrc.contains(name))
         }
 
@@ -671,7 +668,7 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.7.3"))
+        assertTrue(coreH.contains("1.7.4"))
         val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
@@ -682,8 +679,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 10703"))
-        assertTrue(gradleText.contains("versionName = \"1.7.3\""))
+        assertTrue(gradleText.contains("versionCode = 10704"))
+        assertTrue(gradleText.contains("versionName = \"1.7.4\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)
@@ -709,8 +706,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_173_auto_discovery_sgw_refresh_and_unified_ui_contracts() {
         val repoRoot = resolveRepoRoot()
 
-        // 1. All 10 platform folders and zx-spectrum path hints
-        assertEquals(10, com.stormspectrum.emulator.data.RomRepository.AUTO_PLATFORM_FOLDER_NAMES.size)
+        // 1. All 7 platform folders and zx-spectrum path hints
+        assertEquals(7, com.stormspectrum.emulator.data.RomRepository.AUTO_PLATFORM_FOLDER_NAMES.size)
         assertEquals(
             NativeCore.SYS_ZX_SPECTRUM,
             com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Sinclair ZX Spectrum"),
@@ -724,15 +721,15 @@ class StormDsParityAndUpdaterTest {
             com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Sinclair ZX Spectrum Next"),
         )
         assertEquals(
-            NativeCore.SYS_PENTAGON,
+            NativeCore.SYS_ZX_SPECTRUM,
             com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Pentagon 128"),
         )
         assertEquals(
-            NativeCore.SYS_SCORPION,
+            NativeCore.SYS_ZX_SPECTRUM,
             com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/Scorpion ZS-256"),
         )
         assertEquals(
-            NativeCore.SYS_ATM_TURBO,
+            NativeCore.SYS_ZX_SPECTRUM,
             com.stormspectrum.emulator.data.RomRepository.inferSystemFromPathHint("/storage/emulated/0/GAMES/PERSONAL COMPUTERS/ATM Turbo"),
         )
 

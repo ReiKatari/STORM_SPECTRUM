@@ -11,7 +11,7 @@
     <string name="about_privacy_policy_sub">Visualizza l\'informativa sulla privacy di STORM SPECTRUM su GitHub</string>
     <string name="about_sgw_sub">Portale ufficiale, catalogo e traduzioni</string>
     <string name="about_sgw_title">STORM GAMES WORLD</string>
-    <string name="about_tagline">Emulatore Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe e Jupiter Ace</string>
+    <string name="about_tagline">Emulatore Sinclair ZX Spectrum, Next, ZX80, ZX81, QL, SAM Coupe e Jupiter Ace</string>
     <string name="about_third_party_licenses">Core open source e licenze</string>
     <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe e licenze</string>
     <string name="about_version_title">Versione</string>
@@ -139,7 +139,7 @@
     <string name="display_name_file">Nome file</string>
     <string name="display_name_header">Titolo interno (intestazione ROM)</string>
     <string name="display_name_mode">Visualizzazione titoli</string>
-    <string name="empty_library_desc">Seleziona una cartella con file Spectrum, Next, Pentagon, ZX80/81, QL, SAM Coupe o Jupiter Ace (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) o apri un file.</string>
+    <string name="empty_library_desc">Seleziona una cartella con file Spectrum, Next, ZX80/81, QL, SAM Coupe o Jupiter Ace (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) o apri un file.</string>
     <string name="empty_library_title">Libreria giochi vuota</string>
     <string name="empty_slot">Vuoto</string>
     <string name="enabled">Attivo</string>
@@ -653,7 +653,7 @@
     <string name="sgw_sort_translations_first">Prima traduzioni</string>
     <string name="sgw_sort_updates_first">Prima aggiornamenti</string>
     <string name="sgw_status_installed">Installato</string>
-    <string name="sgw_store_subtitle">ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80/81, QL, SAM Coupe e Jupiter Ace</string>
+    <string name="sgw_store_subtitle">ZX Spectrum, Next, ZX80/81, QL, SAM Coupe e Jupiter Ace</string>
     <string name="sgw_store_title">STORM GAMES WORLD</string>
     <string name="sgw_tab_catalog">Catalogo</string>
     <string name="sgw_tab_translations">Traduzioni</string>
@@ -787,7 +787,7 @@
     <string name="toggle_libretro_covers">Copertine Libretro BoxArt</string>
     <string name="toggle_libretro_covers_sub">Copertine ufficiali dall\'indice Libretro ZX Spectrum (GitHub + jsDelivr)</string>
     <string name="toggle_mod_badge">Badge traduzione e mod</string>
-    <string name="toggle_platform_badge">Badge piattaforma (ZX / Next / Pentagon / QL / SAM / Ace)</string>
+    <string name="toggle_platform_badge">Badge piattaforma (ZX / Next / QL / SAM / Ace)</string>
     <string name="toggle_ra_badge">Badge trofeo RetroAchievements</string>
     <string name="toggle_ra_covers">Copertine RetroAchievements</string>
     <string name="toggle_ra_covers_sub">Scarica copertine da RetroAchievements tramite hash ROM</string>

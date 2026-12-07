@@ -16,6 +16,8 @@ extern "C" {
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -65,7 +67,7 @@ static std::string get_ext_no_dot(const std::string& path) {
 static bool is_supported_media_ext(const std::string& ext) {
     static const char* const kExts[] = {
         "tap", "tzx", "pzx", "z80", "sna", "szx", "rzx", "nex", "snx", "trd", "scl", "fdi", "udi", "dsk", "dck",
-        "o", "80", "p", "81", "p81", "t81", "mdv", "win", "img", "flp", "mgt", "sad", "sbt", "ace", "rom", "bin"
+        "o", "80", "p", "81", "p81", "t81", "mdv", "win", "img", "flp", "bas", "mgt", "sad", "sbt", "ace", "rom", "bin"
     };
     for (const char* k : kExts) {
         if (ext == k) return true;
@@ -127,13 +129,15 @@ static int detect_system_from_media(const std::string& ext, const uint8_t* data,
     if (ext == "o" || ext == "80") return STORM_SYS_ZX80;
     if (ext == "p" || ext == "81" || ext == "p81" || ext == "t81") return STORM_SYS_ZX81;
     if (ext == "ace") return STORM_SYS_JUPITER_ACE;
-    if (ext == "mdv" || ext == "win" || ext == "flp") return STORM_SYS_SINCLAIR_QL;
+    if (ext == "mdv" || ext == "win" || ext == "img" || ext == "flp" || ext == "bas") return STORM_SYS_SINCLAIR_QL;
     if (ext == "mgt" || ext == "sad" || ext == "sbt") return STORM_SYS_SAM_COUPE;
+    if (ext == "dsk" && configured_sys == STORM_SYS_SAM_COUPE) return STORM_SYS_SAM_COUPE;
     if (ext == "trd" || ext == "scl") {
-        if (configured_sys == STORM_SYS_PENTAGON || configured_sys == STORM_SYS_SCORPION || configured_sys == STORM_SYS_ATM_TURBO) {
+        if (configured_sys == STORM_SYS_ZX_SPECTRUM || configured_sys == STORM_SYS_PENTAGON ||
+            configured_sys == STORM_SYS_SCORPION || configured_sys == STORM_SYS_ATM_TURBO) {
             return configured_sys;
         }
-        return STORM_SYS_PENTAGON;
+        return STORM_SYS_ZX_SPECTRUM;
     }
     if (data && size >= 8 && std::memcmp(data, "Next", 4) == 0) return STORM_SYS_ZX_SPECTRUM_NEXT;
     if (data && size >= 4 && std::memcmp(data, "EO81", 4) == 0) return STORM_SYS_ZX81;
@@ -320,7 +324,52 @@ void ra_tick_frame(StormSpectrumContext* ctx) {
     }
 }
 
-static std::unique_ptr<ISpectrumEngine> create_engine_for_system(int sys) {
+static std::string g_loaded_media_path;
+
+void storm_set_loaded_media_path(const std::string& path) {
+    g_loaded_media_path = path;
+}
+
+std::string storm_resolve_writable_temp_dir(const char* bios_dir) {
+    auto is_dir_writable = [](const std::filesystem::path& dir) -> bool {
+        if (dir.empty()) return false;
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        if (!std::filesystem::exists(dir, ec)) return false;
+        auto probe = dir / ".storm_write_test.tmp";
+        std::ofstream ofs(probe, std::ios::binary | std::ios::trunc);
+        if (!ofs) return false;
+        ofs.close();
+        std::filesystem::remove(probe, ec);
+        return true;
+    };
+
+    if (bios_dir && bios_dir[0]) {
+        std::filesystem::path p(bios_dir);
+        if (is_dir_writable(p)) return p.string();
+    }
+    if (!g_loaded_media_path.empty()) {
+        std::filesystem::path p = std::filesystem::path(g_loaded_media_path).parent_path();
+        if (is_dir_writable(p)) return p.string();
+    }
+    std::error_code ec;
+    auto sys_tmp = std::filesystem::temp_directory_path(ec);
+    if (!ec && is_dir_writable(sys_tmp)) return sys_tmp.string();
+    std::filesystem::path fb("/data/local/tmp");
+    if (is_dir_writable(fb)) return fb.string();
+    return ".";
+}
+
+static bool is_atm_submodel(int submodel) {
+    return submodel == STORM_MODEL_ATM_TURBO_1 ||
+           submodel == STORM_MODEL_ATM_TURBO_2 ||
+           submodel == STORM_MODEL_ATM_TURBO_2PLUS;
+}
+
+static std::unique_ptr<ISpectrumEngine> create_engine_for_system(int sys, int submodel) {
+    if (sys == STORM_SYS_ZX_SPECTRUM && is_atm_submodel(submodel)) {
+        return create_next_atm_engine();
+    }
     switch (sys) {
         case STORM_SYS_ZX_SPECTRUM_NEXT:
         case STORM_SYS_ATM_TURBO:
@@ -345,21 +394,17 @@ static bool ensure_engine(StormSpectrumContext* ctx, int sys, int submodel) {
     if (!ctx) return false;
     storm_set_bios_dir(ctx->cfg.bios_dir);
 
-    auto same_family = [](int a, int b) {
-        if (a == b) return true;
-        auto fam = [](int s) {
-            if (s == STORM_SYS_ZX_SPECTRUM || s == STORM_SYS_PENTAGON || s == STORM_SYS_SCORPION) return 1;
-            if (s == STORM_SYS_ZX_SPECTRUM_NEXT || s == STORM_SYS_ATM_TURBO) return 2;
-            if (s == STORM_SYS_ZX80 || s == STORM_SYS_ZX81 || s == STORM_SYS_JUPITER_ACE) return 3;
-            return s + 10;
-        };
-        return fam(a) == fam(b);
+    auto effective_sys = [&](int s, int sub) {
+        if (s == STORM_SYS_ZX_SPECTRUM && is_atm_submodel(sub)) return static_cast<int>(STORM_SYS_ATM_TURBO);
+        return s;
     };
+    int eff_sys = effective_sys(sys, submodel);
+    int cur_eff_sys = effective_sys(ctx->active_system, ctx->active_submodel);
 
-    if (!ctx->engine || !same_family(ctx->active_system, sys) || ctx->active_system != sys || ctx->active_submodel != submodel) {
+    if (!ctx->engine || cur_eff_sys != eff_sys || ctx->active_system != sys || ctx->active_submodel != submodel) {
         if (ctx->engine) ctx->engine->shutdown();
-        ctx->engine = create_engine_for_system(sys);
-        if (!ctx->engine || !ctx->engine->init(sys, submodel, ctx->cfg)) {
+        ctx->engine = create_engine_for_system(sys, submodel);
+        if (!ctx->engine || !ctx->engine->init(eff_sys, submodel, ctx->cfg)) {
             ctx->engine.reset();
             ctx->active_system = -1;
             ctx->active_submodel = -1;
@@ -409,7 +454,7 @@ STORM_SPECTRUM_API void storm_spectrum_get_default_config(StormSpectrumConfig* o
     out_cfg->run_ahead_frames = 0;
     out_cfg->rewind_enabled = 1;
     out_cfg->rewind_buffer_mb = 16;
-    out_cfg->rewind_interval = 1;
+    out_cfg->rewind_interval = 10;
 }
 
 STORM_SPECTRUM_API StormSpectrumContext* storm_spectrum_create(void) {
@@ -418,7 +463,7 @@ STORM_SPECTRUM_API StormSpectrumContext* storm_spectrum_create(void) {
     ctx->active_system = -1;
     ctx->active_submodel = -1;
     ctx->ra_state = storm::ra_create();
-    ctx->rewind.configure(true, 16, 1);
+    ctx->rewind.configure(true, 16, 10);
     ctx->raw_frame_rgba.reserve(640u * 576u);
     ctx->raw_audio_scratch.reserve(4096u);
     ctx->scratch_state.reserve(256u * 1024u);
@@ -486,6 +531,7 @@ STORM_SPECTRUM_API int storm_spectrum_select_system(StormSpectrumContext* ctx, i
 
 STORM_SPECTRUM_API int storm_spectrum_load_file(StormSpectrumContext* ctx, const char* path) {
     if (!ctx || !path) return 0;
+    storm::storm_set_loaded_media_path(path);
     std::vector<uint8_t> buf;
     std::string inner_name;
     if (!read_file_or_zip(path, buf, inner_name)) return 0;
@@ -501,8 +547,16 @@ STORM_SPECTRUM_API int storm_spectrum_load_buffer(StormSpectrumContext* ctx, con
     std::string ext = get_ext_no_dot(fname);
     int target_sys = detect_system_from_media(ext, bytes, size, ctx->cfg.system);
     int target_sub = ctx->cfg.submodel;
+    if ((ext == "trd" || ext == "scl") &&
+        target_sys == STORM_SYS_ZX_SPECTRUM &&
+        !(target_sub == STORM_MODEL_PENTAGON_128 || target_sub == STORM_MODEL_PENTAGON_512 ||
+          target_sub == STORM_MODEL_PENTAGON_1024 || target_sub == STORM_MODEL_SCORPION_ZS256 ||
+          target_sub == STORM_MODEL_SCORPION_TURBO || storm::is_atm_submodel(target_sub))) {
+        target_sub = STORM_MODEL_PENTAGON_128;
+    }
 
     ctx->cfg.system = target_sys;
+    ctx->cfg.submodel = target_sub;
     if (!storm::ensure_engine(ctx, target_sys, target_sub)) return 0;
 
     ctx->loaded_media.assign(bytes, bytes + size);
@@ -671,7 +725,13 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
         }
     }
 
-    if (!ctx->hardcore_mode && ctx->rewind.should_capture_frame()) {
+    bool skip_rewind = ctx->hardcore_mode || ctx->fast_forward > 1.0f;
+    if (!skip_rewind && ctx->cfg.tape_fast_load != 0) {
+        StormTapeStatus tst{};
+        ctx->engine->tape_get_status(tst);
+        if (tst.playing != 0) skip_rewind = true;
+    }
+    if (!skip_rewind && ctx->rewind.should_capture_frame()) {
         if (ctx->engine->save_state(ctx->scratch_state)) {
             ctx->rewind.push_state(ctx->scratch_state.data(), ctx->scratch_state.size());
         }

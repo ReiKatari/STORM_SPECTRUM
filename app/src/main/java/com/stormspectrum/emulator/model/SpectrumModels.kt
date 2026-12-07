@@ -41,6 +41,14 @@ enum class SpectrumSystem(
             SpectrumSubmodel(NativeCore.MODEL_SPEC_TC2048, "Timex TC2048"),
             SpectrumSubmodel(NativeCore.MODEL_SPEC_TC2068, "Timex TC2068"),
             SpectrumSubmodel(NativeCore.MODEL_SPEC_TS2068, "Timex TS2068"),
+            SpectrumSubmodel(NativeCore.MODEL_PENTAGON_128, "Pentagon 128K"),
+            SpectrumSubmodel(NativeCore.MODEL_PENTAGON_512, "Pentagon 512K"),
+            SpectrumSubmodel(NativeCore.MODEL_PENTAGON_1024, "Pentagon 1024K"),
+            SpectrumSubmodel(NativeCore.MODEL_SCORPION_ZS256, "Scorpion ZS-256"),
+            SpectrumSubmodel(NativeCore.MODEL_SCORPION_TURBO, "Scorpion ZS-256 Turbo+"),
+            SpectrumSubmodel(NativeCore.MODEL_ATM_TURBO_1, "ATM Turbo 1"),
+            SpectrumSubmodel(NativeCore.MODEL_ATM_TURBO_2, "ATM Turbo 2"),
+            SpectrumSubmodel(NativeCore.MODEL_ATM_TURBO_2PLUS, "ATM Turbo 2+"),
         ),
         hasTapeDeck = true,
         hasDiskDrive = true,
@@ -54,47 +62,6 @@ enum class SpectrumSystem(
         submodels = listOf(
             SpectrumSubmodel(NativeCore.MODEL_NEXT_ISSUE2, "Next Issue 2"),
             SpectrumSubmodel(NativeCore.MODEL_NEXT_ISSUE4, "Next Issue 4 (Z80N 28MHz)"),
-        ),
-        hasTapeDeck = true,
-        hasDiskDrive = true,
-    ),
-    PENTAGON(
-        sysId = NativeCore.SYS_PENTAGON,
-        label = "Pentagon",
-        fullName = "Pentagon 128",
-        sgwPlatformId = 761,
-        defaultSubmodel = NativeCore.MODEL_PENTAGON_128,
-        submodels = listOf(
-            SpectrumSubmodel(NativeCore.MODEL_PENTAGON_128, "Pentagon 128K"),
-            SpectrumSubmodel(NativeCore.MODEL_PENTAGON_512, "Pentagon 512K"),
-            SpectrumSubmodel(NativeCore.MODEL_PENTAGON_1024, "Pentagon 1024K"),
-        ),
-        hasTapeDeck = true,
-        hasDiskDrive = true,
-    ),
-    SCORPION(
-        sysId = NativeCore.SYS_SCORPION,
-        label = "Scorpion",
-        fullName = "Scorpion ZS-256",
-        sgwPlatformId = 762,
-        defaultSubmodel = NativeCore.MODEL_SCORPION_ZS256,
-        submodels = listOf(
-            SpectrumSubmodel(NativeCore.MODEL_SCORPION_ZS256, "Scorpion ZS-256"),
-            SpectrumSubmodel(NativeCore.MODEL_SCORPION_TURBO, "Scorpion ZS-256 Turbo+"),
-        ),
-        hasTapeDeck = true,
-        hasDiskDrive = true,
-    ),
-    ATM_TURBO(
-        sysId = NativeCore.SYS_ATM_TURBO,
-        label = "ATM Turbo",
-        fullName = "ATM Turbo",
-        sgwPlatformId = 763,
-        defaultSubmodel = NativeCore.MODEL_ATM_TURBO_2PLUS,
-        submodels = listOf(
-            SpectrumSubmodel(NativeCore.MODEL_ATM_TURBO_1, "ATM Turbo 1"),
-            SpectrumSubmodel(NativeCore.MODEL_ATM_TURBO_2, "ATM Turbo 2"),
-            SpectrumSubmodel(NativeCore.MODEL_ATM_TURBO_2PLUS, "ATM Turbo 2+"),
         ),
         hasTapeDeck = true,
         hasDiskDrive = true,
@@ -179,8 +146,12 @@ enum class SpectrumSystem(
         submodels.firstOrNull { it.id == id } ?: submodels.first()
 
     companion object {
-        fun fromSysId(sysId: Int): SpectrumSystem =
-            entries.firstOrNull { it.sysId == sysId } ?: ZX_SPECTRUM
+        fun fromSysId(sysId: Int): SpectrumSystem = when (sysId) {
+            NativeCore.SYS_PENTAGON,
+            NativeCore.SYS_SCORPION,
+            NativeCore.SYS_ATM_TURBO -> ZX_SPECTRUM
+            else -> entries.firstOrNull { it.sysId == sysId } ?: ZX_SPECTRUM
+        }
 
         fun fromSgwPlatformId(platformId: Int): SpectrumSystem? =
             entries.firstOrNull { it.sgwPlatformId == platformId }
@@ -195,9 +166,6 @@ enum class RomFilter(val sysId: Int? = null) {
     HAS_SAVES,
     ZX_SPECTRUM(NativeCore.SYS_ZX_SPECTRUM),
     ZX_SPECTRUM_NEXT(NativeCore.SYS_ZX_SPECTRUM_NEXT),
-    PENTAGON(NativeCore.SYS_PENTAGON),
-    SCORPION(NativeCore.SYS_SCORPION),
-    ATM_TURBO(NativeCore.SYS_ATM_TURBO),
     ZX80(NativeCore.SYS_ZX80),
     ZX81(NativeCore.SYS_ZX81),
     SINCLAIR_QL(NativeCore.SYS_SINCLAIR_QL),

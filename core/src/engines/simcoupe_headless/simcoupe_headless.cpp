@@ -60,7 +60,10 @@ public:
 
 bool OSD::Init() { return true; }
 void OSD::Exit() {}
-std::string OSD::MakeFilePath(PathType /*type*/, const std::string& filename) { return filename; }
+std::string OSD::MakeFilePath(PathType type, const std::string& filename) {
+    if (type == PathType::Settings) return {};
+    return filename;
+}
 bool OSD::IsHidden(const std::string&) { return false; }
 std::string OSD::GetClipboardText() { return {}; }
 void OSD::SetClipboardText(const std::string&) {}
@@ -85,12 +88,15 @@ bool UI::DoAction(Action, bool) { return false; }
 void UI::ShowMessage(MsgType, const std::string&) {}
 extern "C" bool sim_can_paste(void) { return false; }
 
-bool Input::Init() { return true; }
+bool Input::Init() { return Keyboard::Init(); }
 void Input::Exit() {}
-void Input::Update() {}
+void Input::Update() {
+    Keyboard::Update();
+    IO::UpdateInput();
+}
 bool Input::FilterEvent(SDL_Event*) { return false; }
 bool Input::IsMouseAcquired() { return false; }
 void Input::AcquireMouse(bool) {}
-void Input::Purge() {}
+void Input::Purge() { Keyboard::Purge(); }
 int Input::MapChar(int ch, int*) { return ch; }
 int Input::MapKey(int key) { return key; }

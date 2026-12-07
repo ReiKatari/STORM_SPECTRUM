@@ -11,7 +11,7 @@
     <string name="about_privacy_policy_sub">GitHub पर STORM SPECTRUM गोपनीयता नीति देखें</string>
     <string name="about_sgw_sub">आधिकारिक पोर्टल, गेम कैटलॉग और अनुवाद</string>
     <string name="about_sgw_title">STORM GAMES WORLD</string>
-    <string name="about_tagline">Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe और Jupiter Ace</string>
+    <string name="about_tagline">Sinclair ZX Spectrum, Next, ZX80, ZX81, QL, SAM Coupe और Jupiter Ace</string>
     <string name="about_third_party_licenses">ओपन-सोर्स कोर और लाइसेंस</string>
     <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe और लाइसेंस</string>
     <string name="about_version_title">संस्करण</string>
@@ -139,7 +139,7 @@
     <string name="display_name_file">फ़ाइल नाम</string>
     <string name="display_name_header">आंतरिक शीर्षक (ROM हेडर)</string>
     <string name="display_name_mode">गेम शीर्षक प्रदर्शन</string>
-    <string name="empty_library_desc">Spectrum, Next, Pentagon, ZX80/81, QL, SAM Coupe या Jupiter Ace फ़ाइलों (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) वाला फ़ोल्डर चुनें या एक फ़ाइल खोलें।</string>
+    <string name="empty_library_desc">Spectrum, Next, ZX80/81, QL, SAM Coupe या Jupiter Ace फ़ाइलों (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) वाला फ़ोल्डर चुनें या एक फ़ाइल खोलें।</string>
     <string name="empty_library_title">लाइब्रेरी में कोई गेम नहीं</string>
     <string name="empty_slot">खाली</string>
     <string name="enabled">सक्षम</string>
@@ -653,7 +653,7 @@
     <string name="sgw_sort_translations_first">पहले अनुवाद</string>
     <string name="sgw_sort_updates_first">पहले अपडेट</string>
     <string name="sgw_status_installed">इंस्टॉल है</string>
-    <string name="sgw_store_subtitle">ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80/81, QL, SAM Coupe और Jupiter Ace</string>
+    <string name="sgw_store_subtitle">ZX Spectrum, Next, ZX80/81, QL, SAM Coupe और Jupiter Ace</string>
     <string name="sgw_store_title">STORM GAMES WORLD</string>
     <string name="sgw_tab_catalog">कैटलॉग</string>
     <string name="sgw_tab_translations">अनुवाद</string>
@@ -787,7 +787,7 @@
     <string name="toggle_libretro_covers">Libretro BoxArt कवर</string>
     <string name="toggle_libretro_covers_sub">Libretro ZX Spectrum इंडेक्स से आधिकारिक बॉक्सआर्ट (GitHub + jsDelivr)</string>
     <string name="toggle_mod_badge">अनुवाद और मॉड बैज</string>
-    <string name="toggle_platform_badge">प्लेटफ़ॉर्म बैज (ZX / Next / Pentagon / QL / SAM / Ace)</string>
+    <string name="toggle_platform_badge">प्लेटफ़ॉर्म बैज (ZX / Next / QL / SAM / Ace)</string>
     <string name="toggle_ra_badge">RetroAchievements ट्रॉफ़ी बैज</string>
     <string name="toggle_ra_covers">RetroAchievements कवर</string>
     <string name="toggle_ra_covers_sub">ROM हैश द्वारा RetroAchievements से आधिकारिक गेम बॉक्सआर्ट डाउनलोड करें</string>

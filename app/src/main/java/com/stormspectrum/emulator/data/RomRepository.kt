@@ -27,9 +27,6 @@ object RomRepository {
     val AUTO_PLATFORM_FOLDER_NAMES = listOf(
         "Sinclair ZX Spectrum",
         "Sinclair ZX Spectrum Next",
-        "Pentagon 128",
-        "Scorpion ZS-256",
-        "ATM Turbo",
         "Sinclair ZX80",
         "Sinclair ZX81",
         "Sinclair QL",
@@ -45,7 +42,7 @@ object RomRepository {
         "o", "80",
         "p", "81", "p81", "t81",
         "ace", "sad", "sbt", "mdv",
-        "win", "flp",
+        "win", "flp", "img", "bas",
         "rom", "bin",
     )
     val ARCHIVE_EXTENSIONS = setOf("zip", "7z")
@@ -276,9 +273,9 @@ object RomRepository {
             ?: return null
         return when {
             "spectrum next" in l || "zx next" in l -> NativeCore.SYS_ZX_SPECTRUM_NEXT
-            "pentagon" in l -> NativeCore.SYS_PENTAGON
-            "scorpion" in l -> NativeCore.SYS_SCORPION
-            "atm turbo" in l -> NativeCore.SYS_ATM_TURBO
+            "pentagon" in l -> NativeCore.SYS_ZX_SPECTRUM
+            "scorpion" in l -> NativeCore.SYS_ZX_SPECTRUM
+            "atm turbo" in l -> NativeCore.SYS_ZX_SPECTRUM
             "zx80" in l || "zx 80" in l -> NativeCore.SYS_ZX80
             "zx81" in l || "zx 81" in l -> NativeCore.SYS_ZX81
             "sinclair ql" in l -> NativeCore.SYS_SINCLAIR_QL

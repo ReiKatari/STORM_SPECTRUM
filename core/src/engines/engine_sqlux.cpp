@@ -1,5 +1,7 @@
 #include "storm_engine_interface.hpp"
+#include "../storm_internal.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -14,6 +16,7 @@ extern "C" {
 #include "QL_sound.h"
 #include "emulator_init.h"
 #include "emulator_options.h"
+#include "emudisk.h"
 #include "ipc.h"
 #include "mdv.h"
 #include "qlkeys.h"
@@ -22,9 +25,12 @@ extern "C" {
 extern int QLdone;
 extern unsigned int sdl_keyrow[8];
 extern int sdl_shiftstate, sdl_controlstate, sdl_altstate;
+extern int ux_boot;
+extern char* ux_bname;
 extern void emulatorReset(void);
 extern void QLSDLWritePixels(uint32_t* pixelPtr32);
 extern void audioCallback(void* userdata, Uint8* stream, int len);
+extern void queueKey(short m, short code, uw16 asciiChar);
 }
 
 namespace storm {
@@ -122,9 +128,14 @@ public:
         char* argv[] = { arg0, opt_skip, val_one, opt_ram, const_cast<char*>(ram_kb), opt_snd, val_snd, opt_spd, val_spd };
 
         QLdone = 0;
+        if (options_parsed_) {
+            emulatorOptionsRemove();
+            options_parsed_ = false;
+        }
         if (emulatorOptionParse(9, argv) != 0) {
             return false;
         }
+        options_parsed_ = true;
         emulatorInit();
         QLRunInit();
         initialized_ = true;
@@ -155,24 +166,162 @@ public:
 
     bool load_media(const uint8_t* data, size_t size, const std::string& filename, const std::string& ext) override {
         if (!initialized_ || !data || size == 0) return false;
-        if (!insert_disk(0, data, size, filename.empty() ? ("media." + ext) : filename)) {
+        cleanup_temp_mdv();
+
+        std::filesystem::path tmp_dir(storm::storm_resolve_writable_temp_dir(cfg_.bios_dir));
+        std::string low_ext = ext;
+        for (char& c : low_ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+        for (int i = 0; i < MAXDEV; ++i) {
+            std::memset(&qdevs[i], 0, sizeof(EMUDEV_t));
+        }
+        ux_boot = 0;
+
+        const char* ram_kb = (submodel_ == STORM_MODEL_QL_4MB) ? "4096"
+                           : (submodel_ == STORM_MODEL_QL_128K) ? "128"
+                           : "640";
+        std::string dev_arg;
+        std::string dev_arg2;
+        std::string boot_dev = "flp1";
+        std::string mdv_arg;
+
+        if (low_ext == "bas") {
+            std::filesystem::path bas_dir = tmp_dir / "storm_ql_bas";
+            std::error_code ec;
+            std::filesystem::create_directories(bas_dir, ec);
+            std::filesystem::path boot_file = bas_dir / "boot";
+            std::vector<uint8_t> lf_clean;
+            lf_clean.reserve(size);
+            for (size_t i = 0; i < size; ++i) {
+                if (data[i] != '\r') lf_clean.push_back(data[i]);
+            }
+            {
+                std::ofstream ofs(boot_file, std::ios::binary | std::ios::trunc);
+                if (!ofs) return false;
+                ofs.write(reinterpret_cast<const char*>(lf_clean.data()), static_cast<std::streamsize>(lf_clean.size()));
+                if (!ofs) return false;
+            }
+            temp_bas_file_ = boot_file.string();
+            temp_bas_dir_ = bas_dir.string();
+            std::string posix_dir = temp_bas_dir_;
+            for (char& ch : posix_dir) if (ch == '\\') ch = '/';
+            if (!posix_dir.empty() && posix_dir.back() != '/') posix_dir.push_back('/');
+            dev_arg = "FLP1," + posix_dir;
+            boot_dev = "flp1";
+            boot_cmd_buf_ = "LRUN flp1_boot\n";
+        } else if (low_ext == "img" || low_ext == "flp" || low_ext == "win") {
+            std::string base = std::filesystem::path(filename).filename().string();
+            if (base.empty()) base = "ql_media." + low_ext;
+            std::filesystem::path img_path = tmp_dir / ("storm_ql_" + base);
+            {
+                std::ofstream ofs(img_path, std::ios::binary | std::ios::trunc);
+                if (!ofs) return false;
+                ofs.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+                if (!ofs) return false;
+            }
+            temp_mdv_path_ = img_path.string();
+            std::string posix_img = temp_mdv_path_;
+            for (char& ch : posix_img) if (ch == '\\') ch = '/';
+            if (low_ext == "win") {
+                dev_arg = "WIN1," + posix_img + ",qdos-fs";
+                boot_dev = "win1";
+            } else {
+                std::filesystem::path mdv2_path = tmp_dir / ("storm_ql_m1_" + base);
+                {
+                    std::ofstream ofs2(mdv2_path, std::ios::binary | std::ios::trunc);
+                    if (ofs2) {
+                        ofs2.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+                    }
+                }
+                temp_mdv2_path_ = mdv2_path.string();
+                std::string posix_img2 = temp_mdv2_path_;
+                for (char& ch : posix_img2) if (ch == '\\') ch = '/';
+                dev_arg = "FLP1," + posix_img + ",qdos-fs";
+                dev_arg2 = "MDV1," + posix_img2 + ",qdos-fs";
+                boot_dev = "flp1";
+            }
+        } else {
+            std::string base = std::filesystem::path(filename).filename().string();
+            if (base.empty()) base = "cartridge.mdv";
+            std::filesystem::path mdv_path = tmp_dir / ("storm_ql_d0_" + base);
+            {
+                std::ofstream ofs(mdv_path, std::ios::binary | std::ios::trunc);
+                if (!ofs) return false;
+                ofs.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+                if (!ofs) return false;
+            }
+            temp_mdv_path_ = mdv_path.string();
+            mdv_arg = temp_mdv_path_;
+            boot_dev = "mdv1";
+        }
+
+        if (options_parsed_) {
+            emulatorOptionsRemove();
+            options_parsed_ = false;
+        }
+        std::vector<char*> argv;
+        auto push_str = [](const char* s) { return const_cast<char*>(s); };
+        argv.push_back(push_str("sqlux"));
+        argv.push_back(push_str("--skip_boot"));
+        argv.push_back(push_str("1"));
+        argv.push_back(push_str("--ramsize"));
+        argv.push_back(const_cast<char*>(ram_kb));
+        argv.push_back(push_str("--sound"));
+        argv.push_back(push_str("8"));
+        argv.push_back(push_str("--speed"));
+        argv.push_back(push_str("1.0"));
+        argv.push_back(push_str("--boot_device"));
+        argv.push_back(const_cast<char*>(boot_dev.c_str()));
+        if (!dev_arg.empty()) {
+            argv.push_back(push_str("--device"));
+            argv.push_back(const_cast<char*>(dev_arg.c_str()));
+        }
+        if (!dev_arg2.empty()) {
+            argv.push_back(push_str("--device"));
+            argv.push_back(const_cast<char*>(dev_arg2.c_str()));
+        }
+        if (!mdv_arg.empty()) {
+            argv.push_back(push_str("--mdv1"));
+            argv.push_back(const_cast<char*>(mdv_arg.c_str()));
+        }
+        if (emulatorOptionParse(static_cast<int>(argv.size()), argv.data()) != 0) {
             return false;
+        }
+        options_parsed_ = true;
+        if (!mdv_arg.empty()) {
+            mdv_load(0, mdv_arg.c_str());
+        } else {
+            mdv_unload(0);
+        }
+        if (low_ext == "bas" && !boot_cmd_buf_.empty()) {
+            ux_boot = 2;
+            ux_bname = boot_cmd_buf_.data();
         }
         emulatorReset();
         QLRunInit();
-        auto_boot_f1_pending_ = true;
+        auto_boot_f1_pending_ = false;
         auto_boot_f1_frames_ = 0;
+
+        if (cfg_.tape_fast_load != 0) {
+            std::vector<uint32_t> tmp_rgba;
+            std::vector<int16_t> tmp_aud;
+            int w = 0, h = 0, sr = 0;
+            float fps = 0.0f;
+            const int boot_frames = (low_ext == "bas") ? 380 : 120;
+            for (int f = 0; f < boot_frames; ++f) {
+                run_frame(tmp_rgba, w, h, fps, tmp_aud, sr);
+            }
+        }
         return true;
     }
 
     bool insert_disk(int drive, const uint8_t* data, size_t size, const std::string& filename) override {
         if (!initialized_ || !data || size == 0) return false;
-        // Write to temp file for sQLux mdv_load (0-based drive index)
         cleanup_temp_mdv();
-        std::error_code ec;
         std::string base = std::filesystem::path(filename).filename().string();
         if (base.empty()) base = "cartridge.mdv";
-        auto tmp = std::filesystem::temp_directory_path(ec) / ("storm_ql_d" + std::to_string(drive) + "_" + base);
+        auto tmp = std::filesystem::path(storm::storm_resolve_writable_temp_dir(cfg_.bios_dir)) /
+                   ("storm_ql_d" + std::to_string(drive) + "_" + base);
         {
             std::ofstream ofs(tmp, std::ios::binary);
             if (!ofs) return false;
@@ -215,6 +364,13 @@ public:
         if (row >= 0 && row < 8) {
             if (pressed) sdl_keyrow[row] |= static_cast<unsigned int>(col);
             else         sdl_keyrow[row] &= ~static_cast<unsigned int>(col);
+        }
+        if (pressed && !ipc_lle_active()) {
+            short mod = static_cast<short>((sdl_altstate ? 1 : 0) |
+                                           (sdl_controlstate ? 2 : 0) |
+                                           (sdl_shiftstate ? 4 : 0));
+            if (code & QL_CTRL) mod |= 2;
+            queueKey(mod, static_cast<short>(c), 0);
         }
         if (ipc_lle_active()) ipc_lle_key(c, pressed ? 1 : 0);
     }
@@ -306,10 +462,22 @@ public:
 
 private:
     void cleanup_temp_mdv() {
+        std::error_code ec;
         if (!temp_mdv_path_.empty()) {
-            std::error_code ec;
             std::filesystem::remove(temp_mdv_path_, ec);
             temp_mdv_path_.clear();
+        }
+        if (!temp_mdv2_path_.empty()) {
+            std::filesystem::remove(temp_mdv2_path_, ec);
+            temp_mdv2_path_.clear();
+        }
+        if (!temp_bas_file_.empty()) {
+            std::filesystem::remove(temp_bas_file_, ec);
+            temp_bas_file_.clear();
+        }
+        if (!temp_bas_dir_.empty()) {
+            std::filesystem::remove(temp_bas_dir_, ec);
+            temp_bas_dir_.clear();
         }
     }
 
@@ -317,7 +485,12 @@ private:
     int submodel_ = STORM_MODEL_QL_640K;
     StormSpectrumConfig cfg_{};
     bool initialized_ = false;
+    bool options_parsed_ = false;
     std::string temp_mdv_path_;
+    std::string temp_mdv2_path_;
+    std::string temp_bas_file_;
+    std::string temp_bas_dir_;
+    std::string boot_cmd_buf_;
     uint64_t frames_exec_ = 0;
     bool auto_boot_f1_pending_ = false;
     uint64_t auto_boot_f1_frames_ = 0;

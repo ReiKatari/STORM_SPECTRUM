@@ -408,7 +408,6 @@ object RomFileReplacementManager {
 
     private fun defaultExtFor(platform: SgwPlatform): String = when (platform) {
         SgwPlatform.ZX_SPECTRUM_NEXT -> "nex"
-        SgwPlatform.PENTAGON, SgwPlatform.SCORPION, SgwPlatform.ATM_TURBO -> "trd"
         SgwPlatform.ZX80 -> "o"
         SgwPlatform.ZX81 -> "p"
         SgwPlatform.SINCLAIR_QL -> "mdv"

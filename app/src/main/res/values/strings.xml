@@ -11,7 +11,7 @@
     <string name="about_privacy_policy_sub">View STORM SPECTRUM privacy policy on GitHub</string>
     <string name="about_sgw_sub">Official portal, ROM catalog and Russian translations</string>
     <string name="about_sgw_title">STORM GAMES WORLD</string>
-    <string name="about_tagline">Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe &amp; Jupiter Ace</string>
+    <string name="about_tagline">Sinclair ZX Spectrum, Next, ZX80, ZX81, QL, SAM Coupe &amp; Jupiter Ace</string>
     <string name="about_third_party_licenses">Open-source cores and licenses</string>
     <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe &amp; licenses</string>
     <string name="about_version_title">Version</string>
@@ -139,7 +139,7 @@
     <string name="display_name_file">File name</string>
     <string name="display_name_header">Internal title (ROM header)</string>
     <string name="display_name_mode">Game title display</string>
-    <string name="empty_library_desc">Select a folder with Spectrum, Next, Pentagon, ZX80/81, QL, SAM Coupe or Jupiter Ace files (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) or open a single file.</string>
+    <string name="empty_library_desc">Select a folder with Spectrum, Next, ZX80/81, QL, SAM Coupe or Jupiter Ace files (TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z) or open a single file.</string>
     <string name="empty_library_title">No games in library</string>
     <string name="empty_slot">Empty</string>
     <string name="enabled">Enabled</string>
@@ -653,7 +653,7 @@
     <string name="sgw_sort_translations_first">Translations first</string>
     <string name="sgw_sort_updates_first">Updates first</string>
     <string name="sgw_status_installed">Installed</string>
-    <string name="sgw_store_subtitle">ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80/81, QL, SAM Coupe &amp; Jupiter Ace</string>
+    <string name="sgw_store_subtitle">ZX Spectrum, Next, ZX80/81, QL, SAM Coupe &amp; Jupiter Ace</string>
     <string name="sgw_store_title">STORM GAMES WORLD</string>
     <string name="sgw_tab_catalog">Catalog</string>
     <string name="sgw_tab_translations">Translations</string>
@@ -787,7 +787,7 @@
     <string name="toggle_libretro_covers">Libretro BoxArt Covers</string>
     <string name="toggle_libretro_covers_sub">Official boxart from Libretro ZX Spectrum index (GitHub + jsDelivr)</string>
     <string name="toggle_mod_badge">Translation &amp; Mod Badges</string>
-    <string name="toggle_platform_badge">Platform Badge (ZX / Next / Pentagon / QL / SAM / Ace)</string>
+    <string name="toggle_platform_badge">Platform Badge (ZX / Next / QL / SAM / Ace)</string>
     <string name="toggle_ra_badge">RetroAchievements Trophy Badge</string>
     <string name="toggle_ra_covers">RetroAchievements Covers</string>
     <string name="toggle_ra_covers_sub">Download official game boxart from RetroAchievements by ROM hash</string>

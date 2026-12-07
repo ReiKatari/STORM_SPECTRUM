@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace storm {
@@ -147,6 +148,10 @@ std::recursive_mutex& core_mutex_from_ctx(const StormSpectrumContext* ctx);
 bool is_hardcore_from_ctx(const StormSpectrumContext* ctx);
 uint32_t ra_peek_core_memory(const StormSpectrumContext* ctx, uint32_t address, uint8_t* buffer, uint32_t num_bytes);
 void ra_tick_frame(StormSpectrumContext* ctx);
+
+// Shared helpers for writable temp directories on Android & Windows
+void storm_set_loaded_media_path(const std::string& path);
+std::string storm_resolve_writable_temp_dir(const char* bios_dir);
 
 } // namespace storm
 

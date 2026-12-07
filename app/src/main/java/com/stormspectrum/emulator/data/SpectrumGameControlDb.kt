@@ -395,10 +395,7 @@ object SpectrumGameControlDb {
         SpectrumSystem.SINCLAIR_QL -> qlArrowsScheme("QL Arrows + Space")
         SpectrumSystem.SAM_COUPE -> samCoupeScheme("SAM Joystick + Space")
         SpectrumSystem.ZX_SPECTRUM,
-        SpectrumSystem.ZX_SPECTRUM_NEXT,
-        SpectrumSystem.PENTAGON,
-        SpectrumSystem.SCORPION,
-        SpectrumSystem.ATM_TURBO -> kempstonScheme(
+        SpectrumSystem.ZX_SPECTRUM_NEXT -> kempstonScheme(
             name = "${system.label} Kempston Auto",
             fire2Vkey = NativeCore.VKEY_SPACE,
             jumpVkey = NativeCore.VKEY_UP,

@@ -1217,9 +1217,6 @@ private fun SettingsScreen(
                             val chipLabel = when (sys) {
                                 SpectrumSystem.ZX_SPECTRUM -> "\uD83C\uDF08 ZX Spectrum"
                                 SpectrumSystem.ZX_SPECTRUM_NEXT -> "\u26A1 ZX Spectrum Next"
-                                SpectrumSystem.PENTAGON -> "\uD83D\uDDA5\uFE0F Pentagon"
-                                SpectrumSystem.SCORPION -> "\uD83E\uDD82 Scorpion"
-                                SpectrumSystem.ATM_TURBO -> "\uD83D\uDE80 ATM Turbo"
                                 SpectrumSystem.ZX80 -> "\uD83D\uDCDF ZX80"
                                 SpectrumSystem.ZX81 -> "\uD83D\uDCFC ZX81"
                                 SpectrumSystem.SINCLAIR_QL -> "\uD83D\uDCBC Sinclair QL"

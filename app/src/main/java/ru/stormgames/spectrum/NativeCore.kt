@@ -405,15 +405,9 @@ object NativeCore {
             "o", "80" -> SYS_ZX80
             "p", "81", "p81", "t81" -> SYS_ZX81
             "ace" -> SYS_JUPITER_ACE
-            "mdv", "win", "flp" -> SYS_SINCLAIR_QL
+            "mdv", "win", "flp", "img", "bas" -> SYS_SINCLAIR_QL
             "mgt", "sad", "sbt" -> SYS_SAM_COUPE
-            "trd", "scl" -> {
-                if (defaultSystem == SYS_PENTAGON || defaultSystem == SYS_SCORPION || defaultSystem == SYS_ATM_TURBO) {
-                    defaultSystem
-                } else {
-                    SYS_PENTAGON
-                }
-            }
+            "trd", "scl" -> SYS_ZX_SPECTRUM
             else -> {
                 if (bytes.size >= 4 &&
                     bytes[0] == 'N'.code.toByte() &&

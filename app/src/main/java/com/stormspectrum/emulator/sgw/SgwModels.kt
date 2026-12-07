@@ -8,9 +8,6 @@ import kotlinx.serialization.Serializable
 enum class SgwPlatform(val platformId: Int, val label: String, val system: SpectrumSystem) {
     ZX_SPECTRUM(267, "Sinclair ZX Spectrum", SpectrumSystem.ZX_SPECTRUM),
     ZX_SPECTRUM_NEXT(369, "Sinclair ZX Spectrum Next", SpectrumSystem.ZX_SPECTRUM_NEXT),
-    PENTAGON(761, "Pentagon 128", SpectrumSystem.PENTAGON),
-    SCORPION(762, "Scorpion ZS-256", SpectrumSystem.SCORPION),
-    ATM_TURBO(763, "ATM Turbo", SpectrumSystem.ATM_TURBO),
     ZX80(268, "Sinclair ZX80", SpectrumSystem.ZX80),
     ZX81(269, "Sinclair ZX81", SpectrumSystem.ZX81),
     SINCLAIR_QL(266, "Sinclair QL", SpectrumSystem.SINCLAIR_QL),

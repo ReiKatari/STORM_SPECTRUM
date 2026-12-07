@@ -135,9 +135,6 @@ const val StormBoxArtAspectRatio = 512f / 458f
 fun platformCoverPillColor(sysId: Int): Color = when (sysId) {
     NativeCore.SYS_ZX_SPECTRUM -> Color(0xD90284C7)
     NativeCore.SYS_ZX_SPECTRUM_NEXT -> Color(0xD906B6D4)
-    NativeCore.SYS_PENTAGON -> Color(0xD9DC2626)
-    NativeCore.SYS_SCORPION -> Color(0xD9D97706)
-    NativeCore.SYS_ATM_TURBO -> Color(0xD9059669)
     NativeCore.SYS_ZX80 -> Color(0xD9475569)
     NativeCore.SYS_ZX81 -> Color(0xD9334155)
     NativeCore.SYS_SINCLAIR_QL -> Color(0xD97C3AED)

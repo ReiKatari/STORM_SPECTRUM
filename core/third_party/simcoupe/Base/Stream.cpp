@@ -43,7 +43,7 @@ Stream::Open(const std::string& file_path, bool read_only)
     {
         size_t emb_sz = 0;
         if (const uint8_t* emb = storm_find_embedded_rom(file_path.c_str(), &emb_sz))
-            return std::make_unique<MemStream>(std::vector<uint8_t>(emb, emb + emb_sz));
+            return std::make_unique<MemStream>(std::vector<uint8_t>(emb, emb + emb_sz), file_path);
     }
 #if defined(_WIN32) && defined(STORM_SIMCOUPE_FLOPPY)
     if (FloppyStream::IsRecognised(file_path))
@@ -170,8 +170,8 @@ size_t FileStream::Write(const void* buffer, size_t len)
 
 ////////////////////////////////////////////////////////////////////////////////
 
-MemStream::MemStream(const std::vector<uint8_t>& file_data)
-    : Stream("<memory>", true)
+MemStream::MemStream(const std::vector<uint8_t>& file_data, const std::string& virtual_path)
+    : Stream(virtual_path, true)
 {
     m_data = file_data;
 }

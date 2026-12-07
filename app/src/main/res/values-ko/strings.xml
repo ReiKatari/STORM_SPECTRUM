@@ -11,7 +11,7 @@
     <string name="about_privacy_policy_sub">GitHub에서 STORM SPECTRUM 개인정보 처리방침 보기</string>
     <string name="about_sgw_sub">공식 포털, ROM 카탈로그 및 번역 프로젝트</string>
     <string name="about_sgw_title">STORM GAMES WORLD</string>
-    <string name="about_tagline">Sinclair ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80, ZX81, QL, SAM Coupe 및 Jupiter Ace 에뮬레이터</string>
+    <string name="about_tagline">Sinclair ZX Spectrum, Next, ZX80, ZX81, QL, SAM Coupe 및 Jupiter Ace 에뮬레이터</string>
     <string name="about_third_party_licenses">오픈소스 코어 및 라이선스</string>
     <string name="about_third_party_licenses_sub">Fuse, libspectrum, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe 및 라이선스</string>
     <string name="about_version_title">버전</string>
@@ -139,7 +139,7 @@
     <string name="display_name_file">파일 이름</string>
     <string name="display_name_header">내부 제목 (ROM 헤더)</string>
     <string name="display_name_mode">게임 제목 표시</string>
-    <string name="empty_library_desc">Spectrum, Next, Pentagon, ZX80/81, QL, SAM Coupe 또는 Jupiter Ace 파일(TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z)이 있는 폴더를 선택하거나 단일 파일을 여세요.</string>
+    <string name="empty_library_desc">Spectrum, Next, ZX80/81, QL, SAM Coupe 또는 Jupiter Ace 파일(TAP, TZX, Z80, SNA, TRD, DSK, NEX, ZIP, 7Z)이 있는 폴더를 선택하거나 단일 파일을 여세요.</string>
     <string name="empty_library_title">라이브러리에 게임이 없습니다</string>
     <string name="empty_slot">비어 있음</string>
     <string name="enabled">켜짐</string>
@@ -653,7 +653,7 @@
     <string name="sgw_sort_translations_first">번역 우선</string>
     <string name="sgw_sort_updates_first">업데이트 우선</string>
     <string name="sgw_status_installed">설치됨</string>
-    <string name="sgw_store_subtitle">ZX Spectrum, Next, Pentagon, Scorpion, ATM Turbo, ZX80/81, QL, SAM Coupe 및 Jupiter Ace</string>
+    <string name="sgw_store_subtitle">ZX Spectrum, Next, ZX80/81, QL, SAM Coupe 및 Jupiter Ace</string>
     <string name="sgw_store_title">STORM GAMES WORLD</string>
     <string name="sgw_tab_catalog">카탈로그</string>
     <string name="sgw_tab_translations">번역</string>
@@ -787,7 +787,7 @@
     <string name="toggle_libretro_covers">Libretro 박스아트 표지</string>
     <string name="toggle_libretro_covers_sub">Libretro ZX Spectrum 인덱스의 공식 커버 아트 (GitHub + jsDelivr)</string>
     <string name="toggle_mod_badge">번역 및 모드 배지</string>
-    <string name="toggle_platform_badge">플랫폼 배지 (ZX / Next / Pentagon / QL / SAM / Ace)</string>
+    <string name="toggle_platform_badge">플랫폼 배지 (ZX / Next / QL / SAM / Ace)</string>
     <string name="toggle_ra_badge">RetroAchievements 트로피 배지</string>
     <string name="toggle_ra_covers">RetroAchievements 표지</string>
     <string name="toggle_ra_covers_sub">ROM 해시로 RetroAchievements 표지 다운로드</string>

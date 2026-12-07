@@ -85,9 +85,6 @@ import kotlin.math.absoluteValue
 fun platformBadgeColors(systemId: Int): Pair<Color, Color> = when (systemId) {
     NativeCore.SYS_ZX_SPECTRUM -> Color(0xFF0284C7) to Color.White
     NativeCore.SYS_ZX_SPECTRUM_NEXT -> Color(0xFF06B6D4) to Color.White
-    NativeCore.SYS_PENTAGON -> Color(0xFFDC2626) to Color.White
-    NativeCore.SYS_SCORPION -> Color(0xFFD97706) to Color.White
-    NativeCore.SYS_ATM_TURBO -> Color(0xFF059669) to Color.White
     NativeCore.SYS_ZX80 -> Color(0xFF475569) to Color.White
     NativeCore.SYS_ZX81 -> Color(0xFF334155) to Color.White
     NativeCore.SYS_SINCLAIR_QL -> Color(0xFF7C3AED) to Color.White

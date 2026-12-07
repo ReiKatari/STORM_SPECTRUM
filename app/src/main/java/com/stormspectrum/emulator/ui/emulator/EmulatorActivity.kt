@@ -750,10 +750,6 @@ class EmulatorActivity : AppCompatActivity() {
                 NativeCore.selectSystem(corePtr, activeSystem.sysId, activeSubmodel)
                 val res = NativeCore.loadFile(corePtr, loadedFile.absolutePath)
                 if (res) {
-                    val cfg = SpectrumPrefs.coreConfigState.value
-                    if (cfg.tapeAutoPlay && romEntry.isTapeMedia) {
-                        NativeCore.tapePlay(corePtr)
-                    }
                     val dims = NativeCore.getVideoSize(corePtr)
                     if (dims.size >= 2 && dims[0] > 0 && dims[1] > 0) {
                         videoWidthState.intValue = dims[0]
@@ -824,7 +820,7 @@ class EmulatorActivity : AppCompatActivity() {
                 if (perGame.tapeFastLoad ?: cfg.tapeFastLoad) 1 else 0,
                 perGame.runAheadFrames ?: cfg.runAheadFrames,
                 if (perGame.rewindEnabled ?: cfg.rewindEnabled) 1 else 0,
-                cfg.biosDir,
+                cfg.biosDir.ifBlank { filesDir.absolutePath },
             )
         }
     }

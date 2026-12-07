@@ -24,6 +24,7 @@ extern "C" {
 #include <fuse/peripherals/joystick.h>
 #include <fuse/phantom_typist.h>
 #include <fuse/pokefinder/pokemem.h>
+#include <fuse/settings.h>
 #include <fuse/sound.h>
 #include <fuse/spectrum.h>
 #include <fuse/tape.h>
@@ -164,12 +165,14 @@ int update_variables(int force) {
     }
     settings_current.auto_load = 1;
     settings_current.detect_loader = 1;
+    settings_current.beta128_48boot = 0;
+    settings_set_string(&settings_current.phantom_typist_mode, "Auto");
     settings_current.fastload = s_fast_load ? 1 : 0;
     settings_current.accelerate_loader = s_fast_load ? 1 : 0;
     settings_current.tape_traps = s_fast_load ? 1 : 0;
     settings_current.sound = 1;
     settings_current.sound_freq = 44100;
-    settings_current.stereo_ay = utils_safe_strdup(s_ay_stereo == 1 ? "ACB" : s_ay_stereo == 2 ? "None" : "ABC");
+    settings_set_string(&settings_current.stereo_ay, s_ay_stereo == 1 ? "ACB" : s_ay_stereo == 2 ? "None" : "ABC");
     settings_current.joy_kempston = 1;
     settings_current.joystick_1_output = 2; // Kempston default
     settings_current.emulation_speed = 100;
@@ -296,6 +299,10 @@ int ascii_to_storm_vkey(char c) {
 }
 
 const char* resolve_fuse_machine_id(int system, int submodel) {
+    if (submodel == STORM_MODEL_PENTAGON_128)  return "pentagon";
+    if (submodel == STORM_MODEL_PENTAGON_512)  return "pentagon512";
+    if (submodel == STORM_MODEL_PENTAGON_1024) return "pentagon1024";
+    if (submodel == STORM_MODEL_SCORPION_ZS256 || submodel == STORM_MODEL_SCORPION_TURBO) return "scorpion";
     if (system == STORM_SYS_PENTAGON) {
         switch (submodel) {
             case STORM_MODEL_PENTAGON_512:  return "pentagon512";
@@ -469,18 +476,27 @@ public:
             if (p != std::string::npos) dot_ext = filename.substr(p);
         }
         if (dot_ext.empty()) dot_ext = ".tap";
+        for (char& ch : dot_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         std::snprintf(tape_wildcard, sizeof(tape_wildcard), "*%s", dot_ext.c_str());
 
         libspectrum_id_t type = LIBSPECTRUM_ID_UNKNOWN;
         libspectrum_identify_file(&type, filename.c_str(), data, size);
 
-        // If 128K snapshot/tape on 48K auto, switch cleanly
-        if (system_ == STORM_SYS_ZX_SPECTRUM && submodel_ == STORM_MODEL_AUTO &&
+        // Ensure clean machine before media load when switching snapshots/disks
+        if (dot_ext == ".trd" || dot_ext == ".scl" || dot_ext == ".fdi" || dot_ext == ".udi") {
+            const char* want_id = resolve_fuse_machine_id(system_, submodel_);
+            if (std::strcmp(want_id, "pentagon") != 0 &&
+                std::strcmp(want_id, "pentagon512") != 0 &&
+                std::strcmp(want_id, "pentagon1024") != 0 &&
+                std::strcmp(want_id, "scorpion") != 0) {
+                machine_select_id("pentagon");
+            } else {
+                machine_select_id(want_id);
+            }
+        } else if (system_ == STORM_SYS_ZX_SPECTRUM && submodel_ == STORM_MODEL_AUTO &&
             (dot_ext == ".z80" || dot_ext == ".sna") && size > 55000) {
             machine_select_id("128");
         }
-
-        for (char& ch : dot_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         const bool is_tape = (dot_ext == ".tap" || dot_ext == ".tzx" || dot_ext == ".pzx" ||
                               dot_ext == ".csw" || dot_ext == ".wav");
         const bool is_trdos = (dot_ext == ".trd" || dot_ext == ".scl" || dot_ext == ".fdi" || dot_ext == ".udi");
@@ -495,19 +511,23 @@ public:
         int autoload = 1;
         int rc = utils_open_file(tape_wildcard, autoload, &type);
         settings_current.joy_kempston = 1;
+        settings_current.auto_load = 1;
+        settings_current.detect_loader = 1;
+        settings_current.beta128_48boot = 0;
+        settings_set_string(&settings_current.phantom_typist_mode, "Auto");
         periph_update();
         ensure_fuse_port_spy_registered();
 
-        if (is_tape && tape_present() && !tape_is_playing()) {
-            if (!phantom_typist_is_active()) {
-                tape_toggle_play(0);
-            } else {
-                pending_tape_play_ = true;
-            }
+        if (is_tape) {
+            pending_tape_play_ = true;
         } else if (is_trdos) {
             TrdosBootInfo tinfo = parse_trdos_catalog(data, size, dot_ext);
             if (!tinfo.has_boot && !tinfo.target_name.empty()) {
-                enqueue_trdos_run(55, tinfo.target_name);
+                enqueue_trdos_run(65, tinfo.target_name);
+            } else if (tinfo.has_boot) {
+                // If TR-DOS stays at A> prompt after autoload, press R (RUN token) + Enter
+                enqueue_boot_key(65, 3, STORM_VKEY_R, false, true);
+                enqueue_boot_key(72, 4, STORM_VKEY_ENTER, false, true);
             }
         } else if (is_dsk && machine_current &&
                    (machine_current->capabilities & LIBSPECTRUM_MACHINE_CAPABILITY_PLUS3_DISK)) {
@@ -518,6 +538,10 @@ public:
 
         display_refresh_all();
         fuse_emulation_unpause();
+
+        if (cfg_.tape_fast_load != 0 && (is_tape || is_trdos || is_dsk)) {
+            fastload_bootstrap(is_tape ? 1800 : 110);
+        }
         (void)rc;
         return true;
     }
@@ -533,8 +557,11 @@ public:
         auto p = filename.rfind('.');
         if (p != std::string::npos) ext = filename.substr(p);
         std::snprintf(tape_wildcard, sizeof(tape_wildcard), "*%s", ext.c_str());
-        int ctrl = (system_ == STORM_SYS_PENTAGON || system_ == STORM_SYS_SCORPION)
-                 ? UI_MEDIA_CONTROLLER_BETA : UI_MEDIA_CONTROLLER_PLUS3;
+        bool is_trdos_model = (system_ == STORM_SYS_PENTAGON || system_ == STORM_SYS_SCORPION ||
+                               submodel_ == STORM_MODEL_PENTAGON_128 || submodel_ == STORM_MODEL_PENTAGON_512 ||
+                               submodel_ == STORM_MODEL_PENTAGON_1024 || submodel_ == STORM_MODEL_SCORPION_ZS256 ||
+                               submodel_ == STORM_MODEL_SCORPION_TURBO);
+        int ctrl = is_trdos_model ? UI_MEDIA_CONTROLLER_BETA : UI_MEDIA_CONTROLLER_PLUS3;
         const ui_media_drive_info_t* drv = ui_media_drive_find(ctrl, drive);
         if (drv) {
             return ui_media_drive_insert(drv, tape_wildcard, 0) == 0;
@@ -544,8 +571,11 @@ public:
 
     void eject_disk(int drive) override {
         if (!initialized_) return;
-        int ctrl = (system_ == STORM_SYS_PENTAGON || system_ == STORM_SYS_SCORPION)
-                 ? UI_MEDIA_CONTROLLER_BETA : UI_MEDIA_CONTROLLER_PLUS3;
+        bool is_trdos_model = (system_ == STORM_SYS_PENTAGON || system_ == STORM_SYS_SCORPION ||
+                               submodel_ == STORM_MODEL_PENTAGON_128 || submodel_ == STORM_MODEL_PENTAGON_512 ||
+                               submodel_ == STORM_MODEL_PENTAGON_1024 || submodel_ == STORM_MODEL_SCORPION_ZS256 ||
+                               submodel_ == STORM_MODEL_SCORPION_TURBO);
+        int ctrl = is_trdos_model ? UI_MEDIA_CONTROLLER_BETA : UI_MEDIA_CONTROLLER_PLUS3;
         ui_media_drive_eject(ctrl, drive);
     }
 
@@ -602,26 +632,25 @@ public:
         if (!initialized_) return false;
         out_audio_interleaved.clear();
         out_audio_sample_rate = 44100;
-        s_audio_sink = &out_audio_interleaved;
 
-        ensure_fuse_port_spy_registered();
-        step_auto_boot();
-
-        total_time_ms += 20.0;
-        show_frame = 0;
-        some_audio = 0;
-
-        s_fuse_port_detector.store(&ctrl_detector_, std::memory_order_relaxed);
-        int guard = 10000;
-        do {
-            z80_do_opcodes();
-            event_do_events();
-            ++blocks_exec_;
-        } while (!some_audio && --guard > 0);
-        s_fuse_port_detector.store(nullptr, std::memory_order_relaxed);
-
-        ctrl_detector_.end_frame();
-        s_audio_sink = nullptr;
+        int burst_frames = 1;
+        if (cfg_.tape_fast_load != 0 && (tape_is_playing() || phantom_typist_is_active())) {
+            burst_frames = 16;
+        }
+        for (int bf = 0; bf < burst_frames; ++bf) {
+            bool keep_audio = (bf == burst_frames - 1);
+            s_audio_sink = keep_audio ? &out_audio_interleaved : nullptr;
+            step_one_frame_internal();
+            s_audio_sink = nullptr;
+            if (bf + 1 < burst_frames && !tape_is_playing() && !phantom_typist_is_active() && auto_boot_queue_.empty()) {
+                if (out_audio_interleaved.empty()) {
+                    s_audio_sink = &out_audio_interleaved;
+                    step_one_frame_internal();
+                    s_audio_sink = nullptr;
+                }
+                break;
+            }
+        }
 
         // Convert Fuse's RGB565 image_buffer -> RGBA8888
         bool timex = (machine_current && machine_current->timex);
@@ -704,7 +733,11 @@ public:
         return true;
     }
 
-    bool tape_play() override { return initialized_ ? (tape_do_play(0) == 0) : false; }
+    bool tape_play() override {
+        if (!initialized_) return false;
+        if (phantom_typist_is_active()) return true;
+        return tape_is_playing() ? true : (tape_do_play(0) == 0);
+    }
     bool tape_stop() override { return initialized_ ? (tape_stop() == 0) : false; }
     bool tape_rewind() override { return initialized_ ? (tape_rewind() == 0) : false; }
     bool tape_select_block(int idx) override { return initialized_ ? (tape_select_block(static_cast<size_t>(idx)) == 0) : false; }
@@ -730,32 +763,61 @@ public:
     }
 
 private:
+    void step_one_frame_internal() {
+        ensure_fuse_port_spy_registered();
+        step_auto_boot();
+
+        total_time_ms += 20.0;
+        show_frame = 0;
+        some_audio = 0;
+
+        s_fuse_port_detector.store(&ctrl_detector_, std::memory_order_relaxed);
+        int guard = 10000;
+        do {
+            z80_do_opcodes();
+            event_do_events();
+            ++blocks_exec_;
+        } while (!show_frame && !some_audio && --guard > 0);
+        s_fuse_port_detector.store(nullptr, std::memory_order_relaxed);
+
+        ctrl_detector_.end_frame();
+    }
+
+    void fastload_bootstrap(int max_frames) {
+        s_audio_sink = nullptr;
+        for (int i = 0; i < max_frames; ++i) {
+            step_one_frame_internal();
+            if (i > 45 && !tape_is_playing() && !phantom_typist_is_active() && auto_boot_queue_.empty() && !pending_tape_play_) {
+                break;
+            }
+        }
+    }
+
     struct BootKeyAction {
         uint64_t frame = 0;
         int vkey = STORM_VKEY_NONE;
         bool down = false;
+        bool only_if_beta_active = false;
     };
 
-    void enqueue_boot_key(uint64_t start_f, uint64_t hold_f, int vkey, bool sym_shift = false) {
+    void enqueue_boot_key(uint64_t start_f, uint64_t hold_f, int vkey, bool sym_shift = false, bool only_if_beta = false) {
         if (vkey == STORM_VKEY_NONE) return;
         if (sym_shift) {
-            auto_boot_queue_.push_back({ start_f, STORM_VKEY_SYMBOL_SHIFT, true });
-            auto_boot_queue_.push_back({ start_f + 1, vkey, true });
-            auto_boot_queue_.push_back({ start_f + hold_f, vkey, false });
-            auto_boot_queue_.push_back({ start_f + hold_f + 1, STORM_VKEY_SYMBOL_SHIFT, false });
+            auto_boot_queue_.push_back({ start_f, STORM_VKEY_SYMBOL_SHIFT, true, only_if_beta });
+            auto_boot_queue_.push_back({ start_f + 1, vkey, true, only_if_beta });
+            auto_boot_queue_.push_back({ start_f + hold_f, vkey, false, only_if_beta });
+            auto_boot_queue_.push_back({ start_f + hold_f + 1, STORM_VKEY_SYMBOL_SHIFT, false, only_if_beta });
         } else {
-            auto_boot_queue_.push_back({ start_f, vkey, true });
-            auto_boot_queue_.push_back({ start_f + hold_f, vkey, false });
+            auto_boot_queue_.push_back({ start_f, vkey, true, only_if_beta });
+            auto_boot_queue_.push_back({ start_f + hold_f, vkey, false, only_if_beta });
         }
     }
 
     void enqueue_trdos_run(uint64_t start_f, const std::string& filename) {
+        // In TR-DOS 48K keyword mode, pressing R alone inserts the full "RUN " token
         uint64_t f = start_f;
-        const char* prefix = "RUN ";
-        for (const char* p = prefix; *p; ++p) {
-            enqueue_boot_key(f, 3, ascii_to_storm_vkey(*p), false);
-            f += 5;
-        }
+        enqueue_boot_key(f, 3, STORM_VKEY_R, false);
+        f += 6;
         enqueue_boot_key(f, 3, STORM_VKEY_P, true); // '"'
         f += 6;
         for (char ch : filename) {
@@ -773,7 +835,9 @@ private:
     void step_auto_boot() {
         while (!auto_boot_queue_.empty() && auto_boot_queue_.front().frame <= auto_boot_ticks_) {
             const auto& act = auto_boot_queue_.front();
-            set_key(act.vkey, act.down);
+            if (!act.only_if_beta_active || beta_active || !act.down) {
+                set_key(act.vkey, act.down);
+            }
             auto_boot_queue_.pop_front();
         }
         if (pending_tape_play_ && tape_present() && !tape_is_playing()) {

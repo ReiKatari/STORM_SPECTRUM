@@ -59,9 +59,6 @@ object SpectrumPrefs {
     fun defaultSkinFor(system: SpectrumSystem): String = when (system) {
         SpectrumSystem.ZX_SPECTRUM -> "zx_48k_rubber"
         SpectrumSystem.ZX_SPECTRUM_NEXT -> "next_issue4_black"
-        SpectrumSystem.PENTAGON -> "pentagon_classic"
-        SpectrumSystem.SCORPION -> "scorpion_zs256"
-        SpectrumSystem.ATM_TURBO -> "atm_turbo_2plus"
         SpectrumSystem.ZX80 -> "zx80_wedge"
         SpectrumSystem.ZX81 -> "zx81_black"
         SpectrumSystem.SINCLAIR_QL -> "ql_corporate"
