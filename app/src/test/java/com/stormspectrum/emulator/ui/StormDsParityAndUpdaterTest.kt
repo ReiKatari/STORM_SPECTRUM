@@ -668,7 +668,7 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.7.4"))
+        assertTrue(coreH.contains("1.7.5"))
         val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
@@ -679,8 +679,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 10704"))
-        assertTrue(gradleText.contains("versionName = \"1.7.4\""))
+        assertTrue(gradleText.contains("versionCode = 10705"))
+        assertTrue(gradleText.contains("versionName = \"1.7.5\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)
@@ -753,5 +753,13 @@ class StormDsParityAndUpdaterTest {
         assertTrue(ruXml.contains("<string name=\"update_dialog_update_now\">Обновить</string>"))
         val enXml = File(repoRoot, "app/src/main/res/values/strings.xml").readText(Charsets.UTF_8)
         assertTrue(enXml.contains("<string name=\"update_dialog_update_now\">Update</string>"))
+
+        val audioDspCpp = File(repoRoot, "core/src/storm_audio_dsp.cpp").readText(Charsets.UTF_8)
+        assertTrue(audioDspCpp.contains("apply_wsola_stretch"))
+        assertTrue(audioDspCpp.contains("flush_rewind_audio"))
+        assertTrue(audioDspCpp.contains("set_rewind_active"))
+        val emuText = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/EmulatorActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(emuText.contains("NativeCore.setFastForward("))
+        assertTrue(emuText.contains("NativeCore.setRewindActive("))
     }
 }

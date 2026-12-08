@@ -572,6 +572,12 @@ public static unsafe class NativeCore
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void storm_spectrum_set_audio_buffer_level(nint ctx, float fill_ratio);
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void storm_spectrum_set_rewind_active(nint ctx, int active);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void storm_spectrum_flush_rewind_audio(nint ctx);
+
     // Savestates & Rewind
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int storm_spectrum_save_state_file(nint ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string path);

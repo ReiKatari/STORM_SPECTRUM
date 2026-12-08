@@ -515,6 +515,8 @@ public sealed class SpectrumEmulatorSession : IDisposable
         lock (_coreLock)
         {
             if (_ctx == nint.Zero || !_isRunning) return false;
+            NativeCore.storm_spectrum_flush_rewind_audio(_ctx);
+            _audioOut.ResetQueue();
             if (NativeCore.storm_spectrum_rewind_step(_ctx) > 0)
             {
                 CopyFrameLocked();
@@ -660,7 +662,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
                 NativeCore.storm_spectrum_set_audio_buffer_level(_ctx, _audioOut.GetQueueFillRatio());
                 fixed (short* aPtr = _audioScratch)
                 {
-                    bool submitAudio = !_fastForwardActive || steps <= 2;
+                    bool submitAudio = !_fastForwardActive || steps <= 4;
                     while (true)
                     {
                         int gotFrames = NativeCore.storm_spectrum_read_audio(_ctx, aPtr, 4096);

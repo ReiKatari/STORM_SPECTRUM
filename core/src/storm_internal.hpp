@@ -2,6 +2,7 @@
 #define STORM_INTERNAL_HPP
 
 #include "storm_spectrum_core.h"
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -10,8 +11,14 @@
 
 namespace storm {
 
-// Audio DSP (High-Pass + Per-Channel Mix + Hermite Resampling + Dynamic Rate Control)
+// Audio DSP (High-Pass + Per-Channel Mix + Hermite Resampling + Dynamic Rate Control + WSOLA FF + anti-pop fade)
 struct AudioDsp {
+    static constexpr size_t kWsolaWin = 1024;
+    static constexpr size_t kWsolaOverlap = 512;
+    static constexpr size_t kWsolaHopOut = 512;
+    static constexpr size_t kWsolaSeek = 256;
+    static constexpr int kFadeFrames = 128;
+
     float hp_prev_in_l = 0.0f;
     float hp_prev_in_r = 0.0f;
     float hp_prev_out_l = 0.0f;
@@ -25,6 +32,13 @@ struct AudioDsp {
     float buffer_fill_ratio = 0.5f;
     float smoothed_fill_ratio = 0.5f;
 
+    std::atomic<bool> rewind_active_{false};
+    std::atomic<float> fast_forward_mult_{1.0f};
+    std::atomic<bool> user_muted_{false};
+    float gain_ = 1.0f;
+    int16_t last_out_l_ = 0;
+    int16_t last_out_r_ = 0;
+
     std::vector<int16_t> out_ring;
     std::vector<float> scratch_l;
     std::vector<float> scratch_r;
@@ -32,11 +46,32 @@ struct AudioDsp {
     size_t ring_write = 0;
     size_t ring_count = 0;
 
+    // Stereo WSOLA time-scaler state (48 kHz interleaved stereo)
+    std::vector<float> resamp_scratch_;
+    std::vector<float> wsola_in_;
+    std::vector<float> wsola_prev_tail_;
+    std::vector<float> wsola_hann_in_;
+    std::vector<float> wsola_hann_out_;
+    size_t wsola_cursor_ = 0;
+    double wsola_acc_ = 0.0;
+    bool wsola_primed_ = false;
+
     void reset();
+    void clear_ring();
+    void flush_rewind_audio();
+    void set_rewind_active(bool active);
+    void set_fast_forward_mult(float mult);
+    void set_muted(bool muted);
     void ensure_capacity(size_t max_frames);
     void push_source_frames(const int16_t* src_interleaved, int src_frames,
                             double src_rate, const StormSpectrumConfig& cfg);
     int read_frames(int16_t* dst_interleaved, int max_frames);
+
+private:
+    void init_wsola_tables();
+    void reset_wsola_state();
+    void apply_wsola_stretch(const float* src_48k, int frames, float tempo);
+    void write_ring_sample_f32(float fl, float fr, float gain);
 };
 
 // Rewind ring buffer (periodic keyframes every 16 frames + XOR-RLE delta compression)

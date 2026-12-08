@@ -314,6 +314,7 @@ object NativeCore {
     @JvmStatic external fun unload(ptr: Long)
     @JvmStatic external fun getMediaInfo(ptr: Long): String
     @JvmStatic external fun runFrame(ptr: Long): Boolean
+    @JvmStatic external fun setFastForward(ptr: Long, mult: Float)
     @JvmStatic external fun setJoystick(ptr: Long, port: Int, mask: Int)
     @JvmStatic external fun setKey(ptr: Long, vkey: Int, pressed: Boolean)
     @JvmStatic external fun releaseAllKeys(ptr: Long)
@@ -339,6 +340,8 @@ object NativeCore {
     @JvmStatic external fun audioStart(ptr: Long): Boolean
     @JvmStatic external fun audioStop()
     @JvmStatic external fun audioPause(paused: Boolean)
+    @JvmStatic external fun setRewindActive(ptr: Long, active: Boolean)
+    @JvmStatic external fun flushRewindAudio(ptr: Long)
     @JvmStatic external fun glesInit(shaderSrc: String): Boolean
     @JvmStatic external fun glesResize(w: Int, h: Int)
     @JvmStatic external fun glesRender(ptr: Long, vpx: Int, vpy: Int, vpw: Int, vph: Int, linear: Boolean, displayMode: Int)

@@ -504,6 +504,7 @@ STORM_SPECTRUM_API int storm_spectrum_set_config(StormSpectrumContext* ctx, cons
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     bool sys_changed = (cfg->system != ctx->active_system || cfg->submodel != ctx->active_submodel);
     ctx->cfg = *cfg;
+    ctx->audio_dsp.set_muted(ctx->cfg.master_volume <= 0.001f);
     storm_set_bios_dir(ctx->cfg.bios_dir);
     ctx->rewind.configure(cfg->rewind_enabled != 0, cfg->rewind_buffer_mb, cfg->rewind_interval);
     if (sys_changed) {
@@ -706,6 +707,7 @@ STORM_SPECTRUM_API void storm_spectrum_type_text(StormSpectrumContext* ctx, cons
 STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
     if (!ctx || !ctx->engine) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    ctx->audio_dsp.set_rewind_active(false);
 
     if (!ctx->typing_queue.empty()) {
         int vk = ctx->typing_queue.front();
@@ -753,7 +755,9 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
 
 STORM_SPECTRUM_API void storm_spectrum_set_fast_forward(StormSpectrumContext* ctx, float mult) {
     if (!ctx) return;
+    if (!std::isfinite(mult)) mult = 1.0f;
     ctx->fast_forward = std::clamp(mult, 1.0f, 16.0f);
+    ctx->audio_dsp.set_fast_forward_mult(ctx->fast_forward);
 }
 
 STORM_SPECTRUM_API int storm_spectrum_get_detected_control_scheme(const StormSpectrumContext* ctx) {
@@ -837,6 +841,21 @@ STORM_SPECTRUM_API void storm_spectrum_set_audio_buffer_level(StormSpectrumConte
     ctx->audio_dsp.buffer_fill_ratio = std::clamp(fill_ratio, 0.0f, 1.0f);
 }
 
+STORM_SPECTRUM_API void storm_spectrum_set_rewind_active(StormSpectrumContext* ctx, int active) {
+    if (!ctx) return;
+    ctx->audio_dsp.set_rewind_active(active != 0);
+    if (active != 0) {
+        std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+        ctx->audio_dsp.flush_rewind_audio();
+    }
+}
+
+STORM_SPECTRUM_API void storm_spectrum_flush_rewind_audio(StormSpectrumContext* ctx) {
+    if (!ctx) return;
+    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    ctx->audio_dsp.flush_rewind_audio();
+}
+
 STORM_SPECTRUM_API int storm_spectrum_save_state_file(StormSpectrumContext* ctx, const char* path) {
     if (!ctx || !ctx->engine || !path) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
@@ -865,7 +884,11 @@ STORM_SPECTRUM_API int storm_spectrum_load_state_file(StormSpectrumContext* ctx,
     const uint8_t* payload = nullptr;
     size_t payload_sz = 0;
     if (!unwrap_state_envelope(ctx->scratch_envelope.data(), got, payload, payload_sz)) return 0;
-    return ctx->engine->load_state(payload, payload_sz) ? 1 : 0;
+    if (ctx->engine->load_state(payload, payload_sz)) {
+        ctx->audio_dsp.clear_ring();
+        return 1;
+    }
+    return 0;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_save_state_buffer(StormSpectrumContext* ctx, void* dst, size_t capacity, size_t* out_size) {
@@ -886,13 +909,19 @@ STORM_SPECTRUM_API int storm_spectrum_load_state_buffer(StormSpectrumContext* ct
     const uint8_t* payload = nullptr;
     size_t payload_sz = 0;
     if (!unwrap_state_envelope(static_cast<const uint8_t*>(src), size, payload, payload_sz)) return 0;
-    return ctx->engine->load_state(payload, payload_sz) ? 1 : 0;
+    if (ctx->engine->load_state(payload, payload_sz)) {
+        ctx->audio_dsp.clear_ring();
+        return 1;
+    }
+    return 0;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_rewind_step(StormSpectrumContext* ctx) {
     if (!ctx || !ctx->engine) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     if (ctx->hardcore_mode) return STORM_ERR_HARDCORE_BLOCKED;
+    ctx->audio_dsp.set_rewind_active(true);
+    ctx->audio_dsp.flush_rewind_audio();
     if (!ctx->rewind.pop_state(ctx->scratch_state)) return 0;
     return ctx->engine->load_state(ctx->scratch_state.data(), ctx->scratch_state.size()) ? 1 : 0;
 }

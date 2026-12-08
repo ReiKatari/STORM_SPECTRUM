@@ -1,3 +1,54 @@
+# STORM SPECTRUM 1.7.5
+
+## Русский (RU)
+- **Плавное ускорение звука (WSOLA) при быстрой перемотке вперед (1.03x-4.0x):** встроенный стерео WSOLA time-scaler сохраняет высоту тона и полностью устраняет треск переполнения буфера при ускорении; при скорости выше 4.0x или приглушении звук плавно затухает за 128 сэмплов.
+- **Чистое приглушение и сброс аудио при перемотке назад:** при удерживании или шаге перемотки назад звук плавно уходит в тишину со сбросом кольцевого буфера DSP и Oboe/WinMM без остаточных щелчков и треска.
+
+## English (EN)
+- **Smooth WSOLA Fast-Forward Audio (1.03x-4.0x):** stereo pitch-preserving WSOLA time-stretcher keeps fast-forward audio smooth without ring-buffer crackle, while speeds above 4.0x or mute fade cleanly over 128 frames.
+- **Clean Rewind Mute & Buffer Flush:** holding or stepping rewind applies a smooth 128-frame anti-pop fade-out and flushes stale DSP and Oboe/WinMM audio rings.
+
+## Español (ES)
+- **Audio suave WSOLA en avance rápido (1.03x-4.0x):** el escalador temporal estéreo WSOLA conserva el tono sin chasquidos y atenúa suavemente el sonido por encima de 4.0x.
+- **Silencio limpio en rebobinado:** al retroceder, el audio se atenúa en 128 fotogramas y vacía los búferes residuales.
+
+## Français (FR)
+- **Audio fluide WSOLA en avance rapide (1.03x-4.0x) :** compression temporelle stéréo préservant la hauteur sans saturation et fondu doux au-delà de 4.0x.
+- **Coupure propre au rembobinage :** fondu anti-clic de 128 trames et purge immédiate des tampons audio DSP et Oboe/WinMM.
+
+## Deutsch (DE)
+- **Weiches WSOLA-Audio im Schnellvorlauf (1.03x-4.0x):** tonhöhenerhaltendes Stereo-WSOLA ohne Pufferknacken sowie sanftes Ausblenden über 4.0x.
+- **Saubere Stummschaltung beim Zurückspulen:** 128-Frame-Anti-Pop-Fade und vollständiges Leeren der Audiopuffer.
+
+## Italiano (IT)
+- **Audio fluido WSOLA in avanzamento rapido (1.03x-4.0x):** time-stretching stereo che preserva l'intonazione senza crepitii e dissolvenza dolce oltre 4.0x.
+- **Silenziamento pulito nel riavvolgimento:** fade-out anti-click su 128 frame e svuotamento dei buffer audio.
+
+## Português (Brasil) (PT-BR)
+- **Áudio suave WSOLA em avanço rápido (1.03x-4.0x):** compressão temporal estéreo com preservação de tom sem estalos e atenuação suave acima de 4.0x.
+- **Silenciamento limpo no retrocesso:** fade anti-clique de 128 quadros e limpeza imediata dos buffers de áudio.
+
+## Bahasa Indonesia (ID)
+- **Audio WSOLA Halus saat Maju Cepat (1.03x-4.0x):** penyesuaian tempo stereo yang menjaga nada tanpa suara pecah, serta fade halus di atas 4.0x.
+- **Senyap Bersih saat Putar Balik:** fade-out 128 frame anti-letupan dan pengosongan ring buffer audio.
+
+## 日本語 (JA)
+- **早送り時の滑らかなWSOLA音声 (1.03x-4.0x):** ステレオWSOLAタイムストレッチにより音程を保ったまま音割れなく再生し、4.0x超やミュート時は128フレームで滑らかにフェードアウトします。
+- **巻き戻し時のクリーンなミュートとバッファ消去:** 巻き戻し時にアンチポップフェードとリングバッファのフラッシュを行い、ノイズを防止します。
+
+## 한국어 (KO)
+- **배속 재생 시 부드러운 WSOLA 오디오 (1.03x-4.0x):** 스테레오 WSOLA 타임 스트레처로 음높이를 유지하며 끊김 없이 재생하고 4.0x 초과 시 128프레임으로 부드럽게 페이드아웃합니다.
+- **되감기 시 깔끔한 음소거 및 버퍼 비우기:** 안티팝 페이드와 DSP/Oboe/WinMM 링 버퍼 초기화로 잡음을 제거합니다.
+
+## 简体中文 (ZH-Hans)
+- **快进平滑 WSOLA 音频 (1.03x-4.0x):** 立体声 WSOLA 变速不变调算法消除缓冲区溢出杂音，超过 4.0x 时自动进行 128 帧平滑淡出。
+- **倒带静音与缓冲区清理:** 倒带时自动执行防爆音淡出并清空音频环形缓冲区。
+
+## हिन्दी (HI)
+- **फ़ास्ट-फ़ॉरवर्ड में स्मूथ WSOLA ऑडियो (1.03x-4.0x):** स्टीरियो WSOLA टाइम-स्केलर पिच बनाए रखते हुए बिना क्रैकल के ऑडियो चलाता है और 4.0x से अधिक गति पर स्मूथ फ़ेड-आउट करता है।
+- **रिवाइंड में साफ़ म्यूट और बफ़र फ़्लश:** रिवाइंड के दौरान 128-फ़्रेम एंटी-पॉप फ़ेड और ऑडियो रिंग बफ़र क्लीयर किया जाता है।
+---
+
 # STORM SPECTRUM 1.7.4
 
 ## Русский (RU)

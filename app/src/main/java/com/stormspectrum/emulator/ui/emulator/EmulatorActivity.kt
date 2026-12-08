@@ -159,6 +159,8 @@ class EmulatorActivity : AppCompatActivity() {
 
     private val coreLock = Any()
     private val runningFlag = AtomicBoolean(false)
+    private val rewindActiveFlag = AtomicBoolean(false)
+    @Volatile private var lastFastForwardMult = 1.0f
     private val vulkanReady = AtomicBoolean(false)
     private var vulkanThread: Thread? = null
     private var vkSurfaceRef: Surface? = null
@@ -410,14 +412,8 @@ class EmulatorActivity : AppCompatActivity() {
                             showTapeDeckState.value = true
                         },
                         onMenuClick = { togglePause(!pausedState.value) },
-                        onRewindClick = {
-                            synchronized(coreLock) {
-                                if (corePtr != 0L) NativeCore.rewindStep(corePtr)
-                            }
-                        },
-                        onFastForwardToggle = {
-                            fastForwardState.value = !fastForwardState.value
-                        },
+                        onRewindClick = { performRewindStep() },
+                        onFastForwardToggle = { applyFastForwardState(!fastForwardState.value) },
                         onQuickSaveClick = { saveToSlot(SpectrumPrefs.getActiveQuickSlot()) },
                         onQuickLoadClick = { loadFromSlot(SpectrumPrefs.getActiveQuickSlot()) },
                         onScreenshotClick = { captureScreenshot() },
@@ -436,10 +432,8 @@ class EmulatorActivity : AppCompatActivity() {
                                 MagicEmulatorAction.PAUSE -> togglePause(!pausedState.value)
                                 MagicEmulatorAction.QUICK_SAVE -> saveToSlot(SpectrumPrefs.getActiveQuickSlot())
                                 MagicEmulatorAction.QUICK_LOAD -> loadFromSlot(SpectrumPrefs.getActiveQuickSlot())
-                                MagicEmulatorAction.REWIND -> synchronized(coreLock) {
-                                    if (corePtr != 0L) NativeCore.rewindStep(corePtr)
-                                }
-                                MagicEmulatorAction.FAST_FORWARD -> fastForwardState.value = !fastForwardState.value
+                                MagicEmulatorAction.REWIND -> performRewindStep()
+                                MagicEmulatorAction.FAST_FORWARD -> applyFastForwardState(!fastForwardState.value)
                                 MagicEmulatorAction.TOGGLE_KEYBOARD -> keyboardVisibleState.value = !keyboardVisibleState.value
                                 MagicEmulatorAction.TAPE_DECK -> {
                                     togglePause(true)
@@ -544,12 +538,8 @@ class EmulatorActivity : AppCompatActivity() {
                             },
                             onSaveSlot = { slot -> saveToSlot(slot) },
                             onLoadSlot = { slot -> loadFromSlot(slot) },
-                            onRewindStep = {
-                                synchronized(coreLock) {
-                                    if (corePtr != 0L) NativeCore.rewindStep(corePtr)
-                                }
-                            },
-                            onToggleFastForward = { fastForwardState.value = !fastForwardState.value },
+                            onRewindStep = { performRewindStep() },
+                            onToggleFastForward = { applyFastForwardState(!fastForwardState.value) },
                             onToggleKeyboard = { keyboardVisibleState.value = !keyboardVisibleState.value },
                             onOpenTapeDeck = { showTapeDeckState.value = true },
                             onCaptureScreenshot = { captureScreenshot() },
@@ -758,6 +748,7 @@ class EmulatorActivity : AppCompatActivity() {
                     val romKey = RomRepository.getRomStorageKey(romEntry)
                     applyCheatsToCore(SpectrumPrefs.getCheatsForRom(romKey))
                     NativeCore.audioStart(corePtr)
+                    if (shouldMuteAudio()) NativeCore.audioPause(true)
                 }
                 res
             }
@@ -822,7 +813,15 @@ class EmulatorActivity : AppCompatActivity() {
                 if (perGame.rewindEnabled ?: cfg.rewindEnabled) 1 else 0,
                 cfg.biosDir.ifBlank { filesDir.absolutePath },
             )
+            val ffMult = if (fastForwardState.value) {
+                cfg.fastForwardMultiplier.toInt().coerceIn(2, 6).toFloat()
+            } else {
+                1.0f
+            }
+            lastFastForwardMult = ffMult
+            NativeCore.setFastForward(corePtr, ffMult)
         }
+        NativeCore.audioPause(shouldMuteAudio())
     }
 
     private fun applyCheatsToCore(cheats: List<CheatItem>) {
@@ -847,9 +846,39 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
+    private fun shouldMuteAudio(): Boolean {
+        val cfg = SpectrumPrefs.coreConfigState.value
+        val perGame = if (::romEntry.isInitialized) {
+            SpectrumPrefs.getPerGameConfig(RomRepository.getRomStorageKey(romEntry))
+        } else {
+            PerGameSpectrumConfig()
+        }
+        val effectiveMuted = perGame.audioMuted ?: cfg.audioMuted
+        return pausedState.value || effectiveMuted || rewindActiveFlag.get() || (fastForwardState.value && cfg.muteOnFastForward)
+    }
+
+    private fun applyFastForwardState(enabled: Boolean) {
+        fastForwardState.value = enabled
+        val mult = if (enabled) SpectrumPrefs.coreConfigState.value.fastForwardMultiplier.toInt().coerceIn(2, 6).toFloat() else 1.0f
+        lastFastForwardMult = mult
+        synchronized(coreLock) {
+            if (corePtr != 0L) NativeCore.setFastForward(corePtr, mult)
+        }
+        NativeCore.audioPause(shouldMuteAudio())
+    }
+
+    private fun performRewindStep() {
+        synchronized(coreLock) {
+            if (corePtr != 0L) {
+                NativeCore.flushRewindAudio(corePtr)
+                NativeCore.rewindStep(corePtr)
+            }
+        }
+    }
+
     private fun togglePause(pause: Boolean) {
         pausedState.value = pause
-        NativeCore.audioPause(pause)
+        NativeCore.audioPause(shouldMuteAudio())
     }
 
     private fun saveToSlot(slot: Int) {
@@ -945,8 +974,13 @@ class EmulatorActivity : AppCompatActivity() {
     private fun stepEmulationFrame() {
         val ff = fastForwardState.value
         val steps = if (ff) SpectrumPrefs.coreConfigState.value.fastForwardMultiplier.toInt().coerceIn(2, 6) else 1
+        val effMult = if (ff) steps.toFloat() else 1.0f
         synchronized(coreLock) {
             if (corePtr == 0L) return
+            if (effMult != lastFastForwardMult) {
+                lastFastForwardMult = effMult
+                NativeCore.setFastForward(corePtr, effMult)
+            }
             for (i in 0 until steps) {
                 NativeCore.runFrame(corePtr)
             }
@@ -1211,10 +1245,15 @@ class EmulatorActivity : AppCompatActivity() {
                                 togglePause(true)
                                 showTapeDeckState.value = true
                             }
-                            PhysicalAction.FAST_FORWARD -> fastForwardState.value = if (ffModeHold) true else !fastForwardState.value
-                            PhysicalAction.HOLD_FAST_FORWARD -> fastForwardState.value = true
+                            PhysicalAction.FAST_FORWARD -> applyFastForwardState(if (ffModeHold) true else !fastForwardState.value)
+                            PhysicalAction.HOLD_FAST_FORWARD -> applyFastForwardState(true)
                             PhysicalAction.OPEN_MENU -> togglePause(!pausedState.value)
-                            PhysicalAction.REWIND -> synchronized(coreLock) { if (corePtr != 0L) NativeCore.rewindStep(corePtr) }
+                            PhysicalAction.REWIND -> {
+                                rewindActiveFlag.set(true)
+                                if (corePtr != 0L) NativeCore.setRewindActive(corePtr, true)
+                                NativeCore.audioPause(shouldMuteAudio())
+                                performRewindStep()
+                            }
                             PhysicalAction.QUICK_SAVE -> saveToSlot(SpectrumPrefs.getActiveQuickSlot())
                             PhysicalAction.QUICK_LOAD -> loadFromSlot(SpectrumPrefs.getActiveQuickSlot())
                             else -> Unit
@@ -1223,9 +1262,14 @@ class EmulatorActivity : AppCompatActivity() {
                     } else if (!down) {
                         if (action == PhysicalAction.ENTER && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_ENTER, false)
                         if (action == PhysicalAction.SPACE && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_SPACE, false)
-                        if (action == PhysicalAction.HOLD_FAST_FORWARD) fastForwardState.value = false
+                        if (action == PhysicalAction.HOLD_FAST_FORWARD) applyFastForwardState(false)
                         if (action == PhysicalAction.FAST_FORWARD && SpectrumPrefs.coreConfigState.value.fastForwardMode.equals("hold", ignoreCase = true)) {
-                            fastForwardState.value = false
+                            applyFastForwardState(false)
+                        }
+                        if (action == PhysicalAction.REWIND) {
+                            rewindActiveFlag.set(false)
+                            if (corePtr != 0L) NativeCore.setRewindActive(corePtr, false)
+                            NativeCore.audioPause(shouldMuteAudio())
                         }
                         return true
                     }
@@ -1313,9 +1357,7 @@ class EmulatorActivity : AppCompatActivity() {
         super.onResume()
         AppThemeManager.applyImmersiveFullscreen(this)
         glView?.onResume()
-        if (!pausedState.value) {
-            NativeCore.audioPause(false)
-        }
+        NativeCore.audioPause(shouldMuteAudio())
         applyNativeConfig()
         applyPostProcessParams()
         val overlayResume = SpectrumPrefs.getOverlayProfile(activeSystem)

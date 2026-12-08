@@ -33,12 +33,16 @@ public:
         auto* dst = static_cast<int16_t*>(audioData);
         StormSpectrumContext* ctx = ctx_.load(std::memory_order_acquire);
         if (!running_.load(std::memory_order_acquire) || paused_.load(std::memory_order_acquire) || !ctx) {
-            std::fill_n(dst, numFrames * 2, int16_t(0));
+            emit_fade_tail_and_zero(dst, 0, numFrames);
             return oboe::DataCallbackResult::Continue;
         }
         int got = storm_spectrum_read_audio(ctx, dst, numFrames);
+        if (got > 0) {
+            last_out_l_ = dst[(got - 1) * 2];
+            last_out_r_ = dst[(got - 1) * 2 + 1];
+        }
         if (got < numFrames) {
-            std::fill(dst + got * 2, dst + numFrames * 2, int16_t(0));
+            emit_fade_tail_and_zero(dst, got, numFrames);
         }
         return oboe::DataCallbackResult::Continue;
     }
@@ -99,6 +103,29 @@ private:
     int sample_rate_ = 48000;
     std::atomic<bool> running_{false};
     std::atomic<bool> paused_{false};
+    int16_t last_out_l_ = 0;
+    int16_t last_out_r_ = 0;
+
+    void emit_fade_tail_and_zero(int16_t* dst, int32_t offset_frames, int32_t total_frames) {
+        const int32_t remain = total_frames - offset_frames;
+        if (remain <= 0) return;
+        int16_t* out = dst + offset_frames * 2;
+        if (last_out_l_ != 0 || last_out_r_ != 0) {
+            const int32_t ramp = std::min<int32_t>(remain, 128);
+            for (int32_t i = 0; i < ramp; ++i) {
+                const float g = static_cast<float>(ramp - 1 - i) / static_cast<float>(ramp);
+                out[i * 2 + 0] = static_cast<int16_t>(last_out_l_ * g);
+                out[i * 2 + 1] = static_cast<int16_t>(last_out_r_ * g);
+            }
+            if (remain > ramp) {
+                std::fill(out + ramp * 2, out + remain * 2, int16_t(0));
+            }
+            last_out_l_ = 0;
+            last_out_r_ = 0;
+        } else {
+            std::fill_n(out, remain * 2, int16_t(0));
+        }
+    }
 };
 
 static OboeAudioEngine g_oboe;

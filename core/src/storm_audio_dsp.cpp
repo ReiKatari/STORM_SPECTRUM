@@ -5,6 +5,30 @@
 
 namespace storm {
 
+void AudioDsp::init_wsola_tables() {
+    wsola_prev_tail_.assign(kWsolaOverlap * 2u, 0.0f);
+    wsola_hann_in_.resize(kWsolaOverlap);
+    wsola_hann_out_.resize(kWsolaOverlap);
+    constexpr float kPi = 3.14159265358979323846f;
+    for (size_t i = 0; i < kWsolaOverlap; ++i) {
+        const float w = 0.5f * (1.0f - std::cos(kPi * static_cast<float>(i) / static_cast<float>(kWsolaOverlap)));
+        wsola_hann_in_[i] = w;
+        wsola_hann_out_[i] = 1.0f - w;
+    }
+    if (wsola_in_.capacity() < 8192u * 2u) wsola_in_.reserve(8192u * 2u);
+    if (resamp_scratch_.capacity() < 4096u * 2u) resamp_scratch_.reserve(4096u * 2u);
+}
+
+void AudioDsp::reset_wsola_state() {
+    wsola_in_.clear();
+    if (!wsola_prev_tail_.empty()) {
+        std::fill(wsola_prev_tail_.begin(), wsola_prev_tail_.end(), 0.0f);
+    }
+    wsola_cursor_ = 0;
+    wsola_acc_ = 0.0;
+    wsola_primed_ = false;
+}
+
 void AudioDsp::reset() {
     hp_prev_in_l = 0.0f;
     hp_prev_in_r = 0.0f;
@@ -17,9 +41,50 @@ void AudioDsp::reset() {
     frac_pos = 0.0f;
     buffer_fill_ratio = 0.5f;
     smoothed_fill_ratio = 0.5f;
+    rewind_active_.store(false, std::memory_order_release);
+    fast_forward_mult_.store(1.0f, std::memory_order_release);
+    user_muted_.store(false, std::memory_order_release);
+    gain_ = 1.0f;
+    last_out_l_ = 0;
+    last_out_r_ = 0;
+    reset_wsola_state();
+    clear_ring();
+}
+
+void AudioDsp::clear_ring() {
     ring_read = 0;
     ring_write = 0;
     ring_count = 0;
+}
+
+void AudioDsp::flush_rewind_audio() {
+    reset_wsola_state();
+    clear_ring();
+    last_out_l_ = 0;
+    last_out_r_ = 0;
+    gain_ = 0.0f;
+}
+
+void AudioDsp::set_rewind_active(bool active) {
+    const bool prev = rewind_active_.exchange(active, std::memory_order_acq_rel);
+    if (active && !prev) {
+        reset_wsola_state();
+    }
+}
+
+void AudioDsp::set_fast_forward_mult(float mult) {
+    if (!std::isfinite(mult)) mult = 1.0f;
+    const float clamped = std::clamp(mult, 0.25f, 16.0f);
+    const float prev = fast_forward_mult_.exchange(clamped, std::memory_order_acq_rel);
+    const bool was_wsola = (prev >= 1.03f && prev <= 4.0f);
+    const bool now_wsola = (clamped >= 1.03f && clamped <= 4.0f);
+    if (was_wsola != now_wsola || (prev > 4.0f && clamped <= 4.0f)) {
+        reset_wsola_state();
+    }
+}
+
+void AudioDsp::set_muted(bool muted) {
+    user_muted_.store(muted, std::memory_order_release);
 }
 
 void AudioDsp::ensure_capacity(size_t max_frames) {
@@ -32,6 +97,9 @@ void AudioDsp::ensure_capacity(size_t max_frames) {
     }
     if (scratch_l.capacity() < 8192u) scratch_l.reserve(8192u);
     if (scratch_r.capacity() < 8192u) scratch_r.reserve(8192u);
+    if (wsola_hann_in_.size() != kWsolaOverlap) {
+        init_wsola_tables();
+    }
 }
 
 namespace {
@@ -49,16 +117,139 @@ inline int16_t clamp_round_i16(float v) {
 }
 } // namespace
 
+void AudioDsp::write_ring_sample_f32(float fl, float fr, float gain) {
+    const size_t cap_frames = out_ring.size() / 2u;
+    if (cap_frames == 0) return;
+    if (ring_count >= cap_frames) {
+        ring_read = (ring_read + 1u) % cap_frames;
+        --ring_count;
+    }
+    out_ring[ring_write * 2u] = clamp_round_i16(fl * gain);
+    out_ring[ring_write * 2u + 1u] = clamp_round_i16(fr * gain);
+    ring_write = (ring_write + 1u) % cap_frames;
+    ++ring_count;
+}
+
+void AudioDsp::apply_wsola_stretch(const float* src_48k, int frames, float tempo) {
+    if (!src_48k || frames <= 0) return;
+    if (wsola_hann_in_.size() != kWsolaOverlap) {
+        init_wsola_tables();
+    }
+
+    wsola_in_.insert(wsola_in_.end(), src_48k, src_48k + static_cast<size_t>(frames) * 2u);
+
+    constexpr size_t kMaxWsolaInFrames = 16384u;
+    size_t in_frames = wsola_in_.size() / 2u;
+    if (in_frames > kMaxWsolaInFrames) {
+        const size_t excess = in_frames - kMaxWsolaInFrames;
+        wsola_in_.erase(wsola_in_.begin(), wsola_in_.begin() + static_cast<ptrdiff_t>(excess * 2u));
+        wsola_cursor_ = (wsola_cursor_ > excess) ? (wsola_cursor_ - excess) : 0u;
+        in_frames = wsola_in_.size() / 2u;
+    }
+
+    const float* prev_ptr = wsola_prev_tail_.data();
+    while (in_frames >= wsola_cursor_ + kWsolaSeek + kWsolaWin) {
+        size_t best_off = wsola_cursor_;
+
+        if (wsola_primed_) {
+            double prev_energy = 0.0;
+            for (size_t i = 0; i < kWsolaOverlap; i += 4) {
+                const float pl = prev_ptr[i * 2u + 0];
+                const float pr = prev_ptr[i * 2u + 1];
+                prev_energy += static_cast<double>(pl) * pl + static_cast<double>(pr) * pr;
+            }
+
+            if (prev_energy > 1e-2) {
+                const size_t min_off = (wsola_cursor_ > kWsolaSeek) ? (wsola_cursor_ - kWsolaSeek) : 0u;
+                const size_t max_off = std::min(wsola_cursor_ + kWsolaSeek, in_frames - kWsolaWin);
+                const float* in_ptr = wsola_in_.data();
+
+                auto eval_score = [&](size_t off, size_t stride) -> double {
+                    const float* cand = in_ptr + off * 2u;
+                    double dot = 0.0;
+                    double cand_e = 0.0;
+                    for (size_t i = 0; i < kWsolaOverlap; i += stride) {
+                        const float pl = prev_ptr[i * 2u + 0];
+                        const float pr = prev_ptr[i * 2u + 1];
+                        const float cl = cand[i * 2u + 0];
+                        const float cr = cand[i * 2u + 1];
+                        dot += static_cast<double>(pl) * cl + static_cast<double>(pr) * cr;
+                        cand_e += static_cast<double>(cl) * cl + static_cast<double>(cr) * cr;
+                    }
+                    if (dot <= 0.0 || cand_e < 1e-2) return -1e30;
+                    return (dot * dot) / cand_e;
+                };
+
+                size_t coarse_best = wsola_cursor_;
+                double best_score = -1e31;
+                for (size_t off = min_off; off <= max_off; off += 4u) {
+                    const double sc = eval_score(off, 4u);
+                    if (sc > best_score) {
+                        best_score = sc;
+                        coarse_best = off;
+                    }
+                }
+
+                const size_t fine_lo = (coarse_best > min_off + 3u) ? (coarse_best - 3u) : min_off;
+                const size_t fine_hi = std::min(max_off, coarse_best + 3u);
+                best_off = coarse_best;
+                best_score = -1e31;
+                for (size_t off = fine_lo; off <= fine_hi; ++off) {
+                    const double sc = eval_score(off, 2u);
+                    if (sc > best_score) {
+                        best_score = sc;
+                        best_off = off;
+                    }
+                }
+            }
+        }
+
+        const float* win_ptr = wsola_in_.data() + best_off * 2u;
+        for (size_t i = 0; i < kWsolaOverlap; ++i) {
+            const float fi = wsola_hann_in_[i];
+            const float fo = wsola_hann_out_[i];
+            const float ol = prev_ptr[i * 2u + 0] * fo + win_ptr[i * 2u + 0] * fi;
+            const float or_ = prev_ptr[i * 2u + 1] * fo + win_ptr[i * 2u + 1] * fi;
+            write_ring_sample_f32(ol, or_, 1.0f);
+        }
+
+        std::memcpy(wsola_prev_tail_.data(),
+                    win_ptr + kWsolaOverlap * 2u,
+                    kWsolaOverlap * 2u * sizeof(float));
+        wsola_primed_ = true;
+
+        wsola_acc_ += static_cast<double>(kWsolaHopOut) * static_cast<double>(std::clamp(tempo, 1.03f, 4.0f));
+        const size_t ha = static_cast<size_t>(wsola_acc_);
+        wsola_acc_ -= static_cast<double>(ha);
+        wsola_cursor_ += ha;
+
+        if (wsola_cursor_ > kWsolaSeek + 2048u) {
+            const size_t drop = wsola_cursor_ - kWsolaSeek;
+            wsola_in_.erase(wsola_in_.begin(), wsola_in_.begin() + static_cast<ptrdiff_t>(drop * 2u));
+            wsola_cursor_ -= drop;
+            in_frames = wsola_in_.size() / 2u;
+        }
+    }
+}
+
 void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames,
                                   double src_rate, const StormSpectrumConfig& cfg) {
     if (!src_interleaved || src_frames <= 0 || src_rate <= 100.0) return;
     ensure_capacity(32768);
 
+    const float ff = fast_forward_mult_.load(std::memory_order_acquire);
+    const bool rw = rewind_active_.load(std::memory_order_acquire);
+    const bool muted = user_muted_.load(std::memory_order_acquire) || (cfg.master_volume <= 0.001f);
+    if (rw || muted || ff > 4.0f) {
+        return;
+    }
+
+    const bool use_wsola = (ff >= 1.03f && ff <= 4.0f);
     const double target_rate = 48000.0;
     smoothed_fill_ratio = smoothed_fill_ratio * 0.90f + std::clamp(buffer_fill_ratio, 0.0f, 1.0f) * 0.10f;
     const float max_skew = std::clamp(cfg.drc_max_skew > 0.0f ? cfg.drc_max_skew : 0.015f, 0.001f, 0.08f);
     const float drc_err = std::clamp(0.5f - smoothed_fill_ratio, -1.0f, 1.0f);
-    const double drc_enable = cfg.dynamic_rate_control ? 1.0 : 0.0;
+    const double drc_enable = (cfg.dynamic_rate_control && !use_wsola) ? 1.0 : 0.0;
     const double skew = 1.0 + drc_enable * static_cast<double>(drc_err * max_skew);
 
     const double step = src_rate / (target_rate * skew);
@@ -69,7 +260,11 @@ void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames
                          : (cfg.audio_highpass_mode == STORM_AUDIO_HIGHPASS_REMOVE_DC) ? 0.9992f
                          : 0.0f;
     const float hp_mix = (cfg.audio_highpass_mode != STORM_AUDIO_HIGHPASS_OFF) ? 1.0f : 0.0f;
-    const size_t cap_frames = out_ring.size() / 2u;
+
+    if (use_wsola) {
+        resamp_scratch_.clear();
+        resamp_scratch_.reserve(static_cast<size_t>(static_cast<double>(src_frames) / std::max(step, 0.1)) * 2u + 16u);
+    }
 
     auto push_sample = [&](float fl, float fr) {
         const float ol = hp_coeff * (hp_prev_out_l + fl - hp_prev_in_l);
@@ -81,14 +276,12 @@ void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames
         fl += hp_mix * (ol - fl);
         fr += hp_mix * (or_ - fr);
 
-        if (ring_count >= cap_frames) {
-            ring_read = (ring_read + 1u) % cap_frames;
-            --ring_count;
+        if (use_wsola) {
+            resamp_scratch_.push_back(fl * gain);
+            resamp_scratch_.push_back(fr * gain);
+        } else {
+            write_ring_sample_f32(fl, fr, gain);
         }
-        out_ring[ring_write * 2u] = clamp_round_i16(fl * gain);
-        out_ring[ring_write * 2u + 1u] = clamp_round_i16(fr * gain);
-        ring_write = (ring_write + 1u) % cap_frames;
-        ++ring_count;
     };
 
     if (cfg.audio_interp_mode == STORM_AUDIO_INTERP_NEAREST) {
@@ -132,18 +325,65 @@ void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames
             frac_pos -= 1.0f;
         }
     }
+
+    if (use_wsola && !resamp_scratch_.empty()) {
+        apply_wsola_stretch(resamp_scratch_.data(), static_cast<int>(resamp_scratch_.size() / 2u), ff);
+    }
 }
 
 int AudioDsp::read_frames(int16_t* dst_interleaved, int max_frames) {
     if (!dst_interleaved || max_frames <= 0 || out_ring.empty()) return 0;
+
+    const bool rw = rewind_active_.load(std::memory_order_acquire);
+    const bool um = user_muted_.load(std::memory_order_acquire);
+    const float ff = fast_forward_mult_.load(std::memory_order_acquire);
+    const bool want_mute = rw || um || (ff > 4.0f);
+    const float target_gain = want_mute ? 0.0f : 1.0f;
+    constexpr float kFadeStep = 1.0f / static_cast<float>(kFadeFrames);
+
     size_t cap_frames = out_ring.size() / 2u;
     int n = static_cast<int>(std::min<size_t>(ring_count, static_cast<size_t>(max_frames)));
     for (int i = 0; i < n; ++i) {
-        dst_interleaved[i * 2] = out_ring[ring_read * 2u];
-        dst_interleaved[i * 2 + 1] = out_ring[ring_read * 2u + 1u];
+        if (gain_ < target_gain) {
+            gain_ = std::min(target_gain, gain_ + kFadeStep);
+        } else if (gain_ > target_gain) {
+            gain_ = std::max(target_gain, gain_ - kFadeStep);
+        }
+        int16_t l = out_ring[ring_read * 2u];
+        int16_t r = out_ring[ring_read * 2u + 1u];
+        if (gain_ < 0.9999f) {
+            l = static_cast<int16_t>(static_cast<float>(l) * gain_);
+            r = static_cast<int16_t>(static_cast<float>(r) * gain_);
+        }
+        dst_interleaved[i * 2] = l;
+        dst_interleaved[i * 2 + 1] = r;
         ring_read = (ring_read + 1u) % cap_frames;
     }
     ring_count -= static_cast<size_t>(n);
+
+    if (n > 0) {
+        last_out_l_ = dst_interleaved[(n - 1) * 2];
+        last_out_r_ = dst_interleaved[(n - 1) * 2 + 1];
+    } else if (want_mute) {
+        gain_ = 0.0f;
+    }
+
+    if (n < max_frames && (last_out_l_ != 0 || last_out_r_ != 0)) {
+        const int remain = max_frames - n;
+        const int ramp = std::min(remain, kFadeFrames);
+        int16_t* tail = dst_interleaved + static_cast<size_t>(n) * 2u;
+        for (int i = 0; i < ramp; ++i) {
+            const float decay = static_cast<float>(ramp - 1 - i) / static_cast<float>(ramp);
+            tail[i * 2 + 0] = static_cast<int16_t>(last_out_l_ * decay);
+            tail[i * 2 + 1] = static_cast<int16_t>(last_out_r_ * decay);
+        }
+        if (remain > ramp) {
+            std::memset(tail + ramp * 2, 0, static_cast<size_t>(remain - ramp) * 2u * sizeof(int16_t));
+        }
+        last_out_l_ = 0;
+        last_out_r_ = 0;
+    }
+
     return n;
 }
 

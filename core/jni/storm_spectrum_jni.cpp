@@ -152,6 +152,10 @@ JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_runFrame(JNIEn
     return storm_spectrum_run_frame(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
 }
 
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setFastForward(JNIEnv*, jclass, jlong ptr, jfloat mult) {
+    storm_spectrum_set_fast_forward(reinterpret_cast<StormSpectrumContext*>(ptr), mult);
+}
+
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setJoystick(JNIEnv*, jclass, jlong ptr, jint port, jint mask) {
     storm_spectrum_set_joystick(reinterpret_cast<StormSpectrumContext*>(ptr), port, static_cast<uint32_t>(mask));
 }
@@ -283,6 +287,14 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_audioStop(JNIEnv*,
 
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_audioPause(JNIEnv*, jclass, jboolean paused) {
     storm::android_audio_pause(paused != 0);
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setRewindActive(JNIEnv*, jclass, jlong ptr, jboolean active) {
+    storm_spectrum_set_rewind_active(reinterpret_cast<StormSpectrumContext*>(ptr), active != 0 ? 1 : 0);
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_flushRewindAudio(JNIEnv*, jclass, jlong ptr) {
+    storm_spectrum_flush_rewind_audio(reinterpret_cast<StormSpectrumContext*>(ptr));
 }
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_glesInit(JNIEnv* env, jclass, jstring shaderSrc) {
