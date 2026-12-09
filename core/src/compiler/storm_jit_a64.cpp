@@ -15,6 +15,40 @@ namespace storm::compiler {
 
 #if defined(STORM_HAS_A64_JIT)
 
+static inline void flush_dual_va_cache(uint8_t* rw, uint8_t* rx, size_t len) {
+    if (len == 0) return;
+#if defined(__aarch64__)
+    if (!rw || rw == rx) {
+        uint8_t* target = rx ? rx : rw;
+        if (target) {
+            __builtin___clear_cache(reinterpret_cast<char*>(target), reinterpret_cast<char*>(target + len));
+        }
+        return;
+    }
+    uint64_t ctr = 0;
+    asm volatile("mrs %0, ctr_el0" : "=r"(ctr));
+    const size_t dline = static_cast<size_t>(4u) << (ctr & 0xFu);
+    const size_t iline = static_cast<size_t>(4u) << ((ctr >> 16) & 0xFu);
+    uintptr_t rw_start = reinterpret_cast<uintptr_t>(rw) & ~(dline - 1u);
+    uintptr_t rw_end = reinterpret_cast<uintptr_t>(rw) + len;
+    for (uintptr_t addr = rw_start; addr < rw_end; addr += dline) {
+        asm volatile("dc cvau, %0" :: "r"(addr) : "memory");
+    }
+    asm volatile("dsb ish" ::: "memory");
+    uintptr_t rx_start = reinterpret_cast<uintptr_t>(rx) & ~(iline - 1u);
+    uintptr_t rx_end = reinterpret_cast<uintptr_t>(rx) + len;
+    for (uintptr_t addr = rx_start; addr < rx_end; addr += iline) {
+        asm volatile("ic ivau, %0" :: "r"(addr) : "memory");
+    }
+    asm volatile("dsb ish\nisb" ::: "memory");
+#else
+    uint8_t* target = rx ? rx : rw;
+    if (target) {
+        __builtin___clear_cache(reinterpret_cast<char*>(target), reinterpret_cast<char*>(target + len));
+    }
+#endif
+}
+
 NativeJitEmitter::~NativeJitEmitter() {
     shutdown();
 }
@@ -281,8 +315,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
         }
         size_t code_bytes = w.words * 4u;
         uint8_t* exec_base = rx_buffer_ ? rx_buffer_ : buffer_;
-        __builtin___clear_cache(reinterpret_cast<char*>(exec_base + aligned_cursor),
-                                reinterpret_cast<char*>(exec_base + aligned_cursor + code_bytes));
+        flush_dual_va_cache(buffer_ + aligned_cursor, exec_base + aligned_cursor, code_bytes);
         if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
         NativeJitFn fn = reinterpret_cast<NativeJitFn>(exec_base + aligned_cursor);
         cursor_ = aligned_cursor + code_bytes;
@@ -609,8 +642,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
 
     size_t code_bytes = w.words * 4u;
     uint8_t* exec_base = rx_buffer_ ? rx_buffer_ : buffer_;
-    __builtin___clear_cache(reinterpret_cast<char*>(exec_base + aligned_cursor),
-                            reinterpret_cast<char*>(exec_base + aligned_cursor + code_bytes));
+    flush_dual_va_cache(buffer_ + aligned_cursor, exec_base + aligned_cursor, code_bytes);
     if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
     NativeJitFn fn = reinterpret_cast<NativeJitFn>(exec_base + aligned_cursor);
     cursor_ = aligned_cursor + code_bytes;

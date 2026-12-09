@@ -1015,7 +1015,7 @@ void StormZ80Compiler::reset() {
 }
 
 void StormZ80Compiler::set_mode(int mode) {
-    mode_ = std::clamp<int>(mode, STORM_JIT_INTERPRETER, STORM_JIT_STORM_COMPILER);
+    mode_ = storm_spectrum_resolve_jit_mode(mode);
     invalidate_all();
 }
 

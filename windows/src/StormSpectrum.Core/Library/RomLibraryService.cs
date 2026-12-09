@@ -68,7 +68,7 @@ public sealed partial class RomLibraryService
 
     public RomLibraryService()
     {
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.6.0 (Windows)");
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.7.7 (Windows)");
         try
         {
             var initial = SpectrumSettingsStore.Load();
@@ -478,6 +478,60 @@ public sealed partial class RomLibraryService
                 return;
             }
 
+            if (_showLibretroCovers)
+            {
+                string[] repos = rom.System switch
+                {
+                    StormSpectrumSystem.Zx80 or StormSpectrumSystem.Zx81 or StormSpectrumSystem.JupiterAce =>
+                        ["Sinclair_-_ZX_81", "Sinclair_-_ZX_Spectrum"],
+                    StormSpectrumSystem.SinclairQl =>
+                        ["Sinclair_-_QL", "Sinclair_-_ZX_Spectrum"],
+                    StormSpectrumSystem.SamCoupe =>
+                        ["MGT_-_SAM_Coupe", "Sinclair_-_ZX_Spectrum"],
+                    _ =>
+                        ["Sinclair_-_ZX_Spectrum", "Sinclair_-_ZX_Spectrum_+3"]
+                };
+                string baseTitle = CleanTitleForCoverProbe(rom.GetDisplayTitle());
+                string rawNoExt = Path.GetFileNameWithoutExtension(rom.FileName);
+                string[] titleCandidates = new[] { baseTitle, rawNoExt }
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                string[] folders = ["Named_Boxarts", "Named_Titles", "Named_Snaps"];
+                foreach (string repo in repos)
+                {
+                    foreach (string folder in folders)
+                    {
+                        foreach (string t in titleCandidates)
+                        {
+                            string clean = SanitizeLibretroCoverName(t);
+                            string encoded = Uri.EscapeDataString($"{clean}.png");
+                            string[] urls =
+                            [
+                                $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{repo}@master/{folder}/{encoded}",
+                                $"https://thumbnails.libretro.com/{repo}/{folder}/{encoded}"
+                            ];
+                            foreach (string url in urls)
+                            {
+                                try
+                                {
+                                    byte[] imgBytes = await _httpClient.GetByteArrayAsync(url, ct).ConfigureAwait(false);
+                                    if (IsValidCoverImageBytes(imgBytes))
+                                    {
+                                        await File.WriteAllBytesAsync(dstPath, imgBytes, ct).ConfigureAwait(false);
+                                        rom.CoverLocalPath = dstPath;
+                                        SaveCache();
+                                        CoverArtUpdated?.Invoke(rom);
+                                        return;
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (_showRaCovers && !string.IsNullOrWhiteSpace(_raUsername) && !string.IsNullOrWhiteSpace(_raToken) && !string.IsNullOrWhiteSpace(rom.RaHash))
             {
                 var idResp = await _httpClient.GetStringAsync($"https://retroachievements.org/dorequest.php?r=gameid&m={Uri.EscapeDataString(rom.RaHash)}", ct).ConfigureAwait(false);
@@ -492,7 +546,7 @@ public sealed partial class RomLibraryService
                         if (!string.IsNullOrWhiteSpace(rel))
                         {
                             byte[] imgBytes = await _httpClient.GetByteArrayAsync($"https://media.retroachievements.org{rel}", ct).ConfigureAwait(false);
-                            if (imgBytes.Length > 256)
+                            if (IsValidCoverImageBytes(imgBytes))
                             {
                                 await File.WriteAllBytesAsync(dstPath, imgBytes, ct).ConfigureAwait(false);
                                 rom.CoverLocalPath = dstPath;
@@ -559,6 +613,34 @@ public sealed partial class RomLibraryService
             ".trd" or ".scl" => StormSpectrumSystem.Pentagon,
             _ => StormSpectrumSystem.ZxSpectrum
         };
+    }
+
+    private static string CleanTitleForCoverProbe(string title)
+    {
+        int paren = title.IndexOfAny(['(', '[']);
+        string cut = paren > 0 ? title[..paren] : title;
+        return cut.Replace('_', ' ').Trim();
+    }
+
+    private static string SanitizeLibretroCoverName(string title)
+    {
+        var sb = new System.Text.StringBuilder(title.Length);
+        foreach (char c in title.Trim())
+        {
+            sb.Append(c is '&' or '*' or '/' or ':' or '`' or '<' or '>' or '?' or '\\' or '|' or '"' ? '_' : c);
+        }
+        return sb.ToString().Trim();
+    }
+
+    private static bool IsValidCoverImageBytes(byte[] bytes)
+    {
+        if (bytes.Length < 64) return false;
+        bool isPng = bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+        bool isJpg = bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+        bool isGif = bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x38;
+        bool isWebp = bytes.Length >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
+                      bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50;
+        return isPng || isJpg || isGif || isWebp;
     }
 
     private static string DetectRegionFromName(string fileName)

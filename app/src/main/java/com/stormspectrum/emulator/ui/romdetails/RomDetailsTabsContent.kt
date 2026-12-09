@@ -209,12 +209,13 @@ fun RomConfigTab(
 
     val jitOptions = listOf(
         Triple(null, R.string.use_global_setting, null),
-        Triple(NativeCore.JIT_INTERPRETER, R.string.jit_interpreter, R.string.jit_interpreter_desc),
-        Triple(NativeCore.JIT_CACHED_BLOCK, R.string.jit_bytecode, R.string.jit_bytecode_desc),
-        Triple(NativeCore.JIT_THREADED_SUPER, R.string.jit_storm_turbo, R.string.jit_storm_turbo_desc),
-        Triple(NativeCore.JIT_STORM_COMPILER, R.string.jit_storm_compiler, R.string.jit_storm_compiler_desc),
+        Triple(NativeCore.JIT_AUTO, R.string.compiler_profile_auto, R.string.compiler_profile_auto_desc),
+        Triple(NativeCore.JIT_COMPATIBILITY, R.string.compiler_profile_compatibility, R.string.compiler_profile_compatibility_desc),
+        Triple(NativeCore.JIT_BALANCED, R.string.compiler_profile_balanced, R.string.compiler_profile_balanced_desc),
+        Triple(NativeCore.JIT_PERFORMANCE, R.string.compiler_profile_performance, R.string.compiler_profile_performance_desc),
+        Triple(NativeCore.JIT_ULTRA, R.string.compiler_profile_ultra, R.string.compiler_profile_ultra_desc),
     )
-    val globalJitRes = jitOptions.firstOrNull { it.first == cfg.jitMode }?.second ?: R.string.jit_storm_compiler
+    val globalJitRes = jitOptions.firstOrNull { it.first == cfg.jitMode }?.second ?: R.string.compiler_profile_auto
     val globalJitLabel = stringResource(globalJitRes)
     val jitSummary = perGame.jitMode?.let { mode ->
         val entry = jitOptions.firstOrNull { it.first == mode }

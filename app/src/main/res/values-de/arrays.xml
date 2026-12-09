@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>Auto</item>
+        <item>Kompatibilität</item>
+        <item>Ausgewogen</item>
+        <item>Leistung</item>
+        <item>Ultra</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>Passt Z80/Z80N-JIT, Fast-Tape, Block-Cache und SIMD automatisch an die Hardware an</item>
+        <item>Zyklusgenauer Z80-Interpreter und Standard-Tape-Timing für maximale Stabilität</item>
+        <item>Gecachter Basisblock-Interpreter mit 4K-Cache und SIMD-Beschleunigung</item>
+        <item>Threaded-Superinstruktionen, Fast-Tape-Boost, 8K-Cache und SIMD</item>
+        <item>Voller nativer ARM64/x64-Z80-JIT, Fast-Tape, Superblöcke und voller Cache</item>
+    </string-array>
+</resources>

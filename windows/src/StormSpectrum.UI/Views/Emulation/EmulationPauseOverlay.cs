@@ -946,26 +946,39 @@ public class EmulationPauseOverlay : Border
 
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PauseJitHeader")));
         var jitRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (StormJitMode jm in Enum.GetValues<StormJitMode>())
+        (string ProfileKey, StormJitMode Mode, string Label, string Desc)[] pauseProfiles =
+        [
+            ("auto", StormJitMode.Auto, SpectrumLoc.T("CompilerProfileAuto"), SpectrumLoc.T("CompilerProfileAutoDesc")),
+            ("compatibility", StormJitMode.Compatibility, SpectrumLoc.T("CompilerProfileCompatibility"), SpectrumLoc.T("CompilerProfileCompatibilityDesc")),
+            ("balanced", StormJitMode.Balanced, SpectrumLoc.T("CompilerProfileBalanced"), SpectrumLoc.T("CompilerProfileBalancedDesc")),
+            ("performance", StormJitMode.Performance, SpectrumLoc.T("CompilerProfilePerformance"), SpectrumLoc.T("CompilerProfilePerformanceDesc")),
+            ("ultra", StormJitMode.Ultra, SpectrumLoc.T("CompilerProfileUltra"), SpectrumLoc.T("CompilerProfileUltraDesc")),
+        ];
+        string activeProfileKey = StormSpectrum.Core.Configuration.StormCompilerProfiles.Normalize(s.CompilerProfile);
+        string activeProfileDesc = pauseProfiles.FirstOrDefault(p => p.ProfileKey == activeProfileKey).Desc ?? SpectrumLoc.T("CompilerProfileAutoDesc");
+        foreach (var prof in pauseProfiles)
         {
-            bool sel = s.JitMode == jm;
-            string jmLabel = jm switch
+            bool sel = string.Equals(activeProfileKey, prof.ProfileKey, StringComparison.OrdinalIgnoreCase);
+            var profCopy = prof;
+            jitRow.Children.Add(CreateActionPill(prof.Label, sel ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
             {
-                StormJitMode.Interpreter => "Interpreter",
-                StormJitMode.CachedBlock => "Cached Block",
-                StormJitMode.ThreadedSuper => "Superblock",
-                _ => "STORM COMPILER",
-            };
-            var jmCopy = jm;
-            jitRow.Children.Add(CreateActionPill($"{(int)jm}: {jmLabel}", sel ? Color.Parse("#10B981") : Color.Parse("#475569"), () =>
-            {
-                s.JitMode = jmCopy;
-                emu.SetCompilerMode(jmCopy);
+                s.CompilerProfile = profCopy.ProfileKey;
+                s.CompilerProfileExplicit = true;
+                s.JitMode = profCopy.Mode;
+                emu.SetCompilerMode(profCopy.Mode);
                 state.SaveAndApplySettings();
                 RebuildCurrentView();
             }));
         }
         _bodyPanel.Children.Add(jitRow);
+        _bodyPanel.Children.Add(new TextBlock
+        {
+            Text = activeProfileDesc,
+            FontSize = 11.5,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 8)
+        });
     }
 
     // =========================================================================

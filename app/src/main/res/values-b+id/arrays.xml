@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>Otomatis</item>
+        <item>Kompatibilitas</item>
+        <item>Seimbang</item>
+        <item>Performa</item>
+        <item>Ultra</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>Menyesuaikan JIT Z80/Z80N, fast-tape, cache blok, dan SIMD secara otomatis</item>
+        <item>Interpreter Z80 akurat siklus dan pewaktuan pita standar untuk stabilitas maksimal</item>
+        <item>Interpreter blok dasar ter-cache 4K dengan akselerasi SIMD</item>
+        <item>Superinstruksi berulir, boost pita cepat, cache 8K, dan SIMD</item>
+        <item>JIT Z80 ARM64/x64 asli penuh, pita cepat, superblok, dan cache penuh</item>
+    </string-array>
+</resources>

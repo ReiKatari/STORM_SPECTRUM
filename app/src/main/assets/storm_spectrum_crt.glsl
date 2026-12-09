@@ -257,7 +257,7 @@ void main() {
         frag_color = xbrz_lite();
     } else if (mode == 5) {
         frag_color = sample_raw(v_uv);
-        float scan = 0.82 + 0.18 * sin(pix_sub.y * 6.2831853);
+        float scan = 0.94 + 0.06 * sin(pix_sub.y * 6.2831853);
         frag_color.rgb *= scan;
     } else if (mode == 6) {
         if (u_integer_scaling <= 0.5) {

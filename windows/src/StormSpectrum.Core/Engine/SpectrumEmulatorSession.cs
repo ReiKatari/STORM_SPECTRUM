@@ -119,7 +119,10 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         cfg.system = (int)(_isRunning ? ActiveSystem : settings.ActiveSystem);
         cfg.submodel = (int)(_isRunning ? ActiveSubmodel : (perGame?.Submodel ?? settings.ActiveSubmodel));
-        cfg.jit_mode = Math.Clamp((int)(perGame?.JitMode ?? settings.JitMode), 0, 3);
+        var effCompilerMode = !string.IsNullOrWhiteSpace(perGame?.CompilerProfile)
+            ? StormCompilerProfiles.ToJitMode(perGame.CompilerProfile)
+            : (perGame?.JitMode ?? StormCompilerProfiles.ToJitMode(settings.CompilerProfile));
+        cfg.jit_mode = Math.Clamp((int)effCompilerMode, 0, 4);
         cfg.cpu_turbo_mhz = perGame?.CpuTurboMhz ?? settings.CpuTurboMhz;
         _joystickMode = settings.ResolveEffectiveJoystickMode(effKey);
         string schemeTitle = !string.IsNullOrWhiteSpace(_activeRomTitle) ? _activeRomTitle : (effKey ?? string.Empty);
@@ -318,7 +321,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
             NativeCore.storm_spectrum_get_default_config(&cfg);
             cfg.system = (int)system;
             cfg.submodel = (int)submodel;
-            cfg.jit_mode = (int)StormJitMode.StormCompiler;
+            cfg.jit_mode = (int)StormJitMode.Auto;
             if (NativeCore.storm_spectrum_set_config(_ctx, &cfg) == 0) return false;
 
             if (mediaBytes.Length > 0)
@@ -451,7 +454,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
         {
             if (_ctx != nint.Zero && NativeCore.IsAvailable)
             {
-                NativeCore.storm_spectrum_set_compiler_mode(_ctx, (int)mode);
+                NativeCore.storm_spectrum_set_compiler_mode(_ctx, Math.Clamp((int)mode, 0, 4));
                 _lastCompilerStats = StormCompilerTelemetry.ReadStats(_ctx);
             }
         }

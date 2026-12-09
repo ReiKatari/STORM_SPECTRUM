@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object BoxArtRepository {
     private const val TAG = "BoxArtRepository"
-    private const val USER_AGENT = "STORM-SPECTRUM/1.7.3 (Android)"
+    private const val USER_AGENT = "STORM-SPECTRUM/1.7.7 (Android)"
     private const val FUZZY_MATCH_THRESHOLD = 0.56
     private const val INDEX_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val MAX_CONCURRENT_COVER_DOWNLOADS = 6
@@ -96,7 +96,7 @@ object BoxArtRepository {
 
     private fun reposForSystem(system: SpectrumSystem): List<String> = when (system) {
         SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> listOf(REPO_ZX81, REPO_ZX_SPECTRUM)
-        SpectrumSystem.SINCLAIR_QL -> listOf(REPO_QL)
+        SpectrumSystem.SINCLAIR_QL -> listOf(REPO_QL, REPO_ZX_SPECTRUM)
         SpectrumSystem.SAM_COUPE -> listOf(REPO_SAM_COUPE, REPO_ZX_SPECTRUM)
         SpectrumSystem.JUPITER_ACE -> listOf(REPO_ZX81, REPO_ZX_SPECTRUM)
         SpectrumSystem.ZX_SPECTRUM,
@@ -419,12 +419,19 @@ object BoxArtRepository {
     }
 
     private fun isValidImageBytes(bytes: ByteArray): Boolean {
-        if (bytes.size < 128) return false
-        val head = bytes.copyOfRange(0, minOf(32, bytes.size)).decodeToString().trimStart().lowercase(Locale.ROOT)
-        if (head.startsWith("<html") || head.startsWith("<!doctype") || head.startsWith("<head") || head.startsWith("<?xml")) {
-            return false
-        }
-        return true
+        if (bytes.size < 64) return false
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+        val isPng = (b0 == 0x89 && b1 == 0x50 && b2 == 0x4E && b3 == 0x47)
+        val isJpg = (b0 == 0xFF && b1 == 0xD8 && b2 == 0xFF)
+        val isGif = (b0 == 0x47 && b1 == 0x49 && b2 == 0x46 && b3 == 0x38)
+        val isWebp = bytes.size >= 12 &&
+            b0 == 0x52 && b1 == 0x49 && b2 == 0x46 && b3 == 0x46 &&
+            (bytes[8].toInt() and 0xFF) == 0x57 && (bytes[9].toInt() and 0xFF) == 0x45 &&
+            (bytes[10].toInt() and 0xFF) == 0x42 && (bytes[11].toInt() and 0xFF) == 0x50
+        return isPng || isJpg || isGif || isWebp
     }
 
     private suspend fun ensureRepoIndex(

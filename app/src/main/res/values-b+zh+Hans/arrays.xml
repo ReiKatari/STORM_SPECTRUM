@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>自动</item>
+        <item>兼容性</item>
+        <item>平衡</item>
+        <item>性能</item>
+        <item>极致</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>根据设备硬件自动调整 Z80/Z80N JIT、快速磁带、缓存与 SIMD</item>
+        <item>周期精确 Z80 解释器与标准磁带时序，提供最高兼容性</item>
+        <item>带 4K 块缓存与 SIMD 加速的基础块缓存解释器</item>
+        <item>线程化超级指令、快速磁带加速、8K 缓存与 SIMD</item>
+        <item>完整原生 ARM64/x64 Z80 JIT、快速磁带、激进超级块与全缓存</item>
+    </string-array>
+</resources>

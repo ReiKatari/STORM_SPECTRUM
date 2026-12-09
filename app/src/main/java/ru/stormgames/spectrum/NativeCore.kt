@@ -119,11 +119,46 @@ object NativeCore {
     const val MODEL_ACE_19K = 111
     const val MODEL_ACE_51K = 112
 
-    // STORM-Compiler Execution Modes
+    // STORM COMPILER Unified 5-Profile Execution Modes
     const val JIT_INTERPRETER = 0
+    const val JIT_COMPATIBILITY = 0
     const val JIT_CACHED_BLOCK = 1
+    const val JIT_BALANCED = 1
     const val JIT_THREADED_SUPER = 2
+    const val JIT_PERFORMANCE = 2
     const val JIT_STORM_COMPILER = 3
+    const val JIT_ULTRA = 3
+    const val JIT_AUTO = 4
+
+    const val COMPILER_PROFILE_AUTO = "auto"
+    const val COMPILER_PROFILE_COMPATIBILITY = "compatibility"
+    const val COMPILER_PROFILE_BALANCED = "balanced"
+    const val COMPILER_PROFILE_PERFORMANCE = "performance"
+    const val COMPILER_PROFILE_ULTRA = "ultra"
+
+    fun normalizeCompilerProfile(profile: String?): String = when (profile?.trim()?.lowercase()) {
+        COMPILER_PROFILE_COMPATIBILITY, "compat", "interpreter", "off", "0" -> COMPILER_PROFILE_COMPATIBILITY
+        COMPILER_PROFILE_BALANCED, "cached", "1" -> COMPILER_PROFILE_BALANCED
+        COMPILER_PROFILE_PERFORMANCE, "turbo", "threaded", "2" -> COMPILER_PROFILE_PERFORMANCE
+        COMPILER_PROFILE_ULTRA, "max", "maximum", "storm_compiler", "3" -> COMPILER_PROFILE_ULTRA
+        else -> COMPILER_PROFILE_AUTO
+    }
+
+    fun profileToJitMode(profile: String?): Int = when (normalizeCompilerProfile(profile)) {
+        COMPILER_PROFILE_COMPATIBILITY -> JIT_COMPATIBILITY
+        COMPILER_PROFILE_BALANCED -> JIT_BALANCED
+        COMPILER_PROFILE_PERFORMANCE -> JIT_PERFORMANCE
+        COMPILER_PROFILE_ULTRA -> JIT_ULTRA
+        else -> JIT_AUTO
+    }
+
+    fun jitModeToProfile(mode: Int): String = when (mode) {
+        JIT_COMPATIBILITY -> COMPILER_PROFILE_COMPATIBILITY
+        JIT_BALANCED -> COMPILER_PROFILE_BALANCED
+        JIT_PERFORMANCE -> COMPILER_PROFILE_PERFORMANCE
+        JIT_ULTRA -> COMPILER_PROFILE_ULTRA
+        else -> COMPILER_PROFILE_AUTO
+    }
 
     // Joystick bitmask
     const val JOY_UP = 1 shl 0

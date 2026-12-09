@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
@@ -381,12 +383,12 @@ fun VirtualGamepadOverlay(
                 val scheme = autoScheme!!
                 if (scheme.useKempston) {
                     var m = 0
-                    if (rawUpPressed || (jumpPressed && scheme.jumpVkey == 0)) m = m or NativeCore.JOY_UP
+                    if (rawUpPressed || jumpPressed) m = m or NativeCore.JOY_UP
                     if (downPressed) m = m or NativeCore.JOY_DOWN
                     if (leftPressed) m = m or NativeCore.JOY_LEFT
                     if (rightPressed) m = m or NativeCore.JOY_RIGHT
                     if (fire1Pressed) m = m or NativeCore.JOY_FIRE1
-                    if (fire2Pressed && scheme.fire2Vkey == 0) m = m or NativeCore.JOY_FIRE2
+                    if (fire2Pressed) m = m or NativeCore.JOY_FIRE2
                     m
                 } else {
                     0
@@ -590,7 +592,7 @@ fun VirtualGamepadOverlay(
 
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
-        val safeCutout = WindowInsets.displayCutout
+        val safeCutout = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val safeLeftPx = safeCutout.getLeft(density, layoutDirection).toFloat()
         val safeTopPx = safeCutout.getTop(density).toFloat()
         val safeRightPx = safeCutout.getRight(density, layoutDirection).toFloat()
@@ -1304,7 +1306,7 @@ fun VirtualGamepadOverlay(
                 accent = Color(0xFF94A3B8),
                 borderGlow = style.glow,
                 active = false,
-                alpha = effectiveAlpha,
+                alpha = (effectiveAlpha * layout.rewindBtnPos.alpha).coerceIn(0.15f, 1.0f),
                 onBoundsChanged = { quickBounds[QuickActionId.REWIND] = it },
                 onClick = cb,
             )
@@ -1326,7 +1328,7 @@ fun VirtualGamepadOverlay(
                 accent = style.glow,
                 borderGlow = style.glow,
                 active = fastForwardActive,
-                alpha = effectiveAlpha,
+                alpha = (effectiveAlpha * layout.fastForwardBtnPos.alpha).coerceIn(0.15f, 1.0f),
                 holdMode = profile.fastForwardHoldMode,
                 onPressStart = ::handleFfPressStart,
                 onPressEnd = ::handleFfPressEnd,
@@ -1351,7 +1353,7 @@ fun VirtualGamepadOverlay(
                 accent = Color(0xFF38BDF8),
                 borderGlow = style.glow,
                 active = false,
-                alpha = effectiveAlpha,
+                alpha = (effectiveAlpha * layout.quickSaveBtnPos.alpha).coerceIn(0.15f, 1.0f),
                 onBoundsChanged = { quickBounds[QuickActionId.QUICK_SAVE] = it },
                 onClick = cb,
             )
@@ -1373,7 +1375,7 @@ fun VirtualGamepadOverlay(
                 accent = Color(0xFFA855F7),
                 borderGlow = style.glow,
                 active = false,
-                alpha = effectiveAlpha,
+                alpha = (effectiveAlpha * layout.quickLoadBtnPos.alpha).coerceIn(0.15f, 1.0f),
                 onBoundsChanged = { quickBounds[QuickActionId.QUICK_LOAD] = it },
                 onClick = cb,
             )
@@ -1395,7 +1397,7 @@ fun VirtualGamepadOverlay(
                 accent = Color(0xFF22C55E),
                 borderGlow = style.glow,
                 active = false,
-                alpha = effectiveAlpha,
+                alpha = (effectiveAlpha * layout.screenshotBtnPos.alpha).coerceIn(0.15f, 1.0f),
                 onBoundsChanged = { quickBounds[QuickActionId.SCREENSHOT] = it },
                 onClick = cb,
             )
@@ -1417,7 +1419,7 @@ fun VirtualGamepadOverlay(
                 accent = Color.White,
                 borderGlow = style.glow,
                 active = false,
-                alpha = effectiveAlpha.coerceAtLeast(0.55f),
+                alpha = (effectiveAlpha * layout.menuBtnPos.alpha).coerceIn(0.55f, 1.0f),
                 onBoundsChanged = { quickBounds[QuickActionId.MENU] = it },
                 onClick = cb,
             )

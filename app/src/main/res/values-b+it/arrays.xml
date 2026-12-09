@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>Automatico</item>
+        <item>Compatibilità</item>
+        <item>Bilanciato</item>
+        <item>Prestazioni</item>
+        <item>Ultra</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>Adatta automaticamente JIT Z80/Z80N, nastro rapido, cache e SIMD all\'hardware</item>
+        <item>Interprete Z80 esatto al ciclo e timing nastro standard per massima compatibilità</item>
+        <item>Interprete a blocchi base con cache 4K e accelerazione SIMD</item>
+        <item>Superistruzioni threaded, nastro veloce, cache 8K e SIMD</item>
+        <item>JIT nativo ARM64/x64 Z80 completo, nastro veloce, superblocchi e cache completa</item>
+    </string-array>
+</resources>

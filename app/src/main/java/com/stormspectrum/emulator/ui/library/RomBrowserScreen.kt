@@ -1532,6 +1532,8 @@ private fun QuickResumeBannerCard(
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
             Spacer(Modifier.height(3.dp))
@@ -1577,6 +1579,7 @@ private fun QuickResumeBannerCard(
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

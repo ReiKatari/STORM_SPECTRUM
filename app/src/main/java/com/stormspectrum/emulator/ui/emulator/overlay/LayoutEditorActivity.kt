@@ -1453,6 +1453,37 @@ private fun LayoutEditorScreen(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, tint = colors.green, modifier = Modifier.size(13.dp))
                     }
+                    val selAlphaPct = (selPos.alpha.coerceIn(0.20f, 1.0f) * 100f).roundToInt()
+                    Text(
+                        text = "${stringResource(R.string.layout_opacity)} $selAlphaPct%",
+                        color = Color(0xFF38BDF8),
+                        fontFamily = WatermelonMono,
+                        fontSize = 10.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surface2)
+                            .clickable {
+                                val nextAlpha = (selPos.alpha - 0.10f).coerceIn(0.20f, 1.0f)
+                                setTargetPos(selectedTarget, selPos.copy(alpha = nextAlpha), recordUndo = true)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Filled.Remove, contentDescription = null, tint = colors.text, modifier = Modifier.size(12.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surface2)
+                            .clickable {
+                                val nextAlpha = (selPos.alpha + 0.10f).coerceIn(0.20f, 1.0f)
+                                setTargetPos(selectedTarget, selPos.copy(alpha = nextAlpha), recordUndo = true)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(12.dp))
+                    }
                     if (selectedTarget == EditorControlTarget.RIGHT_STICK) {
                         Box(
                             modifier = Modifier
@@ -2034,15 +2065,18 @@ private fun LayoutEditorScreen(
         }
 
         if (showAddMagicButtonDialog) {
-            val defaultWidget = remember {
+            val existingWidgets = draftMagicProfile?.widgets.orEmpty()
+            val defaultWidget = remember(existingWidgets.size) {
+                val (px, py) = OverlayLayoutGeometry.findFreeWidgetSpot(activeSystem, profile, existingWidgets, isLandscape = false)
+                val (lx, ly) = OverlayLayoutGeometry.findFreeWidgetSpot(activeSystem, profile, existingWidgets, isLandscape = true)
                 MagicButtonWidget(
                     id = "mw_${UUID.randomUUID().toString().take(8)}",
                     label = "BTN",
                     iconId = "bolt",
-                    portraitX = 0.50f,
-                    portraitY = 0.58f,
-                    landscapeX = 0.50f,
-                    landscapeY = 0.50f,
+                    portraitX = px,
+                    portraitY = py,
+                    landscapeX = lx,
+                    landscapeY = ly,
                 )
             }
             MagicButtonBuilderDialog(
@@ -3187,3 +3221,11 @@ private fun DraggableMagicWidgetNode(
         }
     }
 }
+
+private fun findFreeMagicSlot(
+    existing: List<MagicButtonWidget>,
+    isLandscape: Boolean,
+    system: SpectrumSystem = SpectrumSystem.ZX_SPECTRUM,
+    profile: SystemOverlayProfile = SpectrumPrefs.defaultOverlayFor(system),
+): Pair<Float, Float> =
+    OverlayLayoutGeometry.findFreeWidgetSpot(system, profile, existing, isLandscape)

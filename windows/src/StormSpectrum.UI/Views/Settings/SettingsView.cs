@@ -1701,34 +1701,42 @@ public class SettingsView : UserControl
         if (!searchMode)
             AddGroupHeader(4, LocOrFallback("SetGroupCoreCompiler", "STORM CORE & STORM COMPILER"), LocOrFallback("SetGroupCoreCompilerSub", "Unified core execution, Z80/Z80N JIT compiler, CPU turbo & rewind"));
 
-        // STORM COMPILER JIT Mode + Live Description & Telemetry
+        // STORM COMPILER 5-Profile Selector + Live Description & Telemetry
         var jitPanel = new StackPanel { Spacing = 6 };
+        string[] jitProfiles = ["auto", "compatibility", "balanced", "performance", "ultra"];
         string[] jitDescs =
         [
-            SpectrumLoc.T("JitModeInterpDesc"),
-            SpectrumLoc.T("JitModeCachedDesc"),
-            SpectrumLoc.T("JitModeTurboDesc"),
-            SpectrumLoc.T("JitModeCompilerDesc")
+            SpectrumLoc.T("CompilerProfileAutoDesc"),
+            SpectrumLoc.T("CompilerProfileCompatibilityDesc"),
+            SpectrumLoc.T("CompilerProfileBalancedDesc"),
+            SpectrumLoc.T("CompilerProfilePerformanceDesc"),
+            SpectrumLoc.T("CompilerProfileUltraDesc")
         ];
+        int curJitProfileIdx = Array.IndexOf(jitProfiles, StormCompilerProfiles.Normalize(s.CompilerProfile));
+        if (curJitProfileIdx < 0) curJitProfileIdx = 0;
         var jitDescTxt = new TextBlock
         {
-            Text = jitDescs[Math.Clamp((int)s.JitMode, 0, 3)],
+            Text = jitDescs[curJitProfileIdx],
             FontSize = 11,
             Foreground = StormThemeBrushes.SecondaryText,
             TextWrapping = TextWrapping.Wrap
         };
         var jitCombo = CreateEnumCombo(
             [
-                SpectrumLoc.T("JitModeInterp"),
-                SpectrumLoc.T("JitModeCached"),
-                SpectrumLoc.T("JitModeTurbo"),
-                SpectrumLoc.T("JitModeCompiler")
+                SpectrumLoc.T("CompilerProfileAuto"),
+                SpectrumLoc.T("CompilerProfileCompatibility"),
+                SpectrumLoc.T("CompilerProfileBalanced"),
+                SpectrumLoc.T("CompilerProfilePerformance"),
+                SpectrumLoc.T("CompilerProfileUltra")
             ],
-            Math.Clamp((int)s.JitMode, 0, 3),
+            curJitProfileIdx,
             idx =>
             {
-                s.JitMode = (StormJitMode)idx;
-                jitDescTxt.Text = jitDescs[Math.Clamp(idx, 0, 3)];
+                int safeIdx = Math.Clamp(idx, 0, jitProfiles.Length - 1);
+                s.CompilerProfile = jitProfiles[safeIdx];
+                s.CompilerProfileExplicit = true;
+                s.JitMode = StormCompilerProfiles.ToJitMode(s.CompilerProfile);
+                jitDescTxt.Text = jitDescs[safeIdx];
                 ui.SaveAndApplySettings();
                 UpdateLiveTelemetry();
             });
@@ -1736,7 +1744,7 @@ public class SettingsView : UserControl
         jitPanel.Children.Add(jitDescTxt);
         _jitModeReadout = new TextBlock
         {
-            Text = SpectrumLoc.Format("SetJitCurrentFmt", FormatJitModeName(s.JitMode)),
+            Text = SpectrumLoc.Format("SetJitCurrentFmt", FormatJitModeName(StormSpectrum.Core.Configuration.StormCompilerProfiles.ToJitMode(s.CompilerProfile))),
             FontSize = 11.5,
             FontWeight = FontWeight.SemiBold,
             Foreground = new SolidColorBrush(Color.Parse("#38BDF8"))
@@ -2364,7 +2372,7 @@ public class SettingsView : UserControl
         });
         aboutStack.Children.Add(aboutWrap);
 
-        AddSettingRow(6, "about version 1.6.0 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+        AddSettingRow(6, "about version 1.7.7 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
     }
 
     private async Task PickAndImportCustomShaderAsync()
@@ -2502,10 +2510,11 @@ public class SettingsView : UserControl
 
     private static string FormatJitModeName(StormJitMode mode) => mode switch
     {
-        StormJitMode.Interpreter => SpectrumLoc.T("JitModeInterp"),
-        StormJitMode.CachedBlock => SpectrumLoc.T("JitModeCached"),
-        StormJitMode.ThreadedSuper => SpectrumLoc.T("JitModeTurbo"),
-        _ => SpectrumLoc.T("JitModeCompiler"),
+        StormJitMode.Auto => SpectrumLoc.T("CompilerProfileAuto"),
+        StormJitMode.Compatibility => SpectrumLoc.T("CompilerProfileCompatibility"),
+        StormJitMode.Balanced => SpectrumLoc.T("CompilerProfileBalanced"),
+        StormJitMode.Performance => SpectrumLoc.T("CompilerProfilePerformance"),
+        _ => SpectrumLoc.T("CompilerProfileUltra"),
     };
 
     private static string LocOrFallback(string key, string fallback)
@@ -2546,7 +2555,7 @@ public class SettingsView : UserControl
 
         if (_jitModeReadout == null || _jitStatsReadout == null) return;
         var ui = StormSpectrumUiState.Instance;
-        _jitModeReadout.Text = SpectrumLoc.Format("SetJitCurrentFmt", FormatJitModeName(ui.Settings.JitMode));
+        _jitModeReadout.Text = SpectrumLoc.Format("SetJitCurrentFmt", FormatJitModeName(StormSpectrum.Core.Configuration.StormCompilerProfiles.ToJitMode(ui.Settings.CompilerProfile)));
         if (ui.Emulator.IsRunning)
         {
             var snap = ui.Emulator.GetCompilerStats();

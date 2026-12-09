@@ -87,6 +87,19 @@ int map_vkey_to_sim(int vkey) {
         case STORM_VKEY_F3: return HK_F3;
         case STORM_VKEY_F4: return HK_F4;
         case STORM_VKEY_F5: return HK_F5;
+        case STORM_VKEY_COMMA: return ',';
+        case STORM_VKEY_PERIOD: return '.';
+        case STORM_VKEY_SLASH: return '/';
+        case STORM_VKEY_SEMICOLON: return ';';
+        case STORM_VKEY_QUOTE: return '"';
+        case STORM_VKEY_MINUS: return '-';
+        case STORM_VKEY_EQUAL: return '=';
+        case STORM_VKEY_LBRACKET: return '[';
+        case STORM_VKEY_RBRACKET: return ']';
+        case STORM_VKEY_BACKSLASH: return '\\';
+        case STORM_VKEY_CTRL: return HK_LCTRL;
+        case STORM_VKEY_ALT: return HK_LALT;
+        case STORM_VKEY_BREAK: return HK_ESC;
         default: return HK_NONE;
     }
 }
@@ -243,6 +256,8 @@ public:
         sync(STORM_JOY_LEFT, HK_LEFT);
         sync(STORM_JOY_RIGHT, HK_RIGHT);
         sync(STORM_JOY_FIRE1, HK_SPACE);
+        sync(STORM_JOY_FIRE2, HK_RETURN);
+        sync(STORM_JOY_FIRE3, '0');
         Keyboard::Update();
         IO::UpdateInput();
     }
@@ -290,14 +305,14 @@ public:
         out_audio_sample_rate = SAMPLE_FREQ;
 
         // Step SimCoupe until one full SAM frame completes
+        g_nTurbo &= ~TURBO_BOOT;
         int guard = 2000;
         while (CPU::frame_cycles < CPU_CYCLES_PER_FRAME && --guard > 0) {
             CPU::ExecuteChunk();
-            Frame::End();
         }
         EventFrameEnd(CPU_CYCLES_PER_FRAME);
         IO::FrameUpdate();
-        Frame::Redraw();
+        Frame::End();
         Frame::Flyback();
         CPU::frame_cycles %= CPU_CYCLES_PER_FRAME;
         ++frames_exec_;

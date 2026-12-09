@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,6 +178,14 @@ fun VirtualKeyboardOverlay(
             .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .background(Color(0xEB0B0F1A))
             .border(1.dp, colors.green.copy(alpha = 0.45f), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        ev.changes.forEach { it.consume() }
+                    }
+                }
+            }
             .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
         // Header + Quick BASIC/Forth Macro Strip + Compact Toggle + Close
@@ -316,6 +325,7 @@ private fun KeyboardMatrixRow(
     onKeyTouch: (VKeyDef, Boolean) -> Unit,
 ) {
     val colors = watermelon
+    val latestOnKeyTouch by rememberUpdatedState(onKeyTouch)
     Row(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -348,10 +358,10 @@ private fun KeyboardMatrixRow(
                                     val anyDown = event.changes.any { it.pressed }
                                     if (anyDown && !pressed) {
                                         pressed = true
-                                        onKeyTouch(keyDef, true)
+                                        latestOnKeyTouch(keyDef, true)
                                     } else if (!anyDown && pressed) {
                                         pressed = false
-                                        onKeyTouch(keyDef, false)
+                                        latestOnKeyTouch(keyDef, false)
                                     }
                                     event.changes.forEach { it.consume() }
                                 }

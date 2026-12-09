@@ -20,6 +20,7 @@ extern "C" {
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -125,7 +126,7 @@ static bool read_file_or_zip(const char* path, std::vector<uint8_t>& out, std::s
 }
 
 static int detect_system_from_media(const std::string& ext, const uint8_t* data, size_t size, int configured_sys) {
-    if (ext == "nex") return STORM_SYS_ZX_SPECTRUM_NEXT;
+    if (ext == "nex" || ext == "snx") return STORM_SYS_ZX_SPECTRUM_NEXT;
     if (ext == "o" || ext == "80") return STORM_SYS_ZX80;
     if (ext == "p" || ext == "81" || ext == "p81" || ext == "t81") return STORM_SYS_ZX81;
     if (ext == "ace") return STORM_SYS_JUPITER_ACE;
@@ -139,7 +140,7 @@ static int detect_system_from_media(const std::string& ext, const uint8_t* data,
         }
         return STORM_SYS_ZX_SPECTRUM;
     }
-    if (data && size >= 8 && std::memcmp(data, "Next", 4) == 0) return STORM_SYS_ZX_SPECTRUM_NEXT;
+    if (data && size >= 8 && (std::memcmp(data, "Next", 4) == 0 || std::memcmp(data, "NEXT", 4) == 0)) return STORM_SYS_ZX_SPECTRUM_NEXT;
     if (data && size >= 4 && std::memcmp(data, "EO81", 4) == 0) return STORM_SYS_ZX81;
     if (configured_sys >= 0 && configured_sys < STORM_SYS_COUNT) return configured_sys;
     return STORM_SYS_ZX_SPECTRUM;
@@ -260,6 +261,8 @@ struct StormSpectrumContext {
 
     std::deque<int> typing_queue;
     int typing_phase = 0;
+    bool key_phys_down[256]{};
+    int key_hold_frames[256]{};
 };
 
 namespace storm {
@@ -432,7 +435,7 @@ STORM_SPECTRUM_API void storm_spectrum_get_default_config(StormSpectrumConfig* o
     std::memset(out_cfg, 0, sizeof(*out_cfg));
     out_cfg->system = STORM_SYS_ZX_SPECTRUM;
     out_cfg->submodel = STORM_MODEL_SPEC_128K;
-    out_cfg->jit_mode = STORM_JIT_STORM_COMPILER;
+    out_cfg->jit_mode = STORM_JIT_AUTO;
     out_cfg->cpu_turbo_mhz = 0;
     out_cfg->joystick_type = STORM_JOY_TYPE_KEMPSTON;
     out_cfg->border_mode = 1;
@@ -680,12 +683,27 @@ STORM_SPECTRUM_API void storm_spectrum_set_joystick(StormSpectrumContext* ctx, i
 STORM_SPECTRUM_API void storm_spectrum_set_key(StormSpectrumContext* ctx, int vkey, int pressed) {
     if (!ctx || !ctx->engine) return;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    if (vkey >= 0 && vkey < 256) {
+        if (pressed != 0) {
+            ctx->key_phys_down[vkey] = true;
+            ctx->key_hold_frames[vkey] = 4;
+            ctx->engine->set_key(vkey, true);
+        } else {
+            ctx->key_phys_down[vkey] = false;
+            if (ctx->key_hold_frames[vkey] <= 0) {
+                ctx->engine->set_key(vkey, false);
+            }
+        }
+        return;
+    }
     ctx->engine->set_key(vkey, pressed != 0);
 }
 
 STORM_SPECTRUM_API void storm_spectrum_release_all_keys(StormSpectrumContext* ctx) {
     if (!ctx || !ctx->engine) return;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    std::memset(ctx->key_phys_down, 0, sizeof(ctx->key_phys_down));
+    std::memset(ctx->key_hold_frames, 0, sizeof(ctx->key_hold_frames));
     ctx->engine->release_all_keys();
 }
 
@@ -700,6 +718,16 @@ STORM_SPECTRUM_API void storm_spectrum_type_text(StormSpectrumContext* ctx, cons
         else if (c >= 'a' && c <= 'z') vk = STORM_VKEY_A + (c - 'a');
         else if (c == ' ') vk = STORM_VKEY_SPACE;
         else if (c == '\n' || c == '\r') vk = STORM_VKEY_ENTER;
+        else if (c == ',') vk = STORM_VKEY_COMMA;
+        else if (c == '.') vk = STORM_VKEY_PERIOD;
+        else if (c == '/') vk = STORM_VKEY_SLASH;
+        else if (c == ';' || c == ':') vk = STORM_VKEY_SEMICOLON;
+        else if (c == '"' || c == '\'') vk = STORM_VKEY_QUOTE;
+        else if (c == '-' || c == '_') vk = STORM_VKEY_MINUS;
+        else if (c == '=' || c == '+') vk = STORM_VKEY_EQUAL;
+        else if (c == '[' || c == '(') vk = STORM_VKEY_LBRACKET;
+        else if (c == ']' || c == ')') vk = STORM_VKEY_RBRACKET;
+        else if (c == '\\') vk = STORM_VKEY_BACKSLASH;
         if (vk != STORM_VKEY_NONE) ctx->typing_queue.push_back(vk);
     }
 }
@@ -743,6 +771,15 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
     int src_rate = 44100;
     if (!ctx->engine->run_frame(ctx->raw_frame_rgba, ctx->raw_w, ctx->raw_h, ctx->fps, ctx->raw_audio_scratch, src_rate)) {
         return 0;
+    }
+
+    for (int k = 0; k < 256; ++k) {
+        if (ctx->key_hold_frames[k] > 0) {
+            --ctx->key_hold_frames[k];
+            if (ctx->key_hold_frames[k] == 0 && !ctx->key_phys_down[k]) {
+                ctx->engine->set_key(k, false);
+            }
+        }
     }
 
     if (!ctx->raw_audio_scratch.empty()) {
@@ -932,10 +969,24 @@ STORM_SPECTRUM_API int storm_spectrum_rewind_available_frames(const StormSpectru
     return ctx->rewind.available_frames();
 }
 
+STORM_SPECTRUM_API int storm_spectrum_resolve_jit_mode(int jit_mode) {
+    if (jit_mode == STORM_JIT_AUTO) {
+#if INTPTR_MAX == INT32_MAX
+        return STORM_JIT_BALANCED;
+#else
+        const unsigned int cores = std::thread::hardware_concurrency();
+        if (cores >= 6u) return STORM_JIT_ULTRA;
+        if (cores >= 4u) return STORM_JIT_PERFORMANCE;
+        return STORM_JIT_BALANCED;
+#endif
+    }
+    return std::clamp<int>(jit_mode, STORM_JIT_INTERPRETER, STORM_JIT_STORM_COMPILER);
+}
+
 STORM_SPECTRUM_API void storm_spectrum_set_compiler_mode(StormSpectrumContext* ctx, int jit_mode) {
     if (!ctx) return;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    ctx->cfg.jit_mode = std::clamp<int>(jit_mode, STORM_JIT_INTERPRETER, STORM_JIT_STORM_COMPILER);
+    ctx->cfg.jit_mode = std::clamp<int>(jit_mode, STORM_JIT_INTERPRETER, STORM_JIT_AUTO);
     if (ctx->engine) ctx->engine->apply_config(ctx->cfg);
 }
 

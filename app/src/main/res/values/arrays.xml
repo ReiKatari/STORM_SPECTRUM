@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_values">
+        <item>auto</item>
+        <item>compatibility</item>
+        <item>balanced</item>
+        <item>performance</item>
+        <item>ultra</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_entries">
+        <item>Auto</item>
+        <item>Compatibility</item>
+        <item>Balanced</item>
+        <item>Performance</item>
+        <item>Ultra</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>Automatically tunes Z80/Z80N JIT, fast-tape, block cache and SIMD to device hardware</item>
+        <item>Cycle-exact Z80 interpreter and standard tape timing for maximum compatibility</item>
+        <item>Cached basic-block interpreter with 4K block cache and SIMD acceleration</item>
+        <item>Threaded superinstructions, fast-tape boost, 8K block cache and SIMD</item>
+        <item>Full native ARM64/x64 Z80 JIT, fast-tape, aggressive superblocks and full cache</item>
+    </string-array>
+</resources>

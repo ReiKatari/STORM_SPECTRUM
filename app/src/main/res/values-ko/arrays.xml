@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>자동</item>
+        <item>호환성</item>
+        <item>균형</item>
+        <item>성능</item>
+        <item>울트라</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>기기에 맞게 Z80/Z80N JIT, 고속 테이프, 캐시 및 SIMD를 자동 최적화합니다</item>
+        <item>최대 호환성을 위한 사이클 정확 Z80 인터프리터 및 표준 테이프 타이밍</item>
+        <item>4K 블록 캐시 및 SIMD 가속이 적용된 캐시 블록 인터프리터</item>
+        <item>스레드 슈퍼명령, 고속 테이프, 8K 캐시 및 SIMD</item>
+        <item>완전 네이티브 ARM64/x64 Z80 JIT, 고속 테이프, 슈퍼블록 및 전체 캐시</item>
+    </string-array>
+</resources>

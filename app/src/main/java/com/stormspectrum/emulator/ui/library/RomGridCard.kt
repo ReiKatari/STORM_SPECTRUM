@@ -458,6 +458,7 @@ fun RomGridCard(
                         fontSize = 8.5.sp,
                         lineHeight = 10.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -487,7 +488,7 @@ fun RomGridCard(
                             if (cfg.showPlatformBadge) {
                                 StormCoverPlatformPill(
                                     text = rom.platformLabel,
-                                    accent = platformCoverPillColor(rom.systemId),
+                                    accent = platformCoverPillColor(rom.systemId, rom.submodelOverride),
                                 )
                             }
                             if (cfg.showRegionBadge) {
@@ -535,6 +536,7 @@ fun RomGridCard(
                         lineHeight = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (cfg.showRaBadge && hasRaAchievements) {
@@ -938,6 +940,7 @@ fun RomListRow(
                         fontSize = 8.5.sp,
                         lineHeight = 10.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

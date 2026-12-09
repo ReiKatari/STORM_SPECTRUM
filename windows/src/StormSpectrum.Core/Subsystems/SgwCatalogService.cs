@@ -187,7 +187,7 @@ public sealed partial class SgwCatalogService
     public const string SgwHostname = "stormgamesworld.ru";
     public const string SgwAltHostname = "storm-games.world";
     public const string SgwFallbackIp = "87.255.6.63";
-    public const string UserAgentHeader = "STORM-SPECTRUM/1.6.0 (Windows)";
+    public const string UserAgentHeader = "STORM-SPECTRUM/1.7.7 (Windows)";
 
     // Exact 10 LIVE MySQL SGW platform IDs
     public static readonly IReadOnlyDictionary<StormSpectrumSystem, (int PlatformId, string Name)> LivePlatformMap =
@@ -1263,8 +1263,9 @@ public sealed partial class SgwCatalogService
             // Libretro Sinclair - ZX Spectrum boxart fallback
             string sysSlug = game.System switch
             {
-                StormSpectrumSystem.Zx81 => "Sinclair_-_ZX_81",
+                StormSpectrumSystem.Zx80 or StormSpectrumSystem.Zx81 or StormSpectrumSystem.JupiterAce => "Sinclair_-_ZX_81",
                 StormSpectrumSystem.SinclairQl => "Sinclair_-_QL",
+                StormSpectrumSystem.SamCoupe => "MGT_-_SAM_Coupe",
                 _ => "Sinclair_-_ZX_Spectrum"
             };
             foreach (string rawTitle in new[] { game.Title, game.OriginalTitle })

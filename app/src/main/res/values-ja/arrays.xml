@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>自動</item>
+        <item>互換性</item>
+        <item>バランス</item>
+        <item>パフォーマンス</item>
+        <item>ウルトラ</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>Z80/Z80N JIT、高速テープ、キャッシュ、SIMDを端末に自動最適化</item>
+        <item>最大互換性のためのサイクル正確なZ80インタプリタと標準テープタイミング</item>
+        <item>4KブロックキャッシュとSIMD高速化を備えたキャッシュブロック実行</item>
+        <item>スレッド化スーパー命令、高速テープ、8Kキャッシュ、SIMD</item>
+        <item>完全ネイティブARM64/x64 Z80 JIT、高速テープ、スーパーブロック、フルキャッシュ</item>
+    </string-array>
+</resources>

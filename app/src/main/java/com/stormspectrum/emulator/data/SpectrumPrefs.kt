@@ -66,15 +66,84 @@ object SpectrumPrefs {
         SpectrumSystem.JUPITER_ACE -> "ace_ivory"
     }
 
-    fun defaultOverlayFor(system: SpectrumSystem): SystemOverlayProfile = SystemOverlayProfile(
-        layoutVersion = 2,
-        buttonStyle = "storm_neon",
-        shaderOverlay = NativeCore.FILTER_CRT_SCANLINES,
-        showKeyboardBtn = true,
-        showTapeBtn = system.hasTapeDeck,
-        portraitControls = OrientationControlsLayout.defaultPortrait(),
-        landscapeControls = OrientationControlsLayout.defaultLandscape(),
-    )
+    fun defaultOverlayFor(system: SpectrumSystem): SystemOverlayProfile {
+        val portrait = OrientationControlsLayout.defaultPortrait(system)
+        val landscape = OrientationControlsLayout.defaultLandscape(system)
+        return when (system) {
+            SpectrumSystem.SINCLAIR_QL -> SystemOverlayProfile(
+                layoutVersion = 4,
+                buttonStyle = "sinclair_black",
+                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                showKeyboardBtn = true,
+                showTapeBtn = false,
+                showDpad = true,
+                showFire1Btn = true,
+                showFire2Btn = true,
+                separateFireButtons = true,
+                showSpaceBtn = true,
+                showEnterBtn = true,
+                showRightStick = true,
+                rightStickMode = com.stormspectrum.emulator.model.RightStickMode.MOUSE.id,
+                showScreenshotBtn = true,
+                portraitControls = portrait,
+                landscapeControls = landscape,
+            )
+            SpectrumSystem.ZX_SPECTRUM_NEXT -> SystemOverlayProfile(
+                layoutVersion = 4,
+                buttonStyle = "next_cyan",
+                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                showKeyboardBtn = true,
+                showTapeBtn = true,
+                showJumpBtn = true,
+                fireSpacingPercent = 155,
+                showScreenshotBtn = true,
+                portraitControls = portrait,
+                landscapeControls = landscape,
+            )
+            SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> SystemOverlayProfile(
+                layoutVersion = 4,
+                buttonStyle = "sinclair_black",
+                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                showKeyboardBtn = true,
+                showTapeBtn = true,
+                showFire2Btn = true,
+                showScreenshotBtn = true,
+                portraitControls = portrait,
+                landscapeControls = landscape,
+            )
+            SpectrumSystem.SAM_COUPE -> SystemOverlayProfile(
+                layoutVersion = 4,
+                buttonStyle = "sam_violet",
+                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                showKeyboardBtn = true,
+                showTapeBtn = false,
+                showJumpBtn = true,
+                showScreenshotBtn = true,
+                portraitControls = portrait,
+                landscapeControls = landscape,
+            )
+            SpectrumSystem.JUPITER_ACE -> SystemOverlayProfile(
+                layoutVersion = 4,
+                buttonStyle = "soviet_ivory",
+                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                showKeyboardBtn = true,
+                showTapeBtn = true,
+                showScreenshotBtn = true,
+                portraitControls = portrait,
+                landscapeControls = landscape,
+            )
+            SpectrumSystem.ZX_SPECTRUM -> SystemOverlayProfile(
+                layoutVersion = 4,
+                buttonStyle = "storm_neon",
+                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                showKeyboardBtn = true,
+                showTapeBtn = true,
+                showScreenshotBtn = true,
+                portraitControls = portrait,
+                landscapeControls = landscape,
+            )
+        }
+    }
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
@@ -184,10 +253,16 @@ object SpectrumPrefs {
             in 63..87 -> 75
             else -> 100
         }
+        val resolvedProfile = if (cfg.compilerProfile.isNotBlank()) {
+            NativeCore.normalizeCompilerProfile(cfg.compilerProfile)
+        } else {
+            NativeCore.jitModeToProfile(cfg.jitMode)
+        }
         return cfg.copy(
             activeSystem = sys.sysId,
             activeSubmodel = validSub,
-            jitMode = cfg.jitMode.coerceIn(0, 3),
+            jitMode = NativeCore.profileToJitMode(resolvedProfile),
+            compilerProfile = resolvedProfile,
             borderMode = cfg.borderMode.coerceIn(0, 2),
             paletteMode = cfg.paletteMode.coerceIn(0, 5),
             ayStereoMode = cfg.ayStereoMode.coerceIn(0, 2),
@@ -209,9 +284,16 @@ object SpectrumPrefs {
     private fun loadCoreConfig(): SpectrumCoreConfig {
         val raw = prefs.getString("core_config_json", null)
         if (!raw.isNullOrBlank()) {
-            runCatching { return sanitizeCoreConfig(json.decodeFromString<SpectrumCoreConfig>(raw)) }
+            runCatching {
+                val parsed = json.decodeFromString<SpectrumCoreConfig>(raw)
+                // Backward-compatible migration: if compilerProfile wasn't stored in legacy JSON, derive from jitMode
+                return sanitizeCoreConfig(parsed)
+            }
         }
-        return SpectrumCoreConfig()
+        return SpectrumCoreConfig(
+            jitMode = NativeCore.JIT_AUTO,
+            compilerProfile = NativeCore.COMPILER_PROFILE_AUTO,
+        )
     }
 
     fun updateCoreConfig(transform: (SpectrumCoreConfig) -> SpectrumCoreConfig) {
@@ -251,15 +333,33 @@ object SpectrumPrefs {
         if (!raw.isNullOrBlank()) {
             val decoded = runCatching { json.decodeFromString<SystemOverlayProfile>(raw) }.getOrNull()
             if (decoded != null) {
-                if (decoded.layoutVersion < 2) {
-                    val migrated = if (!decoded.layoutPreset.equals(OverlayLayoutPreset.CUSTOM.key, ignoreCase = true)) {
+                if (decoded.layoutVersion < 4) {
+                    val isCustomPreset = decoded.layoutPreset.equals(OverlayLayoutPreset.CUSTOM.key, ignoreCase = true)
+                    val migratedShader = if (decoded.shaderOverlay == NativeCore.FILTER_CRT_SCANLINES) {
+                        NativeCore.FILTER_SHARP_BILINEAR
+                    } else {
+                        decoded.shaderOverlay
+                    }
+                    val tailDef = defaultOverlayFor(system)
+                    val migrated = if (!isCustomPreset) {
                         decoded.copy(
-                            layoutVersion = 2,
-                            portraitControls = OrientationControlsLayout.defaultPortrait(),
-                            landscapeControls = OrientationControlsLayout.defaultLandscape(),
+                            layoutVersion = 4,
+                            shaderOverlay = migratedShader,
+                            showScreenshotBtn = true,
+                            showTapeBtn = tailDef.showTapeBtn,
+                            showRightStick = if (system == SpectrumSystem.SINCLAIR_QL) true else decoded.showRightStick,
+                            rightStickMode = if (system == SpectrumSystem.SINCLAIR_QL) tailDef.rightStickMode else decoded.rightStickMode,
+                            separateFireButtons = if (system == SpectrumSystem.SINCLAIR_QL) true else decoded.separateFireButtons,
+                            showJumpBtn = if (system == SpectrumSystem.ZX_SPECTRUM_NEXT || system == SpectrumSystem.SAM_COUPE) true else decoded.showJumpBtn,
+                            portraitControls = OrientationControlsLayout.defaultPortrait(system),
+                            landscapeControls = OrientationControlsLayout.defaultLandscape(system),
                         )
                     } else {
-                        decoded.copy(layoutVersion = 2)
+                        decoded.copy(
+                            layoutVersion = 4,
+                            shaderOverlay = migratedShader,
+                            showScreenshotBtn = true,
+                        )
                     }
                     prefs.edit().putString(overlayPrefKey(system), json.encodeToString(migrated)).apply()
                     return migrated

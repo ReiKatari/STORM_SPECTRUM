@@ -157,7 +157,7 @@ class StormDsParityAndUpdaterTest {
             val skins = SpectrumSkinId.forSystem(sys)
             assertTrue("Expected >= 3 skins for $sys", skins.size >= 3)
         }
-        assertEquals(65, SpectrumSkinId.entries.size)
+        assertEquals(132, SpectrumSkinId.entries.size)
         assertTrue("Expected >= 16 button styles", ButtonThemeManager.STYLES.size >= 16)
         assertEquals(10, NativeCore.SYS_COUNT)
         assertTrue(NativeCore.MODEL_SPEC_48K != 0)
@@ -662,13 +662,13 @@ class StormDsParityAndUpdaterTest {
         // 3. 72 unique Magic Button icons + 65 shells/bezels + BezelRepository
         assertEquals(72, com.stormspectrum.emulator.ui.emulator.overlay.ALL_MAGIC_ICONS.size)
         assertEquals(72, com.stormspectrum.emulator.ui.emulator.overlay.ALL_MAGIC_ICONS.map { it.id }.toSet().size)
-        assertEquals(65, SpectrumSkinId.entries.size)
+        assertEquals(132, SpectrumSkinId.entries.size)
         assertTrue(File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/data/BezelRepository.kt").isFile)
 
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.7.5"))
+        assertTrue(coreH.contains("1.7.7"))
         val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
@@ -679,8 +679,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 10705"))
-        assertTrue(gradleText.contains("versionName = \"1.7.5\""))
+        assertTrue(gradleText.contains("versionCode = 10707"))
+        assertTrue(gradleText.contains("versionName = \"1.7.7\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)
@@ -691,7 +691,7 @@ class StormDsParityAndUpdaterTest {
         assertTrue(jitCpp.contains("IrKind::JrCcE"))
 
         val vulkanCpp = File(repoRoot, "core/jni/storm_vulkan_renderer.cpp").readText(Charsets.UTF_8)
-        assertTrue(vulkanCpp.contains("VK_MAKE_VERSION(1, 7, 1)"))
+        assertTrue(vulkanCpp.contains("VK_MAKE_VERSION(1, 7, 7)"))
         assertTrue(vulkanCpp.contains("VK_KHR_portability_subset"))
         assertTrue(vulkanCpp.contains("VK_API_VERSION_1_0"))
 

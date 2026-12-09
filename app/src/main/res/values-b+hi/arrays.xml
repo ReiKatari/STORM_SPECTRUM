@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>स्वतः</item>
+        <item>संगतता</item>
+        <item>संतुलित</item>
+        <item>प्रदर्शन</item>
+        <item>अल्ट्रा</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>हार्डवेयर के अनुसार Z80/Z80N JIT, तेज़ टेप, कैश और SIMD को स्वतः अनुकूलित करता है</item>
+        <item>अधिकतम संगतता के लिए साइकल-सटीक Z80 इंटरप्रेटर और मानक टेप टाइमिंग</item>
+        <item>4K ब्लॉक कैश और SIMD त्वरण के साथ कैश्ड बेसिक-ब्लॉक इंटरप्रेटर</item>
+        <item>थ्रेडेड सुपरइंस्ट्रक्शन, तेज़ टेप बूस्ट, 8K कैश और SIMD</item>
+        <item>पूर्ण नेटिव ARM64/x64 Z80 JIT, तेज़ टेप, सुपरब्लॉक और पूर्ण कैश</item>
+    </string-array>
+</resources>

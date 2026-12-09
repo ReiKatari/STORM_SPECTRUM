@@ -339,11 +339,16 @@ public:
 
     void set_joystick(int port, uint32_t mask, int /*joy_type*/) override {
         if (!initialized_ || port != 0) return;
-        set_key(STORM_VKEY_UP, (mask & STORM_JOY_UP) != 0);
-        set_key(STORM_VKEY_DOWN, (mask & STORM_JOY_DOWN) != 0);
-        set_key(STORM_VKEY_LEFT, (mask & STORM_JOY_LEFT) != 0);
-        set_key(STORM_VKEY_RIGHT, (mask & STORM_JOY_RIGHT) != 0);
-        set_key(STORM_VKEY_SPACE, (mask & STORM_JOY_FIRE1) != 0);
+        const uint32_t diff = mask ^ prev_joy_mask_;
+        if (diff == 0) return;
+        prev_joy_mask_ = mask;
+        if (diff & STORM_JOY_UP)    set_key(STORM_VKEY_UP, (mask & STORM_JOY_UP) != 0);
+        if (diff & STORM_JOY_DOWN)  set_key(STORM_VKEY_DOWN, (mask & STORM_JOY_DOWN) != 0);
+        if (diff & STORM_JOY_LEFT)  set_key(STORM_VKEY_LEFT, (mask & STORM_JOY_LEFT) != 0);
+        if (diff & STORM_JOY_RIGHT) set_key(STORM_VKEY_RIGHT, (mask & STORM_JOY_RIGHT) != 0);
+        if (diff & STORM_JOY_FIRE1) set_key(STORM_VKEY_SPACE, (mask & STORM_JOY_FIRE1) != 0);
+        if (diff & STORM_JOY_FIRE2) set_key(STORM_VKEY_ENTER, (mask & STORM_JOY_FIRE2) != 0);
+        if (diff & STORM_JOY_FIRE3) set_key(STORM_VKEY_ESC, (mask & STORM_JOY_FIRE3) != 0);
     }
 
     void set_key(int vkey, bool pressed) override {
@@ -370,7 +375,13 @@ public:
                                            (sdl_controlstate ? 2 : 0) |
                                            (sdl_shiftstate ? 4 : 0));
             if (code & QL_CTRL) mod |= 2;
-            queueKey(mod, static_cast<short>(c), 0);
+            short ascii = 0;
+            if (vkey >= STORM_VKEY_0 && vkey <= STORM_VKEY_9) ascii = static_cast<short>('0' + (vkey - STORM_VKEY_0));
+            else if (vkey >= STORM_VKEY_A && vkey <= STORM_VKEY_Z) ascii = static_cast<short>((sdl_shiftstate ? 'A' : 'a') + (vkey - STORM_VKEY_A));
+            else if (vkey == STORM_VKEY_SPACE) ascii = ' ';
+            else if (vkey == STORM_VKEY_ENTER) ascii = 10;
+            else if (vkey == STORM_VKEY_ESC || vkey == STORM_VKEY_BREAK) ascii = 27;
+            queueKey(mod, static_cast<short>(c), ascii);
         }
         if (ipc_lle_active()) ipc_lle_key(c, pressed ? 1 : 0);
     }
@@ -492,6 +503,7 @@ private:
     std::string temp_bas_dir_;
     std::string boot_cmd_buf_;
     uint64_t frames_exec_ = 0;
+    uint32_t prev_joy_mask_ = 0;
     bool auto_boot_f1_pending_ = false;
     uint64_t auto_boot_f1_frames_ = 0;
 };

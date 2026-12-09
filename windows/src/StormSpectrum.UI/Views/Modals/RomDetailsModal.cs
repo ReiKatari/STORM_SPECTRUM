@@ -647,6 +647,7 @@ public class RomDetailsModal : AuroraGlassCard
             {
                 Submodel = existing.Submodel,
                 JitMode = existing.JitMode,
+                CompilerProfile = existing.CompilerProfile,
                 CpuTurboMhz = existing.CpuTurboMhz,
                 JoystickType = existing.JoystickType,
                 JoystickMode = existing.JoystickMode,
@@ -726,30 +727,46 @@ public class RomDetailsModal : AuroraGlassCard
             });
         }
 
-        // JIT Mode with live description
+        // STORM COMPILER 5-Profile Override with live description
+        string[] jitProfiles = ["auto", "compatibility", "balanced", "performance", "ultra"];
         string[] jitNames =
         [
             globalLbl,
-            SpectrumLoc.T("JitModeInterp"),
-            SpectrumLoc.T("JitModeCached"),
-            SpectrumLoc.T("JitModeTurbo"),
-            SpectrumLoc.T("JitModeCompiler")
+            SpectrumLoc.T("CompilerProfileAuto"),
+            SpectrumLoc.T("CompilerProfileCompatibility"),
+            SpectrumLoc.T("CompilerProfileBalanced"),
+            SpectrumLoc.T("CompilerProfilePerformance"),
+            SpectrumLoc.T("CompilerProfileUltra")
         ];
         string[] jitDescs =
         [
             string.Empty,
-            SpectrumLoc.T("JitModeInterpDesc"),
-            SpectrumLoc.T("JitModeCachedDesc"),
-            SpectrumLoc.T("JitModeTurboDesc"),
-            SpectrumLoc.T("JitModeCompilerDesc")
+            SpectrumLoc.T("CompilerProfileAutoDesc"),
+            SpectrumLoc.T("CompilerProfileCompatibilityDesc"),
+            SpectrumLoc.T("CompilerProfileBalancedDesc"),
+            SpectrumLoc.T("CompilerProfilePerformanceDesc"),
+            SpectrumLoc.T("CompilerProfileUltraDesc")
         ];
         var jitDescLbl = new TextBlock { FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
-        int jitIdx = working.JitMode.HasValue ? (int)working.JitMode.Value + 1 : 0;
+        string? curPerProfile = !string.IsNullOrWhiteSpace(working.CompilerProfile)
+            ? StormSpectrum.Core.Configuration.StormCompilerProfiles.Normalize(working.CompilerProfile)
+            : (working.JitMode.HasValue ? StormSpectrum.Core.Configuration.StormCompilerProfiles.FromJitMode(working.JitMode.Value) : null);
+        int jitIdx = curPerProfile != null ? Math.Max(0, Array.IndexOf(jitProfiles, curPerProfile) + 1) : 0;
         jitDescLbl.Text = jitDescs[Math.Clamp(jitIdx, 0, jitDescs.Length - 1)];
         jitDescLbl.IsVisible = !string.IsNullOrEmpty(jitDescLbl.Text);
         AddComboRow(SpectrumLoc.T("JitModeCompiler"), jitNames, jitIdx, idx =>
         {
-            working.JitMode = idx == 0 ? null : (StormJitMode)(idx - 1);
+            if (idx <= 0)
+            {
+                working.CompilerProfile = null;
+                working.JitMode = null;
+            }
+            else
+            {
+                string prof = jitProfiles[Math.Clamp(idx - 1, 0, jitProfiles.Length - 1)];
+                working.CompilerProfile = prof;
+                working.JitMode = StormSpectrum.Core.Configuration.StormCompilerProfiles.ToJitMode(prof);
+            }
             jitDescLbl.Text = jitDescs[Math.Clamp(idx, 0, jitDescs.Length - 1)];
             jitDescLbl.IsVisible = !string.IsNullOrEmpty(jitDescLbl.Text);
         }, jitDescLbl);

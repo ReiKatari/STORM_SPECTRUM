@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>Авто</item>
+        <item>Совместимость</item>
+        <item>Сбалансированный</item>
+        <item>Производительность</item>
+        <item>Ультра</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>Автоматически настраивает Z80/Z80N JIT, ускорение ленты, кэш и SIMD под устройство</item>
+        <item>Потактовый интерпретатор Z80 и стандартный тайминг ленты для 100% совместимости</item>
+        <item>Кэшируемый интерпретатор базовых блоков с кэшем 4K и SIMD-ускорением</item>
+        <item>Потоковые суперинструкции, быстрая лента, кэш 8K и SIMD</item>
+        <item>Полная нативная ARM64/x64 JIT-компиляция Z80, быстрая лента и полный кэш</item>
+    </string-array>
+</resources>

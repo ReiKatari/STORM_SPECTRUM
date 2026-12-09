@@ -127,7 +127,7 @@ public class BentoHardwareCard : AuroraGlassCard
             return SpectrumLoc.T("BentoCoreNotLoaded");
         string ver = NativeCore.GetVersionString();
         return string.IsNullOrWhiteSpace(ver) || ver.StartsWith("1.1.", StringComparison.Ordinal)
-            ? "STORM CORE 1.6.0"
+            ? $"STORM CORE {SpectrumLoc.AppVersion}"
             : $"STORM CORE {ver}";
     }
 
@@ -148,12 +148,13 @@ public class BentoHardwareCard : AuroraGlassCard
         }
         else
         {
-            _jitVal.Text = s.JitMode switch
+            _jitVal.Text = StormSpectrum.Core.Configuration.StormCompilerProfiles.Normalize(s.CompilerProfile) switch
             {
-                StormJitMode.Interpreter => "Interpreter",
-                StormJitMode.CachedBlock => "Cached Block",
-                StormJitMode.ThreadedSuper => "Superblock",
-                _ => "STORM COMPILER"
+                "compatibility" => SpectrumLoc.T("CompilerProfileCompatibility"),
+                "balanced" => SpectrumLoc.T("CompilerProfileBalanced"),
+                "performance" => SpectrumLoc.T("CompilerProfilePerformance"),
+                "ultra" => SpectrumLoc.T("CompilerProfileUltra"),
+                _ => SpectrumLoc.T("CompilerProfileAuto")
             };
         }
 

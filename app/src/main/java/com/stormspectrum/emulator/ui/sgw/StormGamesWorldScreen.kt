@@ -53,7 +53,7 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SystemUpdateAlt
-import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1922,7 +1922,7 @@ private fun SgwEntryCoverBox(
         } else {
             val fallbackIcon = when {
                 isUpdate -> Icons.Filled.SystemUpdateAlt
-                entry.hasTranslation -> Icons.Filled.Translate
+                entry.hasTranslation -> Icons.Filled.Language
                 else -> Icons.Filled.CloudDownload
             }
             Icon(

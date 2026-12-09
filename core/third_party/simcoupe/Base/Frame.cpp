@@ -95,6 +95,7 @@ bool Init()
     pFrameBuffer = std::make_unique<FrameBuffer>(width, height);
     pGuiScreen = std::make_unique<FrameBuffer>(width, height * 2);
 
+    draw_frame = true;
     Flyback();
     return true;
 }
@@ -318,13 +319,6 @@ void Sync()
     if ((g_nTurbo & TURBO_BOOT) && !GUI::IsActive())
     {
         draw_frame = false;
-    }
-    else if (!(g_nTurbo & TURBO_KEY) && !GUI::IsActive() && TurboMode())
-    {
-        static high_resolution_clock::time_point last_drawn;
-        draw_frame = ((now - last_drawn) >= (1s / static_cast<float>(FPS_IN_TURBO_MODE)));
-        if (draw_frame)
-            last_drawn = now;
     }
     else
     {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="storm_compiler_profile_entries">
+        <item>Auto</item>
+        <item>Compatibilité</item>
+        <item>Équilibré</item>
+        <item>Performance</item>
+        <item>Ultra</item>
+    </string-array>
+    <string-array name="storm_compiler_profile_descriptions">
+        <item>Adapte automatiquement le JIT Z80/Z80N, la bande rapide, le cache et le SIMD</item>
+        <item>Interpréteur Z80 exact au cycle et timing de bande standard pour compatibilité maximale</item>
+        <item>Interpréteur par blocs mis en cache 4K avec accélération SIMD</item>
+        <item>Super-instructions threadées, chargement bande rapide, cache 8K et SIMD</item>
+        <item>JIT natif ARM64/x64 Z80 complet, bande rapide, superblocs et cache complet</item>
+    </string-array>
+</resources>

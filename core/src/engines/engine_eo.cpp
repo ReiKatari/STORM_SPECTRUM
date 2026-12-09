@@ -102,6 +102,16 @@ WORD map_vkey_to_eo(int vkey) {
         case STORM_VKEY_UP: return VK_UP;
         case STORM_VKEY_RIGHT: return VK_RIGHT;
         case STORM_VKEY_CTRL: return VK_CONTROL;
+        case STORM_VKEY_ALT: return VK_MENU;
+        case STORM_VKEY_ESC:
+        case STORM_VKEY_BREAK: return VK_ESCAPE;
+        case STORM_VKEY_TAB: return VK_TAB;
+        case STORM_VKEY_COMMA: return ',';
+        case STORM_VKEY_MINUS: return '-';
+        case STORM_VKEY_EQUAL: return '=';
+        case STORM_VKEY_SLASH: return '/';
+        case STORM_VKEY_SEMICOLON: return ';';
+        case STORM_VKEY_QUOTE: return '"';
         default: return 0;
     }
 }
@@ -266,6 +276,8 @@ public:
         sync_key(STORM_JOY_UP, '7');
         sync_key(STORM_JOY_RIGHT, '8');
         sync_key(STORM_JOY_FIRE1, '0');
+        sync_key(STORM_JOY_FIRE2, VK_SPACE);
+        sync_key(STORM_JOY_FIRE3, VK_RETURN);
     }
 
     void set_key(int vkey, bool pressed) override {
@@ -285,7 +297,10 @@ public:
         if (!initialized_ || !TVFB) return false;
         out_audio_interleaved.clear();
         out_audio_sample_rate = 44100;
-        int burst = (cfg_.tape_fast_load != 0 && zx81.TZXin && TZXFile.Playing) ? 8 : 1;
+        const int eff_jit = storm_spectrum_resolve_jit_mode(cfg_.jit_mode);
+        int burst = (cfg_.tape_fast_load != 0 && eff_jit >= STORM_JIT_BALANCED && zx81.TZXin && TZXFile.Playing)
+            ? (eff_jit >= STORM_JIT_ULTRA ? 12 : 8)
+            : 1;
         for (int b = 0; b < burst; ++b) {
             step_boot_macro();
             g_eo_audio_sink = (b == burst - 1) ? &out_audio_interleaved : nullptr;

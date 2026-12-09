@@ -348,12 +348,13 @@ public class CustomTitleBar : Grid
     private static string FormatCoreCompilerText(SpectrumFrameMetrics? metrics)
     {
         var state = StormSpectrumUiState.Instance;
-        string jitMode = state.Settings.JitMode switch
+        string jitMode = StormSpectrum.Core.Configuration.StormCompilerProfiles.Normalize(state.Settings.CompilerProfile) switch
         {
-            StormJitMode.Interpreter => "Interpreter",
-            StormJitMode.CachedBlock => "Cached Block",
-            StormJitMode.ThreadedSuper => "Superblock",
-            _ => "STORM COMPILER"
+            "compatibility" => SpectrumLoc.T("CompilerProfileCompatibility"),
+            "balanced" => SpectrumLoc.T("CompilerProfileBalanced"),
+            "performance" => SpectrumLoc.T("CompilerProfilePerformance"),
+            "ultra" => SpectrumLoc.T("CompilerProfileUltra"),
+            _ => SpectrumLoc.T("CompilerProfileAuto")
         };
 
         if (metrics.HasValue && !string.IsNullOrWhiteSpace(metrics.Value.ActiveEngine))

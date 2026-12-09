@@ -603,7 +603,7 @@ void PCKeyDown(WORD key)
 {
         int i=0;
         if (key==VK_SHIFT) PCShift=2;
-        PCALT=(GetKeyState(VK_MENU)&128);
+        PCALT = 0;
 
         if (PCALT) return;
         while (KeyMap[i].WinKey)

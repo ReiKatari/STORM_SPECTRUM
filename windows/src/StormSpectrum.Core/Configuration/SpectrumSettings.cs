@@ -104,6 +104,79 @@ public enum SpectrumConsoleSkin
 
     // Custom PNG/WebP Bezel
     CustomBezel = 65,
+
+    // Expanded 3D Hardware + STORM STYLE Editions (66..140)
+    ZxNextIssue1White = 66,
+    ZxNextObsidianCnc = 67,
+    ZxNextNeonEdition = 68,
+    ZxNextDeveloperAmber = 69,
+    ZxNextCrystalTeal = 70,
+    ZxNextStealthCarbon = 71,
+    ZxNextStormStyle = 72,
+    Pentagon48Emerald = 73,
+    PentagonProfiCobalt = 74,
+    PentagonLeningradGrey = 75,
+    PentagonAmberCrt = 76,
+    PentagonTranslucentIce = 77,
+    PentagonObsidianPro = 78,
+    PentagonStormStyle = 79,
+    ScorpionNeon = 80,
+    ScorpionMoaBlue = 81,
+    ScorpionGmxGraphite = 82,
+    ScorpionProfRed = 83,
+    ScorpionSilver256 = 84,
+    ScorpionAmberTurbo = 85,
+    ScorpionSmokeClear = 86,
+    ScorpionStormStyle = 87,
+    AtmCyberpunk = 88,
+    AtmTurbo450Slate = 89,
+    AtmTurbo710Emerald = 90,
+    AtmTurboGoldDac = 91,
+    AtmTurboCovoxAmber = 92,
+    AtmTurboCobaltEga = 93,
+    AtmTurboSmokeClear = 94,
+    AtmStormStyle = 95,
+    Zx80ClearIce = 96,
+    Zx80StudioBlue = 97,
+    Zx80ClassicGrey = 98,
+    Zx80GoldPromo = 99,
+    Zx80SmokeFrost = 100,
+    Zx80AtomicTeal = 101,
+    Zx80CrimsonSpec = 102,
+    Zx80CarbonPro = 103,
+    Zx80StormStyle = 104,
+    Zx81Rampack16K = 105,
+    Zx81AtomicAmber = 106,
+    Zx81SmokeClear = 107,
+    Zx81CobaltMod = 108,
+    Zx81CrimsonKey = 109,
+    Zx81Emerald16K = 110,
+    Zx81StormStyle = 111,
+    QlObsidianPro = 112,
+    QlCstThor = 113,
+    QlSandyQboard = 114,
+    QlSilverCorporate = 115,
+    QlTrumpCardBlue = 116,
+    QlAuroraGreen = 117,
+    QlMiracleTitanium = 118,
+    QlStormStyle = 119,
+    SamNeon = 120,
+    SamEliteGold = 121,
+    SamTranslucentPurple = 122,
+    SamWhiteEdition = 123,
+    SamAtomHarddisk = 124,
+    SamTrinityTeal = 125,
+    SamCrimsonTrack = 126,
+    SamStormStyle = 127,
+    AceGoldEdition = 128,
+    AceBlackRubber = 129,
+    AceClearAcrylic = 130,
+    AceForthCobalt = 131,
+    AceAmberTerminal = 132,
+    AceTitaniumSlate = 133,
+    AceEmerald16K = 134,
+    AceStormStyle = 135,
+
 }
 
 public enum OverlayBezelStyle
@@ -169,6 +242,7 @@ public sealed class PerGameRomConfig
 {
     public StormSpectrumModel? Submodel { get; set; }
     public StormJitMode? JitMode { get; set; }
+    public string? CompilerProfile { get; set; }
     public int? CpuTurboMhz { get; set; }
     public StormJoystickType? JoystickType { get; set; }
     public StormJoystickMode? JoystickMode { get; set; }
@@ -241,7 +315,9 @@ public sealed class SpectrumAppSettings
     // Hardware & STORM-Compiler Settings
     public StormSpectrumSystem ActiveSystem { get; set; } = StormSpectrumSystem.ZxSpectrum;
     public StormSpectrumModel ActiveSubmodel { get; set; } = StormSpectrumModel.Spec128K;
-    public StormJitMode JitMode { get; set; } = StormJitMode.StormCompiler;
+    public StormJitMode JitMode { get; set; } = StormJitMode.Auto;
+    public string CompilerProfile { get; set; } = "auto";
+    public bool CompilerProfileExplicit { get; set; }
     public int CpuTurboMhz { get; set; } = 0; // 0 = Native, 7, 14, 28, 56
     public StormOptimizationProfile OptimizationProfile { get; set; } = StormOptimizationProfile.Balanced;
     public int RunAheadFrames { get; set; } = 0;
@@ -494,6 +570,19 @@ public static class SpectrumSettingsStore
                         {
                             loaded.BiosDir = StormSpectrumPaths.BiosDirectory;
                         }
+                        if (!loaded.CompilerProfileExplicit && string.Equals(loaded.CompilerProfile, "auto", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // Migrate legacy explicit JitMode selection cleanly if it wasn't default Auto.
+                            if (loaded.JitMode == StormJitMode.Compatibility ||
+                                loaded.JitMode == StormJitMode.Balanced ||
+                                loaded.JitMode == StormJitMode.Performance)
+                            {
+                                loaded.CompilerProfile = StormCompilerProfiles.FromJitMode(loaded.JitMode);
+                                loaded.CompilerProfileExplicit = true;
+                            }
+                        }
+                        loaded.CompilerProfile = StormCompilerProfiles.Normalize(loaded.CompilerProfile);
+                        loaded.JitMode = StormCompilerProfiles.ToJitMode(loaded.CompilerProfile);
                         return loaded;
                     }
                 }
@@ -531,4 +620,37 @@ public static class SpectrumSettingsStore
             }
         }
     }
+}
+
+public static class StormCompilerProfiles
+{
+    public static readonly string[] All = ["auto", "compatibility", "balanced", "performance", "ultra"];
+
+    public static string Normalize(string? raw) => raw?.Trim().ToLowerInvariant() switch
+    {
+        "auto" => "auto",
+        "compatibility" => "compatibility",
+        "balanced" => "balanced",
+        "performance" => "performance",
+        "ultra" => "ultra",
+        _ => "auto"
+    };
+
+    public static StormJitMode ToJitMode(string? profile) => Normalize(profile) switch
+    {
+        "compatibility" => StormJitMode.Compatibility,
+        "balanced" => StormJitMode.Balanced,
+        "performance" => StormJitMode.Performance,
+        "ultra" => StormJitMode.Ultra,
+        _ => StormJitMode.Auto
+    };
+
+    public static string FromJitMode(StormJitMode mode) => mode switch
+    {
+        StormJitMode.Compatibility => "compatibility",
+        StormJitMode.Balanced => "balanced",
+        StormJitMode.Performance => "performance",
+        StormJitMode.Ultra => "ultra",
+        _ => "auto"
+    };
 }

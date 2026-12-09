@@ -654,6 +654,7 @@ fun PauseMenuOverlay(
                                             fontSize = 7.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -686,6 +687,7 @@ fun PauseMenuOverlay(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -717,6 +719,7 @@ fun PauseMenuOverlay(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
@@ -736,6 +739,7 @@ fun PauseMenuOverlay(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -809,6 +813,7 @@ fun PauseMenuOverlay(
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -997,6 +1002,7 @@ fun PauseMenuOverlay(
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1077,6 +1083,7 @@ fun PauseMenuOverlay(
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1620,6 +1627,7 @@ private fun SaveSlotsDialog(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Box(
@@ -1664,6 +1672,7 @@ private fun SaveSlotsDialog(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1813,6 +1822,7 @@ private fun VideoSettingsDialog(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2397,28 +2407,47 @@ private fun CoreEngineDialog(
             }
 
             StormDsPreferenceCategory(title = stringResource(R.string.sys_storm_compiler_mode))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(
-                    NativeCore.JIT_INTERPRETER to stringResource(R.string.jit_mode_interp_short),
-                    NativeCore.JIT_CACHED_BLOCK to stringResource(R.string.jit_mode_cached_short),
-                    NativeCore.JIT_THREADED_SUPER to stringResource(R.string.jit_mode_threaded_short),
-                    NativeCore.JIT_STORM_COMPILER to "STORM COMPILER",
-                ).forEach { (mode, label) ->
-                    val sel = cfg.jitMode == mode
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (sel) colors.green else colors.surface2)
-                            .border(1.dp, if (sel) colors.green else colors.line, RoundedCornerShape(9.dp))
-                            .clickable { onSetCompilerMode(mode) }
-                            .padding(vertical = 8.dp),
-                    ) {
-                        Text(label, color = if (sel) colors.onAccent else colors.text2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            val pauseCompilerOptions = listOf(
+                Triple(NativeCore.JIT_AUTO, R.string.compiler_profile_auto, R.string.compiler_profile_auto_desc),
+                Triple(NativeCore.JIT_COMPATIBILITY, R.string.compiler_profile_compatibility, R.string.compiler_profile_compatibility_desc),
+                Triple(NativeCore.JIT_BALANCED, R.string.compiler_profile_balanced, R.string.compiler_profile_balanced_desc),
+                Triple(NativeCore.JIT_PERFORMANCE, R.string.compiler_profile_performance, R.string.compiler_profile_performance_desc),
+                Triple(NativeCore.JIT_ULTRA, R.string.compiler_profile_ultra, R.string.compiler_profile_ultra_desc),
+            )
+            pauseCompilerOptions.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    pair.forEach { (mode, titleRes, _) ->
+                        val sel = cfg.jitMode == mode
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (sel) colors.green else colors.surface2)
+                                .border(1.dp, if (sel) colors.green else colors.line, RoundedCornerShape(9.dp))
+                                .clickable { onSetCompilerMode(mode) }
+                                .padding(vertical = 8.dp, horizontal = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(titleRes),
+                                color = if (sel) colors.onAccent else colors.text2,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            val activeDescRes = pauseCompilerOptions.firstOrNull { it.first == cfg.jitMode }?.third ?: R.string.compiler_profile_auto_desc
+            Text(
+                text = stringResource(activeDescRes),
+                color = colors.text2,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
 
             StormDsPreferenceCategory(title = stringResource(R.string.opt_cpu_turbo))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {

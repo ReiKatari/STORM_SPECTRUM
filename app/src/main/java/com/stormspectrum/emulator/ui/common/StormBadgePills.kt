@@ -132,15 +132,28 @@ fun StormColorPill(
 
 const val StormBoxArtAspectRatio = 512f / 458f
 
-fun platformCoverPillColor(sysId: Int): Color = when (sysId) {
-    NativeCore.SYS_ZX_SPECTRUM -> Color(0xD90284C7)
-    NativeCore.SYS_ZX_SPECTRUM_NEXT -> Color(0xD906B6D4)
-    NativeCore.SYS_ZX80 -> Color(0xD9475569)
-    NativeCore.SYS_ZX81 -> Color(0xD9334155)
-    NativeCore.SYS_SINCLAIR_QL -> Color(0xD97C3AED)
-    NativeCore.SYS_SAM_COUPE -> Color(0xD9DB2777)
-    NativeCore.SYS_JUPITER_ACE -> Color(0xD965A30D)
-    else -> Color(0xD90284C7)
+fun platformCoverPillColor(sysId: Int, submodelOverride: Int = NativeCore.MODEL_AUTO): Color {
+    if (sysId == NativeCore.SYS_ZX_SPECTRUM) {
+        when (submodelOverride) {
+            NativeCore.MODEL_PENTAGON_128,
+            NativeCore.MODEL_PENTAGON_512,
+            NativeCore.MODEL_PENTAGON_1024 -> return Color(0xD9DC2626)
+            NativeCore.MODEL_SCORPION_ZS256,
+            NativeCore.MODEL_SCORPION_TURBO -> return Color(0xD9D97706)
+            NativeCore.MODEL_ATM_TURBO_1,
+            NativeCore.MODEL_ATM_TURBO_2PLUS -> return Color(0xD9059669)
+        }
+    }
+    return when (sysId) {
+        NativeCore.SYS_ZX_SPECTRUM -> Color(0xD90284C7)
+        NativeCore.SYS_ZX_SPECTRUM_NEXT -> Color(0xD906B6D4)
+        NativeCore.SYS_ZX80 -> Color(0xD9475569)
+        NativeCore.SYS_ZX81 -> Color(0xD9334155)
+        NativeCore.SYS_SINCLAIR_QL -> Color(0xD97C3AED)
+        NativeCore.SYS_SAM_COUPE -> Color(0xD9DB2777)
+        NativeCore.SYS_JUPITER_ACE -> Color(0xD965A30D)
+        else -> Color(0xD90284C7)
+    }
 }
 
 @Composable
@@ -164,6 +177,7 @@ fun StormCoverPlatformPill(
             fontSize = 8.5.sp,
             lineHeight = 10.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

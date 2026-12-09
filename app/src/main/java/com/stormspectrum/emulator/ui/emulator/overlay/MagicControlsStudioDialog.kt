@@ -768,12 +768,18 @@ fun MagicControlsStudioDialog(
                             .background(colors.green)
                             .clickable {
                                 isCreatingWidget = true
+                                val (px, py) = OverlayLayoutGeometry.findFreeWidgetSpot(system, overlayProfile, activeProfile.widgets, isLandscape = false)
+                                val (lx, ly) = OverlayLayoutGeometry.findFreeWidgetSpot(system, overlayProfile, activeProfile.widgets, isLandscape = true)
                                 editingWidget = MagicButtonWidget(
                                     id = "mw_${UUID.randomUUID().toString().take(8)}",
                                     label = "BTN ${activeProfile.widgets.size + 1}",
                                     iconId = "bolt",
                                     actionType = MagicActionType.KEY,
                                     primaryKeyCode = NativeCore.VKEY_SPACE,
+                                    portraitX = px,
+                                    portraitY = py,
+                                    landscapeX = lx,
+                                    landscapeY = ly,
                                 )
                             }
                             .padding(horizontal = 12.dp, vertical = 11.dp),

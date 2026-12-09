@@ -86,10 +86,15 @@ public enum StormSpectrumModel : int
 
 public enum StormJitMode : int
 {
+    Compatibility = 0,
     Interpreter = 0,
+    Balanced = 1,
     CachedBlock = 1,
+    Performance = 2,
     ThreadedSuper = 2,
+    Ultra = 3,
     StormCompiler = 3,
+    Auto = 4,
 }
 
 [Flags]

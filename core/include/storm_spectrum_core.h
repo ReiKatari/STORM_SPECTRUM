@@ -20,7 +20,7 @@ extern "C" {
   #define STORM_SPECTRUM_API __attribute__((visibility("default")))
 #endif
 
-#define STORM_SPECTRUM_VERSION_STRING "1.7.5"
+#define STORM_SPECTRUM_VERSION_STRING "1.7.7"
 
 /* 10 Target Systems (1:1 parity with Kotlin SpectrumSystem & C# SpectrumSystem) */
 enum {
@@ -100,12 +100,17 @@ enum {
     STORM_MODEL_ACE_51K            = 112,
 };
 
-/* STORM-Compiler Execution Modes */
+/* STORM COMPILER Unified 5-Profile Execution Modes */
 enum {
-    STORM_JIT_INTERPRETER          = 0, /* Cycle-exact interpreter */
-    STORM_JIT_CACHED_BLOCK         = 1, /* Cached basic-block interpreter */
-    STORM_JIT_THREADED_SUPER       = 2, /* Threaded superinstructions */
-    STORM_JIT_STORM_COMPILER       = 3, /* Full STORM-Compiler (default) */
+    STORM_JIT_INTERPRETER          = 0, /* Compatibility: Cycle-exact interpreter */
+    STORM_JIT_COMPATIBILITY        = 0, /* Compatibility alias */
+    STORM_JIT_CACHED_BLOCK         = 1, /* Balanced: Cached basic-block + SIMD */
+    STORM_JIT_BALANCED             = 1, /* Balanced alias */
+    STORM_JIT_THREADED_SUPER       = 2, /* Performance: Threaded superinstructions + fast-tape */
+    STORM_JIT_PERFORMANCE          = 2, /* Performance alias */
+    STORM_JIT_STORM_COMPILER       = 3, /* Ultra: Full ARM64/x64 Native JIT + SIMD + cache */
+    STORM_JIT_ULTRA                = 3, /* Ultra alias */
+    STORM_JIT_AUTO                 = 4, /* Auto: Dynamic hardware-adaptive profile */
 };
 
 /* Joystick bitmask */
@@ -416,6 +421,7 @@ STORM_SPECTRUM_API int storm_spectrum_rewind_available_frames(const StormSpectru
 
 /* STORM-Compiler & Telemetry */
 STORM_SPECTRUM_API void storm_spectrum_set_compiler_mode(StormSpectrumContext* ctx, int jit_mode);
+STORM_SPECTRUM_API int storm_spectrum_resolve_jit_mode(int jit_mode);
 STORM_SPECTRUM_API int storm_spectrum_get_compiler_stats(const StormSpectrumContext* ctx, StormCompilerStats* out_stats);
 STORM_SPECTRUM_API void storm_spectrum_set_optimization_profile(StormSpectrumContext* ctx, int profile);
 

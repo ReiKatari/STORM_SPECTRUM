@@ -274,7 +274,7 @@ public:
         reset(true);
 
         if (ext == "nex") return load_nex(data, size);
-        if (ext == "sna") return load_sna(data, size);
+        if (ext == "sna" || ext == "snx") return load_sna(data, size);
         if (ext == "z80") return load_z80(data, size);
         if (ext == "tap") return load_tap(data, size);
         if (ext == "tzx") return load_tzx(data, size);
@@ -316,8 +316,10 @@ public:
         if (mask & STORM_JOY_UP)    k |= 0x08;
         if (mask & STORM_JOY_FIRE1) k |= 0x10;
         if (mask & STORM_JOY_FIRE2) k |= 0x20;
+        if (mask & STORM_JOY_FIRE3) k |= 0x40;
         joy_kempston_ = k;
         joy_mask_ = mask;
+        rebuild_key_matrix();
     }
 
     void set_key(int vkey, bool pressed) override {
@@ -343,8 +345,7 @@ public:
         }
         const uint32_t frame_t = 69888u * mult;
         const int audio_samples = 960; // 48000 / 50
-        const int kSlices = 32;
-        const int samples_per_slice = audio_samples / kSlices; // 30
+        const int kScanlines = 312;
         out_audio_sample_rate = 48000;
         out_audio_interleaved.resize(static_cast<size_t>(audio_samples) * 2u);
 
@@ -359,18 +360,14 @@ public:
         const uint16_t line_irq_target = static_cast<uint16_t>(((next_regs_[0x22] & 1u) << 8) | next_regs_[0x23]);
         bool line_irq_fired = false;
 
-        for (int sl = 0; sl < kSlices; ++sl) {
-            uint16_t prev_line = static_cast<uint16_t>((sl * 312) / kSlices);
-            uint16_t next_line = static_cast<uint16_t>(((sl + 1) * 312) / kSlices);
-            if (line_irq_en && !line_irq_fired && line_irq_target >= prev_line && line_irq_target < next_line) {
-                raster_line_ = line_irq_target;
+        for (int sl = 0; sl < kScanlines; ++sl) {
+            raster_line_ = static_cast<uint16_t>(sl);
+            if (line_irq_en && !line_irq_fired && raster_line_ == line_irq_target) {
                 line_irq_fired = true;
                 compiler_.trigger_irq(cpu_, 0xFFu);
-            } else {
-                raster_line_ = prev_line;
             }
             uint32_t target_t = static_cast<uint32_t>(
-                (static_cast<uint64_t>(sl + 1) * frame_t) / static_cast<uint64_t>(kSlices));
+                (static_cast<uint64_t>(sl + 1) * frame_t) / static_cast<uint64_t>(kScanlines));
             if (executed < target_t) {
                 executed += compiler_.run_cycles(cpu_, target_t - executed);
             }
@@ -379,8 +376,9 @@ public:
                 handle_tape_trap();
             }
 
-            int base_s = sl * samples_per_slice;
-            for (int k = 0; k < samples_per_slice; ++k) {
+            int s0 = (sl * audio_samples) / kScanlines;
+            int s1 = ((sl + 1) * audio_samples) / kScanlines;
+            for (int s = s0; s < s1; ++s) {
                 float l = beeper_bit_ ? 0.35f : -0.10f;
                 float r = l;
                 if (cfg_.covox_enabled) {
@@ -395,7 +393,7 @@ public:
                         r += ar * ay_vol * 0.45f;
                     }
                 }
-                size_t idx = static_cast<size_t>(base_s + k) * 2u;
+                size_t idx = static_cast<size_t>(s) * 2u;
                 out_audio_interleaved[idx] = static_cast<int16_t>(std::clamp(l * 24000.0f, -32767.0f, 32767.0f));
                 out_audio_interleaved[idx + 1u] = static_cast<int16_t>(std::clamp(r * 24000.0f, -32767.0f, 32767.0f));
             }
@@ -556,6 +554,7 @@ private:
                 storm_load_rom_with_override("128-0.rom", rom_.data(), 16384, &got);
                 storm_load_rom_with_override("128-1.rom", rom_.data() + 16384, 16384, &got);
                 storm_load_rom_with_override("48.rom", rom_.data() + 32768, 16384, &got);
+                std::memcpy(rom_.data() + 49152, rom_.data() + 32768, 16384);
             }
         } else {
             if (!storm_load_rom_with_override("atm106.rom", rom_.data(), 65536, &got)) {
@@ -717,7 +716,18 @@ private:
         if (lo == 0x1Fu) {
             ctrl_detector_.record_kempston_read();
         }
-        if (lo == 0x1Fu || lo == 0xDFu) return joy_kempston_;
+        if (lo == 0x7Fu && joy_type_ == STORM_JOY_TYPE_FULLER) {
+            uint8_t fuller = 0xFFu;
+            if (joy_mask_ & STORM_JOY_UP)    fuller &= ~0x01u;
+            if (joy_mask_ & STORM_JOY_DOWN)  fuller &= ~0x02u;
+            if (joy_mask_ & STORM_JOY_LEFT)  fuller &= ~0x04u;
+            if (joy_mask_ & STORM_JOY_RIGHT) fuller &= ~0x08u;
+            if (joy_mask_ & (STORM_JOY_FIRE1 | STORM_JOY_FIRE2)) fuller &= ~0x80u;
+            return fuller;
+        }
+        if (lo == 0x1Fu || lo == 0x37u || lo == 0xDFu) {
+            return (joy_type_ == STORM_JOY_TYPE_KEMPSTON || joy_type_ == STORM_JOY_TYPE_MD_3BTN) ? joy_kempston_ : 0x00u;
+        }
         if (port == 0xFFFDu) return ay_[active_ay_].regs[ay_[active_ay_].sel & 0x0Fu];
         if (port == 0x253Bu) return read_nextreg(next_reg_sel_);
         if (port == 0x123Bu) return layer2_port_;
@@ -837,6 +847,7 @@ private:
         } else if (reg == 0x18u) {
             clip_l2_[clip_idx_l2_ & 3u] = val;
             clip_idx_l2_ = (clip_idx_l2_ + 1u) & 3u;
+            clip_l2_written_ = true;
         } else if (reg == 0x34u) {
             sprite_slot_ = val & 0x7Fu;
             sprite_attr_byte_ = 0;
@@ -844,6 +855,16 @@ private:
             uint16_t idx = static_cast<uint16_t>(sprite_slot_) * 5u + (reg - 0x35u);
             if (idx < sizeof(sprite_attr_)) {
                 sprite_attr_[idx] = val;
+            }
+        } else if (reg >= 0x75u && reg <= 0x79u) {
+            uint8_t byte_idx = reg - 0x75u;
+            uint16_t idx = static_cast<uint16_t>(sprite_slot_) * 5u + byte_idx;
+            if (idx < sizeof(sprite_attr_)) {
+                sprite_attr_[idx] = val;
+            }
+            if (byte_idx == 4 || (byte_idx == 3 && (val & 0x40u) == 0)) {
+                sprite_slot_ = static_cast<uint8_t>((sprite_slot_ + 1u) & 0x7Fu);
+                sprite_attr_byte_ = 0;
             }
         } else if (reg == 0x40u) {
             pal_idx_ = val;
@@ -881,6 +902,19 @@ private:
             else             layer2_port_ &= 0xFDu;
             if (val & 0x40u) port_7ffd_ |= 0x08u;
             else             port_7ffd_ &= 0xF7u;
+        } else if (reg == 0x8Eu) {
+            if (val & 0x08u) {
+                uint8_t bank128 = static_cast<uint8_t>((val >> 4) & 0x07u);
+                port_7ffd_ = static_cast<uint8_t>((port_7ffd_ & ~0x17u) | bank128 | ((val & 1u) << 4));
+                port_1ffd_ = static_cast<uint8_t>((port_1ffd_ & ~0x05u) | ((val & 0x04u) ? 0x01u : 0x00u) | ((val & 0x02u) << 1));
+                if ((val & 0x04u) == 0u) {
+                    next_mmu_[6] = static_cast<uint8_t>(bank128 * 2u);
+                    next_mmu_[7] = static_cast<uint8_t>(bank128 * 2u + 1u);
+                    next_regs_[0x56] = next_mmu_[6];
+                    next_regs_[0x57] = next_mmu_[7];
+                }
+                update_memory_map();
+            }
         }
     }
 
@@ -975,18 +1009,31 @@ private:
     }
 
     bool load_nex(const uint8_t* data, size_t size) {
-        if (size < 512 || std::memcmp(data, "Next", 4) != 0) return false;
+        if (size < 512) return false;
+        const bool is_next_magic = (data[0] == 'N' || data[0] == 'n') &&
+                                   (data[1] == 'E' || data[1] == 'e') &&
+                                   (data[2] == 'X' || data[2] == 'x') &&
+                                   (data[3] == 'T' || data[3] == 't');
+        if (!is_next_magic) return false;
+
         uint8_t num_banks = data[9];
         uint8_t loading_scr = data[10];
+        const bool is_v13_or_newer = (data[4] == 'V' || data[4] == 'v') &&
+                                     ((data[5] > '1') || (data[5] == '1' && data[7] >= '3'));
+        uint8_t loading_scr2 = is_v13_or_newer ? data[156] : 0u;
         border_ = data[11] & 7u;
         cpu_.SP = static_cast<uint16_t>(data[12] | (data[13] << 8));
         cpu_.PC = static_cast<uint16_t>(data[14] | (data[15] << 8));
+        cpu_.IFF1 = 0;
+        cpu_.IFF2 = 0;
+        cpu_.IM = 1;
 
         static constexpr uint8_t kBankOrder[8] = {5, 2, 0, 1, 3, 4, 6, 7};
         size_t pos = 512;
 
-        // Layer 2 / LoRes / HiRes / HiCol optional 512-byte 9-bit palette block (NEX v1.2+: loading_scr bit 7 == 0)
-        if ((loading_scr & 0x80u) == 0 && (loading_scr & 0x15u) != 0 && pos + 512 <= size) {
+        // Optional 512-byte 9-bit palette is present for Layer 2 (bit 0), LoRes (bit 2), or v1.3 L2 (loading_scr2 bit 0) when bit 7 == 0
+        const bool has_pal_scr = (loading_scr & 0x05u) != 0 || (loading_scr2 & 0x01u) != 0;
+        if ((loading_scr & 0x80u) == 0 && has_pal_scr && pos + 512 <= size) {
             for (int i = 0; i < 256; ++i) {
                 uint8_t b0 = data[pos + i * 2];
                 uint8_t b1 = data[pos + i * 2 + 1];
@@ -1007,9 +1054,33 @@ private:
             if (5u * 16384u + cpy <= ram_.size()) std::memcpy(ram_.data() + 5u * 16384u, data + pos, cpy);
             pos += 6912u;
         }
-        if (loading_scr & 0x04u) { pos += 12288u; } // LoRes
-        if (loading_scr & 0x08u) { pos += 16384u; } // HiRes
-        if (loading_scr & 0x10u) { pos += 16384u; } // HiCol
+        if (loading_scr & 0x04u) { // LoRes (12288 bytes) -> Bank 5
+            size_t c1 = std::min<size_t>(6144u, size > pos ? size - pos : 0);
+            if (5u * 16384u + c1 <= ram_.size()) std::memcpy(ram_.data() + 5u * 16384u, data + pos, c1);
+            size_t c2 = std::min<size_t>(6144u, size > pos + 6144u ? size - (pos + 6144u) : 0);
+            if (5u * 16384u + 0x2000u + c2 <= ram_.size()) std::memcpy(ram_.data() + 5u * 16384u + 0x2000u, data + pos + 6144u, c2);
+            pos += 12288u;
+        }
+        if (loading_scr & 0x08u) { // Timex HiRes (6144 + 6144 bytes)
+            size_t c1 = std::min<size_t>(6144u, size > pos ? size - pos : 0);
+            if (5u * 16384u + c1 <= ram_.size()) std::memcpy(ram_.data() + 5u * 16384u, data + pos, c1);
+            size_t c2 = std::min<size_t>(6144u, size > pos + 6144u ? size - (pos + 6144u) : 0);
+            if (5u * 16384u + 0x2000u + c2 <= ram_.size()) std::memcpy(ram_.data() + 5u * 16384u + 0x2000u, data + pos + 6144u, c2);
+            pos += 12288u;
+        }
+        if (loading_scr & 0x10u) { // Timex HiCol (6144 + 6144 bytes)
+            size_t c1 = std::min<size_t>(6144u, size > pos ? size - pos : 0);
+            if (5u * 16384u + c1 <= ram_.size()) std::memcpy(ram_.data() + 5u * 16384u, data + pos, c1);
+            size_t c2 = std::min<size_t>(6144u, size > pos + 6144u ? size - (pos + 6144u) : 0);
+            if (5u * 16384u + 0x2000u + c2 <= ram_.size()) std::memcpy(ram_.data() + 5u * 16384u + 0x2000u, data + pos + 6144u, c2);
+            pos += 12288u;
+        }
+        if (loading_scr2 & 0x01u) { // NEX v1.3 Layer 2 320x256 / 640x256 loading screen (81920 bytes)
+            size_t l2_off = static_cast<size_t>(layer2_bank_) * 16384u;
+            size_t cpy = std::min<size_t>(81920u, size > pos ? size - pos : 0);
+            if (l2_off + cpy <= ram_.size()) std::memcpy(ram_.data() + l2_off, data + pos, cpy);
+            pos += 81920u;
+        }
 
         int loaded = 0;
         for (int b = 0; b < 112 && loaded < num_banks && pos + 16384 <= size; ++b) {
@@ -1029,9 +1100,19 @@ private:
         next_mmu_[6] = static_cast<uint8_t>(entry_bank * 2u);
         next_mmu_[7] = static_cast<uint8_t>(entry_bank * 2u + 1u);
         for (int i = 0; i < 8; ++i) next_regs_[0x50 + i] = next_mmu_[i];
-        layer2_port_ = (loading_scr & 0x01u) ? 0x02u : 0x00u;
+        next_speed_ = 3;
+        next_regs_[0x07] = 3;
+        next_regs_[0x68] &= 0x7Fu;
+        clip_l2_[0] = 0; clip_l2_[1] = 255; clip_l2_[2] = 0; clip_l2_[3] = 191;
+        clip_l2_written_ = false;
+        layer2_port_ = ((loading_scr & 0x01u) || (loading_scr2 & 0x01u)) ? 0x02u : 0x00u;
         if (layer2_port_ & 0x02u) next_regs_[0x69] |= 0x80u;
+        if (loading_scr2 & 0x01u) next_regs_[0x70] = (next_regs_[0x70] & 0xCFu) | 0x10u;
         update_memory_map();
+        uint16_t file_handle_addr = static_cast<uint16_t>(data[140] | (data[141] << 8));
+        if (file_handle_addr >= 0x4000u) {
+            slow_write_cb(this, file_handle_addr, 1u);
+        }
         compiler_.invalidate_all();
         return true;
     }
@@ -1439,10 +1520,43 @@ private:
             if (vkey_down_[m.vk]) set_bit(m.row, m.bit);
         }
         if (vkey_down_[STORM_VKEY_BACKSPACE]) { set_bit(0, 0); set_bit(4, 0); }
-        if (vkey_down_[STORM_VKEY_LEFT])  { set_bit(0, 0); set_bit(3, 4); }
-        if (vkey_down_[STORM_VKEY_DOWN])  { set_bit(0, 0); set_bit(4, 4); }
-        if (vkey_down_[STORM_VKEY_UP])    { set_bit(0, 0); set_bit(4, 3); }
-        if (vkey_down_[STORM_VKEY_RIGHT]) { set_bit(0, 0); set_bit(4, 2); }
+        if (vkey_down_[STORM_VKEY_LEFT])      { set_bit(0, 0); set_bit(3, 4); }
+        if (vkey_down_[STORM_VKEY_DOWN])      { set_bit(0, 0); set_bit(4, 4); }
+        if (vkey_down_[STORM_VKEY_UP])        { set_bit(0, 0); set_bit(4, 3); }
+        if (vkey_down_[STORM_VKEY_RIGHT])     { set_bit(0, 0); set_bit(4, 2); }
+        if (vkey_down_[STORM_VKEY_BREAK])     { set_bit(0, 0); set_bit(7, 0); }
+        if (vkey_down_[STORM_VKEY_EDIT])      { set_bit(0, 0); set_bit(3, 0); }
+        if (vkey_down_[STORM_VKEY_GRAPH])     { set_bit(0, 0); set_bit(4, 1); }
+        if (vkey_down_[STORM_VKEY_EXTEND])    { set_bit(0, 0); set_bit(7, 1); }
+        if (vkey_down_[STORM_VKEY_COMMA])     { set_bit(7, 1); set_bit(7, 3); }
+        if (vkey_down_[STORM_VKEY_PERIOD])    { set_bit(7, 1); set_bit(7, 2); }
+        if (vkey_down_[STORM_VKEY_SLASH])     { set_bit(7, 1); set_bit(0, 4); }
+        if (vkey_down_[STORM_VKEY_SEMICOLON]) { set_bit(7, 1); set_bit(5, 1); }
+        if (vkey_down_[STORM_VKEY_QUOTE])     { set_bit(7, 1); set_bit(5, 0); }
+        if (vkey_down_[STORM_VKEY_MINUS])     { set_bit(7, 1); set_bit(6, 3); }
+        if (vkey_down_[STORM_VKEY_EQUAL])     { set_bit(7, 1); set_bit(6, 1); }
+        if (vkey_down_[STORM_VKEY_LBRACKET])  { set_bit(7, 1); set_bit(5, 4); }
+        if (vkey_down_[STORM_VKEY_RBRACKET])  { set_bit(7, 1); set_bit(5, 3); }
+        if (vkey_down_[STORM_VKEY_BACKSLASH]) { set_bit(7, 1); set_bit(1, 2); }
+        if (joy_type_ == STORM_JOY_TYPE_SINCLAIR_1) {
+            if (joy_mask_ & STORM_JOY_LEFT)  set_bit(4, 4);
+            if (joy_mask_ & STORM_JOY_RIGHT) set_bit(4, 3);
+            if (joy_mask_ & STORM_JOY_DOWN)  set_bit(4, 2);
+            if (joy_mask_ & STORM_JOY_UP)    set_bit(4, 1);
+            if (joy_mask_ & (STORM_JOY_FIRE1 | STORM_JOY_FIRE2)) set_bit(4, 0);
+        } else if (joy_type_ == STORM_JOY_TYPE_SINCLAIR_2) {
+            if (joy_mask_ & STORM_JOY_LEFT)  set_bit(3, 0);
+            if (joy_mask_ & STORM_JOY_RIGHT) set_bit(3, 1);
+            if (joy_mask_ & STORM_JOY_DOWN)  set_bit(3, 2);
+            if (joy_mask_ & STORM_JOY_UP)    set_bit(3, 3);
+            if (joy_mask_ & (STORM_JOY_FIRE1 | STORM_JOY_FIRE2)) set_bit(3, 4);
+        } else if (joy_type_ == STORM_JOY_TYPE_CURSOR) {
+            if (joy_mask_ & STORM_JOY_LEFT)  set_bit(3, 4);
+            if (joy_mask_ & STORM_JOY_DOWN)  set_bit(4, 4);
+            if (joy_mask_ & STORM_JOY_UP)    set_bit(4, 3);
+            if (joy_mask_ & STORM_JOY_RIGHT) set_bit(4, 2);
+            if (joy_mask_ & (STORM_JOY_FIRE1 | STORM_JOY_FIRE2)) set_bit(4, 0);
+        }
     }
 
     void render_video(std::vector<uint32_t>& out_rgba, int& out_w, int& out_h) {
@@ -1466,22 +1580,24 @@ private:
         }
 
         // Standard Spectrum / Next layered compositor
-        const int bx = (cfg_.border_mode == 0) ? 0 : (cfg_.border_mode == 2 ? 48 : 32);
-        const int by = (cfg_.border_mode == 0) ? 0 : (cfg_.border_mode == 2 ? 48 : 24);
-        out_w = 256 + bx * 2;
-        out_h = 192 + by * 2;
+        const bool is_next = (system_ == STORM_SYS_ZX_SPECTRUM_NEXT);
+        const bool l2_on = is_next && ((layer2_port_ & 0x02u) != 0 || (next_regs_[0x69] & 0x80u) != 0);
+        const uint8_t l2_mode_top = (next_regs_[0x70] >> 4) & 3u;
+        const bool l2_wide = l2_on && (l2_mode_top == 1u || l2_mode_top == 2u);
+        const int bx = l2_wide ? 32 : ((cfg_.border_mode == 0) ? 0 : (cfg_.border_mode == 2 ? 48 : 32));
+        const int by = l2_wide ? 32 : ((cfg_.border_mode == 0) ? 0 : (cfg_.border_mode == 2 ? 48 : 24));
+        out_w = l2_wide ? 320 : (256 + bx * 2);
+        out_h = l2_wide ? 256 : (192 + by * 2);
         out_rgba.assign(static_cast<size_t>(out_w) * static_cast<size_t>(out_h), kZxPalette[border_ & 7u]);
 
         const uint8_t screen_bank = (port_7ffd_ & 0x08u) ? 7u : 5u;
         const uint8_t* vram = ram_.data() + static_cast<size_t>(screen_bank) * 16384u;
         const bool flash_inv = ((frame_counter_ / 16u) & 1u) != 0;
-        const bool is_next = (system_ == STORM_SYS_ZX_SPECTRUM_NEXT);
         const uint8_t ula_pal_bank = (next_regs_[0x43] & 0x01u) ? 1u : 0u;
         const uint8_t l2_pal_bank  = (next_regs_[0x43] & 0x02u) ? 3u : 2u;
         const uint8_t spr_pal_bank = (next_regs_[0x43] & 0x04u) ? 5u : 4u;
         const uint8_t tm_pal_bank  = (next_regs_[0x43] & 0x08u) ? 7u : 6u;
         const uint8_t l2_transp = next_regs_[0x14];
-        const bool l2_on = is_next && ((layer2_port_ & 0x02u) != 0 || (next_regs_[0x69] & 0x80u) != 0);
         const bool spr_on = is_next && (next_regs_[0x15] & 0x01u) != 0;
         const bool tm_on = is_next && (next_regs_[0x6B] & 0x80u) != 0;
         const bool ula_disabled = is_next && (next_regs_[0x68] & 0x80u) != 0;
@@ -1503,12 +1619,16 @@ private:
                     if ((attr & 0x80u) && flash_inv) std::swap(ink, paper);
                     uint32_t c_ink = is_next ? next_pal_[ula_pal_bank][ink] : kZxPalette[ink];
                     uint32_t c_pap = is_next ? next_pal_[ula_pal_bank][128 + paper] : kZxPalette[paper];
+                    auto rgba_to_332 = [](uint32_t c) -> uint8_t {
+                        return static_cast<uint8_t>((((c & 0xFFu) >> 5) << 5) | ((((c >> 8) & 0xFFu) >> 5) << 2) | (((c >> 16) & 0xFFu) >> 6));
+                    };
                     for (int bit = 0; bit < 8; ++bit) {
-                        uint8_t ci = ((bmp >> (7 - bit)) & 1u) ? ink : paper;
-                        if (is_next && l2_on && ci == (l2_transp & 0x0Fu) && !((bmp >> (7 - bit)) & 1u)) {
+                        const bool is_ink = ((bmp >> (7 - bit)) & 1u) != 0;
+                        uint32_t px_col = is_ink ? c_ink : c_pap;
+                        if (is_next && l2_on && rgba_to_332(px_col) == l2_transp) {
                             continue;
                         }
-                        dst[col * 8 + bit] = ((bmp >> (7 - bit)) & 1u) ? c_ink : c_pap;
+                        dst[col * 8 + bit] = px_col;
                     }
                 }
             }
@@ -1545,19 +1665,43 @@ private:
             const uint8_t* l2 = ram_.data() + (static_cast<size_t>(layer2_bank_) * 16384u) % kRamSize;
             int sx = static_cast<int>(next_regs_[0x16]) | ((next_regs_[0x71] & 1u) << 8);
             int sy = static_cast<int>(next_regs_[0x17]);
+            const int cx0 = clip_l2_written_ ? (l2_wide ? static_cast<int>(clip_l2_[0]) * 2 : static_cast<int>(clip_l2_[0])) : 0;
+            const int cx1 = clip_l2_written_ ? (l2_wide ? static_cast<int>(clip_l2_[1]) * 2 + 1 : static_cast<int>(clip_l2_[1])) : (l2_wide ? 319 : 255);
+            const int cy0 = clip_l2_written_ ? static_cast<int>(clip_l2_[2]) : 0;
+            const int cy1 = clip_l2_written_ ? static_cast<int>(clip_l2_[3]) : (l2_wide ? 255 : 191);
+            if (l2_mode == 1u || l2_mode == 2u) {
+                for (int y = 0; y < 256; ++y) {
+                    if (y < cy0 || y > cy1) continue;
+                    int sr_y = (y + sy) & 255;
+                    uint32_t* dst = out_rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(out_w);
+                    for (int x = 0; x < 320; ++x) {
+                        if (x < cx0 || x > cx1) continue;
+                        int src_x = (x + sx) % 320;
+                        uint8_t c;
+                        if (l2_mode == 1u) {
+                            c = l2[(static_cast<size_t>(src_x) * 256u + static_cast<size_t>(sr_y)) % (80u * 1024u)];
+                            if (c != l2_transp) {
+                                dst[x] = next_pal_[l2_pal_bank][(c + l2_pal_off) & 0xFFu];
+                            }
+                        } else {
+                            uint8_t packed = l2[(static_cast<size_t>(src_x) * 256u + static_cast<size_t>(sr_y)) % (80u * 1024u)];
+                            c = static_cast<uint8_t>((packed >> 4) & 0x0Fu);
+                            if (c != (l2_transp & 0x0Fu)) {
+                                dst[x] = next_pal_[l2_pal_bank][((c + l2_pal_off) & 0xFFu)];
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             for (int y = 0; y < 192; ++y) {
+                if (y < cy0 || y > cy1) continue;
                 int src_y = (y + sy) % 192;
                 uint32_t* dst = out_rgba.data() + static_cast<size_t>(y + by) * static_cast<size_t>(out_w) + bx;
                 for (int x = 0; x < 256; ++x) {
-                    uint8_t c;
-                    if (l2_mode == 1) {
-                        int src_x = (x + sx) % 320;
-                        int sr_y = (y + sy) & 255;
-                        c = l2[(static_cast<size_t>(src_x) * 256u + static_cast<size_t>(sr_y)) % (80u * 1024u)];
-                    } else {
-                        int src_x = (x + sx) & 255;
-                        c = l2[src_y * 256 + src_x];
-                    }
+                    if (x < cx0 || x > cx1) continue;
+                    int src_x = (x + sx) & 255;
+                    uint8_t c = l2[src_y * 256 + src_x];
                     if (c != l2_transp) {
                         dst[x] = next_pal_[l2_pal_bank][(c + l2_pal_off) & 0xFFu];
                     }
@@ -1684,6 +1828,7 @@ private:
     uint16_t sprite_pat_ptr_ = 0;
     uint16_t raster_line_ = 0;
     uint8_t clip_l2_[4]{};
+    bool clip_l2_written_ = false;
     uint8_t clip_idx_l2_ = 0;
     uint8_t clip_idx_spr_ = 0;
     uint8_t clip_idx_ula_ = 0;

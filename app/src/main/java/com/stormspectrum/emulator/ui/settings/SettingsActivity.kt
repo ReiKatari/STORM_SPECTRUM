@@ -548,17 +548,20 @@ private fun SettingsScreen(
     } else {
         activeSys.findSubmodel(cfg.activeSubmodel).label
     }
-    val jitLabel = when (cfg.jitMode) {
-        NativeCore.JIT_INTERPRETER -> stringResource(R.string.jit_interpreter)
-        NativeCore.JIT_CACHED_BLOCK -> stringResource(R.string.jit_bytecode)
-        NativeCore.JIT_THREADED_SUPER -> stringResource(R.string.jit_storm_turbo)
-        else -> stringResource(R.string.jit_storm_compiler)
+    val compilerProfile = NativeCore.normalizeCompilerProfile(cfg.compilerProfile.ifBlank { NativeCore.jitModeToProfile(cfg.jitMode) })
+    val jitLabel = when (compilerProfile) {
+        NativeCore.COMPILER_PROFILE_COMPATIBILITY -> stringResource(R.string.compiler_profile_compatibility)
+        NativeCore.COMPILER_PROFILE_BALANCED -> stringResource(R.string.compiler_profile_balanced)
+        NativeCore.COMPILER_PROFILE_PERFORMANCE -> stringResource(R.string.compiler_profile_performance)
+        NativeCore.COMPILER_PROFILE_ULTRA -> stringResource(R.string.compiler_profile_ultra)
+        else -> stringResource(R.string.compiler_profile_auto)
     }
-    val jitDesc = when (cfg.jitMode) {
-        NativeCore.JIT_INTERPRETER -> stringResource(R.string.jit_interpreter_desc)
-        NativeCore.JIT_CACHED_BLOCK -> stringResource(R.string.jit_bytecode_desc)
-        NativeCore.JIT_THREADED_SUPER -> stringResource(R.string.jit_storm_turbo_desc)
-        else -> stringResource(R.string.jit_storm_compiler_desc)
+    val jitDesc = when (compilerProfile) {
+        NativeCore.COMPILER_PROFILE_COMPATIBILITY -> stringResource(R.string.compiler_profile_compatibility_desc)
+        NativeCore.COMPILER_PROFILE_BALANCED -> stringResource(R.string.compiler_profile_balanced_desc)
+        NativeCore.COMPILER_PROFILE_PERFORMANCE -> stringResource(R.string.compiler_profile_performance_desc)
+        NativeCore.COMPILER_PROFILE_ULTRA -> stringResource(R.string.compiler_profile_ultra_desc)
+        else -> stringResource(R.string.compiler_profile_auto_desc)
     }
     val cpuTurboLabel = if (cfg.cpuTurboMhz <= 0) stringResource(R.string.cpu_turbo_native) else "${cfg.cpuTurboMhz} MHz"
     val cpuTurboDesc = when (cfg.cpuTurboMhz) {
@@ -769,6 +772,7 @@ private fun SettingsScreen(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1716,10 +1720,10 @@ private fun SettingsScreen(
                     // 3. CREDITS section
                     StormDsPreferenceCategory(stringResource(R.string.about_cat_credits))
                     val creditsList = listOf(
-                        "Fuse + libspectrum (Philip Kendall & team)" to "GPLv2+ - ZX Spectrum 16K/48K/128K/+2/+2A/+3/Next/Pentagon/Scorpion/ATM Turbo",
-                        "EightyOne (Michael D. Wynne)" to "GPLv3 - Sinclair ZX80, ZX81 and Jupiter Ace emulation engine",
-                        "SimCoupe + SAASound + reSID (Simon Owen, Dave Hooper, Dag Lem)" to "GPLv2+ - MGT SAM Coupe and SAA1099 / SID audio synthesis",
-                        "sQLux (Graeme Gregory)" to "GPLv3 - Sinclair QL MC68008 emulation engine",
+                        "STORM CORE - Z80 / Z80N Architecture" to "GPLv2+ - ZX Spectrum 16K/48K/128K/+2/+2A/+3, ZX Spectrum Next, Pentagon, Scorpion, ATM Turbo",
+                        "STORM CORE - Sinclair Micro & Forth Architecture" to "GPLv3 - Sinclair ZX80, ZX81 and Jupiter Ace emulation engine",
+                        "STORM CORE - MGT SAM Architecture" to "GPLv2+ - MGT SAM Coupe and SAA1099 / SID audio synthesis",
+                        "STORM CORE - MC68008 Architecture" to "GPLv3 - Sinclair QL 32-bit emulation engine",
                         "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate chiptune and DAC audio synthesis",
                         "rcheevos" to "MIT - RetroAchievements runtime and memory evaluation",
                         "Oboe" to "Apache-2.0 - Low-latency Android C++ audio engine",
@@ -2504,10 +2508,11 @@ private fun SettingsSystemVideoDialogs(
 
     if (dlg.showJitModeChoice) {
         val jitChoices = listOf(
-            Triple(NativeCore.JIT_INTERPRETER, R.string.jit_interpreter, R.string.jit_interpreter_desc),
-            Triple(NativeCore.JIT_CACHED_BLOCK, R.string.jit_bytecode, R.string.jit_bytecode_desc),
-            Triple(NativeCore.JIT_THREADED_SUPER, R.string.jit_storm_turbo, R.string.jit_storm_turbo_desc),
-            Triple(NativeCore.JIT_STORM_COMPILER, R.string.jit_storm_compiler, R.string.jit_storm_compiler_desc),
+            Triple(NativeCore.JIT_AUTO, R.string.compiler_profile_auto, R.string.compiler_profile_auto_desc),
+            Triple(NativeCore.JIT_COMPATIBILITY, R.string.compiler_profile_compatibility, R.string.compiler_profile_compatibility_desc),
+            Triple(NativeCore.JIT_BALANCED, R.string.compiler_profile_balanced, R.string.compiler_profile_balanced_desc),
+            Triple(NativeCore.JIT_PERFORMANCE, R.string.compiler_profile_performance, R.string.compiler_profile_performance_desc),
+            Triple(NativeCore.JIT_ULTRA, R.string.compiler_profile_ultra, R.string.compiler_profile_ultra_desc),
         )
         val selIdx = jitChoices.indexOfFirst { it.first == cfg.jitMode }.coerceAtLeast(0)
         val opts = jitChoices.map { (_, titleRes, descRes) ->
@@ -2523,8 +2528,13 @@ private fun SettingsSystemVideoDialogs(
             options = opts,
             selectedIndex = selIdx,
             onSelect = { idx ->
-                val chosen = jitChoices.getOrElse(idx) { jitChoices.last() }.first
-                SpectrumPrefs.updateCoreConfig { it.copy(jitMode = chosen) }
+                val chosen = jitChoices.getOrElse(idx) { jitChoices.first() }.first
+                SpectrumPrefs.updateCoreConfig {
+                    it.copy(
+                        jitMode = chosen,
+                        compilerProfile = NativeCore.jitModeToProfile(chosen),
+                    )
+                }
             },
             onDismiss = { dlg.showJitModeChoice = false },
         )
@@ -3236,10 +3246,10 @@ private fun SettingsAudioGeneralDialogs(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 listOf(
-                    "Fuse + libspectrum (Philip Kendall & team)" to "GPLv2+ - ZX Spectrum 16K/48K/128K/+2/+2A/+3/Next/Pentagon/Scorpion/ATM Turbo",
-                    "EightyOne (Michael D. Wynne)" to "GPLv3 - Sinclair ZX80, ZX81 and Jupiter Ace emulation engine",
-                    "SimCoupe + SAASound + reSID (Simon Owen, Dave Hooper, Dag Lem)" to "GPLv2+ - MGT SAM Coupe and SAA1099 / SID audio synthesis",
-                    "sQLux (Graeme Gregory)" to "GPLv3 - Sinclair QL MC68008 emulation engine",
+                    "STORM CORE - Z80 / Z80N Architecture" to "GPLv2+ - ZX Spectrum 16K/48K/128K/+2/+2A/+3, ZX Spectrum Next, Pentagon, Scorpion, ATM Turbo",
+                    "STORM CORE - Sinclair Micro & Forth Architecture" to "GPLv3 - Sinclair ZX80, ZX81 and Jupiter Ace emulation engine",
+                    "STORM CORE - MGT SAM Architecture" to "GPLv2+ - MGT SAM Coupe and SAA1099 / SID audio synthesis",
+                    "STORM CORE - MC68008 Architecture" to "GPLv3 - Sinclair QL 32-bit emulation engine",
                     "AY-3-8910 / YM2149 / TurboSound / Covox" to "Cycle-accurate PSG and DAC synthesis",
                     "rcheevos" to "MIT License - RetroAchievements client runtime",
                     "Oboe" to "Apache License 2.0 - Google low-latency Android audio",

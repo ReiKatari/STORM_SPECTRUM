@@ -27,8 +27,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -40,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -337,12 +342,23 @@ class EmulatorActivity : AppCompatActivity() {
                         .background(Color.Black),
                 ) {
                     val density = LocalDensity.current
+                    val layoutDirection = LocalLayoutDirection.current
+                    val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                    val safeLeftPx = safeInsets.getLeft(density, layoutDirection).toFloat()
+                    val safeTopPx = safeInsets.getTop(density).toFloat()
+                    val safeRightPx = safeInsets.getRight(density, layoutDirection).toFloat()
+                    val safeBottomPx = safeInsets.getBottom(density).toFloat()
                     val wPx = with(density) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
                     val hPx = with(density) { maxHeight.toPx() }.toInt().coerceAtLeast(1)
                     val vW by videoWidthState
                     val vH by videoHeightState
 
-                    val vp = remember(wPx, hPx, activeSystem, skinId, coreCfg.aspectMode, vW, vH, configScreen) {
+                    val hideGameplayForGamepad = coreCfg.hideTouchOnGamepad && isGamepadConnectedState.value
+                    val touchVisible = coreCfg.showTouchControls && (!hideGameplayForGamepad || coreCfg.keepHotkeysOnGamepad)
+                    val vp = remember(
+                        wPx, hPx, activeSystem, skinId, coreCfg.aspectMode, vW, vH, configScreen,
+                        safeLeftPx, safeTopPx, safeRightPx, safeBottomPx, touchVisible, hideGameplayForGamepad, isKbdVisible,
+                    ) {
                         computeGameViewportRect(
                             containerW = wPx,
                             containerH = hPx,
@@ -352,6 +368,12 @@ class EmulatorActivity : AppCompatActivity() {
                             nativeW = vW,
                             nativeH = vH,
                             customScreen = configScreen,
+                            safeLeftPx = safeLeftPx,
+                            safeTopPx = safeTopPx,
+                            safeRightPx = safeRightPx,
+                            safeBottomPx = safeBottomPx,
+                            controlsVisible = touchVisible && !hideGameplayForGamepad && !isKbdVisible,
+                            hotkeysVisible = touchVisible,
                         )
                     }
 
@@ -390,8 +412,6 @@ class EmulatorActivity : AppCompatActivity() {
                     }
 
                     // Touch Gamepad Overlay (N1: explicit disable + auto-hide on physical gamepad + optional keep hotkeys)
-                    val hideGameplayForGamepad = coreCfg.hideTouchOnGamepad && isGamepadConnectedState.value
-                    val touchVisible = coreCfg.showTouchControls && (!hideGameplayForGamepad || coreCfg.keepHotkeysOnGamepad)
                     if (touchVisible) VirtualGamepadOverlay(
                         system = activeSystem,
                         profile = overlayProfile,
@@ -572,7 +592,12 @@ class EmulatorActivity : AppCompatActivity() {
                                 }
                             },
                             onSetCompilerMode = { mode ->
-                                SpectrumPrefs.updateCoreConfig { it.copy(jitMode = mode) }
+                                SpectrumPrefs.updateCoreConfig {
+                                    it.copy(
+                                        jitMode = mode,
+                                        compilerProfile = NativeCore.jitModeToProfile(mode),
+                                    )
+                                }
                                 synchronized(coreLock) {
                                     if (corePtr != 0L) NativeCore.setCompilerMode(corePtr, mode)
                                 }
@@ -1188,7 +1213,7 @@ class EmulatorActivity : AppCompatActivity() {
             physMask
         } else if (scheme.useKempston) {
             var m = physMask and (NativeCore.JOY_UP or NativeCore.JOY_DOWN or NativeCore.JOY_LEFT or NativeCore.JOY_RIGHT or NativeCore.JOY_FIRE1)
-            if ((physMask and NativeCore.JOY_FIRE2) != 0 && scheme.fire2Vkey == 0) {
+            if ((physMask and NativeCore.JOY_FIRE2) != 0) {
                 m = m or NativeCore.JOY_FIRE2
             }
             m
@@ -1235,7 +1260,12 @@ class EmulatorActivity : AppCompatActivity() {
                         gamepadJoyMask = if (down) (gamepadJoyMask or action.coreJoyMask) else (gamepadJoyMask and action.coreJoyMask.inv())
                         pushCombinedJoystick()
                         return true
-                    } else if (down && event.repeatCount == 0) {
+                    } else if (down) {
+                        if (event.repeatCount > 0) {
+                            if (action == PhysicalAction.ENTER && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_ENTER, true)
+                            if (action == PhysicalAction.SPACE && corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_SPACE, true)
+                            return true
+                        }
                         val ffModeHold = SpectrumPrefs.coreConfigState.value.fastForwardMode.equals("hold", ignoreCase = true)
                         when (action) {
                             PhysicalAction.ENTER -> if (corePtr != 0L) NativeCore.setKey(corePtr, NativeCore.VKEY_ENTER, true)
@@ -1350,6 +1380,25 @@ class EmulatorActivity : AppCompatActivity() {
         KeyEvent.KEYCODE_ESCAPE -> NativeCore.VKEY_BREAK
         KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> NativeCore.VKEY_CTRL
         KeyEvent.KEYCODE_TAB -> NativeCore.VKEY_TAB
+        KeyEvent.KEYCODE_DPAD_UP -> NativeCore.VKEY_UP
+        KeyEvent.KEYCODE_DPAD_DOWN -> NativeCore.VKEY_DOWN
+        KeyEvent.KEYCODE_DPAD_LEFT -> NativeCore.VKEY_LEFT
+        KeyEvent.KEYCODE_DPAD_RIGHT -> NativeCore.VKEY_RIGHT
+        KeyEvent.KEYCODE_COMMA -> NativeCore.VKEY_COMMA
+        KeyEvent.KEYCODE_PERIOD -> NativeCore.VKEY_PERIOD
+        KeyEvent.KEYCODE_SLASH -> NativeCore.VKEY_SLASH
+        KeyEvent.KEYCODE_SEMICOLON -> NativeCore.VKEY_SEMICOLON
+        KeyEvent.KEYCODE_APOSTROPHE -> NativeCore.VKEY_QUOTE
+        KeyEvent.KEYCODE_MINUS -> NativeCore.VKEY_MINUS
+        KeyEvent.KEYCODE_EQUALS -> NativeCore.VKEY_EQUAL
+        KeyEvent.KEYCODE_LEFT_BRACKET -> NativeCore.VKEY_LBRACKET
+        KeyEvent.KEYCODE_RIGHT_BRACKET -> NativeCore.VKEY_RBRACKET
+        KeyEvent.KEYCODE_BACKSLASH -> NativeCore.VKEY_BACKSLASH
+        KeyEvent.KEYCODE_F1 -> NativeCore.VKEY_F1
+        KeyEvent.KEYCODE_F2 -> NativeCore.VKEY_F2
+        KeyEvent.KEYCODE_F3 -> NativeCore.VKEY_F3
+        KeyEvent.KEYCODE_F4 -> NativeCore.VKEY_F4
+        KeyEvent.KEYCODE_F5 -> NativeCore.VKEY_F5
         else -> 0
     }
 
