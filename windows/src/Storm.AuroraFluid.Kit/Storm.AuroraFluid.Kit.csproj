@@ -9,9 +9,9 @@
     <RootNamespace>Storm.AuroraFluid.Kit</RootNamespace>
     <AssemblyName>Storm.AuroraFluid.Kit</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-      <Version>1.7.7</Version>
-    <AssemblyVersion>1.7.7.0</AssemblyVersion>
-    <FileVersion>1.7.7.0</FileVersion>
+      <Version>1.7.9</Version>
+    <AssemblyVersion>1.7.9.0</AssemblyVersion>
+    <FileVersion>1.7.9.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,3 +1,79 @@
+# STORM SPECTRUM 1.7.9
+
+## Русский (RU)
+- **Исправление видеопотока и разрешения:** исправлено динамическое обновление кадров в JNI и подключено реальное масштабирование разрешения 2x-4x на Android с плавным скрытием оверлея.
+
+## English (EN)
+- **Live Video & Resolution Scaling Fix:** fixed continuous frame sequence updates in JNI, wired full 2x-4x resolution scaling on Android, and added smooth overlay fade.
+
+## Español (ES)
+- **STORM SPECTRUM 1.7.9:** Actualizacion de estabilidad, ocultacion suave de controles con gamepad y escalado de resolucion real.
+
+## Français (FR)
+- **STORM SPECTRUM 1.7.9:** Mise a jour de stabilite, masquage fluide de l'overlay avec manette et mise a l'echelle de resolution.
+
+## Deutsch (DE)
+- **STORM SPECTRUM 1.7.9:** Stabilitaetsupdate mit sanftem Controller-Overlay-Fade und echter Aufloesungsskalierung.
+
+## Italiano (IT)
+- **STORM SPECTRUM 1.7.9:** Aggiornamento stabilita con dissolvenza fluida dell'overlay con gamepad e scaling reale della risoluzione.
+
+## Português (PT)
+- **STORM SPECTRUM 1.7.9:** Atualizacao de estabilidade com ocultacao suave do overlay com controle e escala de resolucao real.
+
+## Bahasa Indonesia (ID)
+- **STORM SPECTRUM 1.7.9:** Pembaruan stabilitas dengan transisi sembunyi kontrol halus saat gamepad terhubung dan skala resolusi penuh.
+
+## 日本語 (JA)
+- **STORM SPECTRUM 1.7.9:** 映像描画の安定化、ゲームパッド接続時のオーバーレイ滑らかフェード、解像度スケーリング動作を改善しました。
+
+## 한국어 (KO)
+- **STORM SPECTRUM 1.7.9:** 영상 갱신 안정화, 게임패드 연결 시 오버레이 부드러운 페이드 및 해상도 스케일링 동작을 개선했습니다.
+
+## 简体中文 (ZH)
+- **STORM SPECTRUM 1.7.9:** 修复画面刷新与渲染问题，新增手柄连接平滑淡出并完善全平台分辨率缩放功能。
+
+## हिन्दी (HI)
+- **STORM SPECTRUM 1.7.9:** वीडियो रेंडरिंग स्थिरता, गेमपैड कनेक्ट होने पर स्मूद ओवरले फेड और पूर्ण रिज़ॉल्यूशन स्केलिंग में सुधार।
+# STORM SPECTRUM 1.7.8
+
+## Русский (RU)
+- **Обложки SGW и полные названия платформ:** добавлен индекс Libretro Boxarts и полные названия систем (включая Pentagon 128, Scorpion ZS-256 и ATM Turbo).
+- **Поворот экрана и размер кнопок:** синхронизирован Vulkan-вьюпорт при повороте и увеличены кнопки управления с масштабированием по плотности экрана.
+
+## English (EN)
+- **SGW Covers & Full Platform Names:** added bundled ZX Spectrum boxart index and full platform names including Pentagon 128, Scorpion ZS-256, and ATM Turbo.
+- **Rotation & Controls:** fixed Vulkan viewport orientation sync and scaled control clamps to dp.
+
+## Español (ES)
+- **STORM SPECTRUM 1.7.8:** Actualizacion de rendimiento, portadas de STORM GAMES WORLD, rotacion de pantalla, botones comodos y nombres completos de plataformas.
+
+## Français (FR)
+- **STORM SPECTRUM 1.7.8:** Mise a jour des performances, jaquettes STORM GAMES WORLD, rotation de l'ecran, boutons tactiles agrandis et noms complets des plateformes.
+
+## Deutsch (DE)
+- **STORM SPECTRUM 1.7.8:** Leistungsverbesserungen, STORM GAMES WORLD Cover, stabiler Bildschirm-Drehungs-Viewport, groessere Tasten und vollstaendige Plattformnamen.
+
+## Italiano (IT)
+- **STORM SPECTRUM 1.7.8:** Miglioramenti delle prestazioni, copertine STORM GAMES WORLD, rotazione schermo stabile, tasti piu comodi e nomi completi delle piattaforme.
+
+## Português (PT)
+- **STORM SPECTRUM 1.7.8:** Melhorias de desempenho, capas STORM GAMES WORLD, rotacao de tela estavel, botoes maiores e nomes completos das plataformas.
+
+## Bahasa Indonesia (ID)
+- **STORM SPECTRUM 1.7.8:** Pembaruan performa, sampul STORM GAMES WORLD, rotasi layar stabil, ukuran tombol nyaman, dan nama platform lengkap.
+
+## 日本語 (JA)
+- **STORM SPECTRUM 1.7.8:** パフォーマンス改善、STORM GAMES WORLDカバー表示修正、画面回転時のビューポート安定化、ボタンサイズ最適化、プラットフォーム正式名称統一。
+
+## 한국어 (KO)
+- **STORM SPECTRUM 1.7.8:** 성능 최적화, STORM GAMES WORLD 커버 표시 수정, 화면 회전 뷰포트 안정화, 버튼 크기 개선 및 정식 플랫폼 명칭 적용.
+
+## 简体中文 (ZH)
+- **STORM SPECTRUM 1.7.8:** 性能优化、STORM GAMES WORLD封面加载修复、横竖屏旋转视口同步修复、触控按键尺寸优化以及完整平台名称统一。
+
+## हिन्दी (HI)
+- **STORM SPECTRUM 1.7.8:** प्रदर्शन सुधार, STORM GAMES WORLD कवर लोडिंग, स्क्रीन रोटेशन व्यूपोर्ट फिक्स, बड़े टच बटन और पूर्ण प्लेटफ़ॉर्म नाम।
 # STORM SPECTRUM 1.7.7
 
 ## Русский (RU)

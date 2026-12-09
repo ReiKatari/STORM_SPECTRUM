@@ -1471,4 +1471,7 @@
     <string name="skin_ace_titanium_slate">Jupiter Ace Titanium Slate</string>
     <string name="skin_ace_emerald_16k">Jupiter Ace 16K Emerald</string>
     <string name="skin_ace_storm_style">Jupiter Ace - STORM STYLE</string>
+    <string name="sgw_tab_pentagon">Pentagon 128</string>
+    <string name="sgw_tab_scorpion">Scorpion ZS-256</string>
+    <string name="sgw_tab_atm_turbo">ATM Turbo</string>
 </resources>

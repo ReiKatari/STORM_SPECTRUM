@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object BoxArtRepository {
     private const val TAG = "BoxArtRepository"
-    private const val USER_AGENT = "STORM-SPECTRUM/1.7.7 (Android)"
+    private const val USER_AGENT = "STORM-SPECTRUM/1.7.9 (Android)"
     private const val FUZZY_MATCH_THRESHOLD = 0.56
     private const val INDEX_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val MAX_CONCURRENT_COVER_DOWNLOADS = 6
@@ -105,10 +105,11 @@ object BoxArtRepository {
 
     private fun buildImageUrls(repo: String, fileName: String, folder: String = "Named_Boxarts"): List<String> {
         val encoded = encodePathSegment(fileName)
+        val thumbnailsRepo = repo.replace("_", "%20")
         return listOf(
             "https://cdn.jsdelivr.net/gh/libretro-thumbnails/$repo@master/$folder/$encoded",
             "https://fastly.jsdelivr.net/gh/libretro-thumbnails/$repo@master/$folder/$encoded",
-            "https://thumbnails.libretro.com/$repo/$folder/$encoded",
+            "https://thumbnails.libretro.com/$thumbnailsRepo/$folder/$encoded",
             "https://raw.githubusercontent.com/libretro-thumbnails/$repo/master/$folder/$encoded",
         )
     }
@@ -451,20 +452,43 @@ object BoxArtRepository {
             val isFresh = file.isFile && file.length() > 64L &&
                 (System.currentTimeMillis() - file.lastModified() < INDEX_TTL_MS)
 
+            val bundledAsset = when (repo) {
+                REPO_ZX_SPECTRUM -> "boxart_index/zx.txt"
+                else -> null
+            }
+
             val rawLines: List<String> = if (!forceRefresh && isFresh) {
                 runCatching { file.readLines() }.getOrDefault(emptyList())
             } else {
-                val lastFail = failedRepoFetch[repo]
-                if (!forceRefresh && lastFail != null && (System.currentTimeMillis() - lastFail) < 10L * 60 * 1000) {
-                    runCatching { if (file.isFile) file.readLines() else emptyList() }.getOrDefault(emptyList())
+                val assetLines = if (!forceRefresh && bundledAsset != null) {
+                    runCatching {
+                        context.assets.open(bundledAsset).bufferedReader(Charsets.UTF_8).use { it.readLines() }
+                    }.onFailure { Log.w(TAG, "Bundled index missing for $repo: ${it.message}") }.getOrNull()
                 } else {
-                    val fetched = fetchGithubRepoTree(repo)
-                    if (fetched.isNotEmpty()) {
-                        runCatching { file.writeText(fetched.joinToString("\n")) }
-                        fetched
-                    } else {
-                        failedRepoFetch[repo] = System.currentTimeMillis()
+                    null
+                }
+                if (!assetLines.isNullOrEmpty()) {
+                    assetLines
+                } else {
+                    val lastFail = failedRepoFetch[repo]
+                    if (!forceRefresh && lastFail != null && (System.currentTimeMillis() - lastFail) < 10L * 60 * 1000) {
                         runCatching { if (file.isFile) file.readLines() else emptyList() }.getOrDefault(emptyList())
+                    } else {
+                        val fetched = fetchGithubRepoTree(repo)
+                        if (fetched.isNotEmpty()) {
+                            runCatching { file.writeText(fetched.joinToString("\n")) }
+                            fetched
+                        } else {
+                            failedRepoFetch[repo] = System.currentTimeMillis()
+                            val fallbackFile = runCatching { if (file.isFile) file.readLines() else emptyList() }.getOrDefault(emptyList())
+                            if (fallbackFile.isNotEmpty() || bundledAsset == null) {
+                                fallbackFile
+                            } else {
+                                runCatching {
+                                    context.assets.open(bundledAsset).bufferedReader(Charsets.UTF_8).use { it.readLines() }
+                                }.getOrDefault(emptyList())
+                            }
+                        }
                     }
                 }
             }
@@ -473,11 +497,19 @@ object BoxArtRepository {
 
             val parsed = ArrayList<IndexEntry>(rawLines.size)
             val exactMap = HashMap<String, MutableList<IndexEntry>>(rawLines.size)
-            for (line in rawLines) {
+            for (rawLine in rawLines) {
+                val line = rawLine.trim()
+                if (line.isEmpty() || !line.endsWith(".png", ignoreCase = true)) continue
                 val sep = line.indexOf('/')
-                if (sep <= 0 || sep >= line.length - 1) continue
-                val folder = line.substring(0, sep)
-                val fileName = line.substring(sep + 1)
+                val folder: String
+                val fileName: String
+                if (sep > 0 && sep < line.length - 1) {
+                    folder = line.substring(0, sep)
+                    fileName = line.substring(sep + 1)
+                } else {
+                    folder = "Named_Boxarts"
+                    fileName = line
+                }
                 val norm = normalizeTitle(fileName.substringBeforeLast('.'))
                 if (norm.isBlank()) continue
                 val entry = IndexEntry(
@@ -497,6 +529,57 @@ object BoxArtRepository {
     }
 
     private fun fetchGithubRepoTree(repo: String): List<String> {
+        val thumbnailsRepo = repo.replace("_", "%20")
+        val folders = listOf("Named_Boxarts", "Named_Titles", "Named_Snaps")
+
+        // 1. Try jsDelivr package tree API (fast CDN mirror without GitHub API rate limits)
+        runCatching {
+            val jsdUrl = "https://data.jsdelivr.com/v1/packages/gh/libretro-thumbnails/$repo@master?structure=flat"
+            val req = Request.Builder()
+                .url(jsdUrl)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val body = resp.body?.string()
+                    val tree = body?.let { JSONObject(it).optJSONArray("files") }
+                    if (tree != null) {
+                        val results = ArrayList<String>(tree.length() / 2)
+                        for (i in 0 until tree.length()) {
+                            val p = tree.optJSONObject(i)?.optString("name", "").orEmpty().removePrefix("/")
+                            if (folders.any { p.startsWith("$it/") } && p.endsWith(".png", ignoreCase = true)) {
+                                results += p
+                            }
+                        }
+                        if (results.isNotEmpty()) return results
+                    }
+                }
+            }
+        }.onFailure { Log.d(TAG, "jsDelivr tree fetch failed for $repo: ${it.message}") }
+
+        // 2. Try thumbnails.libretro.com HTML directory listing
+        runCatching {
+            val results = ArrayList<String>()
+            val hrefRegex = Regex("""href="([^"]+\.png)"""", RegexOption.IGNORE_CASE)
+            val url = "https://thumbnails.libretro.com/$thumbnailsRepo/Named_Boxarts/"
+            val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val html = resp.body?.string().orEmpty()
+                    for (m in hrefRegex.findAll(html)) {
+                        val rawHref = m.groupValues[1].substringAfterLast('/').substringBefore('?')
+                        val decoded = runCatching { java.net.URLDecoder.decode(rawHref, "UTF-8") }.getOrDefault(rawHref)
+                        if (decoded.endsWith(".png", ignoreCase = true)) {
+                            results += "Named_Boxarts/$decoded"
+                        }
+                    }
+                }
+            }
+            if (results.isNotEmpty()) return results
+        }.onFailure { Log.d(TAG, "Libretro directory fetch failed for $repo: ${it.message}") }
+
+        // 3. GitHub API tree fallback
         val url = "https://api.github.com/repos/libretro-thumbnails/$repo/git/trees/master?recursive=1"
         return runCatching {
             val req = Request.Builder()

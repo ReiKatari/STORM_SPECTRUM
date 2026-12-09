@@ -668,7 +668,7 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.7.7"))
+        assertTrue(coreH.contains("1.7.9"))
         val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
@@ -679,8 +679,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 10707"))
-        assertTrue(gradleText.contains("versionName = \"1.7.7\""))
+        assertTrue(gradleText.contains("versionCode = 10709"))
+        assertTrue(gradleText.contains("versionName = \"1.7.9\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)

@@ -78,6 +78,7 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_destroy(JNIEnv*, j
 
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_reset(JNIEnv*, jclass, jlong ptr, jboolean hard) {
     storm_spectrum_reset(reinterpret_cast<StormSpectrumContext*>(ptr), hard ? 1 : 0);
+    storm::pp_bump_frame_seq();
 }
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_selectSystem(JNIEnv*, jclass, jlong ptr, jint sys, jint submodel) {
@@ -122,7 +123,9 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setConfig(
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_loadFile(JNIEnv* env, jclass, jlong ptr, jstring path) {
     std::string p = jstr_to_std(env, path);
-    return storm_spectrum_load_file(reinterpret_cast<StormSpectrumContext*>(ptr), p.c_str()) != 0;
+    bool ok = storm_spectrum_load_file(reinterpret_cast<StormSpectrumContext*>(ptr), p.c_str()) != 0;
+    if (ok) storm::pp_bump_frame_seq();
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_loadBuffer(JNIEnv* env, jclass, jlong ptr, jbyteArray data, jstring name) {
@@ -131,7 +134,9 @@ JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_loadBuffer(JNI
     std::vector<jbyte> buf(static_cast<size_t>(len));
     env->GetByteArrayRegion(data, 0, len, buf.data());
     std::string nm = jstr_to_std(env, name);
-    return storm_spectrum_load_buffer(reinterpret_cast<StormSpectrumContext*>(ptr), buf.data(), static_cast<size_t>(len), nm.c_str()) != 0;
+    bool ok = storm_spectrum_load_buffer(reinterpret_cast<StormSpectrumContext*>(ptr), buf.data(), static_cast<size_t>(len), nm.c_str()) != 0;
+    if (ok) storm::pp_bump_frame_seq();
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_unload(JNIEnv*, jclass, jlong ptr) {
@@ -149,7 +154,11 @@ JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_getMediaInfo(JN
 }
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_runFrame(JNIEnv*, jclass, jlong ptr) {
-    return storm_spectrum_run_frame(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
+    if (storm_spectrum_run_frame(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0) {
+        storm::pp_bump_frame_seq();
+        return JNI_TRUE;
+    }
+    return JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setFastForward(JNIEnv*, jclass, jlong ptr, jfloat mult) {
@@ -203,11 +212,17 @@ JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_saveState(JNIE
 
 JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_loadState(JNIEnv* env, jclass, jlong ptr, jstring path) {
     std::string p = jstr_to_std(env, path);
-    return storm_spectrum_load_state_file(reinterpret_cast<StormSpectrumContext*>(ptr), p.c_str());
+    int rc = storm_spectrum_load_state_file(reinterpret_cast<StormSpectrumContext*>(ptr), p.c_str());
+    if (rc == 0) storm::pp_bump_frame_seq();
+    return rc;
 }
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_rewindStep(JNIEnv*, jclass, jlong ptr) {
-    return storm_spectrum_rewind_step(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0;
+    if (storm_spectrum_rewind_step(reinterpret_cast<StormSpectrumContext*>(ptr)) != 0) {
+        storm::pp_bump_frame_seq();
+        return JNI_TRUE;
+    }
+    return JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL Java_ru_stormgames_spectrum_NativeCore_rewindAvailable(JNIEnv*, jclass, jlong ptr) {
@@ -305,8 +320,32 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesResize(JNIEnv*
     storm::gles_resize(w, h);
 }
 
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setUpscale(JNIEnv*, jclass, jlong ptr, jint scale, jint mode) {
+    storm_spectrum_set_upscale(reinterpret_cast<StormSpectrumContext*>(ptr), scale, mode);
+    storm::pp_bump_frame_seq();
+}
+
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_glesRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear, jint displayMode) {
     auto* ctx = reinterpret_cast<StormSpectrumContext*>(ptr);
+    if (!ctx) return;
+    const bool bypass_cpu_upscale = (storm::pp_get_fsr_mode() != 0) || storm::pp_get_frame_gen() ||
+                                    (displayMode == STORM_VIDEO_FILTER_FSR1) || (displayMode == STORM_VIDEO_FILTER_FSR3);
+    if (!bypass_cpu_upscale) {
+        int uw = 0, uh = 0;
+        if (storm_spectrum_get_upscaled_size(ctx, &uw, &uh) != 0 && uw > 0 && uh > 0) {
+            int rw = 0, rh = 0;
+            storm_spectrum_get_video_info(ctx, &rw, &rh, nullptr);
+            if (uw > rw || uh > rh) {
+                static thread_local std::vector<uint32_t> up_buf;
+                up_buf.resize(static_cast<size_t>(uw) * static_cast<size_t>(uh));
+                int out_w = uw, out_h = uh;
+                if (storm_spectrum_copy_upscaled_frame(ctx, up_buf.data(), uw, STORM_PIXEL_FORMAT_RGBA8888, &out_w, &out_h) != 0) {
+                    storm::gles_render(up_buf.data(), out_w, out_h, vpx, vpy, vpw, vph, displayMode, 0.0f, 0.0f, false, !linear);
+                    return;
+                }
+            }
+        }
+    }
     const uint32_t* rgba = nullptr;
     int w = 0, h = 0;
     if (storm_spectrum_get_raw_frame_rgba(ctx, &rgba, &w, &h) && rgba && w > 0 && h > 0) {
@@ -379,6 +418,24 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkResize(JNIEnv*, 
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_vkRender(JNIEnv*, jclass, jlong ptr, jint vpx, jint vpy, jint vpw, jint vph, jboolean linear, jint displayMode) {
     auto* ctx = reinterpret_cast<StormSpectrumContext*>(ptr);
+    if (!ctx) return JNI_FALSE;
+    const bool bypass_cpu_upscale = (storm::pp_get_fsr_mode() != 0) || storm::pp_get_frame_gen() ||
+                                    (displayMode == STORM_VIDEO_FILTER_FSR1) || (displayMode == STORM_VIDEO_FILTER_FSR3);
+    if (!bypass_cpu_upscale) {
+        int uw = 0, uh = 0;
+        if (storm_spectrum_get_upscaled_size(ctx, &uw, &uh) != 0 && uw > 0 && uh > 0) {
+            int rw = 0, rh = 0;
+            storm_spectrum_get_video_info(ctx, &rw, &rh, nullptr);
+            if (uw > rw || uh > rh) {
+                static thread_local std::vector<uint32_t> vk_up_buf;
+                vk_up_buf.resize(static_cast<size_t>(uw) * static_cast<size_t>(uh));
+                int out_w = uw, out_h = uh;
+                if (storm_spectrum_copy_upscaled_frame(ctx, vk_up_buf.data(), uw, STORM_PIXEL_FORMAT_RGBA8888, &out_w, &out_h) != 0) {
+                    return storm::vk_render(vk_up_buf.data(), out_w, out_h, vpx, vpy, vpw, vph, linear != 0, 0, displayMode) ? JNI_TRUE : JNI_FALSE;
+                }
+            }
+        }
+    }
     const uint32_t* rgba = nullptr;
     int w = 0, h = 0;
     if (storm_spectrum_get_raw_frame_rgba(ctx, &rgba, &w, &h) && rgba && w > 0 && h > 0) {

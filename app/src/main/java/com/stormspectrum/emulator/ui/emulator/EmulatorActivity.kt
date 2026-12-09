@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -110,6 +111,7 @@ import java.util.concurrent.locks.LockSupport
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
+import androidx.compose.animation.core.tween
 
 class EmulatorActivity : AppCompatActivity() {
     companion object {
@@ -184,6 +186,20 @@ class EmulatorActivity : AppCompatActivity() {
     )
     private val activePhysicalMappedVkeys = mutableSetOf<Int>()
     private var schemePollFrames = 0
+    private data class ViewportSnapshot(
+        val system: SpectrumSystem,
+        val skinId: SpectrumSkinId,
+        val aspectMode: Int,
+        val nativeW: Int,
+        val nativeH: Int,
+        val safeLeftPx: Float,
+        val safeTopPx: Float,
+        val safeRightPx: Float,
+        val safeBottomPx: Float,
+        val controlsVisible: Boolean,
+        val hotkeysVisible: Boolean,
+    )
+
     @Volatile private var glVpX = 0
     @Volatile private var glVpY = 0
     @Volatile private var vkVpY = 0
@@ -191,6 +207,10 @@ class EmulatorActivity : AppCompatActivity() {
     @Volatile private var glVpH = 1
     @Volatile private var glSurfaceW = 1
     @Volatile private var glSurfaceH = 1
+    @Volatile private var activeContainerW = 0
+    @Volatile private var activeContainerH = 0
+    @Volatile private var activeVpRect: Rect? = null
+    @Volatile private var activeViewportSnapshot: ViewportSnapshot? = null
 
     private var sessionStartMs = 0L
     private var vibrator: Vibrator? = null
@@ -378,6 +398,22 @@ class EmulatorActivity : AppCompatActivity() {
                     }
 
                     SideEffect {
+                        activeContainerW = wPx
+                        activeContainerH = hPx
+                        activeVpRect = vp
+                        activeViewportSnapshot = ViewportSnapshot(
+                            system = activeSystem,
+                            skinId = skinId,
+                            aspectMode = coreCfg.aspectMode,
+                            nativeW = vW,
+                            nativeH = vH,
+                            safeLeftPx = safeLeftPx,
+                            safeTopPx = safeTopPx,
+                            safeRightPx = safeRightPx,
+                            safeBottomPx = safeBottomPx,
+                            controlsVisible = touchVisible && !hideGameplayForGamepad && !isKbdVisible,
+                            hotkeysVisible = touchVisible,
+                        )
                         glVpX = vp.left.toInt()
                         glVpW = vp.width.toInt().coerceAtLeast(1)
                         glVpH = vp.height.toInt().coerceAtLeast(1)
@@ -412,7 +448,13 @@ class EmulatorActivity : AppCompatActivity() {
                     }
 
                     // Touch Gamepad Overlay (N1: explicit disable + auto-hide on physical gamepad + optional keep hotkeys)
-                    if (touchVisible) VirtualGamepadOverlay(
+                    AnimatedVisibility(
+                        visible = touchVisible,
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(200)),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                    VirtualGamepadOverlay(
                         system = activeSystem,
                         profile = overlayProfile,
                         fastForwardActive = isFastForward,
@@ -468,6 +510,7 @@ class EmulatorActivity : AppCompatActivity() {
                         modifier = Modifier.fillMaxSize(),
                         hideGameplayControls = hideGameplayForGamepad,
                     )
+                    }
 
                     // Interactive Spectrum/QL/ZX81/SAM/Ace Matrix Keyboard
                     AnimatedVisibility(
@@ -843,6 +886,7 @@ class EmulatorActivity : AppCompatActivity() {
             } else {
                 1.0f
             }
+            NativeCore.setUpscale(corePtr, cfg.resolutionScale.coerceIn(1, 4), 0)
             lastFastForwardMult = ffMult
             NativeCore.setFastForward(corePtr, ffMult)
         }
@@ -1035,6 +1079,47 @@ class EmulatorActivity : AppCompatActivity() {
         return perGame.videoFilter ?: cfg.videoFilter
     }
 
+    private fun resolveActiveViewport(surfaceW: Int, surfaceH: Int, isOpenGl: Boolean): IntArray {
+        val sw = surfaceW.coerceAtLeast(1)
+        val sh = surfaceH.coerceAtLeast(1)
+        val cachedRect = activeVpRect
+        val rect = if (sw == activeContainerW && sh == activeContainerH && cachedRect != null && cachedRect.width > 1f && cachedRect.height > 1f) {
+            cachedRect
+        } else {
+            val snap = activeViewportSnapshot
+            if (snap != null) {
+                val prof = SpectrumPrefs.getOverlayProfile(snap.system)
+                val cfg = if (sw > sh) prof.landscapeScreen else prof.portraitScreen
+                computeGameViewportRect(
+                    containerW = sw,
+                    containerH = sh,
+                    system = snap.system,
+                    skinId = snap.skinId,
+                    aspectMode = snap.aspectMode,
+                    nativeW = videoWidthState.intValue.coerceAtLeast(snap.nativeW),
+                    nativeH = videoHeightState.intValue.coerceAtLeast(snap.nativeH),
+                    customScreen = cfg,
+                    safeLeftPx = snap.safeLeftPx,
+                    safeTopPx = snap.safeTopPx,
+                    safeRightPx = snap.safeRightPx,
+                    safeBottomPx = snap.safeBottomPx,
+                    controlsVisible = snap.controlsVisible,
+                    hotkeysVisible = snap.hotkeysVisible,
+                )
+            } else {
+                return intArrayOf(0, 0, sw, sh)
+            }
+        }
+        val left = rect.left.toInt().coerceIn(0, (sw - 1).coerceAtLeast(0))
+        val right = rect.right.toInt().coerceIn(left + 1, sw)
+        val top = rect.top.toInt().coerceIn(0, (sh - 1).coerceAtLeast(0))
+        val bottom = rect.bottom.toInt().coerceIn(top + 1, sh)
+        val vpW = (right - left).coerceAtLeast(1)
+        val vpH = (bottom - top).coerceAtLeast(1)
+        val vpY = if (isOpenGl) (sh - bottom).coerceIn(0, (sh - vpH).coerceAtLeast(0)) else top
+        return intArrayOf(left, vpY, vpW, vpH)
+    }
+
     private fun requestVideoRender() {
         runCatching { glView?.requestRender() }
     }
@@ -1071,6 +1156,7 @@ class EmulatorActivity : AppCompatActivity() {
                 glSurfaceW = width.coerceAtLeast(1)
                 glSurfaceH = height.coerceAtLeast(1)
                 NativeCore.glesResize(glSurfaceW, glSurfaceH)
+                requestVideoRender()
             }
 
             override fun onDrawFrame(gl: GL10?) {
@@ -1079,9 +1165,10 @@ class EmulatorActivity : AppCompatActivity() {
                 }
                 val mode = activeFilterMode()
                 val linear = mode != NativeCore.FILTER_NEAREST
+                val vp = resolveActiveViewport(glSurfaceW, glSurfaceH, isOpenGl = true)
                 synchronized(coreLock) {
                     if (corePtr != 0L) {
-                        NativeCore.glesRender(corePtr, glVpX, glVpY, glVpW, glVpH, linear, mode)
+                        NativeCore.glesRender(corePtr, vp[0], vp[1], vp[2], vp[3], linear, mode)
                     }
                 }
                 framesCount++
@@ -1149,10 +1236,11 @@ class EmulatorActivity : AppCompatActivity() {
                 }
                 val mode = activeFilterMode()
                 val linear = mode != NativeCore.FILTER_NEAREST
+                val vp = resolveActiveViewport(vkSurfaceWidth, vkSurfaceHeight, isOpenGl = false)
                 var rendered = true
                 synchronized(coreLock) {
                     if (corePtr != 0L) {
-                        rendered = NativeCore.vkRender(corePtr, glVpX, vkVpY, glVpW, glVpH, linear, mode)
+                        rendered = NativeCore.vkRender(corePtr, vp[0], vp[1], vp[2], vp[3], linear, mode)
                     }
                 }
                 if (!rendered) {

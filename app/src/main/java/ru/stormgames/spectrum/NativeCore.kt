@@ -379,6 +379,7 @@ object NativeCore {
     @JvmStatic external fun flushRewindAudio(ptr: Long)
     @JvmStatic external fun glesInit(shaderSrc: String): Boolean
     @JvmStatic external fun glesResize(w: Int, h: Int)
+    @JvmStatic external fun setUpscale(ptr: Long, scale: Int, mode: Int)
     @JvmStatic external fun glesRender(ptr: Long, vpx: Int, vpy: Int, vpw: Int, vph: Int, linear: Boolean, displayMode: Int)
     @JvmStatic external fun glesDestroy()
     @JvmStatic external fun setLibrashaderPreset(path: String)

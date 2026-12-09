@@ -173,6 +173,9 @@ private fun sgwPlatformPillColors(platform: SgwPlatform, pills: StormPillPalette
     return when (platform) {
         SgwPlatform.ZX_SPECTRUM -> pills.cyanBg to pills.cyanText
         SgwPlatform.ZX_SPECTRUM_NEXT -> pills.purpleBg to pills.purpleText
+        SgwPlatform.PENTAGON -> pills.emeraldBg to pills.emeraldText
+        SgwPlatform.SCORPION -> pills.amberBg to pills.amberText
+        SgwPlatform.ATM_TURBO -> pills.blueBg to pills.blueText
         SgwPlatform.ZX80 -> pills.blueBg to pills.blueText
         SgwPlatform.ZX81 -> pills.cyanBg to pills.cyanText
         SgwPlatform.SINCLAIR_QL -> pills.purpleBg to pills.purpleText

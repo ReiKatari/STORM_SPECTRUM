@@ -187,7 +187,7 @@ public sealed partial class SgwCatalogService
     public const string SgwHostname = "stormgamesworld.ru";
     public const string SgwAltHostname = "storm-games.world";
     public const string SgwFallbackIp = "87.255.6.63";
-    public const string UserAgentHeader = "STORM-SPECTRUM/1.7.7 (Windows)";
+    public const string UserAgentHeader = "STORM-SPECTRUM/1.7.9 (Windows)";
 
     // Exact 10 LIVE MySQL SGW platform IDs
     public static readonly IReadOnlyDictionary<StormSpectrumSystem, (int PlatformId, string Name)> LivePlatformMap =
@@ -1260,7 +1260,7 @@ public sealed partial class SgwCatalogService
             if (!string.IsNullOrWhiteSpace(game.CoverUrl) && await TryDownloadCoverAsync(game.CoverUrl, path, ct).ConfigureAwait(false))
                 return path;
 
-            // Libretro Sinclair - ZX Spectrum boxart fallback
+            // Libretro Sinclair - ZX Spectrum boxart fallback (thumbnails.libretro.com + cdn.jsdelivr.net)
             string sysSlug = game.System switch
             {
                 StormSpectrumSystem.Zx80 or StormSpectrumSystem.Zx81 or StormSpectrumSystem.JupiterAce => "Sinclair_-_ZX_81",
@@ -1268,13 +1268,60 @@ public sealed partial class SgwCatalogService
                 StormSpectrumSystem.SamCoupe => "MGT_-_SAM_Coupe",
                 _ => "Sinclair_-_ZX_Spectrum"
             };
+            string thumbnailsSlug = sysSlug.Replace("_", "%20");
+
+            var titleCandidates = new List<string>();
+            var seenTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void AddCandidate(string? t)
+            {
+                if (string.IsNullOrWhiteSpace(t)) return;
+                string clean = t.Trim().Replace('/', '_').Replace(':', '_').Replace('*', '_').Replace('?', '_').Replace('"', '_').Replace('<', '_').Replace('>', '_').Replace('|', '_');
+                if (seenTitles.Add(clean)) titleCandidates.Add(clean);
+            }
+
             foreach (string rawTitle in new[] { game.Title, game.OriginalTitle })
             {
                 if (string.IsNullOrWhiteSpace(rawTitle)) continue;
-                string safe = Uri.EscapeDataString(rawTitle.Trim().Replace('/', '_'));
-                string url = $"https://thumbnails.libretro.com/{sysSlug}/Named_Boxarts/{safe}.png";
-                if (await TryDownloadCoverAsync(url, path, ct).ConfigureAwait(false))
-                    return path;
+                string trimmed = rawTitle.Trim();
+                AddCandidate(trimmed);
+                int parenIdx = trimmed.IndexOf('(');
+                string baseTitle = parenIdx > 0 ? trimmed.Substring(0, parenIdx).Trim() : trimmed;
+                AddCandidate(baseTitle);
+                foreach (string reg in regions)
+                {
+                    string norm = NormalizeRegionTag(reg);
+                    string libReg = norm switch
+                    {
+                        "EUR" => "Europe",
+                        "USA" => "USA",
+                        "WW" => "World",
+                        "RUS" => "Russia",
+                        _ => ""
+                    };
+                    if (!string.IsNullOrEmpty(libReg))
+                        AddCandidate($"{baseTitle} ({libReg})");
+                }
+                AddCandidate($"{baseTitle} (Europe)");
+                AddCandidate($"{baseTitle} (World)");
+                AddCandidate($"{baseTitle} (USA)");
+            }
+
+            foreach (string folder in new[] { "Named_Boxarts", "Named_Titles" })
+            {
+                foreach (string cand in titleCandidates)
+                {
+                    string safe = Uri.EscapeDataString(cand).Replace("%28", "(").Replace("%29", ")").Replace("%2C", ",").Replace("%27", "'");
+                    string[] urls =
+                    {
+                        $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{sysSlug}@master/{folder}/{safe}.png",
+                        $"https://thumbnails.libretro.com/{thumbnailsSlug}/{folder}/{safe}.png",
+                    };
+                    foreach (string url in urls)
+                    {
+                        if (await TryDownloadCoverAsync(url, path, ct).ConfigureAwait(false))
+                            return path;
+                    }
+                }
             }
         }
         catch { }

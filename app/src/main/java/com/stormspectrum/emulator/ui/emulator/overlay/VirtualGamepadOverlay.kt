@@ -113,6 +113,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.tween
 
 private const val MASK_UP = 1 shl 0
 private const val MASK_DOWN = 1 shl 1
@@ -603,34 +604,51 @@ fun VirtualGamepadOverlay(
             safeLeftPx, safeTopPx, safeRightPx, safeBottomPx,
         ) {
             val minDim = minOf(w, h)
-            val dpadR = (minDim * 0.175f * baseScale * layout.dpadPos.scale).coerceIn(72f, 235f)
-            val rightStickR = (minDim * 0.160f * baseScale * layout.rightStickPos.scale).coerceIn(66f, 220f)
-            val fireR = (minDim * 0.092f * baseScale * layout.fireClusterPos.scale).coerceIn(44f, 128f)
+            fun dpToPx(dp: Float): Float = dp * density.density
+            val dpadScale = layout.dpadPos.scale.coerceIn(0.6f, 1.8f)
+            val stickScale = layout.rightStickPos.scale.coerceIn(0.6f, 1.8f)
+            val fireScale = layout.fireClusterPos.scale.coerceIn(0.6f, 1.8f)
+            val dpadR = (minDim * 0.175f * baseScale * dpadScale)
+                .coerceIn(dpToPx(24f), dpToPx(72f) * baseScale.coerceAtLeast(1f) * dpadScale.coerceAtLeast(1f))
+            val rightStickR = (minDim * 0.160f * baseScale * stickScale)
+                .coerceIn(dpToPx(22f), dpToPx(68f) * baseScale.coerceAtLeast(1f) * stickScale.coerceAtLeast(1f))
+            val fireR = (minDim * 0.092f * baseScale * fireScale)
+                .coerceIn(dpToPx(16f), dpToPx(38f) * baseScale.coerceAtLeast(1f) * fireScale.coerceAtLeast(1f))
             val f1R = if (profile.separateFireButtons) {
-                (minDim * 0.092f * baseScale * layout.btnFire1Pos.scale).coerceIn(44f, 128f)
+                val s = layout.btnFire1Pos.scale.coerceIn(0.6f, 1.8f)
+                (minDim * 0.092f * baseScale * s)
+                    .coerceIn(dpToPx(16f), dpToPx(38f) * baseScale.coerceAtLeast(1f) * s.coerceAtLeast(1f))
             } else {
                 fireR
             }
             val f2R = if (profile.separateFireButtons) {
-                (minDim * 0.092f * baseScale * layout.btnFire2Pos.scale).coerceIn(44f, 128f)
+                val s = layout.btnFire2Pos.scale.coerceIn(0.6f, 1.8f)
+                (minDim * 0.092f * baseScale * s)
+                    .coerceIn(dpToPx(16f), dpToPx(38f) * baseScale.coerceAtLeast(1f) * s.coerceAtLeast(1f))
             } else {
                 fireR
             }
-            val basePillW = (minDim * 0.165f * baseScale).coerceIn(96f, 200f)
-            val spaceW = (basePillW * layout.spacePos.scale.coerceIn(0.70f, 1.40f)).coerceIn(72f, 270f)
+            val basePillW = (minDim * 0.165f * baseScale).coerceIn(dpToPx(34f), dpToPx(68f) * baseScale.coerceAtLeast(1f))
+            val spaceW = (basePillW * layout.spacePos.scale.coerceIn(0.70f, 1.40f))
+                .coerceIn(dpToPx(26f), dpToPx(92f) * baseScale.coerceAtLeast(1f))
             val spaceH = spaceW * 0.40f
-            val enterW = (basePillW * layout.enterPos.scale.coerceIn(0.70f, 1.40f)).coerceIn(72f, 270f)
+            val enterW = (basePillW * layout.enterPos.scale.coerceIn(0.70f, 1.40f))
+                .coerceIn(dpToPx(26f), dpToPx(92f) * baseScale.coerceAtLeast(1f))
             val enterH = enterW * 0.40f
-            val baseShW = (minDim * 0.240f * baseScale).coerceIn(128f, 285f)
-            val kbdW = (baseShW * layout.keyboardTogglePos.scale.coerceIn(0.70f, 1.40f)).coerceIn(92f, 360f)
+            val baseShW = (minDim * 0.240f * baseScale).coerceIn(dpToPx(44f), dpToPx(96f) * baseScale.coerceAtLeast(1f))
+            val kbdW = (baseShW * layout.keyboardTogglePos.scale.coerceIn(0.70f, 1.40f))
+                .coerceIn(dpToPx(32f), dpToPx(120f) * baseScale.coerceAtLeast(1f))
             val kbdH = kbdW * 0.40f
-            val tapeW = (baseShW * layout.tapeQuickPos.scale.coerceIn(0.70f, 1.40f)).coerceIn(92f, 360f)
+            val tapeW = (baseShW * layout.tapeQuickPos.scale.coerceIn(0.70f, 1.40f))
+                .coerceIn(dpToPx(32f), dpToPx(120f) * baseScale.coerceAtLeast(1f))
             val tapeH = tapeW * 0.40f
-            val jumpR = (fireR * 0.84f * layout.btnJumpPos.scale).coerceIn(38f, 108f)
-            val turboR = (fireR * 0.84f * layout.btnTurboPos.scale).coerceIn(38f, 108f)
-            val qBaseR = (minDim * 0.052f * baseScale).coerceIn(34f, 66f)
+            val jumpR = (fireR * 0.84f * layout.btnJumpPos.scale)
+                .coerceIn(dpToPx(14f), dpToPx(34f) * baseScale.coerceAtLeast(1f))
+            val turboR = (fireR * 0.84f * layout.btnTurboPos.scale)
+                .coerceIn(dpToPx(14f), dpToPx(34f) * baseScale.coerceAtLeast(1f))
+            val qBaseR = (minDim * 0.052f * baseScale).coerceIn(dpToPx(12f), dpToPx(23f) * baseScale.coerceAtLeast(1f))
             fun qScaledR(pos: com.stormspectrum.emulator.model.CustomControlPos): Float =
-                (qBaseR * pos.scale.coerceIn(0.70f, 1.40f)).coerceIn(24f, 92f)
+                (qBaseR * pos.scale.coerceIn(0.70f, 1.40f)).coerceIn(dpToPx(10f), dpToPx(32f) * baseScale.coerceAtLeast(1f))
             val menuR = qScaledR(layout.menuBtnPos)
             val rewindR = qScaledR(layout.rewindBtnPos)
             val ffR = qScaledR(layout.fastForwardBtnPos)
@@ -1100,7 +1118,13 @@ fun VirtualGamepadOverlay(
                     pointerButtons.isNotEmpty() || stickPointerId != -1 || rightStickPointerId != -1 || pointerQuickButtons.isNotEmpty() || pointerMagicWidgets.isNotEmpty()
                 },
         ) {
-            if (!hideStandardPad) {
+            val standardPadAlpha by animateFloatAsState(
+                targetValue = if (hideStandardPad) 0f else 1f,
+                animationSpec = tween(200),
+                label = "standardPadFade",
+            )
+            if (standardPadAlpha > 0.01f) {
+                Box(modifier = Modifier.fillMaxSize().alpha(standardPadAlpha)) {
                 if (profile.showDpad) {
                     if (profile.useAnalogStick) {
                         ModernAnalogStick(
@@ -1256,6 +1280,7 @@ fun VirtualGamepadOverlay(
                         isActiveGlow = false,
                         touchMaskProvider = touchMaskProvider,
                     )
+                }
                 }
             }
 

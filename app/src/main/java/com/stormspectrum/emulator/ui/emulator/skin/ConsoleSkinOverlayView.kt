@@ -9,7 +9,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -707,42 +712,48 @@ fun ConsoleSkinOverlayView(
             }
         } else {
             val palette = remember(effectiveSkinId) { resolvePalette(effectiveSkinId) }
-            val cachedBitmap = remember(
-                effectiveSkinId,
-                wPx,
-                hPx,
-                screenRect.left.toInt(),
-                screenRect.top.toInt(),
-                screenRect.right.toInt(),
-                screenRect.bottom.toInt(),
+            val srLeft = screenRect.left.toInt()
+            val srTop = screenRect.top.toInt()
+            val srRight = screenRect.right.toInt()
+            val srBottom = screenRect.bottom.toInt()
+            val cachedBitmap by produceState<ImageBitmap?>(
+                initialValue = null,
+                effectiveSkinId, wPx, hPx, srLeft, srTop, srRight, srBottom,
             ) {
-                val bmp = ImageBitmap(wPx, hPx, ImageBitmapConfig.Argb8888)
-                val canvas = ComposeCanvas(bmp)
-                val drawScope = CanvasDrawScope()
-                drawScope.draw(
-                    density = density,
-                    layoutDirection = layoutDirection,
-                    canvas = canvas,
-                    size = Size(wPx.toFloat(), hPx.toFloat()),
-                ) {
-                    if (effectiveSkinId.isStudioBezel) {
-                        drawStudioBezel(effectiveSkinId, palette, screenRect)
-                    } else {
-                        drawHardwareShell(palette, screenRect)
+                delay(48L)
+                val rendered = withContext(Dispatchers.Default) {
+                    val bmp = ImageBitmap(wPx, hPx, ImageBitmapConfig.Argb8888)
+                    val canvas = ComposeCanvas(bmp)
+                    val drawScope = CanvasDrawScope()
+                    drawScope.draw(
+                        density = density,
+                        layoutDirection = layoutDirection,
+                        canvas = canvas,
+                        size = Size(wPx.toFloat(), hPx.toFloat()),
+                    ) {
+                        if (effectiveSkinId.isStudioBezel) {
+                            drawStudioBezel(effectiveSkinId, palette, screenRect)
+                        } else {
+                            drawHardwareShell(palette, screenRect)
+                        }
                     }
+                    bmp.prepareToDraw()
+                    bmp
                 }
-                bmp
+                value = rendered
             }
 
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawImage(cachedBitmap)
-                if (dimAlpha > 0.01f) {
-                    val hole = Path().apply {
-                        addRect(Rect(0f, 0f, size.width, size.height))
-                        addRect(screenRect)
-                    }
-                    clipPath(hole, clipOp = ClipOp.Intersect) {
-                        drawRect(Color.Black.copy(alpha = dimAlpha * 0.72f))
+            cachedBitmap?.let { bmp ->
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawImage(bmp)
+                    if (dimAlpha > 0.01f) {
+                        val hole = Path().apply {
+                            addRect(Rect(0f, 0f, size.width, size.height))
+                            addRect(screenRect)
+                        }
+                        clipPath(hole, clipOp = ClipOp.Intersect) {
+                            drawRect(Color.Black.copy(alpha = dimAlpha * 0.72f))
+                        }
                     }
                 }
             }

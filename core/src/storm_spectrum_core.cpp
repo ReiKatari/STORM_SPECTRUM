@@ -840,7 +840,7 @@ STORM_SPECTRUM_API void storm_spectrum_set_upscale(StormSpectrumContext* ctx, in
 STORM_SPECTRUM_API int storm_spectrum_get_upscaled_size(const StormSpectrumContext* ctx, int* out_w, int* out_h) {
     if (!ctx) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    int s = (ctx->upscale_mode == STORM_UPSCALE_NONE) ? 1 : ctx->upscale_scale;
+    int s = std::clamp(ctx->upscale_scale, 1, 4);
     if (out_w) *out_w = ctx->raw_w * s;
     if (out_h) *out_h = ctx->raw_h * s;
     return 1;
@@ -850,7 +850,7 @@ STORM_SPECTRUM_API int storm_spectrum_copy_upscaled_frame(StormSpectrumContext* 
     if (!ctx || !dst || ctx->raw_frame_rgba.empty()) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     int uw = ctx->raw_w, uh = ctx->raw_h;
-    if (ctx->upscale_scale > 1 && ctx->upscale_mode != STORM_UPSCALE_NONE) {
+    if (ctx->upscale_scale > 1) {
         storm::upscale_rgba_frame(ctx->raw_frame_rgba.data(), ctx->raw_w, ctx->raw_h,
                                   ctx->upscale_scale, ctx->upscale_mode,
                                   ctx->upscaled_rgba, uw, uh);
