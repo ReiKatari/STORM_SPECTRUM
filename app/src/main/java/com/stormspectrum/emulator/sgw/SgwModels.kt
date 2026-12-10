@@ -5,19 +5,27 @@ import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.model.SpectrumSystem
 import kotlinx.serialization.Serializable
 
-enum class SgwPlatform(val platformId: Int, val label: String, val system: SpectrumSystem) {
-    ZX_SPECTRUM(267, "Sinclair ZX Spectrum", SpectrumSystem.ZX_SPECTRUM),
-    ZX_SPECTRUM_NEXT(369, "Sinclair ZX Spectrum Next", SpectrumSystem.ZX_SPECTRUM_NEXT),
-    PENTAGON(761, "Pentagon 128", SpectrumSystem.ZX_SPECTRUM),
-    SCORPION(762, "Scorpion ZS-256", SpectrumSystem.ZX_SPECTRUM),
-    ATM_TURBO(763, "ATM Turbo", SpectrumSystem.ZX_SPECTRUM),
-    ZX80(268, "Sinclair ZX80", SpectrumSystem.ZX80),
-    ZX81(269, "Sinclair ZX81", SpectrumSystem.ZX81),
-    SINCLAIR_QL(266, "Sinclair QL", SpectrumSystem.SINCLAIR_QL),
-    SAM_COUPE(730, "MGT SAM Coupe", SpectrumSystem.SAM_COUPE),
-    JUPITER_ACE(119, "Jupiter Ace", SpectrumSystem.JUPITER_ACE);
+enum class SgwPlatform(
+    val platformId: Int,
+    val label: String,
+    val system: SpectrumSystem,
+    val linkedGroup: String = "",
+) {
+    ZX_SPECTRUM(267, "Sinclair ZX Spectrum", SpectrumSystem.ZX_SPECTRUM, "zx_spectrum_family"),
+    ZX_SPECTRUM_NEXT(369, "Sinclair ZX Spectrum Next", SpectrumSystem.ZX_SPECTRUM_NEXT, "zx_next"),
+    PENTAGON(761, "Pentagon 128", SpectrumSystem.ZX_SPECTRUM, "zx_spectrum_family"),
+    SCORPION(762, "Scorpion ZS-256", SpectrumSystem.ZX_SPECTRUM, "zx_spectrum_family"),
+    ATM_TURBO(763, "ATM Turbo", SpectrumSystem.ZX_SPECTRUM, "zx_spectrum_family"),
+    ZX80(268, "Sinclair ZX80", SpectrumSystem.ZX80, "zx80"),
+    ZX81(269, "Sinclair ZX81", SpectrumSystem.ZX81, "zx81"),
+    SINCLAIR_QL(266, "Sinclair QL", SpectrumSystem.SINCLAIR_QL, "sinclair_ql"),
+    SAM_COUPE(730, "MGT SAM Coupe", SpectrumSystem.SAM_COUPE, "sam_coupe"),
+    JUPITER_ACE(119, "Jupiter Ace", SpectrumSystem.JUPITER_ACE, "jupiter_ace");
 
     fun toSpectrumSystem(): SpectrumSystem = system
+
+    fun matchesFilter(filterPlatform: SgwPlatform): Boolean =
+        this == filterPlatform || (linkedGroup.isNotEmpty() && linkedGroup == filterPlatform.linkedGroup)
 
     companion object {
         fun fromPlatformId(id: Int): SgwPlatform? = entries.firstOrNull { it.platformId == id }

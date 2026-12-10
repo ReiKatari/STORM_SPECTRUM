@@ -420,11 +420,11 @@ public sealed partial class RomLibraryService
 
         IEnumerable<SpectrumRomRecord> q = filter switch
         {
-            SpectrumPlatformFilter.ZxSpectrum => snapshot.Where(r => r.System == StormSpectrumSystem.ZxSpectrum),
+            SpectrumPlatformFilter.ZxSpectrum => snapshot.Where(r => SpectrumSystems.MatchesLinkedGroup(r.System, StormSpectrumSystem.ZxSpectrum)),
             SpectrumPlatformFilter.ZxSpectrumNext => snapshot.Where(r => r.System == StormSpectrumSystem.ZxSpectrumNext),
-            SpectrumPlatformFilter.Pentagon => snapshot.Where(r => r.System == StormSpectrumSystem.Pentagon),
-            SpectrumPlatformFilter.Scorpion => snapshot.Where(r => r.System == StormSpectrumSystem.Scorpion),
-            SpectrumPlatformFilter.AtmTurbo => snapshot.Where(r => r.System == StormSpectrumSystem.AtmTurbo),
+            SpectrumPlatformFilter.Pentagon => snapshot.Where(r => SpectrumSystems.MatchesLinkedGroup(r.System, StormSpectrumSystem.Pentagon)),
+            SpectrumPlatformFilter.Scorpion => snapshot.Where(r => SpectrumSystems.MatchesLinkedGroup(r.System, StormSpectrumSystem.Scorpion)),
+            SpectrumPlatformFilter.AtmTurbo => snapshot.Where(r => SpectrumSystems.MatchesLinkedGroup(r.System, StormSpectrumSystem.AtmTurbo)),
             SpectrumPlatformFilter.Zx80 => snapshot.Where(r => r.System == StormSpectrumSystem.Zx80),
             SpectrumPlatformFilter.Zx81 => snapshot.Where(r => r.System == StormSpectrumSystem.Zx81),
             SpectrumPlatformFilter.SinclairQl => snapshot.Where(r => r.System == StormSpectrumSystem.SinclairQl),

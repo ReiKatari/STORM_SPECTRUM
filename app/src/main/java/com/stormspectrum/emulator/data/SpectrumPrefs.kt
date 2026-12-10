@@ -2,6 +2,13 @@ package com.stormspectrum.emulator.data
 
 import android.app.ActivityManager
 import android.content.Context
+import java.io.File
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.documentfile.provider.DocumentFile
+import android.provider.DocumentsContract
+import android.net.Uri
 import android.content.SharedPreferences
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
@@ -32,6 +39,11 @@ import ru.stormgames.spectrum.NativeCore
 object SpectrumPrefs {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var prefs: SharedPreferences
+    private val romCacheLock = Any()
+    private val _cachedRomsFlow = MutableStateFlow<List<RomEntry>>(emptyList())
+    val cachedRomsFlow: StateFlow<List<RomEntry>> = _cachedRomsFlow.asStateFlow()
+    private val _sgwInstalledMetaFlow = MutableStateFlow<Map<String, SgwInstalledMeta>>(emptyMap())
+    val sgwInstalledMetaFlow: StateFlow<Map<String, SgwInstalledMeta>> = _sgwInstalledMetaFlow.asStateFlow()
 
     val coreConfigState = mutableStateOf(SpectrumCoreConfig())
     val skinStates = mutableStateMapOf<SpectrumSystem, String>()
@@ -73,7 +85,7 @@ object SpectrumPrefs {
             SpectrumSystem.SINCLAIR_QL -> SystemOverlayProfile(
                 layoutVersion = 4,
                 buttonStyle = "sinclair_black",
-                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
                 showTapeBtn = false,
                 showDpad = true,
@@ -91,7 +103,7 @@ object SpectrumPrefs {
             SpectrumSystem.ZX_SPECTRUM_NEXT -> SystemOverlayProfile(
                 layoutVersion = 4,
                 buttonStyle = "next_cyan",
-                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
                 showTapeBtn = true,
                 showJumpBtn = true,
@@ -103,7 +115,7 @@ object SpectrumPrefs {
             SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> SystemOverlayProfile(
                 layoutVersion = 4,
                 buttonStyle = "sinclair_black",
-                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
                 showTapeBtn = true,
                 showFire2Btn = true,
@@ -114,7 +126,7 @@ object SpectrumPrefs {
             SpectrumSystem.SAM_COUPE -> SystemOverlayProfile(
                 layoutVersion = 4,
                 buttonStyle = "sam_violet",
-                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
                 showTapeBtn = false,
                 showJumpBtn = true,
@@ -125,7 +137,7 @@ object SpectrumPrefs {
             SpectrumSystem.JUPITER_ACE -> SystemOverlayProfile(
                 layoutVersion = 4,
                 buttonStyle = "soviet_ivory",
-                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
                 showTapeBtn = true,
                 showScreenshotBtn = true,
@@ -135,7 +147,7 @@ object SpectrumPrefs {
             SpectrumSystem.ZX_SPECTRUM -> SystemOverlayProfile(
                 layoutVersion = 4,
                 buttonStyle = "storm_neon",
-                shaderOverlay = NativeCore.FILTER_SHARP_BILINEAR,
+                shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
                 showTapeBtn = true,
                 showScreenshotBtn = true,
@@ -185,6 +197,8 @@ object SpectrumPrefs {
         romFoldersState.value = loadRomFolders()
         raHardcoreState.value = prefs.getBoolean("ra_hardcore", false)
         installedVulkanDriversState.value = loadInstalledVulkanDrivers()
+        _cachedRomsFlow.value = getCachedRoms()
+        _sgwInstalledMetaFlow.value = getSgwInstalledMeta()
     }
 
     private fun detectDeviceCapabilities(context: Context) {
@@ -268,7 +282,7 @@ object SpectrumPrefs {
             ayStereoMode = cfg.ayStereoMode.coerceIn(0, 2),
             joystickType = cfg.joystickType.coerceIn(0, 5),
             resolutionScale = cfg.resolutionScale.coerceIn(1, 4),
-            fsrQualityMode = cfg.fsrQualityMode.coerceIn(0, 3),
+            fsrQualityMode = cfg.fsrQualityMode.coerceIn(0, 5),
             fsrSharpness = cfg.fsrSharpness.coerceIn(0, 100),
             depth3dMode = cfg.depth3dMode.coerceIn(0, 3),
             depth3dStrength = validStrength,
@@ -427,12 +441,67 @@ object SpectrumPrefs {
     }
 
     fun getCachedRoms(): List<RomEntry> {
-        val raw = prefs.getString("cached_roms_json", null) ?: return emptyList()
-        return runCatching { json.decodeFromString<List<RomEntry>>(raw) }.getOrDefault(emptyList())
+        if (!::prefs.isInitialized) return emptyList()
+        synchronized(romCacheLock) {
+            val raw = prefs.getString("cached_roms_json", null) ?: return emptyList()
+            return runCatching { json.decodeFromString<List<RomEntry>>(raw) }.getOrDefault(emptyList())
+        }
     }
 
     fun saveCachedRoms(roms: List<RomEntry>) {
-        prefs.edit().putString("cached_roms_json", json.encodeToString(roms)).apply()
+        if (!::prefs.isInitialized) return
+        synchronized(romCacheLock) {
+            prefs.edit().putString("cached_roms_json", json.encodeToString(roms)).apply()
+            _cachedRomsFlow.value = roms
+        }
+    }
+
+    fun pruneMissingCachedRoms(context: Context): List<RomEntry> {
+        if (!::prefs.isInitialized) return emptyList()
+        val cached = getCachedRoms()
+        val meta = getSgwInstalledMeta()
+        val existingRoms = cached.filter { doesRomExistOnDisk(context, it.uriString) }
+        if (existingRoms.size != cached.size) {
+            saveCachedRoms(existingRoms)
+        }
+        val existingUris = existingRoms.mapTo(HashSet(existingRoms.size)) { it.uriString }
+        val staleMetaKeys = meta.keys.filter { key ->
+            key !in existingUris && !doesRomExistOnDisk(context, key)
+        }
+        if (staleMetaKeys.isNotEmpty()) {
+            val cleaned = meta.toMutableMap()
+            staleMetaKeys.forEach { cleaned.remove(it) }
+            saveSgwInstalledMetaMap(cleaned)
+        }
+        return existingRoms
+    }
+
+    private fun doesRomExistOnDisk(context: Context, uriStr: String): Boolean {
+        if (uriStr.isBlank()) return false
+        val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return false
+        val scheme = uri.scheme
+        if (scheme == null || scheme == "file") {
+            val path = uri.path ?: uriStr
+            val f = File(path)
+            return f.exists() && f.isFile && f.length() > 0L
+        }
+        val docExists = runCatching {
+            DocumentFile.fromSingleUri(context, uri)?.let { it.exists() && it.isFile }
+        }.getOrNull()
+        if (docExists == true) return true
+        val fdExists = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize > 0L } ?: false
+        }.getOrDefault(false)
+        if (fdExists) return true
+        if (scheme == "content" && uri.authority == "com.android.externalstorage.documents") {
+            val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+            if (docId != null && docId.startsWith("primary:")) {
+                val rel = docId.removePrefix("primary:").trimStart('/')
+                val f = File("/storage/emulated/0", rel)
+                return f.exists() && f.isFile && f.length() > 0L
+            }
+        }
+        return false
     }
 
     fun getCachedRaGameIds(): MutableMap<String, Int> {
@@ -565,7 +634,7 @@ object SpectrumPrefs {
     }
 
     fun getFsrSharpness(): Int = coreConfigState.value.fsrSharpness.coerceIn(0, 100)
-    fun getFsrQualityMode(): Int = coreConfigState.value.fsrQualityMode.coerceIn(0, 3)
+    fun getFsrQualityMode(): Int = coreConfigState.value.fsrQualityMode.coerceIn(0, 5)
     fun isFrameGenerationEnabled(): Boolean = coreConfigState.value.frameGenEnabled
 
     fun resetAllSettings(context: Context? = null) {
@@ -711,22 +780,43 @@ object SpectrumPrefs {
 
     fun getSgwInstalledMeta(): Map<String, SgwInstalledMeta> {
         if (!::prefs.isInitialized) return emptyMap()
-        val raw = prefs.getString("sgw_installed_meta_v1", null) ?: return emptyMap()
-        return runCatching { json.decodeFromString<Map<String, SgwInstalledMeta>>(raw) }.getOrDefault(emptyMap())
+        synchronized(romCacheLock) {
+            val raw = prefs.getString("sgw_installed_meta_v1", null) ?: return emptyMap()
+            return runCatching { json.decodeFromString<Map<String, SgwInstalledMeta>>(raw) }.getOrDefault(emptyMap())
+        }
+    }
+
+    fun putSgwInstalledMeta(meta: SgwInstalledMeta) {
+        saveSgwInstalledMeta(meta)
     }
 
     fun saveSgwInstalledMeta(meta: SgwInstalledMeta) {
         if (!::prefs.isInitialized) return
-        val map = getSgwInstalledMeta().toMutableMap()
-        map[meta.uriString] = meta
-        prefs.edit().putString("sgw_installed_meta_v1", json.encodeToString(map)).apply()
+        synchronized(romCacheLock) {
+            val map = getSgwInstalledMeta().toMutableMap()
+            map[meta.uriString] = meta
+            prefs.edit().putString("sgw_installed_meta_v1", json.encodeToString(map)).apply()
+            _sgwInstalledMetaFlow.value = map.toMap()
+        }
+    }
+
+    fun saveSgwInstalledMetaMap(map: Map<String, SgwInstalledMeta>) {
+        if (!::prefs.isInitialized) return
+        synchronized(romCacheLock) {
+            val copy = map.toMap()
+            prefs.edit().putString("sgw_installed_meta_v1", json.encodeToString(copy)).apply()
+            _sgwInstalledMetaFlow.value = copy
+        }
     }
 
     fun removeSgwInstalledMeta(uriString: String) {
         if (!::prefs.isInitialized) return
-        val map = getSgwInstalledMeta().toMutableMap()
-        if (map.remove(uriString) != null) {
-            prefs.edit().putString("sgw_installed_meta_v1", json.encodeToString(map)).apply()
+        synchronized(romCacheLock) {
+            val map = getSgwInstalledMeta().toMutableMap()
+            if (map.remove(uriString) != null) {
+                prefs.edit().putString("sgw_installed_meta_v1", json.encodeToString(map)).apply()
+                _sgwInstalledMetaFlow.value = map.toMap()
+            }
         }
     }
 

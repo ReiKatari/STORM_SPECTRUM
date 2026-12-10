@@ -1721,10 +1721,12 @@ private fun VideoSettingsDialog(
         Triple(NativeCore.FILTER_FSR3, R.string.filter_fsr3, R.string.filter_fsr3_desc),
     )
     val fsrQualities = listOf(
-        0 to R.string.vid_fsr_q_quality,
-        1 to R.string.vid_fsr_q_balanced,
-        2 to R.string.vid_fsr_q_performance,
-        3 to R.string.vid_fsr_q_ultra,
+        0 to R.string.vid_fsr_q_native,
+        1 to R.string.vid_fsr_q_super,
+        2 to R.string.vid_fsr_q_quality,
+        3 to R.string.vid_fsr_q_balanced,
+        4 to R.string.vid_fsr_q_performance,
+        5 to R.string.vid_fsr_q_ultra_perf,
     )
     val depth3dModes = listOf(
         0 to R.string.vid_depth3d_mode_off,
@@ -1849,7 +1851,7 @@ private fun VideoSettingsDialog(
             }
 
             val activeFsrPill = stringResource(
-                fsrQualities.getOrElse(cfg.fsrQualityMode.coerceIn(0, 3)) { fsrQualities.first() }.second,
+                fsrQualities.getOrElse(cfg.fsrQualityMode.coerceIn(0, 5)) { fsrQualities.first() }.second,
             )
             StormDsPreferenceCard(
                 title = stringResource(R.string.vid_fsr_quality),
@@ -2037,7 +2039,7 @@ private fun VideoSettingsDialog(
             title = stringResource(R.string.vid_fsr_quality),
             icon = Icons.Filled.Tune,
             options = fsrQualities.map { StormChoiceOption(stringResource(it.second)) },
-            selectedIndex = cfg.fsrQualityMode.coerceIn(0, 3),
+            selectedIndex = cfg.fsrQualityMode.coerceIn(0, 5),
             onSelect = { idx ->
                 SpectrumPrefs.updateCoreConfig { it.copy(fsrQualityMode = idx) }
                 onConfigApplied()

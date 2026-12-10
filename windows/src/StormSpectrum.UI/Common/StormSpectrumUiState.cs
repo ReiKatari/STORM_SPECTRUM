@@ -174,6 +174,7 @@ public sealed class StormSpectrumUiState
                 {
                     SelectRom(Library.AllRoms[0]);
                 }
+                RecomputeLibraryUpdates();
                 StateChanged?.Invoke();
             }
             if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) NotifyOnUi();

@@ -251,14 +251,20 @@ fun StormGamesWorldScreen(
                 } else {
                     snapshot.updates.filter { it.remoteEntry.platform == selectedPlatform }
                 }
-                baseUpdates.map { upd ->
-                    SgwDisplayItem(
-                        key = "upd_${upd.localRom.uriString}_${upd.remoteEntry.entryKey}",
-                        entry = upd.remoteEntry,
-                        installStatus = SgwEntryStatus.UPDATE_AVAILABLE,
-                        updateCandidate = upd,
-                    )
-                }
+                baseUpdates
+                    .distinctBy { upd ->
+                        val r = upd.remoteEntry
+                        val tr = SgwVersionMatcher.isTranslatedCatalogEntry(r)
+                        "${r.platform.name}|${if (r.id > 0) r.id else r.normalizedTitle}|$tr|${if (tr) r.translationReleaseId ?: 0 else 0}"
+                    }
+                    .map { upd ->
+                        SgwDisplayItem(
+                            key = "upd_${upd.remoteEntry.entryKey}",
+                            entry = upd.remoteEntry,
+                            installStatus = SgwEntryStatus.UPDATE_AVAILABLE,
+                            updateCandidate = upd,
+                        )
+                    }
             }
             else -> {
                 val baseList = when (selectedTab) {

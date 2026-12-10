@@ -504,6 +504,7 @@ set(STORM_CORE_SRC
     src/storm_mem_search.cpp
     src/storm_upscaler.cpp
     src/storm_ra_runtime.cpp
+    src/storm_netplay_transport.cpp
     src/roms/storm_embedded_roms.cpp
     src/compiler/storm_compiler.cpp
     src/compiler/storm_jit_x64.cpp
@@ -566,8 +567,13 @@ endif()
 # ------------------------------------------------------------------------------
 # 9. Smoke Test Executable (Windows / Host verification across all 10 systems)
 # ------------------------------------------------------------------------------
+
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+    set_source_files_properties("src/storm_upscaler.cpp" "src/storm_audio_dsp.cpp" PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+endif()
+
 if(STORM_SPECTRUM_BUILD_TESTS AND NOT ANDROID)
     add_executable(core_smoke_test tests/core_smoke_test.cpp)
-    target_include_directories(core_smoke_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    target_include_directories(core_smoke_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(core_smoke_test PRIVATE storm_spectrum_core)
 endif()

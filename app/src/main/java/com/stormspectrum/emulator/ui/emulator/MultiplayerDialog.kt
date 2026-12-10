@@ -1,6 +1,7 @@
 package com.stormspectrum.emulator.ui.emulator
 
 import android.content.Context
+import com.stormspectrum.emulator.netplay.UnifiedNetplay4ModeSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,6 +143,8 @@ fun MultiplayerHubOverlay(
                     }
                 }
             }
+
+            UnifiedNetplay4ModeSection(nativeHandle = 0L, romTitle = "ZX Spectrum")
 
             StormDsPreferenceCategory(stringResource(R.string.mp_mode_section))
             val modes = listOf(

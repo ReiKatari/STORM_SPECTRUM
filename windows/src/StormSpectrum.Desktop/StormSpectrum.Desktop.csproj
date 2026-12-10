@@ -8,9 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>STORM SPECTRUM</AssemblyName>
     <RootNamespace>StormSpectrum.Desktop</RootNamespace>
-    <Version>1.7.9</Version>
-    <AssemblyVersion>1.7.9.0</AssemblyVersion>
-    <FileVersion>1.7.9.0</FileVersion>
+    <Version>1.8.0</Version>
+    <AssemblyVersion>1.8.0.0</AssemblyVersion>
+    <FileVersion>1.8.0.0</FileVersion>
     <Company>STORM TEAM</Company>
     <Product>STORM SPECTRUM</Product>
     <ApplicationIcon>..\..\..\assets\AppIcon.ico</ApplicationIcon>
@@ -40,6 +40,8 @@
     <None Include="..\..\..\assets\AppIcon.ico" Link="assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\..\assets\AppIcon.ico')" />
     <None Include="..\..\..\assets\icon_512.png" Link="assets\logo.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\..\assets\icon_512.png')" />
     <None Include="..\..\assets\shaders\**\*.*" Link="shaders\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\assets\shaders')" />
+    <None Include="..\..\assets\bezels\**\*.*" Link="assets\bezels\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\assets\bezels')" />
+    <None Include="..\..\assets\bios\**\*.*" Link="assets\bios\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\assets\bios')" />
   </ItemGroup>
 
 </Project>

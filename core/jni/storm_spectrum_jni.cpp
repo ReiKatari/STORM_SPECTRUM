@@ -448,6 +448,101 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_vkDestroy(JNIEnv*,
     storm::vk_destroy();
 }
 
+
+static std::string b2_netplay_jstr(JNIEnv* env, jstring s) {
+    if (!s) return "";
+    const char* c = env->GetStringUTFChars(s, nullptr);
+    if (!c) return "";
+    std::string out(c);
+    env->ReleaseStringUTFChars(s, c);
+    return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayStartLocal(JNIEnv* env, jclass, jlong handle, jstring gameTitle) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(handle);
+    std::string gt = b2_netplay_jstr(env, gameTitle);
+    return static_cast<jint>(storm_spectrum_netplay_start_local(ctx, gt.c_str()));
+}
+
+JNIEXPORT jint JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayStartLanHost(JNIEnv* env, jclass, jlong handle, jstring gameTitle, jstring roomName, jint tcpPort) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(handle);
+    std::string gt = b2_netplay_jstr(env, gameTitle);
+    std::string rn = b2_netplay_jstr(env, roomName);
+    return static_cast<jint>(storm_spectrum_netplay_start_lan_host(ctx, gt.c_str(), rn.c_str(), static_cast<uint16_t>(tcpPort)));
+}
+
+JNIEXPORT jint JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayStartLanClient(JNIEnv* env, jclass, jlong handle, jstring hostIp, jint tcpPort) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(handle);
+    std::string ip = b2_netplay_jstr(env, hostIp);
+    return static_cast<jint>(storm_spectrum_netplay_start_lan_client(ctx, ip.c_str(), static_cast<uint16_t>(tcpPort)));
+}
+
+JNIEXPORT jint JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayStartInternet(JNIEnv* env, jclass, jlong handle, jint mode, jstring roomCode, jint playerSlot, jstring gameTitle) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(handle);
+    std::string rc = b2_netplay_jstr(env, roomCode);
+    std::string gt = b2_netplay_jstr(env, gameTitle);
+    return static_cast<jint>(storm_spectrum_netplay_start_internet(ctx, static_cast<int>(mode), rc.c_str(),
+                                                            static_cast<int>(playerSlot), gt.c_str(), nullptr, nullptr));
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayDiscoverLan(JNIEnv* env, jclass, jint timeoutMs) {
+    StormNetplayLanRoom rooms[16]{};
+    int n = storm_spectrum_netplay_discover_lan(rooms, 16, static_cast<int>(timeoutMs));
+    jclass strCls = env->FindClass("java/lang/String");
+    jobjectArray arr = env->NewObjectArray(n > 0 ? n : 0, strCls, nullptr);
+    for (int i = 0; i < n; ++i) {
+        char line[512]{};
+        std::snprintf(line, sizeof(line), "%s|%u|%s|%s|%s|%d",
+                      rooms[i].host_ip, static_cast<unsigned>(rooms[i].port),
+                      rooms[i].room_name, rooms[i].emulator, rooms[i].game_title, rooms[i].player_count);
+        env->SetObjectArrayElement(arr, i, safe_new_string_utf(env, line));
+    }
+    return arr;
+}
+
+JNIEXPORT jint JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayPushRelayPacket(JNIEnv* env, jclass, jlong handle, jint frame, jint channel,
+                               jint playerSlot, jint flags, jbyteArray payload) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(handle);
+    jbyte* ptr = nullptr;
+    jsize len = 0;
+    if (payload) {
+        len = env->GetArrayLength(payload);
+        if (len > 0) ptr = env->GetByteArrayElements(payload, nullptr);
+    }
+    int rc = storm_spectrum_netplay_push_relay_packet(ctx, static_cast<uint32_t>(frame), static_cast<uint16_t>(channel),
+                                             static_cast<uint8_t>(playerSlot), static_cast<uint8_t>(flags),
+                                             reinterpret_cast<const uint8_t*>(ptr),
+                                             static_cast<uint16_t>(len > 0 ? len : 0));
+    if (ptr) env->ReleaseByteArrayElements(payload, ptr, JNI_ABORT);
+    return static_cast<jint>(rc);
+}
+
+JNIEXPORT jstring JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayGetStatus(JNIEnv* env, jclass, jlong handle) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(handle);
+    StormNetplayStatus st{};
+    if (storm_spectrum_netplay_get_status(ctx, &st) != 0) return safe_new_string_utf(env, "");
+    char buf[384]{};
+    std::snprintf(buf, sizeof(buf), "%d|%d|%d|%d|%d|%d|%llu|%llu|%s|%s",
+                  st.mode, st.active, st.connected, st.player_slot, st.player_count, st.ping_ms,
+                  static_cast<unsigned long long>(st.tx_packets),
+                  static_cast<unsigned long long>(st.rx_packets),
+                  st.room_code, st.status_text);
+    return safe_new_string_utf(env, buf);
+}
+
+JNIEXPORT void JNICALL
+Java_ru_stormgames_spectrum_NativeCore_netplayStop(JNIEnv*, jclass, jlong handle) {
+    auto* ctx = reinterpret_cast<StormSpectrumContext*>(handle);
+    storm_spectrum_netplay_stop(ctx);
+}
+
 } // extern "C"
 
 #endif

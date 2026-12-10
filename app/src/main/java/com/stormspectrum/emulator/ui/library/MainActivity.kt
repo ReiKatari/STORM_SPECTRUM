@@ -243,12 +243,15 @@ class MainActivity : AppCompatActivity() {
                                 RomFilter.UNPLAYED -> rom.lastPlayedEpochMs == 0L && rom.totalPlaySeconds == 0L
                                 RomFilter.HAS_SAVES -> rom.uriString in savesSet
                                 RomFilter.ZX_SPECTRUM,
+                                RomFilter.PENTAGON,
+                                RomFilter.SCORPION,
+                                RomFilter.ATM_TURBO,
                                 RomFilter.ZX_SPECTRUM_NEXT,
                                 RomFilter.ZX80,
                                 RomFilter.ZX81,
                                 RomFilter.SINCLAIR_QL,
                                 RomFilter.SAM_COUPE,
-                                RomFilter.JUPITER_ACE -> rom.systemId == filter.sysId
+                                RomFilter.JUPITER_ACE -> filter.matchesRom(rom)
                                 RomFilter.RUS_TRANSLATIONS -> SgwVersionMatcher.hasTranslationMarker(rom.fileName) ||
                                     installedMetaByUri[rom.uriString]?.isRussian == true
                                 RomFilter.RETRO_ACHIEVEMENTS -> rom.md5.lowercase() in raSet
@@ -589,7 +592,12 @@ class MainActivity : AppCompatActivity() {
             val currentRoms = SpectrumPrefs.getCachedRoms()
             romsState.value = currentRoms
             lifecycleScope.launch {
-                SgwCatalogRepository.recomputeUpdates(currentRoms)
+                val pruned = withContext(Dispatchers.IO) {
+                    SpectrumPrefs.pruneMissingCachedRoms(this@MainActivity)
+                }
+                romsState.value = pruned
+                installedMetaByUriState.value = SpectrumPrefs.getSgwInstalledMeta()
+                SgwCatalogRepository.recomputeUpdates(pruned)
             }
         }
     }
@@ -654,6 +662,8 @@ class MainActivity : AppCompatActivity() {
             !RomRepository.hasAutoPlatformRoms()
         ) {
             SpectrumPrefs.saveCachedRoms(emptyList())
+            SpectrumPrefs.saveSgwInstalledMetaMap(emptyMap())
+            installedMetaByUriState.value = emptyMap()
             romsState.value = emptyList()
             lifecycleScope.launch { SgwCatalogRepository.recomputeUpdates(emptyList()) }
             isScanningState.value = false
@@ -663,6 +673,10 @@ class MainActivity : AppCompatActivity() {
         scanJob = lifecycleScope.launch {
             isScanningState.value = true
             val list = RomRepository.scanFolders(this@MainActivity, forceRescan = forceRescan)
+            withContext(Dispatchers.IO) {
+                SpectrumPrefs.pruneMissingCachedRoms(this@MainActivity)
+            }
+            installedMetaByUriState.value = SpectrumPrefs.getSgwInstalledMeta()
             romsState.value = list
             isScanningState.value = false
             checkSgwGameUpdates(list)
@@ -670,12 +684,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkSgwGameUpdates(roms: List<RomEntry>) {
-        if (!SpectrumPrefs.coreConfigState.value.autoCheckGameUpdates || roms.isEmpty()) {
+        if (!SpectrumPrefs.coreConfigState.value.autoCheckGameUpdates) {
             return
         }
         sgwUpdateCheckJob?.cancel()
         sgwUpdateCheckJob = lifecycleScope.launch {
-            SgwCatalogRepository.refreshCatalog(roms, forceRefresh = false)
+            if (roms.isEmpty()) {
+                SgwCatalogRepository.recomputeUpdates(emptyList())
+            } else {
+                SgwCatalogRepository.refreshCatalog(roms, forceRefresh = false)
+            }
         }
     }
 

@@ -934,21 +934,21 @@ public class SettingsView : UserControl
 
         // FSR Quality & Sharpness
         var fsrQualPanel = new StackPanel { Spacing = 6 };
-        string[] fsrQualDescs = [SpectrumLoc.T("FsrQualUltraDesc"), SpectrumLoc.T("FsrQualQualityDesc"), SpectrumLoc.T("FsrQualBalancedDesc"), SpectrumLoc.T("FsrQualPerfDesc")];
+        string[] fsrQualDescs = [SpectrumLoc.T("FsrQuality0Desc"), SpectrumLoc.T("FsrQuality1Desc"), SpectrumLoc.T("FsrQuality2Desc"), SpectrumLoc.T("FsrQuality3Desc"), SpectrumLoc.T("FsrQuality4Desc"), SpectrumLoc.T("FsrQuality5Desc")];
         var fsrQualDescTxt = new TextBlock
         {
-            Text = fsrQualDescs[Math.Clamp(s.FsrQualityMode, 0, 3)],
+            Text = fsrQualDescs[Math.Clamp(s.FsrQualityMode, 0, 5)],
             FontSize = 11,
             Foreground = StormThemeBrushes.SecondaryText,
             TextWrapping = TextWrapping.Wrap
         };
         var fsrQual = CreateEnumCombo(
-            [SpectrumLoc.T("FsrQualUltra"), SpectrumLoc.T("FsrQualQuality"), SpectrumLoc.T("FsrQualBalanced"), SpectrumLoc.T("FsrQualPerf")],
-            Math.Clamp(s.FsrQualityMode, 0, 3),
+            [SpectrumLoc.T("FsrQuality0"), SpectrumLoc.T("FsrQuality1"), SpectrumLoc.T("FsrQuality2"), SpectrumLoc.T("FsrQuality3"), SpectrumLoc.T("FsrQuality4"), SpectrumLoc.T("FsrQuality5")],
+            Math.Clamp(s.FsrQualityMode, 0, 5),
             idx =>
             {
                 s.FsrQualityMode = idx;
-                fsrQualDescTxt.Text = fsrQualDescs[Math.Clamp(idx, 0, 3)];
+                fsrQualDescTxt.Text = fsrQualDescs[Math.Clamp(idx, 0, 5)];
                 ui.SaveAndApplySettings();
             });
         fsrQualPanel.Children.Add(fsrQual);
@@ -1630,7 +1630,7 @@ public class SettingsView : UserControl
         };
 
         var profileSystemCombo = CreateEnumCombo(
-            systems.Select(x => $"{x.DisplayName} ({x.ShortCode})").ToArray(),
+            systems.Select(x => x.DisplayName).ToArray(),
             sysSelIdx,
             idx =>
             {

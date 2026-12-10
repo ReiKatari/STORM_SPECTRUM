@@ -21,10 +21,11 @@ enum class SpectrumSystem(
     val defaultFps: Float = 50.0f,
     val hasTapeDeck: Boolean = true,
     val hasDiskDrive: Boolean = false,
+    val linkedGroup: String = "",
 ) {
     ZX_SPECTRUM(
         sysId = NativeCore.SYS_ZX_SPECTRUM,
-        label = "ZX Spectrum",
+        label = "Sinclair ZX Spectrum",
         fullName = "Sinclair ZX Spectrum",
         sgwPlatformId = 267,
         defaultSubmodel = NativeCore.MODEL_SPEC_128K,
@@ -55,7 +56,7 @@ enum class SpectrumSystem(
     ),
     ZX_SPECTRUM_NEXT(
         sysId = NativeCore.SYS_ZX_SPECTRUM_NEXT,
-        label = "Next",
+        label = "Sinclair ZX Spectrum Next",
         fullName = "Sinclair ZX Spectrum Next",
         sgwPlatformId = 369,
         defaultSubmodel = NativeCore.MODEL_NEXT_ISSUE4,
@@ -68,7 +69,7 @@ enum class SpectrumSystem(
     ),
     ZX80(
         sysId = NativeCore.SYS_ZX80,
-        label = "ZX80",
+        label = "Sinclair ZX80",
         fullName = "Sinclair ZX80",
         sgwPlatformId = 268,
         defaultSubmodel = NativeCore.MODEL_ZX80_16K,
@@ -82,7 +83,7 @@ enum class SpectrumSystem(
     ),
     ZX81(
         sysId = NativeCore.SYS_ZX81,
-        label = "ZX81",
+        label = "Sinclair ZX81",
         fullName = "Sinclair ZX81",
         sgwPlatformId = 269,
         defaultSubmodel = NativeCore.MODEL_ZX81_16K,
@@ -114,7 +115,7 @@ enum class SpectrumSystem(
     ),
     SAM_COUPE(
         sysId = NativeCore.SYS_SAM_COUPE,
-        label = "SAM Coupe",
+        label = "MGT SAM Coupe",
         fullName = "MGT SAM Coupe",
         sgwPlatformId = 730,
         defaultSubmodel = NativeCore.MODEL_SAM_512K,
@@ -158,13 +159,19 @@ enum class SpectrumSystem(
     }
 }
 
-enum class RomFilter(val sysId: Int? = null) {
+enum class RomFilter(
+    val sysId: Int? = null,
+    val linkedGroup: String? = null,
+) {
     ALL,
     FAVORITES,
     RECENTLY_PLAYED,
     UNPLAYED,
     HAS_SAVES,
-    ZX_SPECTRUM(NativeCore.SYS_ZX_SPECTRUM),
+    ZX_SPECTRUM(NativeCore.SYS_ZX_SPECTRUM, "zx_spectrum_family"),
+    PENTAGON(NativeCore.SYS_PENTAGON, "zx_spectrum_family"),
+    SCORPION(NativeCore.SYS_SCORPION, "zx_spectrum_family"),
+    ATM_TURBO(NativeCore.SYS_ATM_TURBO, "zx_spectrum_family"),
     ZX_SPECTRUM_NEXT(NativeCore.SYS_ZX_SPECTRUM_NEXT),
     ZX80(NativeCore.SYS_ZX80),
     ZX81(NativeCore.SYS_ZX81),
@@ -172,7 +179,17 @@ enum class RomFilter(val sysId: Int? = null) {
     SAM_COUPE(NativeCore.SYS_SAM_COUPE),
     JUPITER_ACE(NativeCore.SYS_JUPITER_ACE),
     RUS_TRANSLATIONS,
-    RETRO_ACHIEVEMENTS,
+    RETRO_ACHIEVEMENTS;
+
+    fun matchesRom(rom: RomEntry): Boolean {
+        if (linkedGroup == "zx_spectrum_family") {
+            return rom.systemId == NativeCore.SYS_ZX_SPECTRUM ||
+                rom.systemId == NativeCore.SYS_PENTAGON ||
+                rom.systemId == NativeCore.SYS_SCORPION ||
+                rom.systemId == NativeCore.SYS_ATM_TURBO
+        }
+        return sysId != null && rom.systemId == sysId
+    }
 }
 
 enum class RomSortMode {
@@ -368,7 +385,7 @@ data class SystemOverlayProfile(
     val layoutPreset: String = OverlayLayoutPreset.CLASSIC_ARCADE.key,
     val buttonStyle: String = "storm_neon",
     val uiThemeKey: String = "",
-    val shaderOverlay: Int = NativeCore.FILTER_SHARP_BILINEAR,
+    val shaderOverlay: Int = NativeCore.FILTER_NEAREST,
     val retroArchShaderPath: String = "",
     val opacityPercent: Int = 78,
     val scalePercent: Int = 100,
@@ -443,18 +460,22 @@ data class RomEntry(
 
     val platformLabel: String
         get() {
+            if (systemId == NativeCore.SYS_PENTAGON) return "Pentagon 128"
+            if (systemId == NativeCore.SYS_SCORPION) return "Scorpion ZS-256"
+            if (systemId == NativeCore.SYS_ATM_TURBO) return "ATM Turbo"
             if (systemId == NativeCore.SYS_ZX_SPECTRUM) {
                 when (submodelOverride) {
                     NativeCore.MODEL_PENTAGON_128,
                     NativeCore.MODEL_PENTAGON_512,
-                    NativeCore.MODEL_PENTAGON_1024 -> return "Pentagon"
+                    NativeCore.MODEL_PENTAGON_1024 -> return "Pentagon 128"
                     NativeCore.MODEL_SCORPION_ZS256,
-                    NativeCore.MODEL_SCORPION_TURBO -> return "Scorpion"
+                    NativeCore.MODEL_SCORPION_TURBO -> return "Scorpion ZS-256"
                     NativeCore.MODEL_ATM_TURBO_1,
+                    NativeCore.MODEL_ATM_TURBO_2,
                     NativeCore.MODEL_ATM_TURBO_2PLUS -> return "ATM Turbo"
                 }
             }
-            return spectrumSystem.label
+            return spectrumSystem.fullName
         }
 
     val fileExtension: String get() {
@@ -548,7 +569,7 @@ data class SpectrumCoreConfig(
     // Extended Video, Audio, Save & UI Customization (STORM DS 2.2.0 parity)
     val resolutionScale: Int = 1,
     val fsrEnabled: Boolean = false,
-    val fsrQualityMode: Int = 0,
+    val fsrQualityMode: Int = 1,
     val fsrSharpness: Int = 65,
     val frameGenEnabled: Boolean = false,
     val depth3dMode: Int = 0,

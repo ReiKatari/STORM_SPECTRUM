@@ -661,7 +661,7 @@ public sealed class SgwStoreView : Grid
         var tabGames = _activeTab switch
         {
             SgwPrimaryTab.Translations => allGames.Where(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation).ToList(),
-            SgwPrimaryTab.Updates => StormSpectrumUiState.Instance.AvailableRomUpdates.Values.Select(u => u.RemoteGame).Distinct().ToList(),
+            SgwPrimaryTab.Updates => StormSpectrumUiState.Instance.AvailableRomUpdates.Values.GroupBy(u => $"{u.RemoteGame.System}|{u.RemoteGame.GameId}|{u.RemoteGame.IsTranslationRelease}|{u.RemoteGame.TranslationReleaseId}").Select(g => g.First().RemoteGame).ToList(),
             _ => allGames.ToList()
         };
 
@@ -691,7 +691,7 @@ public sealed class SgwStoreView : Grid
             else
             {
                 string fullName = SpectrumSystems.GetDisplayName(sys.Value);
-                int sysCount = tabGames.Count(g => g.System == sys.Value);
+                int sysCount = tabGames.Count(g => SpectrumSystems.MatchesLinkedGroup(g.System, sys.Value));
                 label.Text = $"{fullName} ({sysCount})";
             }
             bool sel = sys == _activeSystem;
@@ -750,12 +750,12 @@ public sealed class SgwStoreView : Grid
         IEnumerable<SgwCatalogGame> filtered = _activeTab switch
         {
             SgwPrimaryTab.Translations => allGames.Where(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation),
-            SgwPrimaryTab.Updates => updatesList.Select(u => u.RemoteGame).Distinct(),
+            SgwPrimaryTab.Updates => updatesList.GroupBy(u => $"{u.RemoteGame.System}|{u.RemoteGame.GameId}|{u.RemoteGame.IsTranslationRelease}|{u.RemoteGame.TranslationReleaseId}").Select(g => g.First().RemoteGame),
             _ => allGames
         };
 
         if (_activeSystem.HasValue)
-            filtered = filtered.Where(g => g.System == _activeSystem.Value);
+            filtered = filtered.Where(g => SpectrumSystems.MatchesLinkedGroup(g.System, _activeSystem.Value));
 
         filtered = _statusFilter switch
         {
@@ -916,7 +916,7 @@ public sealed class SgwStoreView : Grid
         if (game.HasMods)
             badges.Children.Add(BentoRomCard.CreateTagBadge("MOD", Color.Parse("#8B5CF6"), true));
         if (game.HasRetroAchievements)
-            badges.Children.Add(BentoRomCard.CreateTagBadge("RA", Color.Parse("#F59E0B"), true));
+            badges.Children.Add(BentoRomCard.CreateTagBadge("RetroAchievements", Color.Parse("#F59E0B"), true));
 
         var covParts = new List<string>();
         string transType = game.DisplayTranslationType;

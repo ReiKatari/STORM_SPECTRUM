@@ -353,15 +353,7 @@ public class BentoWorkspaceView : Grid
         _ => "🕹️"
     };
 
-    private static string GetSystemChipName(SpectrumSystemMetadata meta) => meta.System switch
-    {
-        StormSpectrumSystem.ZxSpectrum => "ZX Spectrum",
-        StormSpectrumSystem.ZxSpectrumNext => "ZX Spectrum Next",
-        StormSpectrumSystem.Zx80 => "ZX80",
-        StormSpectrumSystem.Zx81 => "ZX81",
-        StormSpectrumSystem.SamCoupe => "SAM Coupe",
-        _ => meta.DisplayName
-    };
+    private static string GetSystemChipName(SpectrumSystemMetadata meta) => meta.DisplayName;
 
     private void ApplyLocalization()
     {
@@ -466,8 +458,7 @@ public class BentoWorkspaceView : Grid
         {
             if (item.Sys.HasValue)
             {
-                item.Chip.IsVisible = item.Sys.Value == StormSpectrumSystem.ZxSpectrum ||
-                                     allRoms.Any(r => r.System == item.Sys.Value);
+                item.Chip.IsVisible = true;
             }
             bool sel = item.Filter == _activeWorkspaceFilter && (item.Filter != SpectrumPlatformFilter.All || string.IsNullOrEmpty(activeMod));
             item.Chip.Background = sel

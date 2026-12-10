@@ -479,4 +479,89 @@ object NativeCore {
         crc.update(bytes)
         return crc.value
     }
+
+    // Step 1.3 Part B: Unified Netplay (Local / LAN / Internet / Local-over-Internet)
+    const val NETPLAY_MODE_NONE = 0
+    const val NETPLAY_MODE_LOCAL = 1
+    const val NETPLAY_MODE_LAN_HOST = 2
+    const val NETPLAY_MODE_LAN_CLIENT = 3
+    const val NETPLAY_MODE_INTERNET_HOST = 4
+    const val NETPLAY_MODE_INTERNET_CLIENT = 5
+    const val NETPLAY_MODE_LOCAL_NET_HOST = 6
+    const val NETPLAY_MODE_LOCAL_NET_CLIENT = 7
+
+    @JvmStatic external fun netplayStartLocal(handle: Long, gameTitle: String): Int
+    @JvmStatic external fun netplayStartLanHost(handle: Long, gameTitle: String, roomName: String, tcpPort: Int): Int
+    @JvmStatic external fun netplayStartLanClient(handle: Long, hostIp: String, tcpPort: Int): Int
+    @JvmStatic external fun netplayStartInternet(handle: Long, mode: Int, roomCode: String, playerSlot: Int, gameTitle: String): Int
+    @JvmStatic external fun netplayDiscoverLan(timeoutMs: Int): Array<String>?
+    @JvmStatic external fun netplayPushRelayPacket(handle: Long, frame: Int, channel: Int, playerSlot: Int, flags: Int, payload: ByteArray?): Int
+    @JvmStatic external fun netplayGetStatus(handle: Long): String?
+    @JvmStatic external fun netplayStop(handle: Long)
+
+    // Unified non-external aliases for shared StormInternetRelayClient / MultiplayerDialog
+    @JvmStatic fun nativeNetplayStartLocal(handle: Long, gameTitle: String): Int = netplayStartLocal(handle, gameTitle)
+    @JvmStatic fun nativeNetplayStartLanHost(handle: Long, gameTitle: String, roomName: String, tcpPort: Int): Int = netplayStartLanHost(handle, gameTitle, roomName, tcpPort)
+    @JvmStatic fun nativeNetplayStartLanClient(handle: Long, hostIp: String, tcpPort: Int): Int = netplayStartLanClient(handle, hostIp, tcpPort)
+    @JvmStatic fun nativeNetplayStartInternet(handle: Long, mode: Int, roomCode: String, playerSlot: Int, gameTitle: String): Int = netplayStartInternet(handle, mode, roomCode, playerSlot, gameTitle)
+    @JvmStatic fun nativeNetplayDiscoverLan(timeoutMs: Int): Array<String>? = netplayDiscoverLan(timeoutMs)
+    @JvmStatic fun nativeNetplayPushRelayPacket(handle: Long, frame: Int, channel: Int, playerSlot: Int, flags: Int, payload: ByteArray?): Int = netplayPushRelayPacket(handle, frame, channel, playerSlot, flags, payload)
+    @JvmStatic fun nativeNetplayGetStatus(handle: Long): String? = netplayGetStatus(handle)
+    @JvmStatic fun nativeNetplayStop(handle: Long) = netplayStop(handle)
+
+    data class NetplayStatusInfo(
+        val mode: Int = NETPLAY_MODE_NONE,
+        val active: Boolean = false,
+        val connected: Boolean = false,
+        val playerSlot: Int = 0,
+        val playerCount: Int = 1,
+        val pingMs: Int = 0,
+        val txPackets: Long = 0L,
+        val rxPackets: Long = 0L,
+        val roomCode: String = "",
+        val statusText: String = "",
+    )
+
+    data class NetplayLanRoomInfo(
+        val hostIp: String,
+        val port: Int,
+        val roomName: String,
+        val emulator: String,
+        val gameTitle: String,
+        val playerCount: Int,
+    )
+
+    fun parseNetplayStatus(raw: String?): NetplayStatusInfo {
+        if (raw.isNullOrBlank()) return NetplayStatusInfo()
+        val p = raw.split('|')
+        if (p.size < 10) return NetplayStatusInfo(statusText = raw)
+        return NetplayStatusInfo(
+            mode = p[0].toIntOrNull() ?: NETPLAY_MODE_NONE,
+            active = (p[1].toIntOrNull() ?: 0) != 0,
+            connected = (p[2].toIntOrNull() ?: 0) != 0,
+            playerSlot = p[3].toIntOrNull() ?: 0,
+            playerCount = p[4].toIntOrNull() ?: 1,
+            pingMs = p[5].toIntOrNull() ?: 0,
+            txPackets = p[6].toLongOrNull() ?: 0L,
+            rxPackets = p[7].toLongOrNull() ?: 0L,
+            roomCode = p[8],
+            statusText = p[9],
+        )
+    }
+
+    fun parseNetplayLanRooms(arr: Array<String>?): List<NetplayLanRoomInfo> {
+        if (arr == null || arr.isEmpty()) return emptyList()
+        return arr.mapNotNull { line ->
+            val p = line.split('|')
+            if (p.size < 6) return@mapNotNull null
+            NetplayLanRoomInfo(
+                hostIp = p[0],
+                port = p[1].toIntOrNull() ?: 55435,
+                roomName = p[2],
+                emulator = p[3],
+                gameTitle = p[4],
+                playerCount = p[5].toIntOrNull() ?: 1,
+            )
+        }
+    }
 }

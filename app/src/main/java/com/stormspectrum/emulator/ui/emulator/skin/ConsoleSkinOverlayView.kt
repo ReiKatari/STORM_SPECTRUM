@@ -679,12 +679,20 @@ fun ConsoleSkinOverlayView(
         val isLandscape = wPx > hPx
 
         val customBezelBitmap = remember(skinId, resolvedSystem, isLandscape, refreshKey) {
-            if (skinId == SpectrumSkinId.CUSTOM_BEZEL) {
-                runCatching {
+            when {
+                skinId == SpectrumSkinId.CUSTOM_BEZEL -> runCatching {
                     BezelRepository.loadCachedBitmapAndCutout(context, resolvedSystem, isLandscape)?.first?.asImageBitmap()
                 }.getOrNull()
-            } else {
-                null
+                skinId.isStudioBezel -> runCatching {
+                    val baseStyle = when (skinId.bezelStyle) {
+                        StudioBezelStyle.CRT_ARCADE -> "super_border"
+                        StudioBezelStyle.NEON_PILLAR -> "cyber_arcade"
+                        else -> "hardware_art"
+                    }
+                    val assetRel = if (isLandscape) "bezels/${baseStyle}.webp" else "bezels/${baseStyle}_portrait.webp"
+                    context.assets.open(assetRel).use { android.graphics.BitmapFactory.decodeStream(it)?.asImageBitmap() }
+                }.getOrNull()
+                else -> null
             }
         }
 

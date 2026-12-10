@@ -400,6 +400,27 @@ void VideoPostProcessor::process_frame(const uint32_t* src_rgba, int w, int h,
     const bool swap_rb = (pixel_format == STORM_PIXEL_FORMAT_BGRA8888);
     const bool crt_scan = (video_filter == STORM_VIDEO_FILTER_CRT_SCANLINES);
     const bool lcd_grid = (video_filter == STORM_VIDEO_FILTER_LCD_GRID);
+    if ((palette_mode == STORM_PALETTE_RGB_ACCURATE || palette_mode == STORM_PALETTE_ULAPLUS) && !crt_scan && !lcd_grid) {
+        if (swap_rb) {
+            if (dst_stride_px == w) {
+                swizzle_rgba_to_bgra(src_rgba, dst, w * h, true);
+            } else {
+                for (int y = 0; y < h; ++y) {
+                    swizzle_rgba_to_bgra(src_rgba + static_cast<size_t>(y) * w,
+                                         dst + static_cast<size_t>(y) * dst_stride_px, w, true);
+                }
+            }
+        } else if (dst_stride_px == w) {
+            std::memcpy(dst, src_rgba, static_cast<size_t>(w) * static_cast<size_t>(h) * sizeof(uint32_t));
+        } else {
+            for (int y = 0; y < h; ++y) {
+                std::memcpy(dst + static_cast<size_t>(y) * dst_stride_px,
+                            src_rgba + static_cast<size_t>(y) * w,
+                            static_cast<size_t>(w) * sizeof(uint32_t));
+            }
+        }
+        return;
+    }
 
     for (int y = 0; y < h; ++y) {
         const uint32_t* srow = src_rgba + static_cast<size_t>(y) * static_cast<size_t>(w);

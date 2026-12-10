@@ -94,7 +94,7 @@ public class SkinsGalleryView : Grid
                 BorderBrush = new SolidColorBrush(sel ? c : Color.FromArgb(80, c.R, c.G, c.B)),
                 BorderThickness = new Thickness(1),
                 Cursor = new Cursor(StandardCursorType.Hand),
-                Child = new TextBlock { Text = meta.ShortCode, FontSize = 11, FontWeight = FontWeight.Bold, Foreground = sel ? Brushes.White : StormThemeBrushes.PrimaryText }
+                Child = new TextBlock { Text = meta.DisplayName, FontSize = 11, FontWeight = FontWeight.Bold, Foreground = sel ? Brushes.White : StormThemeBrushes.PrimaryText }
             };
             b.PointerPressed += (_, _) =>
             {

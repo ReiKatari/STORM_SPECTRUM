@@ -2,6 +2,7 @@
 #define STORM_INTERNAL_HPP
 
 #include "storm_spectrum_core.h"
+#include "storm_netplay_transport.hpp"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -133,6 +134,11 @@ bool apply_soft_patch(const uint8_t* rom, size_t rom_size,
                       std::vector<uint8_t>& out_rom);
 
 // High-resolution pixel upscaler (1x..4x: xBRZ, EPX/Scale2x, MMPX, LCD HD, CRT HD)
+const char* detect_simd_backend(bool* out_hw_simd = nullptr);
+void swizzle_rgba_to_bgra_scalar(const uint32_t* src, uint32_t* dst, int count);
+void swizzle_rgba_to_bgra(const uint32_t* src, uint32_t* dst, int count, bool use_simd);
+void upscale_nearest_rgba(const uint32_t* src, int sw, int sh, int scale, uint32_t* dst, int dst_stride_px, bool use_simd);
+
 void upscale_rgba_frame(const uint32_t* src, int sw, int sh,
                         int scale, int mode,
                         std::vector<uint32_t>& out, int& out_w, int& out_h);

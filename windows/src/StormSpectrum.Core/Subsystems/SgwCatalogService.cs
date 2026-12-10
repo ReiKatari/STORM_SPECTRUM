@@ -845,6 +845,16 @@ public sealed partial class SgwCatalogService
         IReadOnlyList<SgwCatalogGame> catalog)
         => FindUpdatesForLibrary(localRoms, catalog);
 
+    private static string BuildRemoteTargetKey(SgwCatalogGame game)
+    {
+        bool isTrans = game.IsTranslationRelease || game.HasTranslation || game.IsRussianTranslation;
+        string idKey = game.GameId > 0
+            ? $"id:{game.GameId}"
+            : $"title:{NormalizeTitle(game.Title)}";
+        int relId = isTrans ? game.TranslationReleaseId : 0;
+        return $"{game.System}|{idKey}|{isTrans}|{relId}";
+    }
+
     public IReadOnlyDictionary<string, SgwGameUpdateInfo> FindUpdatesForLibrary(
         IReadOnlyList<SpectrumRomRecord> library,
         IReadOnlyList<SgwCatalogGame> catalog)
@@ -853,8 +863,15 @@ public sealed partial class SgwCatalogService
         if (library.Count == 0 || catalog.Count == 0) return result;
 
         var metaMap = LoadInstalledMeta();
-        var translationEntries = catalog.Where(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation).ToList();
-        var mainEntries = catalog.Where(g => !g.IsTranslationRelease && !g.HasTranslation && !g.IsRussianTranslation).ToList();
+        var translationEntries = catalog
+            .Where(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation)
+            .ToList();
+        var mainEntries = catalog
+            .Where(g => !g.IsTranslationRelease && !g.HasTranslation && !g.IsRussianTranslation)
+            .ToList();
+
+        var upToDateTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pendingByTarget = new Dictionary<string, List<(SgwGameUpdateInfo Info, SgwInstalledMeta? Meta)>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var rom in library)
         {
@@ -868,36 +885,96 @@ public sealed partial class SgwCatalogService
 
             if (localTranslated)
             {
-                var compatibleTrans = translationEntries.Where(g => TranslatorsCompatible(rom, meta, localStormTeam, g)).ToList();
-                var transMatch = FindBestEditionMatch(rom, meta, localRegions, compatibleTrans, preferMetaId: meta?.IsTranslated == true);
-                if (transMatch != null && transMatch.FileExists && !string.IsNullOrWhiteSpace(transMatch.DownloadUrl) && !IsExactHashMatch(rom, transMatch))
+                var compatibleTrans = translationEntries
+                    .Where(g => TranslatorsCompatible(rom, meta, localStormTeam, g))
+                    .ToList();
+                SgwCatalogGame? transMatch = FindBestEditionMatch(rom, meta, localRegions, compatibleTrans, preferMetaId: meta?.IsTranslated == true);
+                if (transMatch != null)
                 {
+                    string targetKey = BuildRemoteTargetKey(transMatch);
                     string remoteEffectiveVer = FirstNonEmpty(transMatch.CleanTranslationVersion, transMatch.CleanVersion);
-                    if (!IsMetaUpToDateForGame(meta, transMatch, remoteEffectiveVer) &&
-                        IsRemoteVersionOrBuildNewer(localVer, remoteEffectiveVer, meta, transMatch))
+                    bool exactHash = IsExactHashMatch(rom, transMatch);
+                    bool metaUpToDate = IsMetaUpToDateForGame(meta, transMatch, remoteEffectiveVer);
+                    bool newer = IsRemoteVersionOrBuildNewer(localVer, remoteEffectiveVer, meta, transMatch);
+                    if (exactHash || metaUpToDate || !newer)
+                    {
+                        upToDateTargets.Add(targetKey);
+                    }
+                    else if (transMatch.FileExists && !string.IsNullOrWhiteSpace(transMatch.DownloadUrl))
                     {
                         string curVer = string.IsNullOrWhiteSpace(localVer) ? "1.0" : localVer;
-                        result[rom.FilePath] = new SgwGameUpdateInfo(
-                            rom, transMatch, SgwUpdateKind.TranslationUpdate, curVer, remoteEffectiveVer,
-                            !string.IsNullOrWhiteSpace(transMatch.Changelog) ? transMatch.Changelog : $"{curVer} -> {remoteEffectiveVer}");
+                        var info = new SgwGameUpdateInfo(
+                            LocalRom: rom,
+                            RemoteGame: transMatch,
+                            Kind: SgwUpdateKind.TranslationUpdate,
+                            LocalVersion: curVer,
+                            RemoteVersion: remoteEffectiveVer,
+                            Summary: !string.IsNullOrWhiteSpace(transMatch.Changelog) ? transMatch.Changelog : $"{curVer} -> {remoteEffectiveVer}"
+                        );
+                        if (!pendingByTarget.TryGetValue(targetKey, out var list))
+                        {
+                            list = new List<(SgwGameUpdateInfo, SgwInstalledMeta?)>(2);
+                            pendingByTarget[targetKey] = list;
+                        }
+                        list.Add((info, meta));
                     }
                 }
                 continue;
             }
 
-            var mainMatch = FindBestEditionMatch(rom, meta, localRegions, mainEntries, preferMetaId: meta != null && !meta.IsTranslated);
-            if (mainMatch != null && mainMatch.FileExists && !string.IsNullOrWhiteSpace(mainMatch.DownloadUrl) && !IsExactHashMatch(rom, mainMatch))
+            SgwCatalogGame? mainMatch = FindBestEditionMatch(rom, meta, localRegions, mainEntries, preferMetaId: meta != null && !meta.IsTranslated);
+            if (mainMatch != null)
             {
+                string targetKey = BuildRemoteTargetKey(mainMatch);
                 string remoteEffectiveVer = mainMatch.CleanVersion;
-                if (!IsMetaUpToDateForGame(meta, mainMatch, remoteEffectiveVer) &&
-                    IsRemoteVersionOrBuildNewer(localVer, remoteEffectiveVer, meta, mainMatch))
+                bool exactHash = IsExactHashMatch(rom, mainMatch);
+                bool metaUpToDate = IsMetaUpToDateForGame(meta, mainMatch, remoteEffectiveVer);
+                bool newer = IsRemoteVersionOrBuildNewer(localVer, remoteEffectiveVer, meta, mainMatch);
+                if (exactHash || metaUpToDate || !newer)
+                {
+                    upToDateTargets.Add(targetKey);
+                }
+                else if (mainMatch.FileExists && !string.IsNullOrWhiteSpace(mainMatch.DownloadUrl))
                 {
                     string curVer = string.IsNullOrWhiteSpace(localVer) ? "1.0" : localVer;
-                    result[rom.FilePath] = new SgwGameUpdateInfo(
-                        rom, mainMatch, SgwUpdateKind.VersionUpdate, curVer, remoteEffectiveVer,
-                        !string.IsNullOrWhiteSpace(mainMatch.Changelog) ? mainMatch.Changelog : $"{curVer} -> {remoteEffectiveVer}");
+                    var info = new SgwGameUpdateInfo(
+                        LocalRom: rom,
+                        RemoteGame: mainMatch,
+                        Kind: SgwUpdateKind.VersionUpdate,
+                        LocalVersion: curVer,
+                        RemoteVersion: remoteEffectiveVer,
+                        Summary: !string.IsNullOrWhiteSpace(mainMatch.Changelog) ? mainMatch.Changelog : $"{curVer} -> {remoteEffectiveVer}"
+                    );
+                    if (!pendingByTarget.TryGetValue(targetKey, out var list))
+                    {
+                        list = new List<(SgwGameUpdateInfo, SgwInstalledMeta?)>(2);
+                        pendingByTarget[targetKey] = list;
+                    }
+                    list.Add((info, meta));
                 }
             }
+        }
+
+        foreach (var kv in pendingByTarget)
+        {
+            if (upToDateTargets.Contains(kv.Key) || kv.Value.Count == 0) continue;
+            var chosen = kv.Value[0];
+            for (int i = 1; i < kv.Value.Count; i++)
+            {
+                var cand = kv.Value[i];
+                int chosenMetaId = chosen.Meta?.GameId == chosen.Info.RemoteGame.GameId && chosen.Info.RemoteGame.GameId > 0 ? 1 : 0;
+                int candMetaId = cand.Meta?.GameId == cand.Info.RemoteGame.GameId && cand.Info.RemoteGame.GameId > 0 ? 1 : 0;
+                if (candMetaId != chosenMetaId)
+                {
+                    if (candMetaId > chosenMetaId) chosen = cand;
+                    continue;
+                }
+                if (TryCompareVersions(cand.Info.LocalVersion, chosen.Info.LocalVersion, out int verCmp) && verCmp > 0)
+                {
+                    chosen = cand;
+                }
+            }
+            result[chosen.Info.LocalRom.FilePath] = chosen.Info;
         }
 
         return result;

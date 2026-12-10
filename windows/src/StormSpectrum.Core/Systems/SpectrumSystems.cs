@@ -221,9 +221,18 @@ public static class SpectrumSystems
     public static SpectrumSystemMetadata? GetBySgwPlatformId(int platformId) =>
         All.FirstOrDefault(s => s.SgwPlatformId == platformId);
 
-    public static string GetShortName(StormSpectrumSystem system) => Get(system).ShortCode;
+    public static string GetShortName(StormSpectrumSystem system) => Get(system).DisplayName;
 
     public static string GetDisplayName(StormSpectrumSystem system) => Get(system).DisplayName;
+
+    public static string GetLinkedGroup(StormSpectrumSystem system) => system switch
+    {
+        StormSpectrumSystem.ZxSpectrum or StormSpectrumSystem.Pentagon or StormSpectrumSystem.Scorpion or StormSpectrumSystem.AtmTurbo => "zx_spectrum_family",
+        _ => system.ToString(),
+    };
+
+    public static bool MatchesLinkedGroup(StormSpectrumSystem a, StormSpectrumSystem b) =>
+        a == b || GetLinkedGroup(a) == GetLinkedGroup(b);
 
     public static StormSpectrumModel GetDefaultSubmodel(StormSpectrumSystem system) => Get(system).DefaultSubmodel;
 }

@@ -2231,13 +2231,15 @@ private fun SettingsVideoPageContent(
     )
 
     val fsrQualities = listOf(
-        0 to R.string.vid_fsr_q_quality,
-        1 to R.string.vid_fsr_q_balanced,
-        2 to R.string.vid_fsr_q_performance,
-        3 to R.string.vid_fsr_q_ultra,
+        0 to R.string.vid_fsr_q_native,
+        1 to R.string.vid_fsr_q_super,
+        2 to R.string.vid_fsr_q_quality,
+        3 to R.string.vid_fsr_q_balanced,
+        4 to R.string.vid_fsr_q_performance,
+        5 to R.string.vid_fsr_q_ultra_perf,
     )
     val activeFsrQualityLabel = stringResource(
-        fsrQualities.getOrElse(cfg.fsrQualityMode.coerceIn(0, 3)) { fsrQualities.first() }.second,
+        fsrQualities.getOrElse(cfg.fsrQualityMode.coerceIn(0, 5)) { fsrQualities.first() }.second,
     )
     StormDsPreferenceCard(
         title = stringResource(R.string.vid_fsr_quality),
@@ -2814,12 +2816,14 @@ private fun SettingsSystemVideoDialogs(
 
     if (dlg.showFsrQualityChoice) {
         val fsrQualities = listOf(
-            Triple(0, R.string.vid_fsr_q_quality, R.string.vid_fsr_q_quality_desc),
-            Triple(1, R.string.vid_fsr_q_balanced, R.string.vid_fsr_q_balanced_desc),
-            Triple(2, R.string.vid_fsr_q_performance, R.string.vid_fsr_q_performance_desc),
-            Triple(3, R.string.vid_fsr_q_ultra, R.string.vid_fsr_q_ultra_desc),
+            Triple(0, R.string.vid_fsr_q_native, R.string.vid_fsr_q_native_desc),
+            Triple(1, R.string.vid_fsr_q_super, R.string.vid_fsr_q_super_desc),
+            Triple(2, R.string.vid_fsr_q_quality, R.string.vid_fsr_q_quality_desc),
+            Triple(3, R.string.vid_fsr_q_balanced, R.string.vid_fsr_q_balanced_desc),
+            Triple(4, R.string.vid_fsr_q_performance, R.string.vid_fsr_q_performance_desc),
+            Triple(5, R.string.vid_fsr_q_ultra_perf, R.string.vid_fsr_q_ultra_perf_desc),
         )
-        val selIdx = cfg.fsrQualityMode.coerceIn(0, 3)
+        val selIdx = cfg.fsrQualityMode.coerceIn(0, 5)
         val opts = fsrQualities.map { (_, resId, descRes) ->
             StormChoiceOption(
                 title = stringResource(resId),

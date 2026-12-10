@@ -354,7 +354,7 @@ public sealed class SpectrumAppSettings
     public bool ShaderFilterLinear { get; set; } = false;
     public int ShaderScaleFactor { get; set; } = 0;
     public int FsrSharpness { get; set; } = 65;
-    public int FsrQualityMode { get; set; } = 0;
+    public int FsrQualityMode { get; set; } = 1;
     public bool FrameGeneration { get; set; } = false;
     public int Depth3dMode { get; set; } = 0;
     public int Depth3dStrength { get; set; } = 50;
