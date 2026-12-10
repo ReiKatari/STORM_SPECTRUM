@@ -6,7 +6,10 @@ import android.util.Log
 import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.sgw.SgwApiClient
+import com.stormspectrum.emulator.sgw.SgwCatalogRepository
+import com.stormspectrum.emulator.sgw.SgwGameEntry
 import com.stormspectrum.emulator.sgw.SgwSmartDns
+import com.stormspectrum.emulator.sgw.SgwVersionMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -35,16 +38,16 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object BoxArtRepository {
     private const val TAG = "BoxArtRepository"
-    private const val USER_AGENT = "STORM-SPECTRUM/1.7.9 (Android)"
+    private const val USER_AGENT = "STORM-SPECTRUM/1.8.1 (Android)"
     private const val FUZZY_MATCH_THRESHOLD = 0.56
     private const val INDEX_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val MAX_CONCURRENT_COVER_DOWNLOADS = 6
 
     private const val REPO_ZX_SPECTRUM = "Sinclair_-_ZX_Spectrum"
-    private const val REPO_ZX_SPECTRUM_PLUS3 = "Sinclair_-_ZX_Spectrum_+3"
+    private const val REPO_ZX_SPECTRUM_PLUS3 = "Sinclair_-_ZX_Spectrum"
     private const val REPO_ZX81 = "Sinclair_-_ZX_81"
-    private const val REPO_QL = "Sinclair_-_QL"
-    private const val REPO_SAM_COUPE = "MGT_-_SAM_Coupe"
+    private const val REPO_QL = "Sinclair_-_ZX_Spectrum"
+    private const val REPO_SAM_COUPE = "Sinclair_-_ZX_Spectrum"
 
     private data class IndexEntry(
         val folder: String,
@@ -68,9 +71,15 @@ object BoxArtRepository {
     private val repoMutexes = ConcurrentHashMap<String, Mutex>()
     private val repoIndexCache = ConcurrentHashMap<String, List<IndexEntry>>()
     private val exactIndexMap = ConcurrentHashMap<String, Map<String, List<IndexEntry>>>()
+    private val onlineRepoIndexCache = ConcurrentHashMap<String, List<IndexEntry>>()
+    private val onlineExactIndexMap = ConcurrentHashMap<String, Map<String, List<IndexEntry>>>()
     private val failedRepoFetch = ConcurrentHashMap<String, Long>()
     private val failedLibretro = ConcurrentHashMap<String, Long>()
     private val failedRa = ConcurrentHashMap<String, Long>()
+    private val failedSgw = ConcurrentHashMap<String, Long>()
+    private val sgwCatalogWarmupMutex = Mutex()
+    @Volatile
+    private var sgwCatalogWarmupAtMs: Long = 0L
 
     private fun libretroCacheDir(context: Context): File =
         File(context.filesDir, "boxart").apply { mkdirs() }
@@ -107,10 +116,10 @@ object BoxArtRepository {
         val encoded = encodePathSegment(fileName)
         val thumbnailsRepo = repo.replace("_", "%20")
         return listOf(
+            "https://raw.githubusercontent.com/libretro-thumbnails/$repo/master/$folder/$encoded",
+            "https://thumbnails.libretro.com/$thumbnailsRepo/$folder/$encoded",
             "https://cdn.jsdelivr.net/gh/libretro-thumbnails/$repo@master/$folder/$encoded",
             "https://fastly.jsdelivr.net/gh/libretro-thumbnails/$repo@master/$folder/$encoded",
-            "https://thumbnails.libretro.com/$thumbnailsRepo/$folder/$encoded",
-            "https://raw.githubusercontent.com/libretro-thumbnails/$repo/master/$folder/$encoded",
         )
     }
 
@@ -216,6 +225,24 @@ object BoxArtRepository {
                     }
                 }
             }
+            if (repo == REPO_ZX_SPECTRUM) {
+                val onlineEntries = ensureOnlineRepoIndex(context, repo)
+                if (onlineEntries.isNotEmpty()) {
+                    val onlineMatches = findTopIndexMatches(
+                        repo = repo,
+                        candidates = titleVariants,
+                        entries = onlineEntries,
+                        preferredRegions = regions,
+                        limit = 4,
+                        exactMapOverride = onlineExactIndexMap[repo].orEmpty(),
+                    )
+                    for (match in onlineMatches) {
+                        for (url in buildImageUrls(repo, match.fileName, match.folder)) {
+                            if (downloadToFile(url, libretroDest)) return@withContext libretroDest
+                        }
+                    }
+                }
+            }
         }
 
         val probeCandidates = buildDirectProbeNames(titleVariants)
@@ -284,6 +311,7 @@ object BoxArtRepository {
         } else {
             failedLibretro.remove(key)
             failedRa.remove(key)
+            failedSgw.remove(key)
         }
 
         if (!useLibretro && !useRa) return@withContext null
@@ -297,7 +325,82 @@ object BoxArtRepository {
                 fetchLibretroBoxArt(context, rom, key, forceRefresh)?.let { return@withContext it }
             }
         }
+        fetchSgwCoverForRom(context, rom, key, forceRefresh)?.let { return@withContext it }
         null
+    }
+
+    private suspend fun fetchSgwCoverForRom(
+        context: Context,
+        rom: RomEntry,
+        key: String,
+        forceRefresh: Boolean,
+    ): String? {
+        if (!forceRefresh) {
+            val failAt = failedSgw[key]
+            if (failAt != null && (System.currentTimeMillis() - failAt) < 10L * 60 * 1000) {
+                return null
+            }
+        }
+
+        var snapshot = SgwCatalogRepository.snapshot.value
+        if (snapshot.allMainGames.isEmpty() && snapshot.translations.isEmpty()) {
+            val now = System.currentTimeMillis()
+            if (forceRefresh || now - sgwCatalogWarmupAtMs > 10L * 60 * 1000) {
+                sgwCatalogWarmupMutex.withLock {
+                    snapshot = SgwCatalogRepository.snapshot.value
+                    val checkNow = System.currentTimeMillis()
+                    if (snapshot.allMainGames.isEmpty() && snapshot.translations.isEmpty() &&
+                        (forceRefresh || checkNow - sgwCatalogWarmupAtMs > 10L * 60 * 1000)
+                    ) {
+                        sgwCatalogWarmupAtMs = checkNow
+                        runCatching {
+                            snapshot = SgwCatalogRepository.refreshCatalog(
+                                localRoms = SpectrumPrefs.getCachedRoms(),
+                                forceRefresh = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val allEntries = (snapshot.allMainGames + snapshot.translations)
+            .filter { !it.coverUrl.isNullOrBlank() }
+        if (allEntries.isEmpty()) {
+            failedSgw[key] = System.currentTimeMillis()
+            return null
+        }
+
+        val installedMeta = SpectrumPrefs.getSgwInstalledMeta()[rom.uriString]
+        val romMd5 = rom.md5.trim().lowercase(Locale.ROOT)
+        val romCrcHex = if (rom.crc32 != 0L) String.format(Locale.ROOT, "%08x", rom.crc32 and 0xFFFFFFFFL) else ""
+        val romNormTitles = buildTitleCandidates(rom)
+            .map { SgwVersionMatcher.normalizeTitle(it) }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val matched: SgwGameEntry? = installedMeta?.gameId?.takeIf { it > 0 }?.let { gid ->
+            allEntries.firstOrNull { it.id == gid }
+        } ?: romMd5.takeIf { it.isNotBlank() }?.let { md5 ->
+            allEntries.firstOrNull { it.md5?.trim()?.lowercase(Locale.ROOT) == md5 }
+        } ?: romCrcHex.takeIf { it.isNotBlank() }?.let { crc ->
+            allEntries.firstOrNull { it.crc?.trim()?.lowercase(Locale.ROOT) == crc }
+        } ?: romNormTitles.takeIf { it.isNotEmpty() }?.let { norms ->
+            allEntries.firstOrNull {
+                it.platform.toSpectrumSystem() == rom.spectrumSystem && it.normalizedTitle in norms
+            } ?: allEntries.firstOrNull { it.normalizedTitle in norms }
+        }
+
+        val coverUrl = matched?.coverUrl?.takeIf { it.isNotBlank() }
+        if (coverUrl != null) {
+            val file = cacheSgwCoverForRom(context, rom, coverUrl)
+            if (file != null && file.isFile && file.length() > 128L) {
+                return file.absolutePath
+            }
+        }
+
+        failedSgw[key] = System.currentTimeMillis()
+        return null
     }
 
     private suspend fun fetchLibretroBoxArt(
@@ -323,6 +426,24 @@ object BoxArtRepository {
                 for (match in matches) {
                     for (url in buildImageUrls(repo, match.fileName, match.folder)) {
                         if (downloadToFile(url, dest)) return dest.absolutePath
+                    }
+                }
+            }
+            if (!forceRefresh && repo == REPO_ZX_SPECTRUM) {
+                val onlineEntries = ensureOnlineRepoIndex(context, repo)
+                if (onlineEntries.isNotEmpty()) {
+                    val onlineMatches = findTopIndexMatches(
+                        repo = repo,
+                        candidates = candidates,
+                        entries = onlineEntries,
+                        preferredRegions = emptyList(),
+                        limit = 4,
+                        exactMapOverride = onlineExactIndexMap[repo].orEmpty(),
+                    )
+                    for (match in onlineMatches) {
+                        for (url in buildImageUrls(repo, match.fileName, match.folder)) {
+                            if (downloadToFile(url, dest)) return dest.absolutePath
+                        }
                     }
                 }
             }
@@ -495,37 +616,80 @@ object BoxArtRepository {
 
             if (rawLines.isEmpty()) return@withLock emptyList()
 
-            val parsed = ArrayList<IndexEntry>(rawLines.size)
-            val exactMap = HashMap<String, MutableList<IndexEntry>>(rawLines.size)
-            for (rawLine in rawLines) {
-                val line = rawLine.trim()
-                if (line.isEmpty() || !line.endsWith(".png", ignoreCase = true)) continue
-                val sep = line.indexOf('/')
-                val folder: String
-                val fileName: String
-                if (sep > 0 && sep < line.length - 1) {
-                    folder = line.substring(0, sep)
-                    fileName = line.substring(sep + 1)
-                } else {
-                    folder = "Named_Boxarts"
-                    fileName = line
-                }
-                val norm = normalizeTitle(fileName.substringBeforeLast('.'))
-                if (norm.isBlank()) continue
-                val entry = IndexEntry(
-                    folder = folder,
-                    fileName = fileName,
-                    normalized = norm,
-                    tokens = norm.split(' ').filter { it.isNotBlank() }.toSet(),
-                    regionScore = scoreFolderAndFile(folder, fileName),
-                )
-                parsed += entry
-                exactMap.getOrPut(norm) { ArrayList(2) }.add(entry)
-            }
+            val (parsed, exactMap) = parseIndexLines(rawLines)
             repoIndexCache[repo] = parsed
             exactIndexMap[repo] = exactMap
             parsed
         }
+    }
+
+    private suspend fun ensureOnlineRepoIndex(
+        context: Context,
+        repo: String,
+    ): List<IndexEntry> {
+        onlineRepoIndexCache[repo]?.let { return it }
+        val mutex = repoMutexes.getOrPut("online_$repo") { Mutex() }
+        return mutex.withLock {
+            onlineRepoIndexCache[repo]?.let { return@withLock it }
+            val file = indexFileForRepo(context, repo)
+            val isFresh = file.isFile && file.length() > 64L &&
+                (System.currentTimeMillis() - file.lastModified() < INDEX_TTL_MS)
+
+            val rawLines: List<String> = if (isFresh) {
+                runCatching { file.readLines() }.getOrDefault(emptyList())
+            } else {
+                val lastFail = failedRepoFetch[repo]
+                if (lastFail != null && (System.currentTimeMillis() - lastFail) < 10L * 60 * 1000) {
+                    runCatching { if (file.isFile) file.readLines() else emptyList() }.getOrDefault(emptyList())
+                } else {
+                    val fetched = fetchGithubRepoTree(repo)
+                    if (fetched.isNotEmpty()) {
+                        runCatching { file.writeText(fetched.joinToString("\n")) }
+                        fetched
+                    } else {
+                        failedRepoFetch[repo] = System.currentTimeMillis()
+                        runCatching { if (file.isFile) file.readLines() else emptyList() }.getOrDefault(emptyList())
+                    }
+                }
+            }
+
+            if (rawLines.isEmpty()) return@withLock emptyList()
+            val (parsed, exactMap) = parseIndexLines(rawLines)
+            onlineRepoIndexCache[repo] = parsed
+            onlineExactIndexMap[repo] = exactMap
+            parsed
+        }
+    }
+
+    private fun parseIndexLines(rawLines: List<String>): Pair<List<IndexEntry>, Map<String, List<IndexEntry>>> {
+        val parsed = ArrayList<IndexEntry>(rawLines.size)
+        val exactMap = HashMap<String, MutableList<IndexEntry>>(rawLines.size)
+        for (rawLine in rawLines) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || !line.endsWith(".png", ignoreCase = true)) continue
+            val sep = line.indexOf('/')
+            val folder: String
+            val fileName: String
+            if (sep > 0 && sep < line.length - 1) {
+                folder = line.substring(0, sep)
+                fileName = line.substring(sep + 1)
+            } else {
+                folder = "Named_Boxarts"
+                fileName = line
+            }
+            val norm = normalizeTitle(fileName.substringBeforeLast('.'))
+            if (norm.isBlank()) continue
+            val entry = IndexEntry(
+                folder = folder,
+                fileName = fileName,
+                normalized = norm,
+                tokens = norm.split(' ').filter { it.isNotBlank() }.toSet(),
+                regionScore = scoreFolderAndFile(folder, fileName),
+            )
+            parsed += entry
+            exactMap.getOrPut(norm) { ArrayList(2) }.add(entry)
+        }
+        return parsed to exactMap
     }
 
     private fun fetchGithubRepoTree(repo: String): List<String> {
@@ -618,8 +782,9 @@ object BoxArtRepository {
         entries: List<IndexEntry>,
         preferredRegions: List<String>,
         limit: Int = 4,
+        exactMapOverride: Map<String, List<IndexEntry>>? = null,
     ): List<IndexEntry> {
-        val exactMap = exactIndexMap[repo].orEmpty()
+        val exactMap = exactMapOverride ?: exactIndexMap[repo].orEmpty()
         val normCandidates = candidates.map { normalizeTitle(it) }.filter { it.isNotBlank() }.distinct()
         val exactMatches = LinkedHashSet<IndexEntry>()
         for (norm in normCandidates) {
@@ -779,9 +944,12 @@ object BoxArtRepository {
         }
         repoIndexCache.clear()
         exactIndexMap.clear()
+        onlineRepoIndexCache.clear()
+        onlineExactIndexMap.clear()
         failedRepoFetch.clear()
         failedLibretro.clear()
         failedRa.clear()
+        failedSgw.clear()
         SpectrumPrefs.coverCacheGenState.value++
         return count
     }

@@ -305,7 +305,7 @@ public sealed class SpectrumAppSettings
     public bool AutoFetchCovers { get; set; } = false;
 
     // Badges & Covers
-    public bool ShowLibretroCovers { get; set; } = false;
+    public bool ShowLibretroCovers { get; set; } = true;
     public bool ShowRaCovers { get; set; } = false;
     public bool ShowPlatformBadge { get; set; } = true;
     public bool ShowRegionBadge { get; set; } = true;

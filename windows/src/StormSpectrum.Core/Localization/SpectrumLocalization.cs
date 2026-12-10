@@ -14,7 +14,7 @@ public sealed record SpectrumLanguageInfo(string Code, string NativeName, string
 /// </summary>
 public static class SpectrumLoc
 {
-    public const string AppVersion = "1.7.9";
+    public const string AppVersion = "1.8.1";
 
     public static event Action<string>? LanguageChanged;
 
@@ -154,7 +154,7 @@ public static class SpectrumLoc
             ["JoyModeAutoAdapt"] = "Auto-Adapt (Smart DB + Core Scan)",
             ["PauseTileControlsTitle"] = "Controls & Profiles",
             ["SetCustomShaderSub"] = "Import .glsl / .glslp / .slang / .slangp RetroArch shaders and configure Nearest/Linear + Scale",
-            ["SetCustomShaderTitle"] = "Custom RetroArch Shader",
+            ["SetCustomShaderTitle"] = "RetroArch Shaders",
             ["SetShowMacroBar"] = "On-Screen Custom Macro Bar",
             ["SetShowMacroBarSub"] = "Show clickable custom key/combo macro buttons during gameplay",
             ["ShaderActiveFileLabel"] = "Active shader",
@@ -992,7 +992,7 @@ public static class SpectrumLoc
             ["JoyModeAutoAdapt"] = "Auto-Adapt (Smart DB + Core Scan)",
             ["PauseTileControlsTitle"] = "Controls & Profiles",
             ["SetCustomShaderSub"] = "Import .glsl / .glslp / .slang / .slangp RetroArch shaders and configure Nearest/Linear + Scale",
-            ["SetCustomShaderTitle"] = "Custom RetroArch Shader",
+            ["SetCustomShaderTitle"] = "RetroArch Shaders",
             ["SetShowMacroBar"] = "On-Screen Custom Macro Bar",
             ["SetShowMacroBarSub"] = "Show clickable custom key/combo macro buttons during gameplay",
             ["ShaderActiveFileLabel"] = "Active shader",
@@ -1830,7 +1830,7 @@ public static class SpectrumLoc
             ["JoyModeAutoAdapt"] = "Авто-адаптация (база игр + сканер)",
             ["PauseTileControlsTitle"] = "Управление и профили",
             ["SetCustomShaderSub"] = "Импорт шейдеров RetroArch (.glsl / .glslp / .slang / .slangp), фильтрация Nearest/Linear и масштаб",
-            ["SetCustomShaderTitle"] = "Пользовательский шейдер RetroArch",
+            ["SetCustomShaderTitle"] = "Галерея шейдеров",
             ["SetShowMacroBar"] = "Панель макро-кнопок на экране",
             ["SetShowMacroBarSub"] = "Показывать кликабельные кнопки клавиш и комбинаций во время игры",
             ["ShaderActiveFileLabel"] = "Активный шейдер",

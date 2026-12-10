@@ -916,7 +916,7 @@ public sealed class SgwStoreView : Grid
         if (game.HasMods)
             badges.Children.Add(BentoRomCard.CreateTagBadge("MOD", Color.Parse("#8B5CF6"), true));
         if (game.HasRetroAchievements)
-            badges.Children.Add(BentoRomCard.CreateTagBadge("RetroAchievements", Color.Parse("#F59E0B"), true));
+            badges.Children.Add(BentoRomCard.CreateTagBadge("RA", Color.Parse("#F59E0B"), true));
 
         var covParts = new List<string>();
         string transType = game.DisplayTranslationType;

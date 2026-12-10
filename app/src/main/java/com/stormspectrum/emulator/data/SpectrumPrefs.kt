@@ -3,6 +3,7 @@ package com.stormspectrum.emulator.data
 import android.app.ActivityManager
 import android.content.Context
 import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,9 +166,18 @@ object SpectrumPrefs {
         detectDeviceCapabilities(appCtx)
 
         var loaded = loadCoreConfig()
-        if (loaded.biosDir.isBlank()) {
-            loaded = loaded.copy(biosDir = StormSpectrumStorage.getBiosDir(appCtx).absolutePath)
+        var configChanged = false
+        val defaultBiosDir = StormSpectrumStorage.getBiosDir(appCtx)
+        val currentBiosDir = loaded.biosDir.takeIf { it.isNotBlank() }?.let(::File)
+        val targetBiosDir = if (currentBiosDir != null && (currentBiosDir.isDirectory || runCatching { currentBiosDir.mkdirs() }.getOrDefault(false))) {
+            currentBiosDir
+        } else {
+            loaded = loaded.copy(biosDir = defaultBiosDir.absolutePath)
+            configChanged = true
+            defaultBiosDir
         }
+        ensureEmbeddedBiosExtracted(appCtx, targetBiosDir)
+
         if (loaded.optimizationProfile < 0) {
             val autoProfile = if (isLowEndDevice) NativeCore.OPT_LITE else NativeCore.OPT_BALANCED
             loaded = if (autoProfile == NativeCore.OPT_LITE) {
@@ -181,7 +191,17 @@ object SpectrumPrefs {
             } else {
                 loaded.copy(optimizationProfile = NativeCore.OPT_BALANCED)
             }
+            configChanged = true
+        }
+        if (configChanged) {
             prefs.edit().putString("core_config_json", json.encodeToString(loaded)).apply()
+        }
+        if (prefs.getInt("ui_cover_defaults_version", 0) < 1) {
+            loaded = loaded.copy(showLibretroCovers = true)
+            prefs.edit()
+                .putString("core_config_json", json.encodeToString(loaded))
+                .putInt("ui_cover_defaults_version", 1)
+                .apply()
         }
         coreConfigState.value = loaded
 
@@ -199,6 +219,30 @@ object SpectrumPrefs {
         installedVulkanDriversState.value = loadInstalledVulkanDrivers()
         _cachedRomsFlow.value = getCachedRoms()
         _sgwInstalledMetaFlow.value = getSgwInstalledMeta()
+    }
+
+    fun ensureEmbeddedBiosExtracted(context: Context, targetDir: File = StormSpectrumStorage.getBiosDir(context)) {
+        runCatching {
+            targetDir.mkdirs()
+            fun copyAssetTree(assetRelDir: String, dstDir: File) {
+                val entries = context.assets.list(assetRelDir) ?: return
+                for (name in entries) {
+                    val childRel = "$assetRelDir/$name"
+                    val childDst = File(dstDir, name)
+                    val subEntries = context.assets.list(childRel)
+                    if (!subEntries.isNullOrEmpty()) {
+                        childDst.mkdirs()
+                        copyAssetTree(childRel, childDst)
+                    } else if (!childDst.isFile || childDst.length() == 0L) {
+                        childDst.parentFile?.mkdirs()
+                        context.assets.open(childRel).use { input ->
+                            FileOutputStream(childDst).use { output -> input.copyTo(output) }
+                        }
+                    }
+                }
+            }
+            copyAssetTree("bios", targetDir)
+        }
     }
 
     private fun detectDeviceCapabilities(context: Context) {

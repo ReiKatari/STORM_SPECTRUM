@@ -193,7 +193,7 @@
     <string name="filter_lcd_grid">Matrix Grid / Retro LCD</string>
     <string name="filter_nearest">Crisp Pixels (Nearest)</string>
     <string name="filter_recent">Recent</string>
-    <string name="filter_rgb_subpixel">SkyEmu LCD Subpixels</string>
+    <string name="filter_rgb_subpixel">STORM LCD Subpixels</string>
     <string name="filter_rus">Russian</string>
     <string name="filter_sharp_bilinear">Sharp Bilinear (AGS-101)</string>
     <string name="filter_xbrz_lite">xBRZ-Lite Smoothing</string>
@@ -687,7 +687,7 @@
     <string name="shader_name_sharp_bilinear">Sharp Bilinear</string>
     <string name="shader_name_vibrant">Vibrant HD</string>
     <string name="shader_name_xbrz">xBRZ Smooth HD</string>
-    <string name="shader_off_desc">Use built-in STORM / SkyEmu LCD shader</string>
+    <string name="shader_off_desc">Use built-in STORM LCD shader</string>
     <string name="shader_off_name">Disabled (Built-in)</string>
     <string name="show_controls">Show Tools</string>
     <string name="skin_ace_gold_edition">Jupiter Ace Gold</string>
@@ -900,7 +900,7 @@
     <string name="vid_renderer_title">Renderer</string>
     <string name="vid_scale">Internal resolution</string>
     <string name="vid_scale_native_fmt">%dx Native</string>
-    <string name="vid_shaders">RetroArch shaders</string>
+    <string name="vid_shaders">RetroArch Shaders</string>
     <string name="vid_vk_not_supported">Vulkan: Not supported (min 1.1)</string>
     <string name="vid_vulkan_driver_cat">Vulkan driver</string>
     <string name="video_backend_section">Graphics Renderer</string>
@@ -1305,7 +1305,7 @@
     <string name="shader_cat_upscale_aa">Upscale &amp; Smoothing</string>
     <string name="shader_cat_analog_fx">Analog &amp; Color FX</string>
     <string name="shader_cat_custom">Imported Shaders</string>
-    <string name="video_shader_catalog_title">Shader Categories</string>
+    <string name="video_shader_catalog_title">Shader Gallery</string>
     <string name="video_shader_catalog_summary">Select a shader preset for this system</string>
     <string name="storage_all_files_cta">Grant All-Files Access (MicroSD &amp; USB)</string>
     <string name="storage_volumes_quick_title">Storage Drives &amp; Removable Media</string>

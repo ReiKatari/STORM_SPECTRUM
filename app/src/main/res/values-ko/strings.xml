@@ -193,7 +193,7 @@
     <string name="filter_lcd_grid">매트릭스 그리드 / 레트로 LCD</string>
     <string name="filter_nearest">선명한 픽셀 (Nearest)</string>
     <string name="filter_recent">최근</string>
-    <string name="filter_rgb_subpixel">SkyEmu LCD 서브픽셀</string>
+    <string name="filter_rgb_subpixel">STORM LCD 서브픽셀</string>
     <string name="filter_rus">러시아어 번역</string>
     <string name="filter_sharp_bilinear">샤프 바이리니어 (AGS-101)</string>
     <string name="filter_xbrz_lite">xBRZ-Lite 스무딩</string>
@@ -687,7 +687,7 @@
     <string name="shader_name_sharp_bilinear">샤프 바이리니어</string>
     <string name="shader_name_vibrant">생생한 HD</string>
     <string name="shader_name_xbrz">xBRZ 스무스 HD</string>
-    <string name="shader_off_desc">내장 STORM / SkyEmu LCD 셰이더 사용</string>
+    <string name="shader_off_desc">내장 STORM LCD 셰이더 사용</string>
     <string name="shader_off_name">사용 안 함 (내장)</string>
     <string name="show_controls">도구 표시</string>
     <string name="skin_ace_gold_edition">Jupiter Ace 골드</string>
@@ -1305,7 +1305,7 @@
     <string name="shader_cat_upscale_aa">업스케일 및 보간</string>
     <string name="shader_cat_analog_fx">아날로그 및 색감 FX</string>
     <string name="shader_cat_custom">가져온 셰이더</string>
-    <string name="video_shader_catalog_title">셰이더 카테고리</string>
+    <string name="video_shader_catalog_title">셰이더 갤러리</string>
     <string name="video_shader_catalog_summary">시스템용 셰이더 프리셋 선택</string>
     <string name="storage_all_files_cta">모든 파일 접근 허용 (MicroSD 및 USB)</string>
     <string name="storage_volumes_quick_title">저장소 드라이브 (내장 / MicroSD / USB)</string>

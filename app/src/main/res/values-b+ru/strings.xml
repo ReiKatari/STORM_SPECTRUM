@@ -193,7 +193,7 @@
     <string name="filter_lcd_grid">Матричная сетка / Ретро-ЖК</string>
     <string name="filter_nearest">Четкие пиксели (Nearest)</string>
     <string name="filter_recent">Недавно играли</string>
-    <string name="filter_rgb_subpixel">SkyEmu ЖК-субпиксели</string>
+    <string name="filter_rgb_subpixel">STORM ЖК-субпиксели</string>
     <string name="filter_rus">Русский</string>
     <string name="filter_sharp_bilinear">Четкий билинейный (AGS-101)</string>
     <string name="filter_xbrz_lite">xBRZ-Lite Сглаживание</string>
@@ -687,7 +687,7 @@
     <string name="shader_name_sharp_bilinear">Чёткая билинейная</string>
     <string name="shader_name_vibrant">Насыщенный HD</string>
     <string name="shader_name_xbrz">xBRZ Сглаженный HD</string>
-    <string name="shader_off_desc">Использовать встроенный шейдер STORM / SkyEmu LCD</string>
+    <string name="shader_off_desc">Использовать встроенный шейдер STORM LCD</string>
     <string name="shader_off_name">Отключен (Встроенный)</string>
     <string name="show_controls">Показать панель</string>
     <string name="skin_ace_gold_edition">Jupiter Ace Золотой</string>
@@ -900,7 +900,7 @@
     <string name="vid_renderer_title">Графический рендерер</string>
     <string name="vid_scale">Внутреннее разрешение</string>
     <string name="vid_scale_native_fmt">%dx Нативное</string>
-    <string name="vid_shaders">Шейдеры RetroArch (Slang)</string>
+    <string name="vid_shaders">Шейдеры RetroArch</string>
     <string name="vid_vk_not_supported">Vulkan: Не поддерживается (минимум 1.1)</string>
     <string name="vid_vulkan_driver_cat">Драйвер Vulkan</string>
     <string name="video_backend_section">Графический рендерер</string>
@@ -1305,7 +1305,7 @@
     <string name="shader_cat_upscale_aa">Сглаживание и апскейл</string>
     <string name="shader_cat_analog_fx">Аналоговые и цветовые эффекты</string>
     <string name="shader_cat_custom">Импортированные шейдеры</string>
-    <string name="video_shader_catalog_title">Категории шейдеров</string>
+    <string name="video_shader_catalog_title">Галерея шейдеров</string>
     <string name="video_shader_catalog_summary">Выберите пресет шейдера для системы</string>
     <string name="storage_all_files_cta">Доступ ко всем файлам (MicroSD и USB)</string>
     <string name="storage_volumes_quick_title">Накопители (Память / MicroSD / USB)</string>

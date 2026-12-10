@@ -1,8 +1,10 @@
 // Copyright (c) 2026 STORM TEAM. All rights reserved.
 // Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using StormSpectrum.Core.Configuration;
@@ -68,7 +70,7 @@ public sealed partial class RomLibraryService
 
     public RomLibraryService()
     {
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.7.9 (Windows)");
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("STORM-SPECTRUM/1.8.1 (Windows)");
         try
         {
             var initial = SpectrumSettingsStore.Load();
@@ -485,11 +487,11 @@ public sealed partial class RomLibraryService
                     StormSpectrumSystem.Zx80 or StormSpectrumSystem.Zx81 or StormSpectrumSystem.JupiterAce =>
                         ["Sinclair_-_ZX_81", "Sinclair_-_ZX_Spectrum"],
                     StormSpectrumSystem.SinclairQl =>
-                        ["Sinclair_-_QL", "Sinclair_-_ZX_Spectrum"],
+                        ["Sinclair_-_ZX_Spectrum", "Sinclair_-_ZX_Spectrum"],
                     StormSpectrumSystem.SamCoupe =>
-                        ["MGT_-_SAM_Coupe", "Sinclair_-_ZX_Spectrum"],
+                        ["Sinclair_-_ZX_Spectrum", "Sinclair_-_ZX_Spectrum"],
                     _ =>
-                        ["Sinclair_-_ZX_Spectrum", "Sinclair_-_ZX_Spectrum_+3"]
+                        ["Sinclair_-_ZX_Spectrum", "Sinclair_-_ZX_Spectrum"]
                 };
                 string baseTitle = CleanTitleForCoverProbe(rom.GetDisplayTitle());
                 string rawNoExt = Path.GetFileNameWithoutExtension(rom.FileName);
@@ -500,16 +502,48 @@ public sealed partial class RomLibraryService
                 string[] folders = ["Named_Boxarts", "Named_Titles", "Named_Snaps"];
                 foreach (string repo in repos)
                 {
+                    string thumbnailsRepo = repo.Replace("_", "%20");
+                    if (repo == "Sinclair_-_ZX_Spectrum")
+                    {
+                        foreach (var match in FindBundledZxBoxartMatches(titleCandidates, limit: 4))
+                        {
+                            string idxEncoded = EncodeLibretroFileName(match.FileName);
+                            string[] idxUrls =
+                            [
+                                $"https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/{match.Folder}/{idxEncoded}",
+                                $"https://thumbnails.libretro.com/{thumbnailsRepo}/{match.Folder}/{idxEncoded}",
+                                $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{repo}@master/{match.Folder}/{idxEncoded}"
+                            ];
+                            foreach (string url in idxUrls)
+                            {
+                                try
+                                {
+                                    byte[] imgBytes = await _httpClient.GetByteArrayAsync(url, ct).ConfigureAwait(false);
+                                    if (IsValidCoverImageBytes(imgBytes))
+                                    {
+                                        await File.WriteAllBytesAsync(dstPath, imgBytes, ct).ConfigureAwait(false);
+                                        rom.CoverLocalPath = dstPath;
+                                        SaveCache();
+                                        CoverArtUpdated?.Invoke(rom);
+                                        return;
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+
                     foreach (string folder in folders)
                     {
                         foreach (string t in titleCandidates)
                         {
                             string clean = SanitizeLibretroCoverName(t);
-                            string encoded = Uri.EscapeDataString($"{clean}.png");
+                            string encoded = EncodeLibretroFileName($"{clean}.png");
                             string[] urls =
                             [
-                                $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{repo}@master/{folder}/{encoded}",
-                                $"https://thumbnails.libretro.com/{repo}/{folder}/{encoded}"
+                                $"https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/{folder}/{encoded}",
+                                $"https://thumbnails.libretro.com/{thumbnailsRepo}/{folder}/{encoded}",
+                                $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{repo}@master/{folder}/{encoded}"
                             ];
                             foreach (string url in urls)
                             {
@@ -613,6 +647,156 @@ public sealed partial class RomLibraryService
             ".trd" or ".scl" => StormSpectrumSystem.Pentagon,
             _ => StormSpectrumSystem.ZxSpectrum
         };
+    }
+
+    private sealed record BoxartIndexEntry(string Folder, string FileName, string Normalized, HashSet<string> Tokens, int RegionScore);
+
+    private static readonly Lazy<List<BoxartIndexEntry>> s_zxBoxartIndex = new(LoadBundledZxBoxartIndex);
+    private static readonly Lazy<Dictionary<string, List<BoxartIndexEntry>>> s_zxBoxartExact = new(() =>
+    {
+        var map = new Dictionary<string, List<BoxartIndexEntry>>(StringComparer.Ordinal);
+        foreach (var entry in s_zxBoxartIndex.Value)
+        {
+            if (!map.TryGetValue(entry.Normalized, out var list))
+            {
+                list = [];
+                map[entry.Normalized] = list;
+            }
+            list.Add(entry);
+        }
+        return map;
+    });
+
+    internal static string EncodeLibretroFileName(string fileName)
+        => Uri.EscapeDataString(fileName).Replace("%28", "(").Replace("%29", ")").Replace("%2C", ",").Replace("%27", "'");
+
+    internal static IReadOnlyList<(string Folder, string FileName)> FindBundledZxBoxartMatches(IEnumerable<string> titleCandidates, int limit = 4)
+    {
+        var entries = s_zxBoxartIndex.Value;
+        if (entries.Count == 0) return [];
+
+        var normCandidates = titleCandidates
+            .Select(NormalizeCoverTitle)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (normCandidates.Count == 0) return [];
+
+        var exactMap = s_zxBoxartExact.Value;
+        var exactMatches = new List<BoxartIndexEntry>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string norm in normCandidates)
+        {
+            if (exactMap.TryGetValue(norm, out var bucket))
+            {
+                foreach (var item in bucket.OrderByDescending(e => e.RegionScore))
+                {
+                    if (seen.Add($"{item.Folder}/{item.FileName}"))
+                        exactMatches.Add(item);
+                }
+            }
+        }
+        if (exactMatches.Count > 0)
+        {
+            return exactMatches.Take(limit).Select(e => (e.Folder, e.FileName)).ToList();
+        }
+
+        var queryTokenSets = normCandidates
+            .Select(n => n.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal))
+            .Where(t => t.Count > 0)
+            .ToList();
+        if (queryTokenSets.Count == 0) return [];
+
+        var scored = new List<(BoxartIndexEntry Entry, double Score)>();
+        foreach (var entry in entries)
+        {
+            if (entry.Tokens.Count == 0) continue;
+            double best = 0.0;
+            foreach (var qTokens in queryTokenSets)
+            {
+                int inter = 0;
+                foreach (string tok in qTokens)
+                {
+                    if (entry.Tokens.Contains(tok)) inter++;
+                }
+                if (inter == 0) continue;
+                int union = qTokens.Count + entry.Tokens.Count - inter;
+                double jaccard = (double)inter / union;
+                double bonus = Math.Min(0.08, entry.RegionScore * 0.005);
+                double total = jaccard + bonus;
+                if (total > best) best = total;
+            }
+            if (best > 0.56) scored.Add((entry, best));
+        }
+
+        return scored
+            .OrderByDescending(x => x.Score)
+            .Select(x => (x.Entry.Folder, x.Entry.FileName))
+            .Distinct()
+            .Take(limit)
+            .ToList();
+    }
+
+    private static List<BoxartIndexEntry> LoadBundledZxBoxartIndex()
+    {
+        var list = new List<BoxartIndexEntry>();
+        try
+        {
+            string? path = new[]
+            {
+                Path.Combine(AppContext.BaseDirectory, "assets", "boxart_index", "zx.txt"),
+                Path.Combine(AppContext.BaseDirectory, "boxart_index", "zx.txt"),
+            }.FirstOrDefault(File.Exists);
+
+            if (string.IsNullOrEmpty(path)) return list;
+
+            foreach (string raw in File.ReadLines(path, Encoding.UTF8))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || !line.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+                int sep = line.IndexOf('/');
+                string folder = sep > 0 && sep < line.Length - 1 ? line[..sep] : "Named_Boxarts";
+                string fileName = sep > 0 && sep < line.Length - 1 ? line[(sep + 1)..] : line;
+                string stem = Path.GetFileNameWithoutExtension(fileName);
+                string norm = NormalizeCoverTitle(stem);
+                if (string.IsNullOrWhiteSpace(norm)) continue;
+
+                int score = folder switch
+                {
+                    "Named_Boxarts" => 10,
+                    "Named_Titles" => 6,
+                    "Named_Snaps" => 3,
+                    _ => 1,
+                };
+                if (fileName.Contains("(Europe)", StringComparison.OrdinalIgnoreCase) ||
+                    fileName.Contains("(World)", StringComparison.OrdinalIgnoreCase))
+                    score += 3;
+                else if (fileName.Contains("(USA)", StringComparison.OrdinalIgnoreCase))
+                    score += 2;
+
+                var tokens = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+                list.Add(new BoxartIndexEntry(folder, fileName, norm, tokens, score));
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    private static string NormalizeCoverTitle(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        string noBrackets = Regex.Replace(raw, @"\[[^\]]*\]|\([^)]*\)", " ");
+        string nfd = noBrackets.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(nfd.Length);
+        foreach (char ch in nfd)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
+            char lower = char.ToLowerInvariant(ch);
+            if (lower == '&') sb.Append(' ');
+            else if ((lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')) sb.Append(lower);
+            else sb.Append(' ');
+        }
+        return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
     }
 
     private static string CleanTitleForCoverProbe(string title)

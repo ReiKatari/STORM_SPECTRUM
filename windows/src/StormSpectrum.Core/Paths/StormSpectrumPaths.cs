@@ -59,10 +59,52 @@ public static class StormSpectrumPaths
             Directory.CreateDirectory(ShadersDirectory);
             Directory.CreateDirectory(CustomShadersDirectory);
             Directory.CreateDirectory(CustomBezelsDirectory);
+            EnsureBundledBiosExtracted(BiosDirectory);
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[StormSpectrumPaths] Warning: Failed to create directories: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Copies all bundled open-source BIOS/firmware ROMs from assets/bios into the runtime BIOS directory
+    /// without overwriting user-supplied custom overrides.
+    /// </summary>
+    public static void EnsureBundledBiosExtracted(string? targetBiosDir = null)
+    {
+        try
+        {
+            string dstRoot = string.IsNullOrWhiteSpace(targetBiosDir) ? BiosDirectory : targetBiosDir;
+            Directory.CreateDirectory(dstRoot);
+
+            string? srcRoot = new[]
+            {
+                Path.Combine(AppContext.BaseDirectory, "assets", "bios"),
+                Path.Combine(AppContext.BaseDirectory, "bios"),
+            }.FirstOrDefault(Directory.Exists);
+
+            if (string.IsNullOrEmpty(srcRoot)) return;
+
+            foreach (string srcFile in Directory.EnumerateFiles(srcRoot, "*.*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(srcRoot, srcFile);
+                string dstFile = Path.Combine(dstRoot, rel);
+                if (string.Equals(Path.GetFullPath(srcFile), Path.GetFullPath(dstFile), StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string? dstDir = Path.GetDirectoryName(dstFile);
+                if (!string.IsNullOrEmpty(dstDir)) Directory.CreateDirectory(dstDir);
+
+                if (!File.Exists(dstFile) || new FileInfo(dstFile).Length == 0)
+                {
+                    File.Copy(srcFile, dstFile, overwrite: true);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[StormSpectrumPaths] Warning: Failed to extract bundled BIOS ROMs: {ex.Message}");
         }
     }
 

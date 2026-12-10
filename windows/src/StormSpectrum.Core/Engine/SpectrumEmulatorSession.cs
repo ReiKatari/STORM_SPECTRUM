@@ -101,6 +101,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
     public SpectrumEmulatorSession()
     {
+        StormSpectrumPaths.EnsureDirectories();
         if (NativeCore.IsAvailable)
         {
             _ctx = NativeCore.storm_spectrum_create();
@@ -152,9 +153,17 @@ public sealed class SpectrumEmulatorSession : IDisposable
         cfg.rewind_buffer_mb = Math.Clamp(settings.RewindBufferMb, 4, 128);
         cfg.rewind_interval = Math.Clamp(settings.RewindInterval, 1, 10);
 
-        if (!string.IsNullOrWhiteSpace(settings.BiosDir) && Directory.Exists(settings.BiosDir))
+        string effectiveBiosDir = !string.IsNullOrWhiteSpace(settings.BiosDir)
+            ? settings.BiosDir
+            : StormSpectrumPaths.BiosDirectory;
+        if (string.IsNullOrWhiteSpace(settings.BiosDir))
         {
-            cfg.SetBiosDir(settings.BiosDir);
+            settings.BiosDir = effectiveBiosDir;
+        }
+        StormSpectrumPaths.EnsureBundledBiosExtracted(effectiveBiosDir);
+        if (Directory.Exists(effectiveBiosDir))
+        {
+            cfg.SetBiosDir(effectiveBiosDir);
         }
 
         lock (_coreLock)

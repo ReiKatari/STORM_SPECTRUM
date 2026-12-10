@@ -193,7 +193,7 @@
     <string name="filter_lcd_grid">मैट्रिक्स ग्रिड / रेट्रो LCD</string>
     <string name="filter_nearest">स्पष्ट पिक्सेल (Nearest)</string>
     <string name="filter_recent">हाल के</string>
-    <string name="filter_rgb_subpixel">SkyEmu LCD सबपिक्सल</string>
+    <string name="filter_rgb_subpixel">STORM LCD सबपिक्सल</string>
     <string name="filter_rus">रूसी</string>
     <string name="filter_sharp_bilinear">तीव्र बाइलीनियर (AGS-101)</string>
     <string name="filter_xbrz_lite">xBRZ-लाइट स्मूदिंग</string>
@@ -687,7 +687,7 @@
     <string name="shader_name_sharp_bilinear">शार्प बाइलीनियर</string>
     <string name="shader_name_vibrant">वाइब्रेंट HD</string>
     <string name="shader_name_xbrz">xBRZ स्मूथ HD</string>
-    <string name="shader_off_desc">अंतर्निर्मित STORM / SkyEmu LCD शेडर उपयोग करें</string>
+    <string name="shader_off_desc">अंतर्निर्मित STORM LCD शेडर उपयोग करें</string>
     <string name="shader_off_name">बंद (अंतर्निर्मित)</string>
     <string name="show_controls">टूल दिखाएँ</string>
     <string name="skin_ace_gold_edition">Jupiter Ace गोल्ड</string>
@@ -1305,7 +1305,7 @@
     <string name="shader_cat_upscale_aa">अपस्केल और स्मूथिंग</string>
     <string name="shader_cat_analog_fx">एनालॉग और रंग प्रभाव</string>
     <string name="shader_cat_custom">आयातित शेडर</string>
-    <string name="video_shader_catalog_title">शेडर श्रेणियाँ</string>
+    <string name="video_shader_catalog_title">शेडर गैलरी</string>
     <string name="video_shader_catalog_summary">इस सिस्टम के लिए शेडर चुनें</string>
     <string name="storage_all_files_cta">सभी फ़ाइलों की अनुमति (MicroSD और USB)</string>
     <string name="storage_volumes_quick_title">स्टोरेज ड्राइव (MicroSD / USB)</string>

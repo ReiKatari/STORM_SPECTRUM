@@ -193,7 +193,7 @@
     <string name="filter_lcd_grid">マトリックスグリッド / レトロLCD</string>
     <string name="filter_nearest">くっきりピクセル (Nearest)</string>
     <string name="filter_recent">最近</string>
-    <string name="filter_rgb_subpixel">SkyEmu LCDサブピクセル</string>
+    <string name="filter_rgb_subpixel">STORM LCDサブピクセル</string>
     <string name="filter_rus">ロシア語翻訳</string>
     <string name="filter_sharp_bilinear">シャープバイリニア (AGS-101)</string>
     <string name="filter_xbrz_lite">xBRZ-Lite スムージング</string>
@@ -687,7 +687,7 @@
     <string name="shader_name_sharp_bilinear">シャープバイリニア</string>
     <string name="shader_name_vibrant">ビビッド HD</string>
     <string name="shader_name_xbrz">xBRZ スムーズ HD</string>
-    <string name="shader_off_desc">内蔵のSTORM / SkyEmu LCDシェーダーを使用</string>
+    <string name="shader_off_desc">内蔵のSTORM LCDシェーダーを使用</string>
     <string name="shader_off_name">無効 (内蔵)</string>
     <string name="show_controls">ツールを表示</string>
     <string name="skin_ace_gold_edition">Jupiter Ace ゴールド</string>
@@ -1305,7 +1305,7 @@
     <string name="shader_cat_upscale_aa">高画質化・AA</string>
     <string name="shader_cat_analog_fx">アナログ・色調FX</string>
     <string name="shader_cat_custom">インポート済み</string>
-    <string name="video_shader_catalog_title">シェーダーカテゴリ</string>
+    <string name="video_shader_catalog_title">シェーダーギャラリー</string>
     <string name="video_shader_catalog_summary">このシステムのシェーダーを選択</string>
     <string name="storage_all_files_cta">全ファイルアクセスを許可 (MicroSD / USB)</string>
     <string name="storage_volumes_quick_title">ストレージ一覧 (内部 / MicroSD / USB)</string>

@@ -187,7 +187,7 @@ public sealed partial class SgwCatalogService
     public const string SgwHostname = "stormgamesworld.ru";
     public const string SgwAltHostname = "storm-games.world";
     public const string SgwFallbackIp = "87.255.6.63";
-    public const string UserAgentHeader = "STORM-SPECTRUM/1.7.9 (Windows)";
+    public const string UserAgentHeader = "STORM-SPECTRUM/1.8.1 (Windows)";
 
     // Exact 10 LIVE MySQL SGW platform IDs
     public static readonly IReadOnlyDictionary<StormSpectrumSystem, (int PlatformId, string Name)> LivePlatformMap =
@@ -1341,8 +1341,8 @@ public sealed partial class SgwCatalogService
             string sysSlug = game.System switch
             {
                 StormSpectrumSystem.Zx80 or StormSpectrumSystem.Zx81 or StormSpectrumSystem.JupiterAce => "Sinclair_-_ZX_81",
-                StormSpectrumSystem.SinclairQl => "Sinclair_-_QL",
-                StormSpectrumSystem.SamCoupe => "MGT_-_SAM_Coupe",
+                StormSpectrumSystem.SinclairQl => "Sinclair_-_ZX_Spectrum",
+                StormSpectrumSystem.SamCoupe => "Sinclair_-_ZX_Spectrum",
                 _ => "Sinclair_-_ZX_Spectrum"
             };
             string thumbnailsSlug = sysSlug.Replace("_", "%20");
@@ -1383,6 +1383,25 @@ public sealed partial class SgwCatalogService
                 AddCandidate($"{baseTitle} (USA)");
             }
 
+            if (sysSlug == "Sinclair_-_ZX_Spectrum")
+            {
+                foreach (var match in RomLibraryService.FindBundledZxBoxartMatches(titleCandidates, limit: 4))
+                {
+                    string safeIdx = RomLibraryService.EncodeLibretroFileName(match.FileName);
+                    string[] idxUrls =
+                    {
+                        $"https://raw.githubusercontent.com/libretro-thumbnails/{sysSlug}/master/{match.Folder}/{safeIdx}",
+                        $"https://thumbnails.libretro.com/{thumbnailsSlug}/{match.Folder}/{safeIdx}",
+                        $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{sysSlug}@master/{match.Folder}/{safeIdx}",
+                    };
+                    foreach (string url in idxUrls)
+                    {
+                        if (await TryDownloadCoverAsync(url, path, ct).ConfigureAwait(false))
+                            return path;
+                    }
+                }
+            }
+
             foreach (string folder in new[] { "Named_Boxarts", "Named_Titles" })
             {
                 foreach (string cand in titleCandidates)
@@ -1390,8 +1409,9 @@ public sealed partial class SgwCatalogService
                     string safe = Uri.EscapeDataString(cand).Replace("%28", "(").Replace("%29", ")").Replace("%2C", ",").Replace("%27", "'");
                     string[] urls =
                     {
-                        $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{sysSlug}@master/{folder}/{safe}.png",
+                        $"https://raw.githubusercontent.com/libretro-thumbnails/{sysSlug}/master/{folder}/{safe}.png",
                         $"https://thumbnails.libretro.com/{thumbnailsSlug}/{folder}/{safe}.png",
+                        $"https://cdn.jsdelivr.net/gh/libretro-thumbnails/{sysSlug}@master/{folder}/{safe}.png",
                     };
                     foreach (string url in urls)
                     {

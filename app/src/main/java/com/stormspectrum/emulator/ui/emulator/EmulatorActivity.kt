@@ -58,6 +58,7 @@ import com.stormspectrum.emulator.data.RomRepository
 import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumGameControlDb
 import com.stormspectrum.emulator.data.SpectrumPrefs
+import com.stormspectrum.emulator.data.StormSpectrumStorage
 import com.stormspectrum.emulator.model.CheatItem
 import com.stormspectrum.emulator.model.MagicEmulatorAction
 import com.stormspectrum.emulator.model.PerGameSpectrumConfig
@@ -879,7 +880,11 @@ class EmulatorActivity : AppCompatActivity() {
                 if (perGame.tapeFastLoad ?: cfg.tapeFastLoad) 1 else 0,
                 perGame.runAheadFrames ?: cfg.runAheadFrames,
                 if (perGame.rewindEnabled ?: cfg.rewindEnabled) 1 else 0,
-                cfg.biosDir.ifBlank { filesDir.absolutePath },
+                cfg.biosDir.ifBlank {
+                    StormSpectrumStorage.getBiosDir(this).also {
+                        SpectrumPrefs.ensureEmbeddedBiosExtracted(this, it)
+                    }.absolutePath
+                },
             )
             val ffMult = if (fastForwardState.value) {
                 cfg.fastForwardMultiplier.toInt().coerceIn(2, 6).toFloat()

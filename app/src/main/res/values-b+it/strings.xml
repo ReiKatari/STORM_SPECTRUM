@@ -193,7 +193,7 @@
     <string name="filter_lcd_grid">Griglia a matrice / LCD retrò</string>
     <string name="filter_nearest">Pixel nitidi (Nearest)</string>
     <string name="filter_recent">Recenti</string>
-    <string name="filter_rgb_subpixel">Subpixel LCD SkyEmu</string>
+    <string name="filter_rgb_subpixel">Subpixel LCD STORM</string>
     <string name="filter_rus">Russo</string>
     <string name="filter_sharp_bilinear">Bilineare nitido (AGS-101)</string>
     <string name="filter_xbrz_lite">Smussatura xBRZ-Lite</string>
@@ -687,7 +687,7 @@
     <string name="shader_name_sharp_bilinear">Bilineare nitido</string>
     <string name="shader_name_vibrant">Vivido HD</string>
     <string name="shader_name_xbrz">xBRZ Fluido HD</string>
-    <string name="shader_off_desc">Usa shader integrato STORM / SkyEmu LCD</string>
+    <string name="shader_off_desc">Usa shader integrato STORM LCD</string>
     <string name="shader_off_name">Disattivato (Integrato)</string>
     <string name="show_controls">Mostra strumenti</string>
     <string name="skin_ace_gold_edition">Jupiter Ace Gold</string>
@@ -1305,7 +1305,7 @@
     <string name="shader_cat_upscale_aa">Upscale e Antialiasing</string>
     <string name="shader_cat_analog_fx">Effetti Analogici e Colore</string>
     <string name="shader_cat_custom">Shader importati</string>
-    <string name="video_shader_catalog_title">Categorie shader</string>
+    <string name="video_shader_catalog_title">Galleria shader</string>
     <string name="video_shader_catalog_summary">Seleziona un preset shader</string>
     <string name="storage_all_files_cta">Accesso a tutti i file (MicroSD e USB)</string>
     <string name="storage_volumes_quick_title">Unità di archiviazione (MicroSD / USB)</string>

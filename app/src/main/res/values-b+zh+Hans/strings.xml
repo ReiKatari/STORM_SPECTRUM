@@ -193,7 +193,7 @@
     <string name="filter_lcd_grid">点阵网格 / 复古液晶</string>
     <string name="filter_nearest">清晰像素 (Nearest)</string>
     <string name="filter_recent">最近游玩</string>
-    <string name="filter_rgb_subpixel">SkyEmu 液晶子像素</string>
+    <string name="filter_rgb_subpixel">STORM 液晶子像素</string>
     <string name="filter_rus">俄语</string>
     <string name="filter_sharp_bilinear">锐利双线性 (AGS-101)</string>
     <string name="filter_xbrz_lite">xBRZ-Lite 平滑</string>
@@ -687,7 +687,7 @@
     <string name="shader_name_sharp_bilinear">锐利双线性</string>
     <string name="shader_name_vibrant">鲜艳高清</string>
     <string name="shader_name_xbrz">xBRZ 高清平滑</string>
-    <string name="shader_off_desc">使用内置 STORM / SkyEmu LCD 着色器</string>
+    <string name="shader_off_desc">使用内置 STORM LCD 着色器</string>
     <string name="shader_off_name">已禁用 (内置)</string>
     <string name="show_controls">显示工具栏</string>
     <string name="skin_ace_gold_edition">Jupiter Ace Gold</string>
@@ -1305,7 +1305,7 @@
     <string name="shader_cat_upscale_aa">超分与抗锯齿</string>
     <string name="shader_cat_analog_fx">模拟与色彩滤镜</string>
     <string name="shader_cat_custom">自定义导入</string>
-    <string name="video_shader_catalog_title">着色器分类</string>
+    <string name="video_shader_catalog_title">着色器图库</string>
     <string name="video_shader_catalog_summary">选择此系统的着色器预设</string>
     <string name="storage_all_files_cta">授予所有文件访问权限 (TF卡与USB)</string>
     <string name="storage_volumes_quick_title">存储设备 (内置 / TF卡 / USB)</string>
