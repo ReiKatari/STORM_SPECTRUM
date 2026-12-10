@@ -895,13 +895,13 @@
     <string name="vid_fsr_sharpness">FSR 3.1 RCAS Sharpness</string>
     <string name="vid_gpu_info_title">그래픽 API 및 GPU 정보</string>
     <string name="vid_min_gles_fmt">OpenGL %1$s (최소 3.0)</string>
-    <string name="vid_min_vk_fmt">Vulkan %1$s (최소 1.1)</string>
+    <string name="vid_min_vk_fmt">Vulkan %1$s (최소 1.0)</string>
     <string name="vid_renderer_section">렌더러 및 그래픽</string>
     <string name="vid_renderer_title">렌더러</string>
     <string name="vid_scale">내부 해상도</string>
     <string name="vid_scale_native_fmt">%dx 네이티브</string>
     <string name="vid_shaders">RetroArch 셰이더</string>
-    <string name="vid_vk_not_supported">Vulkan: 지원되지 않음 (최소 1.1)</string>
+    <string name="vid_vk_not_supported">Vulkan: 지원되지 않음 (최소 1.0)</string>
     <string name="vid_vulkan_driver_cat">Vulkan 드라이버</string>
     <string name="video_backend_section">그래픽 백엔드</string>
     <string name="video_interlock_banner_builtin">내장 필터 활성. 선명도와 품질 프리셋을 조정하려면 AMD FSR 1 또는 AMD FSR 3을 선택하세요</string>
@@ -1013,7 +1013,7 @@
     <string name="cpu_turbo_28_desc">8x 클럭 (28 MHz): ZX Spectrum Next Z80N 터보 속도</string>
     <string name="cpu_turbo_56_desc">16x 클럭 (56 MHz): 데모와 BASIC을 위한 최대 오버드라이브</string>
     <string name="vid_renderer_opengl_desc">모든 GPU에서 폭넓게 호환되는 OpenGL 백엔드 (최소 3.0)</string>
-    <string name="vid_renderer_vulkan_desc">낮은 지연과 FSR을 지원하는 기본 고속 Vulkan 백엔드 (최소 1.1)</string>
+    <string name="vid_renderer_vulkan_desc">낮은 지연과 FSR을 지원하는 기본 고속 Vulkan 백엔드 (최소 1.0)</string>
     <string name="vid_fsr_q_quality_desc">67% internal scale (1.50x) with high visual sharpness and balanced GPU load</string>
     <string name="vid_fsr_q_balanced_desc">59% internal scale (1.70x) balancing sharpness and frame pacing</string>
     <string name="vid_fsr_q_performance_desc">50% internal scale (2.00x) for higher FPS on mid-range GPUs</string>

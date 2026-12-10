@@ -895,13 +895,13 @@
     <string name="vid_fsr_sharpness">FSR 3.1 RCAS Sharpness</string>
     <string name="vid_gpu_info_title">API gráfica e informações da GPU</string>
     <string name="vid_min_gles_fmt">OpenGL %1$s (mín. 3.0)</string>
-    <string name="vid_min_vk_fmt">Vulkan %1$s (mín. 1.1)</string>
+    <string name="vid_min_vk_fmt">Vulkan %1$s (mín. 1.0)</string>
     <string name="vid_renderer_section">Renderizador e gráficos</string>
     <string name="vid_renderer_title">Renderizador</string>
     <string name="vid_scale">Resolução interna</string>
     <string name="vid_scale_native_fmt">%dx Nativo</string>
     <string name="vid_shaders">Shaders do RetroArch</string>
-    <string name="vid_vk_not_supported">Vulkan: Não suportado (mín. 1.1)</string>
+    <string name="vid_vk_not_supported">Vulkan: Não suportado (mín. 1.0)</string>
     <string name="vid_vulkan_driver_cat">Driver Vulkan</string>
     <string name="video_backend_section">Renderizador gráfico</string>
     <string name="video_interlock_banner_builtin">Filtro integrado ativo. Selecione AMD FSR 1 ou AMD FSR 3 para ajustar nitidez e qualidade</string>
@@ -1013,7 +1013,7 @@
     <string name="cpu_turbo_28_desc">Clock 8x (28 MHz): velocidade turbo ZX Spectrum Next Z80N</string>
     <string name="cpu_turbo_56_desc">Clock 16x (56 MHz): overdrive máximo para demos e BASIC</string>
     <string name="vid_renderer_opengl_desc">Backend OpenGL compatível com todas as GPUs (mín. 3.0)</string>
-    <string name="vid_renderer_vulkan_desc">Backend Vulkan rápido padrão com menor latência e FSR (mín. 1.1)</string>
+    <string name="vid_renderer_vulkan_desc">Backend Vulkan rápido padrão com menor latência e FSR (mín. 1.0)</string>
     <string name="vid_fsr_q_quality_desc">67% internal scale (1.50x) with high visual sharpness and balanced GPU load</string>
     <string name="vid_fsr_q_balanced_desc">59% internal scale (1.70x) balancing sharpness and frame pacing</string>
     <string name="vid_fsr_q_performance_desc">50% internal scale (2.00x) for higher FPS on mid-range GPUs</string>

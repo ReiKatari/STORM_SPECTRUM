@@ -471,8 +471,8 @@ class EmulatorActivity : AppCompatActivity() {
                             keyboardVisibleState.value = !keyboardVisibleState.value
                         },
                         onOpenTapeDeck = {
-                            togglePause(true)
                             showTapeDeckState.value = true
+                            togglePause(true)
                         },
                         onMenuClick = { togglePause(!pausedState.value) },
                         onRewindClick = { performRewindStep() },
@@ -480,6 +480,11 @@ class EmulatorActivity : AppCompatActivity() {
                         onQuickSaveClick = { saveToSlot(SpectrumPrefs.getActiveQuickSlot()) },
                         onQuickLoadClick = { loadFromSlot(SpectrumPrefs.getActiveQuickSlot()) },
                         onScreenshotClick = { captureScreenshot() },
+                        onResetClick = {
+                            synchronized(coreLock) {
+                                if (corePtr != 0L) NativeCore.reset(corePtr, false)
+                            }
+                        },
                         activeMagicProfile = activeMagicProfile,
                         resolvedControlScheme = resolvedScheme,
                         onTypeMacro = { macro ->
@@ -499,8 +504,8 @@ class EmulatorActivity : AppCompatActivity() {
                                 MagicEmulatorAction.FAST_FORWARD -> applyFastForwardState(!fastForwardState.value)
                                 MagicEmulatorAction.TOGGLE_KEYBOARD -> keyboardVisibleState.value = !keyboardVisibleState.value
                                 MagicEmulatorAction.TAPE_DECK -> {
-                                    togglePause(true)
                                     showTapeDeckState.value = true
+                                    togglePause(true)
                                 }
                                 MagicEmulatorAction.SCREENSHOT -> captureScreenshot()
                                 MagicEmulatorAction.RESET -> synchronized(coreLock) {
@@ -580,7 +585,7 @@ class EmulatorActivity : AppCompatActivity() {
                     }
 
                     // Pause Menu
-                    if (isPaused) {
+                    if (isPaused && !showTapeDeckState.value) {
                         PauseMenuOverlay(
                             rom = romEntry,
                             system = activeSystem,
@@ -701,7 +706,10 @@ class EmulatorActivity : AppCompatActivity() {
                                 }
                             },
                             onConfigChanged = { applyNativeConfig() },
-                            onDismiss = { showTapeDeckState.value = false },
+                            onDismiss = {
+                                showTapeDeckState.value = false
+                                togglePause(false)
+                            },
                         )
                     }
 

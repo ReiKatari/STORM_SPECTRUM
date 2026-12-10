@@ -895,13 +895,13 @@
     <string name="vid_fsr_sharpness">Резкость FSR 3.1 RCAS</string>
     <string name="vid_gpu_info_title">Графический API и GPU</string>
     <string name="vid_min_gles_fmt">OpenGL %1$s (минимум 3.0)</string>
-    <string name="vid_min_vk_fmt">Vulkan %1$s (минимум 1.1)</string>
+    <string name="vid_min_vk_fmt">Vulkan %1$s (минимум 1.0)</string>
     <string name="vid_renderer_section">Рендерер и графика</string>
     <string name="vid_renderer_title">Графический рендерер</string>
     <string name="vid_scale">Внутреннее разрешение</string>
     <string name="vid_scale_native_fmt">%dx Нативное</string>
     <string name="vid_shaders">Шейдеры RetroArch</string>
-    <string name="vid_vk_not_supported">Vulkan: Не поддерживается (минимум 1.1)</string>
+    <string name="vid_vk_not_supported">Vulkan: Не поддерживается (минимум 1.0)</string>
     <string name="vid_vulkan_driver_cat">Драйвер Vulkan</string>
     <string name="video_backend_section">Графический рендерер</string>
     <string name="video_interlock_banner_builtin">Встроенный фильтр активен. Для настройки резкости и пресетов выберите AMD FSR 1 или AMD FSR 3</string>
@@ -1013,7 +1013,7 @@
     <string name="cpu_turbo_28_desc">8x (28 МГц): штатная турбо-частота Z80N ZX Spectrum Next</string>
     <string name="cpu_turbo_56_desc">16x (56 МГц): максимальный разгон для тяжелых демо и BASIC</string>
     <string name="vid_renderer_opengl_desc">Совместимый бэкенд OpenGL с широкой поддержкой всех видеоускорителей (минимум 3.0)</string>
-    <string name="vid_renderer_vulkan_desc">Высокоскоростной бэкенд Vulkan по умолчанию с низкой задержкой и FSR (минимум 1.1)</string>
+    <string name="vid_renderer_vulkan_desc">Высокоскоростной бэкенд Vulkan по умолчанию с низкой задержкой и FSR (минимум 1.0)</string>
     <string name="vid_fsr_q_quality_desc">Масштаб 1.50x (67%) - высокая резкость при умеренной нагрузке на ГПУ</string>
     <string name="vid_fsr_q_balanced_desc">Масштаб 1.70x (59%) - баланс чёткости и плавности кадров</string>
     <string name="vid_fsr_q_performance_desc">Масштаб 2.00x (50%) - повышенный FPS для средних устройств</string>

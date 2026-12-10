@@ -895,13 +895,13 @@
     <string name="vid_fsr_sharpness">FSR 3.1 RCAS Sharpness</string>
     <string name="vid_gpu_info_title">API graphique et infos GPU</string>
     <string name="vid_min_gles_fmt">OpenGL %1$s (min. 3.0)</string>
-    <string name="vid_min_vk_fmt">Vulkan %1$s (min. 1.1)</string>
+    <string name="vid_min_vk_fmt">Vulkan %1$s (min. 1.0)</string>
     <string name="vid_renderer_section">Rendu et graphismes</string>
     <string name="vid_renderer_title">Moteur de rendu</string>
     <string name="vid_scale">Résolution interne</string>
     <string name="vid_scale_native_fmt">%dx Natif</string>
     <string name="vid_shaders">Shaders RetroArch (Slang)</string>
-    <string name="vid_vk_not_supported">Vulkan : Non pris en charge (min. 1.1)</string>
+    <string name="vid_vk_not_supported">Vulkan : Non pris en charge (min. 1.0)</string>
     <string name="vid_vulkan_driver_cat">Pilote Vulkan</string>
     <string name="video_backend_section">Moteur de rendu graphique</string>
     <string name="video_interlock_banner_builtin">Filtre intégré actif. Sélectionnez AMD FSR 1 ou AMD FSR 3 pour régler la netteté et la qualité</string>
@@ -1013,7 +1013,7 @@
     <string name="cpu_turbo_28_desc">Horloge 8x (28 MHz) : vitesse turbo ZX Spectrum Next Z80N</string>
     <string name="cpu_turbo_56_desc">Horloge 16x (56 MHz) : overdrive maximal pour démos et BASIC</string>
     <string name="vid_renderer_opengl_desc">Backend OpenGL compatible avec tous les GPU (min. 3.0)</string>
-    <string name="vid_renderer_vulkan_desc">Backend Vulkan rapide par défaut avec latence réduite et FSR (min. 1.1)</string>
+    <string name="vid_renderer_vulkan_desc">Backend Vulkan rapide par défaut avec latence réduite et FSR (min. 1.0)</string>
     <string name="vid_fsr_q_quality_desc">67% internal scale (1.50x) with high visual sharpness and balanced GPU load</string>
     <string name="vid_fsr_q_balanced_desc">59% internal scale (1.70x) balancing sharpness and frame pacing</string>
     <string name="vid_fsr_q_performance_desc">50% internal scale (2.00x) for higher FPS on mid-range GPUs</string>

@@ -217,7 +217,7 @@ object SpectrumVulkanDriverSupport {
                 "g615", "g715" -> return MaliArchFamily.V11_VALHALL
                 "g620", "g720" -> return MaliArchFamily.V12_FIFTH_GEN
                 "g71", "g72" -> return MaliArchFamily.UNSUPPORTED_MIDGARD_OR_V6
-                "g925" -> return MaliArchFamily.UNSUPPORTED_V13_PLUS
+                "g725", "g925" -> return MaliArchFamily.V13_FIFTH_GEN
             }
             if (token.startsWith("t") && token.drop(1).all { it.isDigit() }) {
                 return MaliArchFamily.UNSUPPORTED_MIDGARD_OR_V6

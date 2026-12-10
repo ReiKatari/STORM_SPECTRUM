@@ -466,6 +466,23 @@ fun OverlayPickerDialog(
                 }
             }
 
+            OverlayCustomizationSection(
+                customAccentHex = profile.customAccentColorHex,
+                stickStyle = profile.stickStyle,
+                hotkeyStyle = profile.hotkeyStyle,
+                buttonIconOverrides = profile.buttonIconOverrides,
+                onAccentChanged = { hex -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(customAccentColorHex = hex) } },
+                onStickStyleChanged = { st -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(stickStyle = st) } },
+                onHotkeyStyleChanged = { hs -> SpectrumPrefs.updateOverlayProfile(activeTab) { it.copy(hotkeyStyle = hs) } },
+                onButtonIconChanged = { btnId, iconKey ->
+                    SpectrumPrefs.updateOverlayProfile(activeTab) { p ->
+                        val next = p.buttonIconOverrides.toMutableMap()
+                        if (iconKey.isBlank()) next.remove(btnId) else next[btnId] = iconKey
+                        p.copy(buttonIconOverrides = next)
+                    }
+                },
+            )
+
             // Touch Joystick Protocol Selector
             SectionTitle(stringResource(R.string.overlay_section_joy_protocol))
             Row(

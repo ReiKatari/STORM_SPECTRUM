@@ -895,13 +895,13 @@
     <string name="vid_fsr_sharpness">FSR 3.1 RCAS Sharpness</string>
     <string name="vid_gpu_info_title">图形 API 与 GPU 信息</string>
     <string name="vid_min_gles_fmt">OpenGL %1$s (最低 3.0)</string>
-    <string name="vid_min_vk_fmt">Vulkan %1$s (最低 1.1)</string>
+    <string name="vid_min_vk_fmt">Vulkan %1$s (最低 1.0)</string>
     <string name="vid_renderer_section">渲染器与图形</string>
     <string name="vid_renderer_title">渲染器</string>
     <string name="vid_scale">内部分辨率</string>
     <string name="vid_scale_native_fmt">%dx 原生</string>
     <string name="vid_shaders">RetroArch 着色器 (Slang)</string>
-    <string name="vid_vk_not_supported">Vulkan: 不支持 (最低 1.1)</string>
+    <string name="vid_vk_not_supported">Vulkan: 不支持 (最低 1.0)</string>
     <string name="vid_vulkan_driver_cat">Vulkan 驱动</string>
     <string name="video_backend_section">图形渲染器</string>
     <string name="video_interlock_banner_builtin">内置滤镜已启用。请选择 AMD FSR 1 或 AMD FSR 3 以调整锐度与画质预设</string>
@@ -1013,7 +1013,7 @@
     <string name="cpu_turbo_28_desc">8 倍频 (28 MHz)：ZX Spectrum Next Z80N 加速频率</string>
     <string name="cpu_turbo_56_desc">16 倍频 (56 MHz)：复杂演示和 BASIC 的极限超频</string>
     <string name="vid_renderer_opengl_desc">兼容所有 GPU 的通用 OpenGL 后端 (最低 3.0)</string>
-    <string name="vid_renderer_vulkan_desc">默认高速 Vulkan 后端，更低延迟并支持 FSR (最低 1.1)</string>
+    <string name="vid_renderer_vulkan_desc">默认高速 Vulkan 后端，更低延迟并支持 FSR (最低 1.0)</string>
     <string name="vid_fsr_q_quality_desc">67% internal scale (1.50x) with high visual sharpness and balanced GPU load</string>
     <string name="vid_fsr_q_balanced_desc">59% internal scale (1.70x) balancing sharpness and frame pacing</string>
     <string name="vid_fsr_q_performance_desc">50% internal scale (2.00x) for higher FPS on mid-range GPUs</string>

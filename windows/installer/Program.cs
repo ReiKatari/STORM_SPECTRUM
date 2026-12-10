@@ -77,7 +77,7 @@ public sealed class VolumetricButton : Button
 public sealed class InstallerForm : Form
 {
     private const string AppDisplayName = "STORM SPECTRUM";
-    private static readonly string AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.8.1";
+    private static readonly string AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.9.0";
     private const string AppFolderName = "STORM SPECTRUM";
     private const string ExeName = "STORM SPECTRUM.exe";
     private const string IcoName = "app.ico";

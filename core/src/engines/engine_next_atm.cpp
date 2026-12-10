@@ -1713,40 +1713,102 @@ private:
             if (!spr_on) return;
             uint8_t spr_tr = next_regs_[0x4B];
             bool over_border = (next_regs_[0x15] & 0x02u) != 0;
+            // Full ZX Spectrum Next Anchor + Relative (Composite & Unified) sprite state
+            int anchor_x = 0, anchor_y = 0;
+            bool anchor_vis = false, anchor_unified = false, anchor_h4 = false;
+            bool anchor_xmir = false, anchor_ymir = false, anchor_rot = false;
+            uint8_t anchor_pal_off = 0, anchor_pat = 0, anchor_n6 = 0;
+            int anchor_xscale = 1, anchor_yscale = 1;
+
             for (int s = 0; s < 128; ++s) {
                 const uint8_t* a = &sprite_attr_[s * 5];
                 uint8_t a3 = a[3];
-                if ((a3 & 0x80u) == 0) continue; // visible bit
+                bool has_ext = (a3 & 0x40u) != 0;
                 uint8_t a2 = a[2];
-                uint8_t a4 = (a3 & 0x40u) ? a[4] : 0u;
-                int x = static_cast<int>(a[0]) | ((a2 & 1u) << 8);
-                int y = static_cast<int>(a[1]) | ((a4 & 1u) << 8);
-                if (x >= 320) x -= 512;
-                if (y >= 256) y -= 512;
-                if (!over_border) { x -= 32; y -= 32; }
-                else { x = x - 32 + bx; y = y - 32 + by; }
+                uint8_t a4 = has_ext ? a[4] : 0u;
+                bool is_rel = has_ext && ((a4 & 0xC0u) == 0x40u);
+
+                int x = 0, y = 0;
+                bool vis = (a3 & 0x80u) != 0;
                 bool xmir = (a2 & 0x08u) != 0;
                 bool ymir = (a2 & 0x04u) != 0;
                 bool rot = (a2 & 0x02u) != 0;
                 uint8_t pal_off = (a2 & 0xF0u);
-                bool h4 = (a4 & 0x80u) != 0;
+                bool h4 = false;
+                uint8_t n6 = 0;
                 uint8_t pat = a3 & 0x3Fu;
                 int xscale = 1 << ((a4 >> 3) & 3u);
                 int yscale = 1 << ((a4 >> 1) & 3u);
+
+                if (!is_rel) {
+                    x = static_cast<int>(a[0]) | ((a2 & 1u) << 8);
+                    y = static_cast<int>(a[1]) | ((a4 & 1u) << 8);
+                    if (x >= 320) x -= 512;
+                    if (y >= 256) y -= 512;
+                    h4 = has_ext && ((a4 & 0x80u) != 0);
+                    n6 = (has_ext && h4) ? ((a4 >> 6) & 1u) : 0u;
+                    anchor_x = x;
+                    anchor_y = y;
+                    anchor_vis = vis;
+                    anchor_unified = has_ext && ((a4 & 0x20u) != 0);
+                    anchor_h4 = h4;
+                    anchor_xmir = xmir;
+                    anchor_ymir = ymir;
+                    anchor_rot = rot;
+                    anchor_pal_off = pal_off;
+                    anchor_pat = pat;
+                    anchor_n6 = n6;
+                    anchor_xscale = xscale;
+                    anchor_yscale = yscale;
+                } else {
+                    if (!anchor_vis || !vis) continue;
+                    int dx_rel = static_cast<int>(static_cast<int8_t>(a[0]));
+                    int dy_rel = static_cast<int>(static_cast<int8_t>(a[1]));
+                    h4 = anchor_h4;
+                    if (a2 & 0x01u) pal_off = static_cast<uint8_t>((anchor_pal_off + pal_off) & 0xF0u);
+                    if (a4 & 0x01u) {
+                        uint16_t psum = static_cast<uint16_t>(anchor_pat) * 2u + anchor_n6 + static_cast<uint16_t>(pat) * 2u + ((a4 >> 5) & 1u);
+                        pat = static_cast<uint8_t>((psum >> 1) & 0x3Fu);
+                        n6 = static_cast<uint8_t>(psum & 1u);
+                    } else {
+                        n6 = (a4 >> 5) & 1u;
+                    }
+                    if (anchor_unified) {
+                        xscale = anchor_xscale;
+                        yscale = anchor_yscale;
+                        int tx_r = dx_rel, ty_r = dy_rel;
+                        if (anchor_rot) { int tmp = tx_r; tx_r = -ty_r; ty_r = tmp; }
+                        if (anchor_xmir) tx_r = -tx_r;
+                        if (anchor_ymir) ty_r = -ty_r;
+                        x = anchor_x + tx_r * xscale;
+                        y = anchor_y + ty_r * yscale;
+                        xmir = xmir ^ anchor_xmir;
+                        ymir = ymir ^ anchor_ymir;
+                        rot = rot ^ anchor_rot;
+                    } else {
+                        x = anchor_x + dx_rel;
+                        y = anchor_y + dy_rel;
+                    }
+                }
+                if (!vis) continue;
+
+                // Map 320x256 Next sprite coordinates (where (32,32) is ULA origin) to framebuffer space
+                int fb_x = x - 32 + bx;
+                int fb_y = y - 32 + by;
                 int sw = 16 * xscale;
                 int sh = 16 * yscale;
+                int min_y = over_border ? 0 : by;
+                int max_y = over_border ? out_h : (by + 192);
+                int min_x = over_border ? 0 : bx;
+                int max_x = over_border ? out_w : (bx + 256);
                 for (int py = 0; py < sh; ++py) {
-                    int dy = over_border ? (y + py) : (y + py + by);
-                    int min_y = over_border ? 0 : by;
-                    int max_y = over_border ? out_h : (by + 192);
+                    int dy = fb_y + py;
                     if (dy < min_y || dy >= max_y) continue;
                     int ty = (py / yscale);
                     if (ymir) ty = 15 - ty;
                     uint32_t* dst = out_rgba.data() + static_cast<size_t>(dy) * static_cast<size_t>(out_w);
                     for (int px = 0; px < sw; ++px) {
-                        int dx = over_border ? (x + px) : (x + px + bx);
-                        int min_x = over_border ? 0 : bx;
-                        int max_x = over_border ? out_w : (bx + 256);
+                        int dx = fb_x + px;
                         if (dx < min_x || dx >= max_x) continue;
                         int tx = (px / xscale);
                         if (xmir) tx = 15 - tx;
@@ -1754,7 +1816,6 @@ private:
                         int v = rot ? tx : ty;
                         uint8_t col;
                         if (h4) {
-                            uint8_t n6 = (a4 >> 6) & 1u;
                             size_t p_off = (static_cast<size_t>(pat) * 256u + n6 * 128u + static_cast<size_t>(v) * 8u + (u >> 1)) & 0x3FFFu;
                             uint8_t byte = sprite_mem_[p_off];
                             col = (u & 1) ? (byte & 0x0Fu) : (byte >> 4);

@@ -895,13 +895,13 @@
     <string name="vid_fsr_sharpness">FSR 3.1 RCAS Sharpness</string>
     <string name="vid_gpu_info_title">API grafica e info GPU</string>
     <string name="vid_min_gles_fmt">OpenGL %1$s (min. 3.0)</string>
-    <string name="vid_min_vk_fmt">Vulkan %1$s (min. 1.1)</string>
+    <string name="vid_min_vk_fmt">Vulkan %1$s (min. 1.0)</string>
     <string name="vid_renderer_section">Renderer e grafica</string>
     <string name="vid_renderer_title">Renderer</string>
     <string name="vid_scale">Risoluzione interna</string>
     <string name="vid_scale_native_fmt">Nativa %dx</string>
     <string name="vid_shaders">Shader RetroArch</string>
-    <string name="vid_vk_not_supported">Vulkan: Non supportato (min. 1.1)</string>
+    <string name="vid_vk_not_supported">Vulkan: Non supportato (min. 1.0)</string>
     <string name="vid_vulkan_driver_cat">Driver Vulkan</string>
     <string name="video_backend_section">Motore grafico</string>
     <string name="video_interlock_banner_builtin">Filtro integrato attivo. Seleziona AMD FSR 1 o AMD FSR 3 per nitidezza e qualità</string>
@@ -1013,7 +1013,7 @@
     <string name="cpu_turbo_28_desc">Clock 8x (28 MHz): velocità turbo ZX Spectrum Next Z80N</string>
     <string name="cpu_turbo_56_desc">Clock 16x (56 MHz): overdrive massimo per demo e BASIC</string>
     <string name="vid_renderer_opengl_desc">Backend OpenGL compatibile con tutte le GPU (min. 3.0)</string>
-    <string name="vid_renderer_vulkan_desc">Backend Vulkan rapido predefinito con latenza ridotta e FSR (min. 1.1)</string>
+    <string name="vid_renderer_vulkan_desc">Backend Vulkan rapido predefinito con latenza ridotta e FSR (min. 1.0)</string>
     <string name="vid_fsr_q_quality_desc">67% internal scale (1.50x) with high visual sharpness and balanced GPU load</string>
     <string name="vid_fsr_q_balanced_desc">59% internal scale (1.70x) balancing sharpness and frame pacing</string>
     <string name="vid_fsr_q_performance_desc">50% internal scale (2.00x) for higher FPS on mid-range GPUs</string>

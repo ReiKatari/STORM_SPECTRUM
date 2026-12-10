@@ -1613,7 +1613,7 @@ private fun SettingsScreen(
                         title = stringResource(R.string.about_version_title),
                         summary = "$cleanAppVer (${BuildConfig.VERSION_CODE}) | STORM CORE $cleanCoreVer",
                     )
-                    val aboutVkVer = gfxTelemetry.vulkanDeviceApi.ifBlank { gfxTelemetry.vulkanInstanceApi }.ifBlank { "1.1" }
+                    val aboutVkVer = gfxTelemetry.vulkanDeviceApi.ifBlank { gfxTelemetry.vulkanInstanceApi }.ifBlank { "1.0" }
                     val aboutVkLine = if (vkSupported) {
                         stringResource(R.string.vid_min_vk_fmt, aboutVkVer)
                     } else {
@@ -2073,7 +2073,7 @@ private fun SettingsVideoPageContent(
         onClick = { dlg.showRendererChoice = true },
     )
 
-    val vkVer = gfxTelemetry.vulkanDeviceApi.ifBlank { gfxTelemetry.vulkanInstanceApi }.ifBlank { "1.1" }
+    val vkVer = gfxTelemetry.vulkanDeviceApi.ifBlank { gfxTelemetry.vulkanInstanceApi }.ifBlank { "1.0" }
     Column(
         modifier = Modifier
             .fillMaxWidth()

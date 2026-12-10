@@ -271,13 +271,24 @@ public:
                 else      PCKeyUp(key);
             }
         };
-        sync_key(STORM_JOY_LEFT, '5');
-        sync_key(STORM_JOY_DOWN, '6');
-        sync_key(STORM_JOY_UP, '7');
-        sync_key(STORM_JOY_RIGHT, '8');
-        sync_key(STORM_JOY_FIRE1, '0');
-        sync_key(STORM_JOY_FIRE2, VK_SPACE);
-        sync_key(STORM_JOY_FIRE3, VK_RETURN);
+        if (system_ == STORM_SYS_JUPITER_ACE) {
+            // Jupiter Ace games use 5/6/7/8 + 0 as well as Z/X/Q/A/O/P/Space/Return
+            sync_key(STORM_JOY_LEFT, '5');
+            sync_key(STORM_JOY_DOWN, '6');
+            sync_key(STORM_JOY_UP, '7');
+            sync_key(STORM_JOY_RIGHT, '8');
+            sync_key(STORM_JOY_FIRE1, VK_SPACE);
+            sync_key(STORM_JOY_FIRE2, '0');
+            sync_key(STORM_JOY_FIRE3, VK_RETURN);
+        } else {
+            sync_key(STORM_JOY_LEFT, '5');
+            sync_key(STORM_JOY_DOWN, '6');
+            sync_key(STORM_JOY_UP, '7');
+            sync_key(STORM_JOY_RIGHT, '8');
+            sync_key(STORM_JOY_FIRE1, '0');
+            sync_key(STORM_JOY_FIRE2, VK_SPACE);
+            sync_key(STORM_JOY_FIRE3, VK_RETURN);
+        }
     }
 
     void set_key(int vkey, bool pressed) override {

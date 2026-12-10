@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -159,6 +160,7 @@ private enum class QuickActionId {
     QUICK_LOAD,
     MENU,
     SCREENSHOT,
+    RESET,
 }
 
 private data class ResolvedControlRects(
@@ -217,6 +219,7 @@ fun VirtualGamepadOverlay(
     onQuickSaveClick: () -> Unit,
     onQuickLoadClick: () -> Unit,
     onScreenshotClick: () -> Unit = {},
+    onResetClick: () -> Unit = {},
     activeMagicProfile: MagicControlProfile? = null,
     resolvedControlScheme: ResolvedControlScheme? = null,
     onTypeMacro: (String) -> Unit = {},
@@ -226,7 +229,7 @@ fun VirtualGamepadOverlay(
 ) {
     val context = LocalContext.current
     val vibrator = remember(context) { resolveVibrator(context) }
-    val style = remember(profile.buttonStyle) { ButtonThemeManager.resolve(profile.buttonStyle) }
+    val style = remember(profile.buttonStyle, profile.customAccentColorHex) { OverlayCustomizationKit.applyAccentTint(ButtonThemeManager.resolve(profile.buttonStyle), profile.customAccentColorHex) }
     val preset = OverlayLayoutPreset.fromKey(profile.layoutPreset)
     val baseAlpha = (profile.opacityPercent.coerceIn(20, 100) / 100f)
     val effectiveAlpha = if (preset == OverlayLayoutPreset.FLOATING_GLASS) {
@@ -1134,6 +1137,7 @@ fun VirtualGamepadOverlay(
                             stickDyProvider = stickDyProvider,
                             style = style,
                             touchMaskProvider = touchMaskProvider,
+                        stickStyle = profile.stickStyle,
                             directionMaskBitMask = DPAD_DIRECTION_MASK,
                             stickId = "left",
                         )
@@ -1155,6 +1159,7 @@ fun VirtualGamepadOverlay(
                         stickDyProvider = rightStickDyProvider,
                         style = style,
                         touchMaskProvider = touchMaskProvider,
+                        stickStyle = profile.stickStyle,
                         directionMaskBitMask = RIGHT_STICK_DIRECTION_MASK,
                         stickId = "right",
                         centerLabel = "R",
@@ -1325,7 +1330,8 @@ fun VirtualGamepadOverlay(
             }
             quickCallbacks[QuickActionId.REWIND] = cb
             FloatingQuickActionButton(
-                icon = Icons.Filled.History,
+                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["REWIND"]) ?: Icons.Filled.History,
+                hotkeyStyle = profile.hotkeyStyle,
                 center = rects.rewindCenter,
                 radiusPx = rects.rewindBtnRadius,
                 accent = Color(0xFF94A3B8),
@@ -1347,7 +1353,8 @@ fun VirtualGamepadOverlay(
             }
             quickCallbacks[QuickActionId.FAST_FORWARD] = cb
             FloatingQuickActionButton(
-                icon = Icons.Filled.FastForward,
+                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["FAST_FORWARD"]) ?: Icons.Filled.FastForward,
+                hotkeyStyle = profile.hotkeyStyle,
                 center = rects.fastForwardCenter,
                 radiusPx = rects.fastForwardBtnRadius,
                 accent = style.glow,
@@ -1372,7 +1379,8 @@ fun VirtualGamepadOverlay(
             }
             quickCallbacks[QuickActionId.QUICK_SAVE] = cb
             FloatingQuickActionButton(
-                icon = Icons.Filled.Save,
+                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["QUICK_SAVE"]) ?: Icons.Filled.Save,
+                hotkeyStyle = profile.hotkeyStyle,
                 center = rects.quickSaveCenter,
                 radiusPx = rects.quickSaveBtnRadius,
                 accent = Color(0xFF38BDF8),
@@ -1394,7 +1402,8 @@ fun VirtualGamepadOverlay(
             }
             quickCallbacks[QuickActionId.QUICK_LOAD] = cb
             FloatingQuickActionButton(
-                icon = Icons.Filled.Upload,
+                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["QUICK_LOAD"]) ?: Icons.Filled.Upload,
+                hotkeyStyle = profile.hotkeyStyle,
                 center = rects.quickLoadCenter,
                 radiusPx = rects.quickLoadBtnRadius,
                 accent = Color(0xFFA855F7),
@@ -1416,7 +1425,8 @@ fun VirtualGamepadOverlay(
             }
             quickCallbacks[QuickActionId.SCREENSHOT] = cb
             FloatingQuickActionButton(
-                icon = Icons.Filled.CameraAlt,
+                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["SCREENSHOT"]) ?: Icons.Filled.CameraAlt,
+                hotkeyStyle = profile.hotkeyStyle,
                 center = rects.screenshotCenter,
                 radiusPx = rects.screenshotBtnRadius,
                 accent = Color(0xFF22C55E),
@@ -1438,7 +1448,8 @@ fun VirtualGamepadOverlay(
             }
             quickCallbacks[QuickActionId.MENU] = cb
             FloatingQuickActionButton(
-                icon = Icons.Filled.Menu,
+                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["MENU"]) ?: Icons.Filled.Menu,
+                hotkeyStyle = profile.hotkeyStyle,
                 center = rects.menuCenter,
                 radiusPx = rects.menuBtnRadius,
                 accent = Color.White,
@@ -1447,6 +1458,29 @@ fun VirtualGamepadOverlay(
                 alpha = (effectiveAlpha * layout.menuBtnPos.alpha).coerceIn(0.55f, 1.0f),
                 onBoundsChanged = { quickBounds[QuickActionId.MENU] = it },
                 onClick = cb,
+            )
+            // Dedicated Restart / Reset quick hotkey button
+            val resetCb = {
+                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                onResetClick()
+            }
+            quickCallbacks[QuickActionId.RESET] = resetCb
+            val resetCenter = Offset(
+                (rects.screenshotCenter.x + (rects.screenshotCenter.x - rects.quickLoadCenter.x) * 0.85f)
+                    .coerceIn(rects.menuBtnRadius + 6f, w - rects.menuBtnRadius - 6f),
+                rects.screenshotCenter.y,
+            )
+            FloatingQuickActionButton(
+                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["RESET"]) ?: Icons.Rounded.RestartAlt,
+                hotkeyStyle = profile.hotkeyStyle,
+                center = resetCenter,
+                radiusPx = rects.screenshotBtnRadius,
+                accent = Color(0xFFF59E0B),
+                borderGlow = style.glow,
+                active = false,
+                alpha = (effectiveAlpha * layout.menuBtnPos.alpha).coerceIn(0.55f, 1.0f),
+                onBoundsChanged = { quickBounds[QuickActionId.RESET] = it },
+                onClick = resetCb,
             )
         } else {
             quickBounds.remove(QuickActionId.MENU)
@@ -1514,6 +1548,7 @@ private fun Modern3DDpad(
     radius: Float,
     style: SpectrumButtonStyle,
     touchMaskProvider: () -> Int,
+    overrideIcon: ImageVector? = null,
 ) {
     val density = LocalDensity.current
     val upPressed by remember { derivedStateOf { (touchMaskProvider() and MASK_UP) != 0 } }
@@ -1826,6 +1861,7 @@ private fun ModernAnalogStick(
     directionMaskBitMask: Int = DPAD_DIRECTION_MASK,
     stickId: String = "left",
     centerLabel: String? = null,
+    stickStyle: String = "classic",
 ) {
     val density = LocalDensity.current
     val targetDx = stickDxProvider()
@@ -2017,6 +2053,7 @@ private fun FloatingQuickActionButton(
     onPressStart: (() -> Unit)? = null,
     onPressEnd: (() -> Unit)? = null,
     onBoundsChanged: (Rect) -> Unit,
+    hotkeyStyle: String = "circle",
     onClick: () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -2060,6 +2097,8 @@ private fun FloatingQuickActionButton(
         Modifier.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
     }
 
+    val hkShape = remember(hotkeyStyle) { OverlayCustomizationKit.resolveHotkeyShape(hotkeyStyle) }
+    val isMinimalHk = hotkeyStyle == "minimal"
     Box(
         modifier = Modifier
             .offset { IntOffset((center.x - radiusPx).roundToInt(), (center.y - radiusPx).roundToInt()) }
@@ -2084,13 +2123,14 @@ private fun FloatingQuickActionButton(
                 }
             }
             .alpha(if (active) 1f else alpha.coerceIn(0.45f, 0.96f))
-            .shadow(if (active) 10.dp else 4.dp, CircleShape, spotColor = if (active) accent else borderGlow)
-            .clip(CircleShape)
-            .background(bgBrush)
+            .shadow(if (isMinimalHk) 0.dp else if (active) 10.dp else 4.dp, hkShape, spotColor = if (active) accent else borderGlow)
+            .clip(hkShape)
+            .background(if (isMinimalHk && !active) Color(0x550A0E1A) else Color.Transparent)
+            .then(if (isMinimalHk && !active) Modifier else Modifier.background(bgBrush))
             .border(
                 width = if (active || isPressed) 1.8.dp else 1.1.dp,
                 color = if (active || isPressed) accent else borderGlow.copy(alpha = 0.55f),
-                shape = CircleShape,
+                shape = hkShape,
             )
             .then(touchModifier),
         contentAlignment = Alignment.Center,
@@ -2116,6 +2156,7 @@ private fun ConcaveCircleButton(
     keyBit: Int,
     touchMaskProvider: () -> Int,
     fontSize: TextUnit = 16.sp,
+    overrideIcon: ImageVector? = null,
 ) {
     val density = LocalDensity.current
     val diameterDp = with(density) { (radius * 2f).toDp() }
@@ -2173,7 +2214,14 @@ private fun ConcaveCircleButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        if (overrideIcon != null) {
+            Icon(
+                imageVector = overrideIcon,
+                contentDescription = label,
+                tint = textColor,
+                modifier = Modifier.size(with(density) { (radius * 0.92f).toDp() }),
+            )
+        } else Text(
             text = label,
             color = textColor,
             fontFamily = SpaceGrotesk,
@@ -2197,6 +2245,7 @@ private fun PillButton(
     textColor: Color,
     keyBit: Int,
     touchMaskProvider: () -> Int,
+    overrideIcon: ImageVector? = null,
 ) {
     val density = LocalDensity.current
     val wDp = with(density) { widthPx.toDp() }
@@ -2245,7 +2294,14 @@ private fun PillButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        if (overrideIcon != null) {
+            Icon(
+                imageVector = overrideIcon,
+                contentDescription = label,
+                tint = textColor,
+                modifier = Modifier.size(with(density) { (minOf(widthPx, heightPx) * 0.65f).toDp() }),
+            )
+        } else Text(
             text = label,
             color = textColor,
             fontFamily = WatermelonMono,
@@ -2272,6 +2328,7 @@ private fun ShoulderButton(
     keyBit: Int,
     isActiveGlow: Boolean,
     touchMaskProvider: () -> Int,
+    overrideIcon: ImageVector? = null,
 ) {
     val density = LocalDensity.current
     val wDp = with(density) { widthPx.toDp() }
@@ -2353,7 +2410,14 @@ private fun ShoulderButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        if (overrideIcon != null) {
+            Icon(
+                imageVector = overrideIcon,
+                contentDescription = label,
+                tint = textColor,
+                modifier = Modifier.size(with(density) { (minOf(widthPx, heightPx) * 0.65f).toDp() }),
+            )
+        } else Text(
             text = label,
             color = textColor,
             fontFamily = SpaceGrotesk,
