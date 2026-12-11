@@ -1,4 +1,11 @@
 package com.stormspectrum.emulator.ui.emulator.overlay
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.SwapVert
+import com.stormspectrum.emulator.data.SpectrumPrefs
 
 import android.content.Context
 import android.os.Build
@@ -419,16 +426,24 @@ fun VirtualGamepadOverlay(
                             if (jvk != 0) add(jvk)
                         }
                     } else {
-                        if (leftPressed && scheme.leftVkey != 0) add(scheme.leftVkey)
-                        if (rightPressed && scheme.rightVkey != 0) add(scheme.rightVkey)
-                        if (rawUpPressed && scheme.upVkey != 0) add(scheme.upVkey)
-                        if (downPressed && scheme.downVkey != 0) add(scheme.downVkey)
-                        if (fire1Pressed && scheme.fire1Vkey != 0) add(scheme.fire1Vkey)
-                        if (fire2Pressed && scheme.fire2Vkey != 0) add(scheme.fire2Vkey)
-                        if (jumpPressed && scheme.jumpVkey != 0) add(scheme.jumpVkey)
+                        // Mirror D-Pad & Fire to Sinclair Interface II keys when no custom key is bound so REDEFINE KEYS always responds
+                        if (leftPressed) add(if (scheme.leftVkey != 0) scheme.leftVkey else NativeCore.VKEY_6)
+                        if (rightPressed) add(if (scheme.rightVkey != 0) scheme.rightVkey else NativeCore.VKEY_7)
+                        if (downPressed) add(if (scheme.downVkey != 0) scheme.downVkey else NativeCore.VKEY_8)
+                        if (rawUpPressed) add(if (scheme.upVkey != 0) scheme.upVkey else NativeCore.VKEY_9)
+                        if (fire1Pressed) add(if (scheme.fire1Vkey != 0) scheme.fire1Vkey else NativeCore.VKEY_0)
+                        if (fire2Pressed) add(if (scheme.fire2Vkey != 0) scheme.fire2Vkey else NativeCore.VKEY_SPACE)
+                        if (jumpPressed) add(if (scheme.jumpVkey != 0) scheme.jumpVkey else NativeCore.VKEY_9)
                     }
                 }
-                SpectrumJoystickMode.KEMPSTON -> Unit
+                SpectrumJoystickMode.KEMPSTON -> {
+                    if (leftPressed) add(NativeCore.VKEY_6)
+                    if (rightPressed) add(NativeCore.VKEY_7)
+                    if (downPressed) add(NativeCore.VKEY_8)
+                    if (upOrJumpPressed) add(NativeCore.VKEY_9)
+                    if (fire1Pressed) add(NativeCore.VKEY_0)
+                    if (fire2Pressed) add(NativeCore.VKEY_SPACE)
+                }
                 SpectrumJoystickMode.SINCLAIR_1 -> {
                     if (leftPressed) add(NativeCore.VKEY_6)
                     if (rightPressed) add(NativeCore.VKEY_7)
@@ -737,8 +752,9 @@ fun VirtualGamepadOverlay(
 
             fun clampQuick(xf: Float, yf: Float, r: Float): Offset = clampCircle(Offset(w * xf, h * yf), r, 6f)
 
+        val effDpadSwap = if (profile.swapDpadAndStick) Offset(dpadC.x, (safeTopPx + (h - safeTopPx - safeBottomPx) * (if (isLandscape) 0.56f else 0.64f)).coerceIn(safeTopPx + dpadR + 8f, (h - safeBottomPx - dpadR - 8f).coerceAtLeast(safeTopPx + dpadR + 8f))) else dpadC
             ResolvedControlRects(
-                dpadCenter = clampCircle(dpadC, dpadR),
+                dpadCenter = clampCircle(effDpadSwap, dpadR),
                 dpadRadius = dpadR,
                 rightStickCenter = clampCircle(rightStickC, rightStickR),
                 rightStickRadius = rightStickR,
@@ -1322,170 +1338,173 @@ fun VirtualGamepadOverlay(
         }
 
         // Independent Floating Quick Action Buttons
+        // Unified Collapsible Top Hotkey Drawer (hidden by default like STORM SATURN, wrapped into 2 rows)
+        quickBounds.clear()
+        quickCallbacks.clear()
+        var hotkeysExpanded by remember { mutableStateOf(false) }
         val showAnyQuick = profile.showQuickStrip
-        if (showAnyQuick && profile.showRewindBtn) {
-            val cb = {
-                triggerHapticTick(vibrator, profile.hapticsEnabled)
-                onRewindClick()
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 6.dp, start = 12.dp, end = 12.dp)
+                .alpha(effectiveAlpha.coerceIn(0.45f, 1.0f)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (profile.showMenuBtn || !showAnyQuick) {
+                    StormDrawerIconButton(
+                        icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["MENU"]) ?: Icons.Filled.Menu,
+                        accent = Color.White,
+                        borderGlow = style.glow,
+                        active = false,
+                        sizeDp = 38.dp,
+                        onClick = {
+                            triggerHapticTick(vibrator, profile.hapticsEnabled)
+                            onMenuClick()
+                        },
+                    )
+                }
+                if (showAnyQuick) {
+                    StormDrawerIconButton(
+                        icon = if (hotkeysExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        accent = if (hotkeysExpanded) style.glow else Color(0xFFCBD5E1),
+                        borderGlow = style.glow,
+                        active = hotkeysExpanded,
+                        sizeDp = 38.dp,
+                        onClick = {
+                            triggerHapticTick(vibrator, profile.hapticsEnabled)
+                            hotkeysExpanded = !hotkeysExpanded
+                        },
+                    )
+                }
             }
-            quickCallbacks[QuickActionId.REWIND] = cb
-            FloatingQuickActionButton(
-                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["REWIND"]) ?: Icons.Filled.History,
-                hotkeyStyle = profile.hotkeyStyle,
-                center = rects.rewindCenter,
-                radiusPx = rects.rewindBtnRadius,
-                accent = Color(0xFF94A3B8),
-                borderGlow = style.glow,
-                active = false,
-                alpha = (effectiveAlpha * layout.rewindBtnPos.alpha).coerceIn(0.15f, 1.0f),
-                onBoundsChanged = { quickBounds[QuickActionId.REWIND] = it },
-                onClick = cb,
-            )
-        } else {
-            quickBounds.remove(QuickActionId.REWIND)
-            quickCallbacks.remove(QuickActionId.REWIND)
-        }
+            if (showAnyQuick && hotkeysExpanded) {
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xD80A0E18))
+                        .border(1.2.dp, style.glow.copy(alpha = 0.50f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (profile.showRewindBtn) {
+                            StormDrawerIconButton(
+                                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["REWIND"]) ?: Icons.Filled.History,
+                                accent = Color(0xFF94A3B8),
+                                borderGlow = style.glow,
+                                active = false,
+                                onClick = { triggerHapticTick(vibrator, profile.hapticsEnabled); onRewindClick() },
+                            )
+                        }
+                        if (profile.showFastForwardBtn) {
+                            StormDrawerIconButton(
+                                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["FAST_FORWARD"]) ?: Icons.Filled.FastForward,
+                                accent = style.glow,
+                                borderGlow = style.glow,
+                                active = fastForwardActive,
+                                onClick = { triggerHapticTick(vibrator, profile.hapticsEnabled); onFastForwardToggle() },
+                            )
+                        }
+                        if (profile.showQuickSaveBtn) {
+                            StormDrawerIconButton(
+                                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["QUICK_SAVE"]) ?: Icons.Filled.Save,
+                                accent = Color(0xFF38BDF8),
+                                borderGlow = style.glow,
+                                active = false,
+                                onClick = { triggerHapticTick(vibrator, profile.hapticsEnabled); onQuickSaveClick() },
+                            )
+                        }
+                        if (profile.showQuickLoadBtn) {
+                            StormDrawerIconButton(
+                                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["QUICK_LOAD"]) ?: Icons.Filled.Upload,
+                                accent = Color(0xFFA855F7),
+                                borderGlow = style.glow,
+                                active = false,
+                                onClick = { triggerHapticTick(vibrator, profile.hapticsEnabled); onQuickLoadClick() },
+                            )
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (profile.showScreenshotBtn) {
+                            StormDrawerIconButton(
+                                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["SCREENSHOT"]) ?: Icons.Filled.CameraAlt,
+                                accent = Color(0xFF00E5FF),
+                                borderGlow = style.glow,
+                                active = false,
+                                onClick = { triggerHapticTick(vibrator, profile.hapticsEnabled); onScreenshotClick() },
+                            )
+                        }
+                        StormDrawerIconButton(
+                            icon = Icons.Filled.SportsEsports,
+                            accent = if (profile.useAnalogStick) style.glow else Color(0xFFE2E8F0),
+                            borderGlow = style.glow,
+                            active = profile.useAnalogStick,
+                            onClick = {
+                                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                                SpectrumPrefs.saveOverlayProfile(system, profile.copy(useAnalogStick = !profile.useAnalogStick))
+                            },
+                        )
+                        StormDrawerIconButton(
+                            icon = Icons.Filled.SwapVert,
+                            accent = if (profile.swapDpadAndStick) style.glow else Color(0xFFE2E8F0),
+                            borderGlow = style.glow,
+                            active = profile.swapDpadAndStick,
+                            onClick = {
+                                triggerHapticTick(vibrator, profile.hapticsEnabled)
+                                SpectrumPrefs.saveOverlayProfile(system, profile.copy(swapDpadAndStick = !profile.swapDpadAndStick))
+                            },
+                        )
 
-        if (showAnyQuick && profile.showFastForwardBtn) {
-            val cb = {
-                triggerHapticTick(vibrator, profile.hapticsEnabled)
-                onFastForwardToggle()
+                    }
+                }
             }
-            quickCallbacks[QuickActionId.FAST_FORWARD] = cb
-            FloatingQuickActionButton(
-                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["FAST_FORWARD"]) ?: Icons.Filled.FastForward,
-                hotkeyStyle = profile.hotkeyStyle,
-                center = rects.fastForwardCenter,
-                radiusPx = rects.fastForwardBtnRadius,
-                accent = style.glow,
-                borderGlow = style.glow,
-                active = fastForwardActive,
-                alpha = (effectiveAlpha * layout.fastForwardBtnPos.alpha).coerceIn(0.15f, 1.0f),
-                holdMode = profile.fastForwardHoldMode,
-                onPressStart = ::handleFfPressStart,
-                onPressEnd = ::handleFfPressEnd,
-                onBoundsChanged = { quickBounds[QuickActionId.FAST_FORWARD] = it },
-                onClick = cb,
-            )
-        } else {
-            quickBounds.remove(QuickActionId.FAST_FORWARD)
-            quickCallbacks.remove(QuickActionId.FAST_FORWARD)
         }
+    }
+}
 
-        if (showAnyQuick && profile.showQuickSaveBtn) {
-            val cb = {
-                triggerHapticTick(vibrator, profile.hapticsEnabled)
-                onQuickSaveClick()
-            }
-            quickCallbacks[QuickActionId.QUICK_SAVE] = cb
-            FloatingQuickActionButton(
-                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["QUICK_SAVE"]) ?: Icons.Filled.Save,
-                hotkeyStyle = profile.hotkeyStyle,
-                center = rects.quickSaveCenter,
-                radiusPx = rects.quickSaveBtnRadius,
-                accent = Color(0xFF38BDF8),
-                borderGlow = style.glow,
-                active = false,
-                alpha = (effectiveAlpha * layout.quickSaveBtnPos.alpha).coerceIn(0.15f, 1.0f),
-                onBoundsChanged = { quickBounds[QuickActionId.QUICK_SAVE] = it },
-                onClick = cb,
-            )
-        } else {
-            quickBounds.remove(QuickActionId.QUICK_SAVE)
-            quickCallbacks.remove(QuickActionId.QUICK_SAVE)
-        }
 
-        if (showAnyQuick && profile.showQuickLoadBtn) {
-            val cb = {
-                triggerHapticTick(vibrator, profile.hapticsEnabled)
-                onQuickLoadClick()
-            }
-            quickCallbacks[QuickActionId.QUICK_LOAD] = cb
-            FloatingQuickActionButton(
-                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["QUICK_LOAD"]) ?: Icons.Filled.Upload,
-                hotkeyStyle = profile.hotkeyStyle,
-                center = rects.quickLoadCenter,
-                radiusPx = rects.quickLoadBtnRadius,
-                accent = Color(0xFFA855F7),
-                borderGlow = style.glow,
-                active = false,
-                alpha = (effectiveAlpha * layout.quickLoadBtnPos.alpha).coerceIn(0.15f, 1.0f),
-                onBoundsChanged = { quickBounds[QuickActionId.QUICK_LOAD] = it },
-                onClick = cb,
+@Composable
+private fun StormDrawerIconButton(
+    icon: ImageVector,
+    accent: Color,
+    borderGlow: Color,
+    active: Boolean,
+    onClick: () -> Unit,
+    sizeDp: androidx.compose.ui.unit.Dp = 42.dp,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = Modifier
+            .size(sizeDp)
+            .clip(shape)
+            .background(if (active) borderGlow.copy(alpha = 0.28f) else Color(0xCC111827))
+            .border(
+                width = if (active) 1.6.dp else 1.1.dp,
+                color = if (active) borderGlow else borderGlow.copy(alpha = 0.42f),
+                shape = shape,
             )
-        } else {
-            quickBounds.remove(QuickActionId.QUICK_LOAD)
-            quickCallbacks.remove(QuickActionId.QUICK_LOAD)
-        }
-
-        if (profile.showScreenshotBtn) {
-            val cb = {
-                triggerHapticTick(vibrator, profile.hapticsEnabled)
-                onScreenshotClick()
-            }
-            quickCallbacks[QuickActionId.SCREENSHOT] = cb
-            FloatingQuickActionButton(
-                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["SCREENSHOT"]) ?: Icons.Filled.CameraAlt,
-                hotkeyStyle = profile.hotkeyStyle,
-                center = rects.screenshotCenter,
-                radiusPx = rects.screenshotBtnRadius,
-                accent = Color(0xFF22C55E),
-                borderGlow = style.glow,
-                active = false,
-                alpha = (effectiveAlpha * layout.screenshotBtnPos.alpha).coerceIn(0.15f, 1.0f),
-                onBoundsChanged = { quickBounds[QuickActionId.SCREENSHOT] = it },
-                onClick = cb,
-            )
-        } else {
-            quickBounds.remove(QuickActionId.SCREENSHOT)
-            quickCallbacks.remove(QuickActionId.SCREENSHOT)
-        }
-
-        if (profile.showMenuBtn || !showAnyQuick) {
-            val cb = {
-                triggerHapticTick(vibrator, profile.hapticsEnabled)
-                onMenuClick()
-            }
-            quickCallbacks[QuickActionId.MENU] = cb
-            FloatingQuickActionButton(
-                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["MENU"]) ?: Icons.Filled.Menu,
-                hotkeyStyle = profile.hotkeyStyle,
-                center = rects.menuCenter,
-                radiusPx = rects.menuBtnRadius,
-                accent = Color.White,
-                borderGlow = style.glow,
-                active = false,
-                alpha = (effectiveAlpha * layout.menuBtnPos.alpha).coerceIn(0.55f, 1.0f),
-                onBoundsChanged = { quickBounds[QuickActionId.MENU] = it },
-                onClick = cb,
-            )
-            // Dedicated Restart / Reset quick hotkey button
-            val resetCb = {
-                triggerHapticTick(vibrator, profile.hapticsEnabled)
-                onResetClick()
-            }
-            quickCallbacks[QuickActionId.RESET] = resetCb
-            val resetCenter = Offset(
-                (rects.screenshotCenter.x + (rects.screenshotCenter.x - rects.quickLoadCenter.x) * 0.85f)
-                    .coerceIn(rects.menuBtnRadius + 6f, w - rects.menuBtnRadius - 6f),
-                rects.screenshotCenter.y,
-            )
-            FloatingQuickActionButton(
-                icon = OverlayCustomizationKit.resolveIcon(profile.buttonIconOverrides["RESET"]) ?: Icons.Rounded.RestartAlt,
-                hotkeyStyle = profile.hotkeyStyle,
-                center = resetCenter,
-                radiusPx = rects.screenshotBtnRadius,
-                accent = Color(0xFFF59E0B),
-                borderGlow = style.glow,
-                active = false,
-                alpha = (effectiveAlpha * layout.menuBtnPos.alpha).coerceIn(0.55f, 1.0f),
-                onBoundsChanged = { quickBounds[QuickActionId.RESET] = it },
-                onClick = resetCb,
-            )
-        } else {
-            quickBounds.remove(QuickActionId.MENU)
-            quickCallbacks.remove(QuickActionId.MENU)
-        }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) borderGlow else accent,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -1651,14 +1670,12 @@ private fun Modern3DDpad(
             .size(crossBoxDp)
             .graphicsLayer {
                 val press = maxOf(upAnim, downAnim, leftAnim, rightAnim)
-                cameraDistance = 12f * this.density
-                rotationX = (upAnim - downAnim) * 12f
-                rotationY = (rightAnim - leftAnim) * 12f
-                val s = 1f - 0.045f * press
+                // Clean straight inward-depression without perspective skew distortion
+                val s = 1f - 0.022f * press
                 scaleX = s
                 scaleY = s
-                translationX = (rightAnim - leftAnim) * 2.5f
-                translationY = 2.4f * press + (downAnim - upAnim) * 2.5f
+                translationX = 0f
+                translationY = 1.6f * press
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1712,13 +1729,43 @@ private fun Modern3DDpad(
                     )
                 }
 
-                fun drawArmDepression(anim: Float, armCenter: Offset) {
+                // Per-arm inward recess depression ("sinks into housing" without skewing the cross)
+                fun drawArmDepression(anim: Float, armCenter: Offset, dirX: Float, dirY: Float) {
                     if (anim <= 0.005f) return
-                    val r = armWidth * 0.72f
+                    val hw = armWidth * 0.5f
+                    val armTopLeft = when {
+                        dirY < -0.5f -> Offset(c.x - hw, c.y - halfArmL)
+                        dirY > 0.5f -> Offset(c.x - hw, c.y + hw * 0.35f)
+                        dirX < -0.5f -> Offset(c.x - halfArmL, c.y - hw)
+                        else -> Offset(c.x + hw * 0.35f, c.y - hw)
+                    }
+                    val armSize = when {
+                        dirY != 0f -> Size(armWidth, halfArmL - hw * 0.35f)
+                        else -> Size(halfArmL - hw * 0.35f, armWidth)
+                    }
+                    val outerEdge = Offset(c.x + dirX * halfArmL, c.y + dirY * halfArmL)
+                    val innerPivot = Offset(c.x + dirX * hw * 0.35f, c.y + dirY * hw * 0.35f)
+                    // Deep sunken cavity shadow receding from outer arm edge toward center pivot
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.52f * anim),
+                                Color.Black.copy(alpha = 0.28f * anim),
+                                Color.Transparent,
+                            ),
+                            start = outerEdge,
+                            end = innerPivot,
+                        ),
+                        topLeft = armTopLeft,
+                        size = armSize,
+                    )
+                    // Subtle glowing recessed cavity highlight under the pressed thumb
+                    val r = armWidth * 0.78f
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                style.glow.copy(alpha = 0.24f * anim),
+                                style.glow.copy(alpha = 0.34f * anim),
+                                style.glow.copy(alpha = 0.10f * anim),
                                 Color.Transparent,
                             ),
                             center = armCenter,
@@ -1727,11 +1774,21 @@ private fun Modern3DDpad(
                         radius = r,
                         center = armCenter,
                     )
+                    // Crisp inner recessed rim shadow along the pressed outer lip
+                    val px = -dirY
+                    val py = dirX
+                    drawLine(
+                        color = Color.Black.copy(alpha = 0.55f * anim),
+                        start = Offset(outerEdge.x - dirX * 3f + px * hw * 0.78f, outerEdge.y - dirY * 3f + py * hw * 0.78f),
+                        end = Offset(outerEdge.x - dirX * 3f - px * hw * 0.78f, outerEdge.y - dirY * 3f - py * hw * 0.78f),
+                        strokeWidth = 3.2f,
+                        cap = StrokeCap.Round,
+                    )
                 }
-                drawArmDepression(upAnim, Offset(c.x, c.y - armDist))
-                drawArmDepression(downAnim, Offset(c.x, c.y + armDist))
-                drawArmDepression(leftAnim, Offset(c.x - armDist, c.y))
-                drawArmDepression(rightAnim, Offset(c.x + armDist, c.y))
+                drawArmDepression(upAnim, Offset(c.x, c.y - armDist), 0f, -1f)
+                drawArmDepression(downAnim, Offset(c.x, c.y + armDist), 0f, 1f)
+                drawArmDepression(leftAnim, Offset(c.x - armDist, c.y), -1f, 0f)
+                drawArmDepression(rightAnim, Offset(c.x + armDist, c.y), 1f, 0f)
 
                 val topRimAlpha = (0.24f + 0.12f * downAnim - 0.10f * upAnim).coerceIn(0.08f, 0.36f)
                 drawLine(
@@ -1862,6 +1919,7 @@ private fun ModernAnalogStick(
     stickId: String = "left",
     centerLabel: String? = null,
     stickStyle: String = "classic",
+    isArcadeLever: Boolean = false,
 ) {
     val density = LocalDensity.current
     val targetDx = stickDxProvider()
@@ -1898,6 +1956,138 @@ private fun ModernAnalogStick(
     }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        val isArcadeBallTop = isArcadeLever || stickStyle == "arcade_octo"
+        if (isArcadeBallTop) {
+            // Authentic 8-Way Arcade Lever: metallic octagonal restrictor gate + dust washer + steel shaft + 3D glossy ball-top
+            drawCircle(brush = socketWellBrush, radius = socketR, center = center)
+            val octo = Path().apply {
+                for (i in 0 until 8) {
+                    val a = Math.toRadians(i * 45.0 + 22.5)
+                    val px = center.x + (kotlin.math.cos(a) * socketR * 0.94f).toFloat()
+                    val py = center.y + (kotlin.math.sin(a) * socketR * 0.94f).toFloat()
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                }
+                close()
+            }
+            drawPath(octo, color = Color(0xCC060911))
+            drawPath(
+                octo,
+                color = lerp(style.dpadBorder.copy(alpha = 0.75f), style.glow, 0.30f + 0.70f * activeGlowAnim),
+                style = Stroke(width = 3.2f, join = StrokeJoin.Round),
+            )
+            // 8 directional gate notches (N, NE, E, SE, S, SW, W, NW)
+            val deflDist8 = hypot(animDx, animDy)
+            val deflAngle = if (deflDist8 > radius * 0.10f) {
+                var deg = Math.toDegrees(kotlin.math.atan2(animDy.toDouble(), animDx.toDouble()))
+                if (deg < 0.0) deg += 360.0
+                deg
+            } else -1.0
+            for (i in 0 until 8) {
+                val deg = i * 45.0
+                val rad = Math.toRadians(deg)
+                val cosA = kotlin.math.cos(rad).toFloat()
+                val sinA = kotlin.math.sin(rad).toFloat()
+                val diff = if (deflAngle >= 0.0) {
+                    val d = kotlin.math.abs(deflAngle - deg)
+                    minOf(d, 360.0 - d)
+                } else 999.0
+                val gateLit = diff < 26.0
+                val notchIn = socketR * (if (i % 2 == 0) 0.74f else 0.80f)
+                val notchOut = socketR * 0.92f
+                drawLine(
+                    color = if (gateLit) style.glow else style.dpadBorder.copy(alpha = 0.55f),
+                    start = Offset(center.x + cosA * notchIn, center.y + sinA * notchIn),
+                    end = Offset(center.x + cosA * notchOut, center.y + sinA * notchOut),
+                    strokeWidth = if (gateLit) 3.8f else 2.2f,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            // Dark arcade dust-washer disc sliding subtly with lever
+            val washerC = Offset(center.x + animDx * 0.24f, center.y + animDy * 0.24f)
+            val washerR = socketR * 0.42f
+            drawCircle(color = Color(0xE00A0D16), radius = washerR, center = washerC)
+            drawCircle(color = Color.White.copy(alpha = 0.14f), radius = washerR, center = washerC, style = Stroke(width = 1.6f))
+            drawCircle(color = Color(0xFF030508), radius = washerR * 0.42f, center = washerC)
+
+            // Brushed chrome steel lever shaft from center pivot to tilted ball-top
+            val ballCenter = Offset(center.x + animDx * 1.08f, center.y + animDy * 1.08f)
+            val ballR = radius * 0.46f
+            drawLine(
+                color = Color.Black.copy(alpha = 0.55f),
+                start = Offset(washerC.x + 2f, washerC.y + 4f),
+                end = Offset(ballCenter.x + 2f, ballCenter.y + 5f),
+                strokeWidth = radius * 0.20f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF475569), Color(0xFFE2E8F0), Color(0xFF64748B)),
+                    start = washerC,
+                    end = ballCenter,
+                ),
+                start = washerC,
+                end = ballCenter,
+                strokeWidth = radius * 0.17f,
+                cap = StrokeCap.Round,
+            )
+
+            // Drop shadow under glossy arcade ball-top
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent),
+                    center = Offset(ballCenter.x + animDx * 0.15f + 2f, ballCenter.y + 6f + animDy * 0.15f),
+                    radius = ballR * 1.25f,
+                ),
+                radius = ballR * 1.25f,
+                center = Offset(ballCenter.x + animDx * 0.15f + 2f, ballCenter.y + 6f + animDy * 0.15f),
+            )
+            // Active neon aura behind ball-top
+            if (activeGlowAnim > 0.01f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(style.glow.copy(alpha = 0.52f * activeGlowAnim), Color.Transparent),
+                        center = ballCenter,
+                        radius = ballR * 1.32f,
+                    ),
+                    radius = ballR * 1.32f,
+                    center = ballCenter,
+                )
+            }
+            // Glossy 3D spherical arcade ball-top
+            val ballHighlight = Offset(ballCenter.x - ballR * 0.30f, ballCenter.y - ballR * 0.32f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        lerp(style.fire1Top, Color.White, 0.35f),
+                        style.fire1Top,
+                        style.fire1Bottom,
+                        Color(0xFF0A0D16),
+                    ),
+                    center = ballHighlight,
+                    radius = ballR * 1.55f,
+                ),
+                radius = ballR,
+                center = ballCenter,
+            )
+            // Crisp glass specular reflection dot on top-left of arcade ball
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.72f), Color.Transparent),
+                    center = ballHighlight,
+                    radius = ballR * 0.42f,
+                ),
+                radius = ballR * 0.42f,
+                center = ballHighlight,
+            )
+            drawCircle(
+                color = lerp(style.dpadBorder.copy(alpha = 0.75f), style.glow, activeGlowAnim),
+                radius = ballR,
+                center = ballCenter,
+                style = Stroke(width = 2.0f + 1.2f * activeGlowAnim),
+            )
+            return@Canvas
+        }
         drawCircle(brush = socketWellBrush, radius = socketR, center = center)
         drawCircle(
             color = lerp(style.dpadBorder.copy(alpha = 0.52f), style.glow.copy(alpha = 0.85f), activeGlowAnim * 0.55f),

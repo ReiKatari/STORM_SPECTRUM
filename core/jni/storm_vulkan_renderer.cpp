@@ -423,7 +423,11 @@ struct VkFuncs {
 
     bool load_instance(VkInstance inst) {
         auto g = [&](auto& fn, const char* name) {
-            fn = reinterpret_cast<std::decay_t<decltype(fn)>>(getInstanceProcAddr(inst, name));
+            auto p = reinterpret_cast<std::decay_t<decltype(fn)>>(getInstanceProcAddr(inst, name));
+            if (!p && !using_direct_icd && lib) {
+                p = reinterpret_cast<std::decay_t<decltype(fn)>>(dlsym(lib, name));
+            }
+            fn = p;
         };
         g(getDeviceProcAddr, "vkGetDeviceProcAddr");
         g(destroyInstance, "vkDestroyInstance");
@@ -1504,6 +1508,20 @@ private:
         for (uint32_t i = 0; i < mem_props_.memoryTypeCount; ++i) {
             if ((bits & (1u << i)) && (mem_props_.memoryTypes[i].propertyFlags & flags) == flags) {
                 return i;
+            }
+        }
+        if (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
+            for (uint32_t i = 0; i < mem_props_.memoryTypeCount; ++i) {
+                if ((bits & (1u << i)) && (mem_props_.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) {
+                    return i;
+                }
+            }
+        }
+        if (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
+            for (uint32_t i = 0; i < mem_props_.memoryTypeCount; ++i) {
+                if (bits & (1u << i)) {
+                    return i;
+                }
             }
         }
         return UINT32_MAX;

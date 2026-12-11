@@ -31,7 +31,6 @@ class PauseMenuCustomizationStore(
             "ram_finder",
             "screenshot",
             "layout_editor",
-            "reset",
         )
     }
 

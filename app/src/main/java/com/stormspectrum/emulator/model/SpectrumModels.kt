@@ -410,6 +410,7 @@ data class SystemOverlayProfile(
     val separateFireButtons: Boolean = false,
     val fireSpacingPercent: Int = 150,
     val useAnalogStick: Boolean = false,
+    val swapDpadAndStick: Boolean = false,
     val showRightStick: Boolean = false,
     val rightStickMode: Int = RightStickMode.KEMPSTON.id,
     val rightStickUpVkey: Int = NativeCore.VKEY_Q,

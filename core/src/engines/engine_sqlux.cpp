@@ -192,9 +192,12 @@ public:
             std::filesystem::path boot_file = bas_dir / "boot";
             std::vector<uint8_t> lf_clean;
             lf_clean.reserve(size);
-            for (size_t i = 0; i < size; ++i) {
+            size_t start_off = (size >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) ? 3u : 0u;
+            for (size_t i = start_off; i < size; ++i) {
+                if (data[i] == 0x1A) break; // Strip DOS EOF
                 if (data[i] != '\r') lf_clean.push_back(data[i]);
             }
+            if (!lf_clean.empty() && lf_clean.back() != '\n') lf_clean.push_back('\n');
             {
                 std::ofstream ofs(boot_file, std::ios::binary | std::ios::trunc);
                 if (!ofs) return false;
@@ -293,10 +296,8 @@ public:
         } else {
             mdv_unload(0);
         }
-        if (low_ext == "bas" && !boot_cmd_buf_.empty()) {
-            ux_boot = 2;
-            ux_bname = boot_cmd_buf_.data();
-        }
+        // Avoid double-executing flp1_boot: ROM already auto-runs flp1_boot via --boot_device flp1
+        ux_boot = 0;
         emulatorReset();
         QLRunInit();
         auto_boot_f1_pending_ = false;

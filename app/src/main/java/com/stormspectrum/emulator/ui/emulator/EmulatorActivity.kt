@@ -1207,13 +1207,21 @@ class EmulatorActivity : AppCompatActivity() {
         holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 vkSurfaceRef = holder.surface
-                startVulkanRenderLoop(holder.surface)
+                val frame = holder.surfaceFrame
+                if (frame != null && frame.width() > 0 && frame.height() > 0) {
+                    vkSurfaceWidth = frame.width()
+                    vkSurfaceHeight = frame.height()
+                    startVulkanRenderLoop(holder.surface)
+                }
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 vkSurfaceWidth = width.coerceAtLeast(1)
                 vkSurfaceHeight = height.coerceAtLeast(1)
-                if (vulkanReady.get()) {
+                if (!vulkanReady.get() && useVulkanState.value && width > 0 && height > 0) {
+                    vkSurfaceRef = holder.surface
+                    startVulkanRenderLoop(holder.surface)
+                } else if (vulkanReady.get()) {
                     NativeCore.vkResize(vkSurfaceWidth, vkSurfaceHeight)
                 }
             }
@@ -1258,7 +1266,7 @@ class EmulatorActivity : AppCompatActivity() {
                 }
                 if (!rendered) {
                     consecutiveVkFailures++
-                    if (consecutiveVkFailures >= 3) {
+                    if (consecutiveVkFailures >= 20) {
                         fallbackVulkanToGles()
                         break
                     }

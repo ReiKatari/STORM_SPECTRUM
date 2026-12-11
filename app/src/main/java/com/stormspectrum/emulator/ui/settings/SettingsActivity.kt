@@ -1639,7 +1639,7 @@ private fun SettingsScreen(
                                 appendLine("ABI: ${SpectrumPrefs.detectedPrimaryAbi}, RAM: ${SpectrumPrefs.detectedTotalRamMb} MB")
                                 appendLine("GPU: ${vkGpuName.ifBlank { "Unknown" }}")
                                 appendLine("OpenGL: ${gfxTelemetry.glesVersion} (min 3.0)")
-                                appendLine("Vulkan: ${if (vkSupported) "$aboutVkVer (min 1.1)" else "Not supported (min 1.1)"}")
+                                appendLine("Vulkan: ${if (vkSupported) "$aboutVkVer (min 1.0)" else "Not supported (min 1.0)"}")
                                 appendLine("Renderer: $rendererShort, Shaders: $librashaderReady")
                             }.trim()
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

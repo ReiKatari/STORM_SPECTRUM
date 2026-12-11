@@ -232,7 +232,24 @@ public:
             // Genuine EightyOne RLE-compressed .ace snapshot (matches snap.c load_snap_ace)
             if (load_ace_snapshot_mem(data, size)) {
                 zx81.TZXin = 0;
-                fast_step_eo(4);
+                // Check Jupiter Ace bottom input row (row 23 at 0x2400 + 23*32):
+                // Snapshots like Casse Briques ("3 jeu") and Champs de Mines ("9 jeu") have
+                // their launch command pre-typed on row 23 awaiting RETURN.
+                std::string row23;
+                for (int col = 0; col < 32; ++col) {
+                    char ch = static_cast<char>(memory[0x2400 + 23 * 32 + col] & 0x7Fu);
+                    if (ch >= 0x20 && ch <= 0x7E) row23.push_back(ch);
+                }
+                bool has_cmd = false;
+                for (char ch : row23) {
+                    if (ch != ' ') { has_cmd = true; break; }
+                }
+                if (has_cmd) {
+                    enqueue_key(6, 5, VK_RETURN);
+                    fast_step_eo(32);
+                } else {
+                    fast_step_eo(4);
+                }
                 return true;
             }
             return false;

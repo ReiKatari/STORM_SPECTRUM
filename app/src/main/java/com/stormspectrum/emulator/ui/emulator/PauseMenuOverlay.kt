@@ -394,6 +394,11 @@ fun PauseMenuOverlay(
                 onClick = onOpenSettings,
             ),
             PauseTileEntry(
+                def = PauseTileDefinition("reset", R.string.pause_reset, Icons.Filled.RestartAlt, isExtended = false),
+                destructive = true,
+                onClick = { confirmingTarget = PauseConfirmTarget.RESET },
+            ),
+            PauseTileEntry(
                 def = PauseTileDefinition("exit", R.string.pause_exit, Icons.AutoMirrored.Filled.Logout, isExtended = false),
                 destructive = true,
                 onClick = { confirmingTarget = PauseConfirmTarget.EXIT },
@@ -436,11 +441,6 @@ fun PauseMenuOverlay(
             PauseTileEntry(
                 def = PauseTileDefinition("layout_editor", R.string.pause_layout_editor, Icons.Filled.OpenWith, isExtended = true),
                 onClick = onOpenLayoutEditor,
-            ),
-            PauseTileEntry(
-                def = PauseTileDefinition("reset", R.string.pause_reset, Icons.Filled.RestartAlt, isExtended = true),
-                destructive = true,
-                onClick = { confirmingTarget = PauseConfirmTarget.RESET },
             ),
         )
     }
