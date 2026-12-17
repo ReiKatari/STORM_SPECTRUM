@@ -183,20 +183,42 @@ public class RomDetailsModal : AuroraGlassCard
         stack.Children.Add(CreateMetaRow(SpectrumLoc.T("InspectorActiveCore"), _rom.EngineName));
         stack.Children.Add(CreateMetaRow(SpectrumLoc.T("RomFieldRegion"), SgwCatalogService.LocalizeRegion(_rom.Region)));
         stack.Children.Add(CreateMetaRow(SpectrumLoc.T("RomFieldSize"), $"{BentoRomCard.FormatRomSize(_rom.FileSizeBytes)} ({_rom.FileSizeBytes} {SpectrumLoc.T("UnitBytes")})"));
-        stack.Children.Add(CreateMetaRow("CRC32:", _rom.CrcHex));
+        stack.Children.Add(CreateMetaRow("CRC32:", _rom.IsCloudSgw && _rom.Crc32 == 0 ? "-" : _rom.CrcHex));
         stack.Children.Add(CreateMetaRow("MD5:", string.IsNullOrWhiteSpace(_rom.Md5) ? "-" : _rom.Md5));
 
         string raHash = !string.IsNullOrWhiteSpace(_rom.RaHash)
             ? _rom.RaHash
-            : StormSpectrumUiState.Instance.RetroAchievements.ComputeMediaHash(_rom.FilePath, _rom.System);
+            : (_rom.IsCloudSgw ? _rom.Md5 : StormSpectrumUiState.Instance.RetroAchievements.ComputeMediaHash(_rom.FilePath, _rom.System));
         if (string.IsNullOrWhiteSpace(raHash)) raHash = _rom.Md5;
         _rom.RaHash = raHash;
         stack.Children.Add(CreateMetaRow(SpectrumLoc.T("RomFieldRaHash"), string.IsNullOrWhiteSpace(raHash) ? "-" : raHash));
 
         var badges = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        if (_rom.IsCloudSgw)
+            badges.Children.Add(BentoRomCard.CreateTagBadge("SGW", Color.Parse("#10B981"), true));
         badges.Children.Add(BentoRomCard.CreateTagBadge(_rom.SystemShortName, BentoRomCard.GetPlatformBadgeColor(_rom.System), true));
         BentoRomCard.AddMediaBadges(badges, _rom);
         if (badges.Children.Count > 0) stack.Children.Add(badges);
+
+        if (_rom.IsCloudSgw)
+        {
+            stack.Children.Add(new Border
+            {
+                Margin = new Thickness(0, 8, 0, 0),
+                Padding = new Thickness(12, 8),
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(Color.FromArgb(26, 16, 185, 129)),
+                BorderBrush = new SolidColorBrush(Color.Parse("#10B981")),
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = SpectrumLoc.T("SgwCloudReadOnlyNote"),
+                    FontSize = 11,
+                    Foreground = StormThemeBrushes.BodyText,
+                    TextWrapping = TextWrapping.Wrap
+                }
+            });
+        }
 
         var sgwUpdate = StormSpectrumUiState.Instance.GetUpdateForRom(_rom);
         if (sgwUpdate != null)
@@ -381,7 +403,7 @@ public class RomDetailsModal : AuroraGlassCard
         var ra = StormSpectrumUiState.Instance.RetroAchievements;
         string raHash = !string.IsNullOrWhiteSpace(_rom.RaHash)
             ? _rom.RaHash
-            : ra.ComputeMediaHash(_rom.FilePath, _rom.System);
+            : (_rom.IsCloudSgw ? _rom.Md5 : ra.ComputeMediaHash(_rom.FilePath, _rom.System));
         if (string.IsNullOrWhiteSpace(raHash)) raHash = _rom.Md5;
         _rom.RaHash = raHash;
 
@@ -528,7 +550,9 @@ public class RomDetailsModal : AuroraGlassCard
 
     private void BuildSavesTab(StackPanel stack)
     {
-        string key = !string.IsNullOrWhiteSpace(_rom.FilePath) ? _rom.FilePath : _rom.FileName;
+        string key = _rom.IsCloudSgw
+            ? _rom.FileName
+            : (!string.IsNullOrWhiteSpace(_rom.FilePath) ? _rom.FilePath : _rom.FileName);
         stack.Children.Add(CreateMetaRow(SpectrumLoc.T("RomFieldStatesDir"), StormSpectrumPaths.StatesDirectory));
 
         for (int i = 0; i < 10; i++)

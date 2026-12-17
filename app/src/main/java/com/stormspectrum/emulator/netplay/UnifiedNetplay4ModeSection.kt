@@ -62,6 +62,8 @@ import ru.stormgames.spectrum.NativeCore
 fun UnifiedNetplay4ModeSection(
     nativeHandle: Long,
     romTitle: String? = null,
+    sharedRelayClient: StormInternetRelayClient? = null,
+    sharedRelayScope: kotlinx.coroutines.CoroutineScope? = null,
     onModeActivated: ((UnifiedMultiplayerMode) -> Unit)? = null,
 ) {
     val colors = watermelon
@@ -69,10 +71,17 @@ fun UnifiedNetplay4ModeSection(
     val onAccent = if (accent.luminance() > 0.45f) Color(0xFF0B0F14) else Color.White
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val effectiveRelayScope = sharedRelayScope ?: scope
 
-    val relayClient = remember { StormInternetRelayClient(defaultEmulator = "SPECTRUM") }
-    DisposableEffect(Unit) {
-        onDispose { relayClient.stopRelayLoop() }
+    val relayClient = remember(sharedRelayClient) {
+        sharedRelayClient ?: StormInternetRelayClient(defaultEmulator = "SPECTRUM")
+    }
+    DisposableEffect(sharedRelayClient) {
+        onDispose {
+            if (sharedRelayClient == null) {
+                relayClient.stopRelayLoop()
+            }
+        }
     }
 
     var selectedMode by remember { mutableStateOf(UnifiedMultiplayerMode.LOCAL) }
@@ -415,7 +424,7 @@ fun UnifiedNetplay4ModeSection(
                                                 NativeCore.nativeNetplayStartInternet(nativeHandle, nativeMode, session.roomCode, session.playerSlot, titleForNetplay)
                                             }
                                         }
-                                        relayClient.startRelayLoop(scope, nativeHandle) { players, ping ->
+                                        relayClient.startRelayLoop(effectiveRelayScope, nativeHandle) { players, ping ->
                                             relayPlayers = players
                                             relayPing = ping
                                         }
@@ -442,7 +451,7 @@ fun UnifiedNetplay4ModeSection(
                                                 NativeCore.nativeNetplayStartInternet(nativeHandle, nativeMode, session.roomCode, session.playerSlot, session.gameTitle.ifBlank { titleForNetplay })
                                             }
                                         }
-                                        relayClient.startRelayLoop(scope, nativeHandle) { players, ping ->
+                                        relayClient.startRelayLoop(effectiveRelayScope, nativeHandle) { players, ping ->
                                             relayPlayers = players
                                             relayPing = ping
                                         }

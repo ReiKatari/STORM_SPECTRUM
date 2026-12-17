@@ -2,6 +2,7 @@ package com.stormspectrum.emulator.ui.emulator
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +81,22 @@ fun PauseMenuCustomizerDialog(
     var pendingReset by remember { mutableStateOf(false) }
     val doneFocusRequester = remember { FocusRequester() }
 
+    fun persistAndNotify(
+        nextOptions: List<PauseTileDefinition> = currentOptions,
+        nextHidden: Set<String> = hiddenItems,
+        nextPinned: Set<String> = pinnedItems,
+        isReset: Boolean = false,
+    ) {
+        if (isReset && nextHidden.isEmpty() && nextPinned.isEmpty() && nextOptions == availableOptions) {
+            store.resetToDefaults()
+        } else {
+            store.saveCustomOrder(nextOptions.map { it.key })
+            store.saveHiddenItems(nextHidden)
+            store.saveIndividuallyPinned(nextPinned)
+        }
+        onApplied()
+    }
+
     LaunchedEffect(doneFocusRequester) {
         runCatching { doneFocusRequester.requestFocus() }
     }
@@ -127,12 +144,40 @@ fun PauseMenuCustomizerDialog(
                     val isExtended = store.isExtendedKey(option.key)
                     val isVisible = store.isKeyVisible(option.key, isExtendedEnabled, hiddenItems, pinnedItems)
 
+                    fun applyVisibilityToggle(checked: Boolean) {
+                        if (isProtected) return
+                        pendingReset = false
+                        var nextHidden = hiddenItems
+                        var nextPinned = pinnedItems
+                        if (isExtended) {
+                            if (checked) {
+                                nextHidden = hiddenItems - option.key
+                                if (!isExtendedEnabled) {
+                                    nextPinned = pinnedItems + option.key
+                                }
+                            } else {
+                                nextPinned = pinnedItems - option.key
+                                if (isExtendedEnabled) {
+                                    nextHidden = hiddenItems + option.key
+                                }
+                            }
+                        } else {
+                            nextHidden = if (checked) hiddenItems - option.key else hiddenItems + option.key
+                        }
+                        hiddenItems = nextHidden
+                        pinnedItems = nextPinned
+                        persistAndNotify(nextHidden = nextHidden, nextPinned = nextPinned)
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.surface2)
                             .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                            .let { mod ->
+                                if (!isProtected) mod.clickable { applyVisibilityToggle(!isVisible) } else mod
+                            }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -211,6 +256,7 @@ fun PauseMenuCustomizerDialog(
                                     list[index - 1] = temp
                                     currentOptions = list
                                     pendingReset = false
+                                    persistAndNotify(nextOptions = list)
                                 }
                             },
                             enabled = index > 0,
@@ -233,6 +279,7 @@ fun PauseMenuCustomizerDialog(
                                     list[index + 1] = temp
                                     currentOptions = list
                                     pendingReset = false
+                                    persistAndNotify(nextOptions = list)
                                 }
                             },
                             enabled = index < currentOptions.size - 1,
@@ -252,30 +299,7 @@ fun PauseMenuCustomizerDialog(
                         StormDsSwitch(
                             checked = isVisible,
                             enabled = !isProtected,
-                            onCheckedChange = { checked ->
-                                if (!isProtected) {
-                                    pendingReset = false
-                                    if (isExtended) {
-                                        if (checked) {
-                                            hiddenItems = hiddenItems - option.key
-                                            if (!isExtendedEnabled) {
-                                                pinnedItems = pinnedItems + option.key
-                                            }
-                                        } else {
-                                            pinnedItems = pinnedItems - option.key
-                                            if (isExtendedEnabled) {
-                                                hiddenItems = hiddenItems + option.key
-                                            }
-                                        }
-                                    } else {
-                                        hiddenItems = if (checked) {
-                                            hiddenItems - option.key
-                                        } else {
-                                            hiddenItems + option.key
-                                        }
-                                    }
-                                }
-                            },
+                            onCheckedChange = { checked -> applyVisibilityToggle(checked) },
                         )
                     }
                 }
@@ -298,9 +322,16 @@ fun PauseMenuCustomizerDialog(
                         .border(1.dp, colors.line, RoundedCornerShape(12.dp))
                         .bouncingClickable {
                             pendingReset = true
-                            currentOptions = availableOptions.toList()
+                            val resetOrder = availableOptions.toList()
+                            currentOptions = resetOrder
                             hiddenItems = emptySet()
                             pinnedItems = emptySet()
+                            persistAndNotify(
+                                nextOptions = resetOrder,
+                                nextHidden = emptySet(),
+                                nextPinned = emptySet(),
+                                isReset = true,
+                            )
                         },
                     contentAlignment = Alignment.Center,
                 ) {

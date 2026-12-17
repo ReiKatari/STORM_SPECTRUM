@@ -125,10 +125,8 @@ public class BentoHardwareCard : AuroraGlassCard
     {
         if (!NativeCore.IsAvailable)
             return SpectrumLoc.T("BentoCoreNotLoaded");
-        string ver = NativeCore.GetVersionString();
-        return string.IsNullOrWhiteSpace(ver) || ver.StartsWith("1.1.", StringComparison.Ordinal)
-            ? $"STORM CORE {SpectrumLoc.AppVersion}"
-            : $"STORM CORE {ver}";
+        var sysMeta = SpectrumSystems.Get(StormSpectrumUiState.Instance.Settings.ActiveSystem);
+        return $"{sysMeta.EngineName} | {SpectrumLoc.AppVersion}";
     }
 
     private void RefreshStats()
@@ -144,7 +142,7 @@ public class BentoHardwareCard : AuroraGlassCard
         if (state.IsEmulationActive && state.Emulator.NativeContext != nint.Zero)
         {
             var snap = StormCompilerTelemetry.ReadStats(state.Emulator.NativeContext);
-            _jitVal.Text = snap.NativeJitActive ? $"STORM COMPILER ({snap.EstimatedMhz:0.1} MHz)" : snap.ModeName;
+            _jitVal.Text = snap.NativeJitActive ? $"{SpectrumLoc.T("JitModeCompiler")} ({snap.EstimatedMhz:0.1} MHz)" : snap.ModeName;
         }
         else
         {

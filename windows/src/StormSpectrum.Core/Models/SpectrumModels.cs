@@ -30,6 +30,19 @@ public sealed class SpectrumRomRecord
     public string CoverLocalPath { get; set; } = string.Empty;
     public string Region { get; set; } = "World";
 
+    // Transient STORM GAMES WORLD Direct Play cloud metadata (never serialized to local cache)
+    [JsonIgnore] public bool IsCloudSgw { get; set; }
+    [JsonIgnore] public int SgwGameId { get; set; }
+    [JsonIgnore] public int SgwReleaseId { get; set; }
+    [JsonIgnore] public string SgwDownloadUrl { get; set; } = string.Empty;
+    [JsonIgnore] public List<string> SgwFallbackUrls { get; set; } = [];
+    [JsonIgnore] public string SgwCoverUrl { get; set; } = string.Empty;
+    [JsonIgnore] public bool SgwIsStormTeam { get; set; }
+    [JsonIgnore] public string SgwTranslator { get; set; } = string.Empty;
+    [JsonIgnore] public string SgwVersion { get; set; } = string.Empty;
+    [JsonIgnore] public bool SgwHasTranslation { get; set; }
+    [JsonIgnore] public string StreamedLocalPath { get; set; } = string.Empty;
+
     [JsonIgnore]
     public string SystemShortName => SpectrumSystems.GetShortName(System);
 

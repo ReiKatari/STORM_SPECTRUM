@@ -322,30 +322,113 @@ void eo_deinit( void )
 
 void eo_loadp( const void* data, size_t size )
 {
+  if ( !data || size == 0 ) return;
+  const size_t max_p_size = 65536u - 0x4009u;
+  if ( size > max_p_size ) size = max_p_size;
+
+  /* Zero RAM from 0x4000..0xFFFF so no stale bytes remain in stack or display file */
+  memset( (void*)( memory + 0x4000 ), 0, 65536u - 0x4000u );
   memcpy( (void*)( memory + 0x4009 ), data, size );
-  
-  z80.sp.w = 0x7ffc;
-  
-  memory[ 0x4000 ] = 0xff;
-  memory[ 0x4001 ] = 0x80;
-  memory[ 0x4002 ] = 0xfc;
-  memory[ 0x4003 ] = 0x7f;
-  memory[ 0x4004 ] = 0x00;
-  memory[ 0x4005 ] = 0x80;
-  memory[ 0x4006 ] = 0x00;
-  memory[ 0x4007 ] = 0xfe;
-  memory[ 0x4008 ] = 0xff;
-  
+
+  /* Ensure RAMTOP accommodates the loaded .p image (at least 16K = 0x7FFF) */
+  uint16_t ramtop_end = 0x8000u;
+  if ( 0x4009u + size > 0x7FF0u )
+  {
+    ramtop_end = 0xC000u;
+    if ( zx81.RAMTOP < 0xBFFF ) zx81.RAMTOP = 0xBFFF;
+  }
+  else
+  {
+    if ( zx81.RAMTOP < 0x7FFF ) zx81.RAMTOP = 0x7FFF;
+  }
+
+  z80.sp.w = (uint16_t)( ramtop_end - 4u );
+
+  /* Standard ZX81 system variables 0x4000..0x4008 (not stored in .p file) */
+  memory[ 0x4000 ] = 0xff;                           /* ERR_NR = no error */
+  memory[ 0x4001 ] = 0x80;                           /* FLAGS */
+  memory[ 0x4002 ] = (uint8_t)( z80.sp.w & 0xffu );  /* ERR_SP low */
+  memory[ 0x4003 ] = (uint8_t)( z80.sp.w >> 8 );     /* ERR_SP high */
+  memory[ 0x4004 ] = (uint8_t)( ramtop_end & 0xffu );/* RAMTOP low */
+  memory[ 0x4005 ] = (uint8_t)( ramtop_end >> 8 );   /* RAMTOP high */
+  memory[ 0x4006 ] = 0x00;                           /* MODE */
+  memory[ 0x4007 ] = 0xfe;                           /* PPC low (-2 = LOAD autostart) */
+  memory[ 0x4008 ] = 0xff;                           /* PPC high */
+
+  /* Validate critical .p system variables so malformed/minimal .p files never crash */
+  uint16_t d_file = (uint16_t)( memory[ 0x400C ] | ( memory[ 0x400D ] << 8 ) );
+  if ( d_file < 0x407Du || d_file >= (uint16_t)( ramtop_end - 32u ) )
+  {
+    uint16_t fallback_df = (uint16_t)( 0x4009u + size );
+    if ( fallback_df < 0x407Du ) fallback_df = 0x407Du;
+    if ( fallback_df >= (uint16_t)( ramtop_end - 32u ) ) fallback_df = 0x407Du;
+    memory[ 0x400C ] = (uint8_t)( fallback_df & 0xffu );
+    memory[ 0x400D ] = (uint8_t)( fallback_df >> 8 );
+    for ( int k = 0; k < 25; ++k ) memory[ fallback_df + k ] = 0x76;
+    d_file = fallback_df;
+  }
+  uint16_t vars = (uint16_t)( memory[ 0x4010 ] | ( memory[ 0x4011 ] << 8 ) );
+  if ( vars < d_file || vars >= ramtop_end )
+  {
+    uint16_t v = (uint16_t)( d_file + 25u );
+    memory[ 0x4010 ] = (uint8_t)( v & 0xffu );
+    memory[ 0x4011 ] = (uint8_t)( v >> 8 );
+    memory[ v ] = 0x80;
+    vars = v;
+  }
+  uint16_t e_line = (uint16_t)( memory[ 0x4014 ] | ( memory[ 0x4015 ] << 8 ) );
+  if ( e_line <= vars || e_line >= ramtop_end )
+  {
+    uint16_t el = (uint16_t)( vars + 1u );
+    memory[ 0x4014 ] = (uint8_t)( el & 0xffu );
+    memory[ 0x4015 ] = (uint8_t)( el >> 8 );
+    e_line = el;
+  }
+  uint16_t stkbot = (uint16_t)( memory[ 0x401A ] | ( memory[ 0x401B ] << 8 ) );
+  if ( stkbot < e_line || stkbot >= ramtop_end )
+  {
+    memory[ 0x401A ] = (uint8_t)( e_line & 0xffu );
+    memory[ 0x401B ] = (uint8_t)( e_line >> 8 );
+    stkbot = e_line;
+  }
+  uint16_t stkend = (uint16_t)( memory[ 0x401C ] | ( memory[ 0x401D ] << 8 ) );
+  if ( stkend < stkbot || stkend >= ramtop_end )
+  {
+    memory[ 0x401C ] = (uint8_t)( stkbot & 0xffu );
+    memory[ 0x401D ] = (uint8_t)( stkbot >> 8 );
+  }
+  if ( memory[ 0x4034 ] == 0 && memory[ 0x4035 ] == 0 )
+  {
+    memory[ 0x4034 ] = 0xff;
+    memory[ 0x4035 ] = 0xff;
+  }
+  if ( memory[ 0x403B ] == 0 )
+  {
+    memory[ 0x403B ] = 0x40; /* CDFLAG: SLOW mode enabled */
+  }
+
+  /* Push ROM return frame matching post-LOAD state */
   memory[ z80.sp.w + 0 ] = 0x76;
   memory[ z80.sp.w + 1 ] = 0x06;
   memory[ z80.sp.w + 2 ] = 0x00;
   memory[ z80.sp.w + 3 ] = 0x3e;
-  
+
+  z80.af.w = 0x0044;
+  z80.bc.w = 0x0000;
+  z80.de.w = 0x0000;
+  z80.hl.w = 0x0000;
   z80.pc.w = 0x0207;
   z80.ix.w = 0x0281;
   z80.iy.w = 0x4000;
   z80.i = 0x1e;
   z80.r = 0xca;
+  z80.r7 = 0x80;
+  z80.im = 1;
+  z80.iff1 = 0;
+  z80.iff2 = 0;
+  z80.halted = 0;
+  NMI_generator = 0;
+  HSYNC_generator = 1;
 }
 
 typedef struct

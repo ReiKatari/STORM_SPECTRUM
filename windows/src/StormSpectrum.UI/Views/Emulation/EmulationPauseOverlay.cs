@@ -1276,6 +1276,19 @@ public class EmulationPauseOverlay : Border
             $"{SpectrumLoc.T("CtrlActiveSchemeLabel")}: {emu.ActiveControlScheme.SchemeName}",
             Color.Parse("#10B981")));
 
+        // Player 1 <-> Player 2 physical controller swap (Touch overlay stays Single-Player P1 only)
+        var portRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        portRow.Children.Add(CreateActionPill(
+            SpectrumLoc.T("GamepadSwapPlayers"),
+            s.SwapPlayers ? Color.Parse("#22C55E") : Color.Parse("#475569"),
+            () =>
+            {
+                s.SwapPlayers = !s.SwapPlayers;
+                state.SaveAndApplySettings();
+                RebuildCurrentView();
+            }));
+        _bodyPanel.Children.Add(portRow);
+
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("SetJoystickType")));
         var modeRow = new WrapPanel { Orientation = Orientation.Horizontal };
         (StormJoystickMode Mode, string Label)[] modes =
@@ -1508,7 +1521,7 @@ public class EmulationPauseOverlay : Border
             if (ctx != nint.Zero && NativeCore.IsAvailable)
             {
                 int rc = NativeCore.storm_spectrum_apply_patch_file(ctx, path);
-                StormSpectrumUiState.Instance.NotifyStatus(rc != 0 ? $"Patch applied: {Path.GetFileName(path)}" : "Patch failed");
+                StormSpectrumUiState.Instance.NotifyStatus(rc != 0 ? SpectrumLoc.Format("PatchAppliedFmt", Path.GetFileName(path)) : SpectrumLoc.T("PatchFailed"));
             }
         }
     }
@@ -1519,14 +1532,14 @@ public class EmulationPauseOverlay : Border
         if (top?.StorageProvider == null) return;
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Insert Disk",
+            Title = SpectrumLoc.Format("DiskInsertDriveFmt", drive == 0 ? "A" : "B"),
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Disks") { Patterns = ["*.trd", "*.scl", "*.fdi", "*.udi", "*.dsk", "*.mgt", "*.sad", "*.mdv", "*.zip"] }]
+            FileTypeFilter = [new FilePickerFileType(SpectrumLoc.T("DialogRomFilterName")) { Patterns = ["*.trd", "*.scl", "*.fdi", "*.udi", "*.dsk", "*.mgt", "*.sad", "*.mdv", "*.zip"] }]
         });
         if (files.Count > 0 && files[0].TryGetLocalPath() is string path)
         {
             bool ok = StormSpectrumUiState.Instance.Emulator.InsertDisk(drive, path);
-            StormSpectrumUiState.Instance.NotifyStatus(ok ? $"Disk {(drive == 0 ? "A" : "B")}: {Path.GetFileName(path)}" : "Disk load error");
+            StormSpectrumUiState.Instance.NotifyStatus(ok ? SpectrumLoc.Format("DiskInsertedFmt", Path.GetFileName(path)) : SpectrumLoc.T("DiskInsertError"));
         }
     }
 

@@ -87,7 +87,7 @@ public class CustomTitleBar : Grid
         SetColumn(titleStack, 0);
         Children.Add(titleStack);
 
-        // 3 STORM DS Status Pills: STORM CORE / STORM COMPILER, FPS, Theme Cycle
+        // 3 Status Pills: Active Engine / Execution Mode, FPS, Theme Cycle
         var badgesStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -359,9 +359,7 @@ public class CustomTitleBar : Grid
 
         if (metrics.HasValue && !string.IsNullOrWhiteSpace(metrics.Value.ActiveEngine))
         {
-            string eng = metrics.Value.ActiveEngine.Contains("STORM", StringComparison.OrdinalIgnoreCase)
-                ? metrics.Value.ActiveEngine.Trim()
-                : "STORM CORE";
+            string eng = metrics.Value.ActiveEngine.Trim();
             return $"{eng} | {jitMode}";
         }
 
@@ -415,7 +413,9 @@ public class CustomTitleBar : Grid
             AuroraThemeManager.ThemeCyberpunk,
             AuroraThemeManager.ThemeWarhammer40K,
             AuroraThemeManager.ThemeElemental,
-            AuroraThemeManager.ThemeStorm
+            AuroraThemeManager.ThemeMatrix,
+            AuroraThemeManager.ThemeGothic,
+            AuroraThemeManager.ThemeFlagship
         ];
         int idx = Array.IndexOf(themes, AuroraThemeManager.Instance.CurrentTheme.Id);
         string next = themes[(idx + 1 + themes.Length) % themes.Length];

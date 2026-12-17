@@ -20,7 +20,7 @@ extern "C" {
   #define STORM_SPECTRUM_API __attribute__((visibility("default")))
 #endif
 
-#define STORM_SPECTRUM_VERSION_STRING "1.10.0"
+#define STORM_SPECTRUM_VERSION_STRING "1.11.3"
 
 /* 10 Target Systems (1:1 parity with Kotlin SpectrumSystem & C# SpectrumSystem) */
 enum {
@@ -325,6 +325,7 @@ typedef struct StormCompilerStats {
     uint32_t code_cache_used_bytes;
     uint32_t code_cache_capacity_bytes;
     float    estimated_mhz;
+    int      jit_supported_by_engine;
 } StormCompilerStats;
 
 typedef struct StormTapeStatus {
@@ -368,6 +369,7 @@ STORM_SPECTRUM_API void storm_spectrum_reset(StormSpectrumContext* ctx, int hard
 
 /* Configuration & System Switching */
 STORM_SPECTRUM_API void storm_spectrum_get_default_config(StormSpectrumConfig* out_cfg);
+STORM_SPECTRUM_API int storm_spectrum_get_config(const StormSpectrumContext* ctx, StormSpectrumConfig* out_cfg);
 STORM_SPECTRUM_API int storm_spectrum_set_config(StormSpectrumContext* ctx, const StormSpectrumConfig* cfg);
 STORM_SPECTRUM_API int storm_spectrum_select_system(StormSpectrumContext* ctx, int system, int submodel);
 
@@ -390,7 +392,9 @@ STORM_SPECTRUM_API int storm_spectrum_tape_get_status(const StormSpectrumContext
 
 /* Execution & Input */
 STORM_SPECTRUM_API void storm_spectrum_set_joystick(StormSpectrumContext* ctx, int port, uint32_t mask);
+STORM_SPECTRUM_API void storm_spectrum_set_player_keys(StormSpectrumContext* ctx, int player, uint32_t mask);
 STORM_SPECTRUM_API void storm_spectrum_set_key(StormSpectrumContext* ctx, int vkey, int pressed);
+STORM_SPECTRUM_API void storm_spectrum_set_mouse(StormSpectrumContext* ctx, int dx, int dy, uint32_t buttons);
 STORM_SPECTRUM_API void storm_spectrum_release_all_keys(StormSpectrumContext* ctx);
 STORM_SPECTRUM_API void storm_spectrum_type_text(StormSpectrumContext* ctx, const char* ascii_text);
 STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx);
@@ -407,6 +411,7 @@ STORM_SPECTRUM_API int storm_spectrum_copy_upscaled_frame(StormSpectrumContext* 
 
 /* Audio */
 STORM_SPECTRUM_API int storm_spectrum_read_audio(StormSpectrumContext* ctx, int16_t* dst_interleaved, int max_frames);
+STORM_SPECTRUM_API float storm_spectrum_get_audio_buffer_level(const StormSpectrumContext* ctx);
 STORM_SPECTRUM_API void storm_spectrum_set_audio_buffer_level(StormSpectrumContext* ctx, float fill_ratio);
 STORM_SPECTRUM_API void storm_spectrum_set_rewind_active(StormSpectrumContext* ctx, int active);
 STORM_SPECTRUM_API void storm_spectrum_flush_rewind_audio(StormSpectrumContext* ctx);
@@ -527,6 +532,9 @@ STORM_SPECTRUM_API int  storm_spectrum_netplay_start_internet(StormSpectrumConte
 STORM_SPECTRUM_API int  storm_spectrum_netplay_discover_lan(StormNetplayLanRoom* out_rooms, int max_rooms, int timeout_ms);
 STORM_SPECTRUM_API int  storm_spectrum_netplay_push_relay_packet(StormSpectrumContext* ctx, uint32_t frame, uint16_t channel, uint8_t player_slot,
                                            uint8_t flags, const uint8_t* payload, uint16_t payload_len);
+STORM_SPECTRUM_API int  storm_spectrum_netplay_pop_relay_packet(StormSpectrumContext* ctx, uint32_t* out_frame, uint16_t* out_channel,
+                                          uint8_t* out_player_slot, uint8_t* out_flags,
+                                          uint8_t* out_payload, uint16_t max_payload_len, uint16_t* out_payload_len);
 STORM_SPECTRUM_API int  storm_spectrum_netplay_get_status(const StormSpectrumContext* ctx, StormNetplayStatus* out_status);
 STORM_SPECTRUM_API void storm_spectrum_netplay_stop(StormSpectrumContext* ctx);
 STORM_SPECTRUM_API int  storm_spectrum_netplay_send_input(StormSpectrumContext* ctx, uint32_t frame, uint8_t player_slot, uint32_t pad_mask);

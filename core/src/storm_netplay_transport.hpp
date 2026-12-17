@@ -128,6 +128,7 @@ public:
 
     // Inject incoming packet fetched from HTTP/JSON Internet Relay (stormgamesworld.ru)
     void push_incoming_relay_packet(const StormMpPacket& pkt);
+    bool pop_relay_packet(StormMpPacket& out_pkt);
     void set_relay_player_count(int count, int ping_ms);
 
     StormMpStatus get_status() const;
@@ -170,6 +171,8 @@ private:
 
     std::mutex rx_mu_;
     std::deque<StormMpPacket> rx_queue_;
+    std::mutex tx_mu_;
+    std::deque<StormMpPacket> tx_relay_queue_;
 
     std::thread net_thread_;
     std::thread beacon_thread_;

@@ -12,13 +12,16 @@
 
 namespace storm {
 
-// Audio DSP (High-Pass + Per-Channel Mix + Hermite Resampling + Dynamic Rate Control + WSOLA FF + anti-pop fade)
+// Audio DSP (High-Pass + Per-Channel Mix + Hermite Resampling + Dynamic Rate Control + WSOLA FF + lock-free SPSC ring)
 struct AudioDsp {
     static constexpr size_t kWsolaWin = 1024;
     static constexpr size_t kWsolaOverlap = 512;
     static constexpr size_t kWsolaHopOut = 512;
     static constexpr size_t kWsolaSeek = 256;
     static constexpr int kFadeFrames = 128;
+    static constexpr size_t kRingCapacityFrames = 32768; // Power of 2 for lock-free SPSC ring
+    static constexpr size_t kRingMask = kRingCapacityFrames - 1u;
+    static constexpr size_t kDrcTargetWindowFrames = 4096; // ~85 ms full window; 0.5 fill = ~42 ms target latency
 
     float hp_prev_in_l = 0.0f;
     float hp_prev_in_r = 0.0f;
@@ -30,7 +33,7 @@ struct AudioDsp {
     float hist_l[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     float hist_r[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     float frac_pos = 0.0f;
-    float buffer_fill_ratio = 0.5f;
+    std::atomic<float> buffer_fill_ratio_{0.5f};
     float smoothed_fill_ratio = 0.5f;
 
     std::atomic<bool> rewind_active_{false};
@@ -40,12 +43,14 @@ struct AudioDsp {
     int16_t last_out_l_ = 0;
     int16_t last_out_r_ = 0;
 
+    // Fixed-size pre-allocated lock-free SPSC ring buffer (never reallocated during audio playback)
     std::vector<int16_t> out_ring;
     std::vector<float> scratch_l;
     std::vector<float> scratch_r;
-    size_t ring_read = 0;
-    size_t ring_write = 0;
-    size_t ring_count = 0;
+    alignas(64) std::atomic<size_t> ring_read_{0};
+    alignas(64) std::atomic<size_t> ring_write_{0};
+    std::atomic<uint32_t> clear_req_gen_{0};
+    uint32_t clear_ack_gen_ = 0;
 
     // Stereo WSOLA time-scaler state (48 kHz interleaved stereo)
     std::vector<float> resamp_scratch_;
@@ -53,6 +58,7 @@ struct AudioDsp {
     std::vector<float> wsola_prev_tail_;
     std::vector<float> wsola_hann_in_;
     std::vector<float> wsola_hann_out_;
+    size_t wsola_head_ = 0;
     size_t wsola_cursor_ = 0;
     double wsola_acc_ = 0.0;
     bool wsola_primed_ = false;
@@ -63,6 +69,9 @@ struct AudioDsp {
     void set_rewind_active(bool active);
     void set_fast_forward_mult(float mult);
     void set_muted(bool muted);
+    void set_buffer_fill_ratio(float fill_ratio);
+    float get_buffer_fill_ratio() const;
+    size_t available_frames() const;
     void ensure_capacity(size_t max_frames);
     void push_source_frames(const int16_t* src_interleaved, int src_frames,
                             double src_rate, const StormSpectrumConfig& cfg);

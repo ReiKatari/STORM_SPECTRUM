@@ -15,7 +15,7 @@ $releasesDir = Join-Path $repoRoot "releases"
 if (-not (Test-Path $filesDir)) { New-Item -ItemType Directory -Path $filesDir | Out-Null }
 if (-not (Test-Path $releasesDir)) { New-Item -ItemType Directory -Path $releasesDir | Out-Null }
 
-$appVersion = "1.10.0"
+$appVersion = "1.11.3"
 try {
     [xml]$appProjXml = Get-Content $desktopProj
     $verFromProj = ($appProjXml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
@@ -27,9 +27,7 @@ Write-Host "   STORM SPECTRUM $appVersion - STORM INSTALLER PIPELINE" -Foregroun
 Write-Host "============================================================" -ForegroundColor Cyan
 
 $setupExeName = "STORM_SPECTRUM_${appVersion}_Setup.exe"
-$setupExeFiles = Join-Path $filesDir $setupExeName
 $setupExeReleases = Join-Path $releasesDir $setupExeName
-$portableZipFiles = Join-Path $filesDir "STORM_SPECTRUM_${appVersion}_Windows.zip"
 $portableZipReleases = Join-Path $releasesDir "STORM_SPECTRUM_${appVersion}_Windows.zip"
 
 Write-Host "[0/5] Closing running STORM SPECTRUM / StormInstaller instances..." -ForegroundColor Yellow
@@ -103,23 +101,22 @@ function Invoke-StormSign([string]$FilePath) {
     }
 }
 
-Get-ChildItem $publishDir -Recurse | Unblock-File -ErrorAction SilentlyContinue
+# Fast-build: freshly published files have no Zone.Identifier
 Invoke-StormSign $desktopExe
 if (Test-Path (Join-Path $publishDir "STORM SPECTRUM.dll")) { Invoke-StormSign (Join-Path $publishDir "STORM SPECTRUM.dll") }
 if (Test-Path (Join-Path $publishDir "storm_spectrum_core.dll")) { Invoke-StormSign (Join-Path $publishDir "storm_spectrum_core.dll") }
 
 Write-Host "[3/5] Packaging Portable ZIP..." -ForegroundColor Yellow
-if (Test-Path $portableZipFiles) { Remove-Item $portableZipFiles -Force }
+if (Test-Path $portableZipReleases) { Remove-Item $portableZipReleases -Force }
 $sevenZip = @("F:\STORM SWITCH BOX\tools\7z.exe", "C:\Program Files\7-Zip\7z.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($sevenZip) {
-    & $sevenZip a -tzip -mx=7 -mmt=2 $portableZipFiles "$publishDir\*"
+    & $sevenZip a -tzip -mx=7 -mmt=2 $portableZipReleases "$publishDir\*"
     if ($LASTEXITCODE -ne 0) { throw "7z packaging failed (rc=$LASTEXITCODE)" }
 } else {
-    Compress-Archive -Path "$publishDir\*" -DestinationPath $portableZipFiles -Force
+    Compress-Archive -Path "$publishDir\*" -DestinationPath $portableZipReleases -Force
 }
-Copy-Item $portableZipFiles $portableZipReleases -Force
 
-Write-Host "[4/5] Building StormInstaller (840x580 UI, 11 languages, 9 themes)..." -ForegroundColor Yellow
+Write-Host "[4/5] Building StormInstaller (840x580 UI, 13 languages, 11 themes)..." -ForegroundColor Yellow
 if (Test-Path (Join-Path $installerProjDir "bin")) { Remove-Item (Join-Path $installerProjDir "bin") -Recurse -Force -ErrorAction SilentlyContinue }
 if (Test-Path (Join-Path $installerProjDir "obj")) { Remove-Item (Join-Path $installerProjDir "obj") -Recurse -Force -ErrorAction SilentlyContinue }
 
@@ -132,21 +129,17 @@ if (-not (Test-Path $publishedInstaller)) {
     throw "Error: StormInstaller.exe was not created at $publishedInstaller!"
 }
 
-Copy-Item $publishedInstaller $setupExeFiles -Force
 Copy-Item $publishedInstaller $setupExeReleases -Force
 
 Write-Host "[5/5] Signing Setup.exe & verifying Authenticode signature..." -ForegroundColor Yellow
-Invoke-StormSign $setupExeFiles
 Invoke-StormSign $setupExeReleases
-Unblock-File $setupExeFiles -ErrorAction SilentlyContinue
 Unblock-File $setupExeReleases -ErrorAction SilentlyContinue
 if (Test-Path $cerInstaller) { Remove-Item $cerInstaller -Force -ErrorAction SilentlyContinue }
 
-$sig = Get-AuthenticodeSignature $setupExeFiles
+$sig = Get-AuthenticodeSignature $setupExeReleases
 Write-Host "  -> Signature Status: $($sig.Status) | Signer: $($sig.SignerCertificate.Subject)" -ForegroundColor Green
-Write-Host "  -> Installer (Files):    $setupExeFiles ($((Get-Item $setupExeFiles).Length) bytes)" -ForegroundColor Green
-Write-Host "  -> Installer (Releases): $setupExeReleases" -ForegroundColor Green
-Write-Host "  -> Portable ZIP:         $portableZipFiles ($((Get-Item $portableZipFiles).Length) bytes)" -ForegroundColor Green
+Write-Host "  -> Installer (Releases): $setupExeReleases ($((Get-Item $setupExeReleases).Length) bytes)" -ForegroundColor Green
+Write-Host "  -> Portable ZIP:         $portableZipReleases ($((Get-Item $portableZipReleases).Length) bytes)" -ForegroundColor Green
 if ($sig.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
     throw "Signature verification failed: $($sig.Status)"
 }

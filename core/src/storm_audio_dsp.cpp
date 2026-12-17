@@ -21,6 +21,7 @@ void AudioDsp::init_wsola_tables() {
 
 void AudioDsp::reset_wsola_state() {
     wsola_in_.clear();
+    wsola_head_ = 0;
     if (!wsola_prev_tail_.empty()) {
         std::fill(wsola_prev_tail_.begin(), wsola_prev_tail_.end(), 0.0f);
     }
@@ -39,7 +40,7 @@ void AudioDsp::reset() {
     std::memset(hist_l, 0, sizeof(hist_l));
     std::memset(hist_r, 0, sizeof(hist_r));
     frac_pos = 0.0f;
-    buffer_fill_ratio = 0.5f;
+    buffer_fill_ratio_.store(0.5f, std::memory_order_relaxed);
     smoothed_fill_ratio = 0.5f;
     rewind_active_.store(false, std::memory_order_release);
     fast_forward_mult_.store(1.0f, std::memory_order_release);
@@ -52,17 +53,30 @@ void AudioDsp::reset() {
 }
 
 void AudioDsp::clear_ring() {
-    ring_read = 0;
-    ring_write = 0;
-    ring_count = 0;
+    // Request consumer to drop queued frames cleanly without violating SPSC ownership of ring_read_
+    clear_req_gen_.fetch_add(1u, std::memory_order_release);
+    buffer_fill_ratio_.store(0.5f, std::memory_order_relaxed);
 }
 
 void AudioDsp::flush_rewind_audio() {
     reset_wsola_state();
     clear_ring();
-    last_out_l_ = 0;
-    last_out_r_ = 0;
-    gain_ = 0.0f;
+}
+
+void AudioDsp::set_buffer_fill_ratio(float fill_ratio) {
+    if (!std::isfinite(fill_ratio)) return;
+    buffer_fill_ratio_.store(std::clamp(fill_ratio, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+float AudioDsp::get_buffer_fill_ratio() const {
+    const size_t avail = available_frames();
+    return std::clamp(static_cast<float>(avail) / static_cast<float>(kDrcTargetWindowFrames), 0.0f, 1.0f);
+}
+
+size_t AudioDsp::available_frames() const {
+    const size_t w = ring_write_.load(std::memory_order_acquire);
+    const size_t r = ring_read_.load(std::memory_order_acquire);
+    return w - r;
 }
 
 void AudioDsp::set_rewind_active(bool active) {
@@ -87,13 +101,14 @@ void AudioDsp::set_muted(bool muted) {
     user_muted_.store(muted, std::memory_order_release);
 }
 
-void AudioDsp::ensure_capacity(size_t max_frames) {
-    size_t needed = std::max<size_t>(max_frames, 16384) * 2u;
-    if (out_ring.size() < needed) {
-        out_ring.assign(needed, 0);
-        ring_read = 0;
-        ring_write = 0;
-        ring_count = 0;
+void AudioDsp::ensure_capacity(size_t /*max_frames*/) {
+    constexpr size_t kNeeded = kRingCapacityFrames * 2u;
+    if (out_ring.size() != kNeeded) {
+        out_ring.assign(kNeeded, 0);
+        ring_read_.store(0, std::memory_order_relaxed);
+        ring_write_.store(0, std::memory_order_relaxed);
+        clear_req_gen_.store(0, std::memory_order_relaxed);
+        clear_ack_gen_ = 0;
     }
     if (scratch_l.capacity() < 8192u) scratch_l.reserve(8192u);
     if (scratch_r.capacity() < 8192u) scratch_r.reserve(8192u);
@@ -118,16 +133,17 @@ inline int16_t clamp_round_i16(float v) {
 } // namespace
 
 void AudioDsp::write_ring_sample_f32(float fl, float fr, float gain) {
-    const size_t cap_frames = out_ring.size() / 2u;
-    if (cap_frames == 0) return;
-    if (ring_count >= cap_frames) {
-        ring_read = (ring_read + 1u) % cap_frames;
-        --ring_count;
+    if (out_ring.size() != kRingCapacityFrames * 2u) return;
+    const size_t w = ring_write_.load(std::memory_order_relaxed);
+    const size_t r = ring_read_.load(std::memory_order_acquire);
+    // Strict SPSC: producer never modifies ring_read_; drop newest sample only if completely full
+    if ((w - r) >= kRingCapacityFrames - 1u) {
+        return;
     }
-    out_ring[ring_write * 2u] = clamp_round_i16(fl * gain);
-    out_ring[ring_write * 2u + 1u] = clamp_round_i16(fr * gain);
-    ring_write = (ring_write + 1u) % cap_frames;
-    ++ring_count;
+    const size_t slot = w & kRingMask;
+    out_ring[slot * 2u] = clamp_round_i16(fl * gain);
+    out_ring[slot * 2u + 1u] = clamp_round_i16(fr * gain);
+    ring_write_.store(w + 1u, std::memory_order_release);
 }
 
 void AudioDsp::apply_wsola_stretch(const float* src_48k, int frames, float tempo) {
@@ -139,17 +155,19 @@ void AudioDsp::apply_wsola_stretch(const float* src_48k, int frames, float tempo
     wsola_in_.insert(wsola_in_.end(), src_48k, src_48k + static_cast<size_t>(frames) * 2u);
 
     constexpr size_t kMaxWsolaInFrames = 16384u;
-    size_t in_frames = wsola_in_.size() / 2u;
+    size_t total_frames = wsola_in_.size() / 2u;
+    size_t in_frames = (total_frames > wsola_head_) ? (total_frames - wsola_head_) : 0u;
     if (in_frames > kMaxWsolaInFrames) {
         const size_t excess = in_frames - kMaxWsolaInFrames;
-        wsola_in_.erase(wsola_in_.begin(), wsola_in_.begin() + static_cast<ptrdiff_t>(excess * 2u));
+        wsola_head_ += excess;
         wsola_cursor_ = (wsola_cursor_ > excess) ? (wsola_cursor_ - excess) : 0u;
-        in_frames = wsola_in_.size() / 2u;
+        in_frames = kMaxWsolaInFrames;
     }
 
     const float* prev_ptr = wsola_prev_tail_.data();
     while (in_frames >= wsola_cursor_ + kWsolaSeek + kWsolaWin) {
         size_t best_off = wsola_cursor_;
+        const float* in_ptr = wsola_in_.data() + wsola_head_ * 2u;
 
         if (wsola_primed_) {
             double prev_energy = 0.0;
@@ -160,9 +178,10 @@ void AudioDsp::apply_wsola_stretch(const float* src_48k, int frames, float tempo
             }
 
             if (prev_energy > 1e-2) {
-                const size_t min_off = (wsola_cursor_ > kWsolaSeek) ? (wsola_cursor_ - kWsolaSeek) : 0u;
-                const size_t max_off = std::min(wsola_cursor_ + kWsolaSeek, in_frames - kWsolaWin);
-                const float* in_ptr = wsola_in_.data();
+                const size_t max_off = (in_frames >= kWsolaWin)
+                    ? std::min(wsola_cursor_ + kWsolaSeek, in_frames - kWsolaWin)
+                    : 0u;
+                const size_t min_off = std::min((wsola_cursor_ > kWsolaSeek) ? (wsola_cursor_ - kWsolaSeek) : 0u, max_off);
 
                 auto eval_score = [&](size_t off, size_t stride) -> double {
                     const float* cand = in_ptr + off * 2u;
@@ -180,7 +199,7 @@ void AudioDsp::apply_wsola_stretch(const float* src_48k, int frames, float tempo
                     return (dot * dot) / cand_e;
                 };
 
-                size_t coarse_best = wsola_cursor_;
+                size_t coarse_best = std::clamp(wsola_cursor_, min_off, max_off);
                 double best_score = -1e31;
                 for (size_t off = min_off; off <= max_off; off += 4u) {
                     const double sc = eval_score(off, 4u);
@@ -204,7 +223,11 @@ void AudioDsp::apply_wsola_stretch(const float* src_48k, int frames, float tempo
             }
         }
 
-        const float* win_ptr = wsola_in_.data() + best_off * 2u;
+        if (best_off + kWsolaWin > in_frames) {
+            break;
+        }
+
+        const float* win_ptr = in_ptr + best_off * 2u;
         for (size_t i = 0; i < kWsolaOverlap; ++i) {
             const float fi = wsola_hann_in_[i];
             const float fo = wsola_hann_out_[i];
@@ -224,11 +247,23 @@ void AudioDsp::apply_wsola_stretch(const float* src_48k, int frames, float tempo
         wsola_cursor_ += ha;
 
         if (wsola_cursor_ > kWsolaSeek + 2048u) {
-            const size_t drop = wsola_cursor_ - kWsolaSeek;
-            wsola_in_.erase(wsola_in_.begin(), wsola_in_.begin() + static_cast<ptrdiff_t>(drop * 2u));
+            const size_t drop = std::min(wsola_cursor_ - kWsolaSeek, in_frames);
+            wsola_head_ += drop;
             wsola_cursor_ -= drop;
-            in_frames = wsola_in_.size() / 2u;
+            in_frames = (wsola_in_.size() / 2u > wsola_head_) ? (wsola_in_.size() / 2u - wsola_head_) : 0u;
         }
+    }
+
+    // Amortized compaction only when prefix exceeds 8192 frames
+    if (wsola_head_ >= 8192u) {
+        const size_t total_f = wsola_in_.size() / 2u;
+        const size_t clamped_head = std::min(wsola_head_, total_f);
+        const size_t keep_floats = (total_f - clamped_head) * 2u;
+        if (keep_floats > 0) {
+            std::memmove(wsola_in_.data(), wsola_in_.data() + clamped_head * 2u, keep_floats * sizeof(float));
+        }
+        wsola_in_.resize(keep_floats);
+        wsola_head_ = 0;
     }
 }
 
@@ -246,7 +281,8 @@ void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames
 
     const bool use_wsola = (ff >= 1.03f && ff <= 4.0f);
     const double target_rate = 48000.0;
-    smoothed_fill_ratio = smoothed_fill_ratio * 0.90f + std::clamp(buffer_fill_ratio, 0.0f, 1.0f) * 0.10f;
+    const float live_fill = buffer_fill_ratio_.load(std::memory_order_relaxed);
+    smoothed_fill_ratio = smoothed_fill_ratio * 0.90f + std::clamp(live_fill, 0.0f, 1.0f) * 0.10f;
     const float max_skew = std::clamp(cfg.drc_max_skew > 0.0f ? cfg.drc_max_skew : 0.015f, 0.001f, 0.08f);
     const float drc_err = std::clamp(0.5f - smoothed_fill_ratio, -1.0f, 1.0f);
     const double drc_enable = (cfg.dynamic_rate_control && !use_wsola) ? 1.0 : 0.0;
@@ -332,7 +368,20 @@ void AudioDsp::push_source_frames(const int16_t* src_interleaved, int src_frames
 }
 
 int AudioDsp::read_frames(int16_t* dst_interleaved, int max_frames) {
-    if (!dst_interleaved || max_frames <= 0 || out_ring.empty()) return 0;
+    if (!dst_interleaved || max_frames <= 0 || out_ring.size() != kRingCapacityFrames * 2u) return 0;
+
+    // Handle lock-free clear request strictly on the consumer thread
+    size_t r = ring_read_.load(std::memory_order_relaxed);
+    const size_t w = ring_write_.load(std::memory_order_acquire);
+    const uint32_t req_gen = clear_req_gen_.load(std::memory_order_acquire);
+    if (req_gen != clear_ack_gen_) {
+        clear_ack_gen_ = req_gen;
+        r = w;
+        ring_read_.store(r, std::memory_order_release);
+        gain_ = 0.0f;
+        last_out_l_ = 0;
+        last_out_r_ = 0;
+    }
 
     const bool rw = rewind_active_.load(std::memory_order_acquire);
     const bool um = user_muted_.load(std::memory_order_acquire);
@@ -341,25 +390,31 @@ int AudioDsp::read_frames(int16_t* dst_interleaved, int max_frames) {
     const float target_gain = want_mute ? 0.0f : 1.0f;
     constexpr float kFadeStep = 1.0f / static_cast<float>(kFadeFrames);
 
-    size_t cap_frames = out_ring.size() / 2u;
-    int n = static_cast<int>(std::min<size_t>(ring_count, static_cast<size_t>(max_frames)));
+    const size_t avail = w - r;
+    const int n = static_cast<int>(std::min<size_t>(avail, static_cast<size_t>(max_frames)));
     for (int i = 0; i < n; ++i) {
         if (gain_ < target_gain) {
             gain_ = std::min(target_gain, gain_ + kFadeStep);
         } else if (gain_ > target_gain) {
             gain_ = std::max(target_gain, gain_ - kFadeStep);
         }
-        int16_t l = out_ring[ring_read * 2u];
-        int16_t r = out_ring[ring_read * 2u + 1u];
+        const size_t slot = (r + static_cast<size_t>(i)) & kRingMask;
+        int16_t l = out_ring[slot * 2u];
+        int16_t rch = out_ring[slot * 2u + 1u];
         if (gain_ < 0.9999f) {
             l = static_cast<int16_t>(static_cast<float>(l) * gain_);
-            r = static_cast<int16_t>(static_cast<float>(r) * gain_);
+            rch = static_cast<int16_t>(static_cast<float>(rch) * gain_);
         }
         dst_interleaved[i * 2] = l;
-        dst_interleaved[i * 2 + 1] = r;
-        ring_read = (ring_read + 1u) % cap_frames;
+        dst_interleaved[i * 2 + 1] = rch;
     }
-    ring_count -= static_cast<size_t>(n);
+    const size_t next_r = r + static_cast<size_t>(n);
+    ring_read_.store(next_r, std::memory_order_release);
+
+    // Continuously feed live buffer fill ratio into DRC (SPEC-005)
+    const size_t remain_after = w - next_r;
+    const float fill = std::clamp(static_cast<float>(remain_after) / static_cast<float>(kDrcTargetWindowFrames), 0.0f, 1.0f);
+    buffer_fill_ratio_.store(fill, std::memory_order_relaxed);
 
     if (n > 0) {
         last_out_l_ = dst_interleaved[(n - 1) * 2];

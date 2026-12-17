@@ -288,16 +288,21 @@ public sealed class SystemOverlayProfile
 public sealed class SpectrumAppSettings
 {
     // Appearance & Window (Law 2 >= 1280x800, MIDNIGHT default)
-    public string Theme { get; set; } = "STORM MIDNIGHT";
+    public string Theme { get; set; } = "MIDNIGHT";
     public string AccentName { get; set; } = "DefaultThemeAccent";
     public string TypographyName { get; set; } = "Inter";
     public string Language { get; set; } = "ru";
     public double UiScaleFactor { get; set; } = 0.0;
+    public int CoverCardSize { get; set; } = 184;
     public double WindowWidth { get; set; } = 1440;
     public double WindowHeight { get; set; } = 860;
     public bool WindowMaximized { get; set; } = false;
     public bool UiTactileAudioEnabled { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
+    public bool StatusBarShowSpeed { get; set; } = true;
+    public bool StatusBarShowFps { get; set; } = true;
+    public bool StatusBarShowFrametime { get; set; } = true;
+    public bool StatusBarShowRam { get; set; } = true;
     public string DefaultUpdateSource { get; set; } = "storm";
     public bool AutoCheckGameUpdates { get; set; } = true;
     public string SkippedUpdateVersion { get; set; } = string.Empty;
@@ -324,7 +329,9 @@ public sealed class SpectrumAppSettings
     public bool RewindEnabled { get; set; } = true;
     public int RewindBufferMb { get; set; } = 16;
     public int RewindInterval { get; set; } = 1;
+    public float RewindSpeedMultiplier { get; set; } = 1.0f;
     public float FastForwardMultiplier { get; set; } = 3.0f;
+    public bool SwapPlayers { get; set; } = false;
     public string BiosDir { get; set; } = string.Empty;
 
     // Tape & Disk
@@ -340,6 +347,7 @@ public sealed class SpectrumAppSettings
     public bool VirtualKeyboardVisible { get; set; } = false;
     public bool TapeDeckOverlayVisible { get; set; } = true;
     public bool RumbleToXInput { get; set; } = true;
+    public int GamepadDeadzonePercent { get; set; } = 24;
     public bool ShowTouchControls { get; set; } = true;
     public bool HideTouchOnGamepad { get; set; } = true;
     public string FastForwardMode { get; set; } = "toggle";
@@ -396,6 +404,33 @@ public sealed class SpectrumAppSettings
     public Dictionary<int, string> CustomPortraitBezelPaths { get; set; } = new();
     public Dictionary<int, SystemOverlayProfile> SystemOverlays { get; set; } = new();
 
+    public static readonly string[] HotkeyActionKeys =
+    [
+        "FastForward",
+        "HoldFastForward",
+        "Rewind",
+        "QuickSave",
+        "QuickLoad",
+        "ToggleKeyboard",
+        "TapePlayStop",
+        "OpenMenu",
+    ];
+
+    public static Dictionary<string, string> CreateDefaultXInputHotkeyBindings() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["FastForward"] = string.Empty,
+        ["HoldFastForward"] = string.Empty,
+        ["Rewind"] = string.Empty,
+        ["QuickSave"] = string.Empty,
+        ["QuickLoad"] = string.Empty,
+        ["ToggleKeyboard"] = string.Empty,
+        ["TapePlayStop"] = string.Empty,
+        ["OpenMenu"] = string.Empty,
+    };
+
+    // XInput Gamepad Hotkey Bindings (Token names: A/B/X/Y/LB/RB/L3/R3/BACK/START/LT/RT/DPAD_*/LS_*/RS_*)
+    public Dictionary<string, string> XInputHotkeyBindings { get; set; } = CreateDefaultXInputHotkeyBindings();
+
     // Joystick / Quick Action Key Bindings
     public Dictionary<string, string> KeyBindings { get; set; } = new()
     {
@@ -433,6 +468,7 @@ public sealed class SpectrumAppSettings
     public int RetroAchievementsRank { get; set; } = 0;
 
     // Library
+    public bool SgwDirectPlayEnabled { get; set; } = false;
     public List<string> RomDirectories { get; set; } = [];
     public List<string> FavoriteRoms { get; set; } = [];
     public List<string> RecentRoms { get; set; } = [];
@@ -560,6 +596,13 @@ public static class SpectrumSettingsStore
                         loaded.CustomPortraitBezelPaths ??= new();
                         loaded.SavedControlProfiles ??= [];
                         loaded.KeyBindings ??= new();
+                        loaded.XInputHotkeyBindings = loaded.XInputHotkeyBindings != null
+                            ? new Dictionary<string, string>(loaded.XInputHotkeyBindings, StringComparer.OrdinalIgnoreCase)
+                            : SpectrumAppSettings.CreateDefaultXInputHotkeyBindings();
+                        foreach (string hk in SpectrumAppSettings.HotkeyActionKeys)
+                        {
+                            loaded.XInputHotkeyBindings.TryAdd(hk, string.Empty);
+                        }
                         loaded.RomDirectories ??= [];
                         loaded.FavoriteRoms ??= [];
                         loaded.RecentRoms ??= [];
@@ -583,6 +626,7 @@ public static class SpectrumSettingsStore
                         }
                         loaded.CompilerProfile = StormCompilerProfiles.Normalize(loaded.CompilerProfile);
                         loaded.JitMode = StormCompilerProfiles.ToJitMode(loaded.CompilerProfile);
+                        loaded.CoverCardSize = Math.Clamp(loaded.CoverCardSize <= 0 ? 184 : loaded.CoverCardSize, 152, 256);
                         return loaded;
                     }
                 }
@@ -600,6 +644,12 @@ public static class SpectrumSettingsStore
             return defaults;
         }
     }
+
+    public static string SerializeToJson(SpectrumAppSettings settings)
+        => JsonSerializer.Serialize(settings, SpectrumJsonContext.Default.SpectrumAppSettings);
+
+    public static SpectrumAppSettings? DeserializeFromJson(string json)
+        => JsonSerializer.Deserialize(json, SpectrumJsonContext.Default.SpectrumAppSettings);
 
     public static void Save(SpectrumAppSettings settings)
     {

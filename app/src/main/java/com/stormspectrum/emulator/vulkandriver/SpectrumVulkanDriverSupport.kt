@@ -331,12 +331,12 @@ object SpectrumVulkanDriverSupport {
             return "malisx2 (Arm Mali PanVK)"
         }
         return when (subFamily) {
-            AdrenoSubFamily.ADRENO_840_PLUS -> "STORM DRIVER 12.0.0 / GameHub 8xx"
-            AdrenoSubFamily.ADRENO_8XX_ELITE -> "STORM DRIVER 12.0.0 / GameHub 8xx"
-            AdrenoSubFamily.ADRENO_710_720 -> "STORM DRIVER 12.0.0 / Vauzi-17 Turnip"
+            AdrenoSubFamily.ADRENO_840_PLUS -> "STORM DRIVER 13.0.0 / GameHub 8xx"
+            AdrenoSubFamily.ADRENO_8XX_ELITE -> "STORM DRIVER 13.0.0 / GameHub 8xx"
+            AdrenoSubFamily.ADRENO_710_720 -> "STORM DRIVER 13.0.0 / Vauzi-17 Turnip"
             AdrenoSubFamily.ADRENO_7XX_MODERN,
             AdrenoSubFamily.ADRENO_6XX,
-            -> "STORM DRIVER 12.0.0 / KIMCHI Turnip"
+            -> "STORM DRIVER 13.0.0 / KIMCHI Turnip"
             AdrenoSubFamily.ADRENO_LEGACY_OR_UNKNOWN,
             AdrenoSubFamily.NON_ADRENO,
             -> null

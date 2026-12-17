@@ -37,6 +37,9 @@ public:
             return oboe::DataCallbackResult::Continue;
         }
         int got = storm_spectrum_read_audio(ctx, dst, numFrames);
+        // Report live lock-free audio ring fill ratio into Dynamic Rate Control (SPEC-005)
+        float fill = storm_spectrum_get_audio_buffer_level(ctx);
+        storm_spectrum_set_audio_buffer_level(ctx, fill);
         if (got > 0) {
             last_out_l_ = dst[(got - 1) * 2];
             last_out_r_ = dst[(got - 1) * 2 + 1];

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.netplay.StormInternetRelayClient
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormDsPreferenceCategory
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
@@ -76,6 +77,10 @@ private fun resolveLocalIpv4Address(context: Context): String {
 
 @Composable
 fun MultiplayerHubOverlay(
+    nativeHandle: Long = 0L,
+    romTitle: String = "ZX Spectrum",
+    sharedRelayClient: StormInternetRelayClient? = null,
+    sharedRelayScope: kotlinx.coroutines.CoroutineScope? = null,
     onDismiss: () -> Unit,
 ) {
     val colors = watermelon
@@ -144,7 +149,12 @@ fun MultiplayerHubOverlay(
                 }
             }
 
-            UnifiedNetplay4ModeSection(nativeHandle = 0L, romTitle = "ZX Spectrum")
+            UnifiedNetplay4ModeSection(
+                nativeHandle = nativeHandle,
+                romTitle = romTitle,
+                sharedRelayClient = sharedRelayClient,
+                sharedRelayScope = sharedRelayScope,
+            )
 
             StormDsPreferenceCategory(stringResource(R.string.mp_mode_section))
             val modes = listOf(

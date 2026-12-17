@@ -9,12 +9,19 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
+import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.data.StormSpectrumStorage
 import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class StormSpectrumApplication : Application() {
+    private val appIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     companion object {
         const val NOTIFICATION_CHANNEL_ID_APP_UPDATES = "channel_app_updates"
 
@@ -41,11 +48,15 @@ class StormSpectrumApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        StormSpectrumStorage.ensureFolderStructure(this)
         SpectrumPrefs.init(this)
         AppOrientationManager.registerLifecycleCallbacks(this)
         AppThemeManager.init(this)
         createNotificationChannels()
+        appIoScope.launch {
+            StormSpectrumStorage.ensureFolderStructure(this@StormSpectrumApplication)
+            SpectrumPrefs.warmUpBackgroundCaches(this@StormSpectrumApplication)
+            ShaderRepository.ensureExtracted(this@StormSpectrumApplication)
+        }
     }
 
     private fun createNotificationChannels() {

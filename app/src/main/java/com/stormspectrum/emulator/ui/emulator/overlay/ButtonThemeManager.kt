@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.StormSpectrumApplication
+import com.stormspectrum.emulator.model.SpectrumSystem
+import ru.stormgames.spectrum.NativeCore
 
 data class SpectrumButtonStyle(
     val key: String,
@@ -201,8 +203,82 @@ object ButtonThemeManager {
             auxTop = Color(0xFFF9A8D4), auxBottom = Color(0xFFDB2777),
             pillBg = Color(0xFF881337), labelColor = Color.White, glow = Color(0xFFF472B6),
         ),
+        SpectrumButtonStyle(
+            key = "zx81_membrane",
+            labelRes = R.string.btn_style_zx81_membrane,
+            dpadBgTop = Color(0xFF1F2229), dpadBgBottom = Color(0xFF0A0B0E), dpadBorder = Color(0xFFE5E7EB),
+            fire1Top = Color(0xFFF3F4F6), fire1Bottom = Color(0xFFD1D5DB),
+            fire2Top = Color(0xFFDC2626), fire2Bottom = Color(0xFF991B1B),
+            auxTop = Color(0xFF27272A), auxBottom = Color(0xFF09090B),
+            pillBg = Color(0xFF111216), labelColor = Color(0xFFF8FAFC), glow = Color(0xFFE5E7EB),
+            jumpTop = Color(0xFF9CA3AF), jumpBottom = Color(0xFF4B5563),
+            turboTop = Color(0xFFEF4444), turboBottom = Color(0xFF991B1B),
+        ),
+        SpectrumButtonStyle(
+            key = "jupiter_ace_forth",
+            labelRes = R.string.btn_style_jupiter_ace_forth,
+            dpadBgTop = Color(0xFFF5F3EC), dpadBgBottom = Color(0xFFD6D1C4), dpadBorder = Color(0xFF18181B),
+            fire1Top = Color(0xFF27272A), fire1Bottom = Color(0xFF09090B),
+            fire2Top = Color(0xFF0F766E), fire2Bottom = Color(0xFF134E4A),
+            auxTop = Color(0xFFE7E2D5), auxBottom = Color(0xFFC9C2B2),
+            pillBg = Color(0xFF18181B), labelColor = Color(0xFFFAFAFA), glow = Color(0xFF14B8A6),
+            jumpTop = Color(0xFF0284C7), jumpBottom = Color(0xFF0C4A6E),
+            turboTop = Color(0xFFD97706), turboBottom = Color(0xFF78350F),
+        ),
+        SpectrumButtonStyle(
+            key = "timex_ts2068",
+            labelRes = R.string.btn_style_timex_ts2068,
+            dpadBgTop = Color(0xFF94A3B8), dpadBgBottom = Color(0xFF475569), dpadBorder = Color(0xFF38BDF8),
+            fire1Top = Color(0xFF2563EB), fire1Bottom = Color(0xFF1E3A8A),
+            fire2Top = Color(0xFFDC2626), fire2Bottom = Color(0xFF7F1D1D),
+            auxTop = Color(0xFF64748B), auxBottom = Color(0xFF334155),
+            pillBg = Color(0xFF1E293B), labelColor = Color(0xFFF8FAFC), glow = Color(0xFF38BDF8),
+            jumpTop = Color(0xFF10B981), jumpBottom = Color(0xFF065F46),
+            turboTop = Color(0xFFF59E0B), turboBottom = Color(0xFF92400E),
+        ),
     )
 
-    fun resolve(key: String?): SpectrumButtonStyle =
-        STYLES.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: STYLES.first()
+    fun resolve(key: String?): SpectrumButtonStyle {
+        val norm = when (key?.lowercase()) {
+            "sinclair_black" -> "zx81_membrane"
+            "next_cyan" -> "spectrum_next"
+            "sam_violet" -> "sam_coupe_magenta"
+            "soviet_ivory" -> "jupiter_ace_forth"
+            else -> key
+        }
+        return STYLES.firstOrNull { it.key.equals(norm, ignoreCase = true) } ?: STYLES.first()
+    }
+
+    fun resolveForPlatform(system: SpectrumSystem, submodel: Int, profileStyleKey: String?): SpectrumButtonStyle {
+        if (!profileStyleKey.isNullOrBlank() && profileStyleKey != "sinclair_rainbow") {
+            return resolve(profileStyleKey)
+        }
+        val key = when (system) {
+            SpectrumSystem.ZX_SPECTRUM_NEXT -> "spectrum_next"
+            SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> "zx81_membrane"
+            SpectrumSystem.SINCLAIR_QL -> "ql_microdrive"
+            SpectrumSystem.SAM_COUPE -> "sam_coupe_magenta"
+            SpectrumSystem.JUPITER_ACE -> "jupiter_ace_forth"
+            SpectrumSystem.ZX_SPECTRUM -> when (submodel) {
+                NativeCore.MODEL_SPEC_TC2048,
+                NativeCore.MODEL_SPEC_TC2068,
+                NativeCore.MODEL_SPEC_TS2068 -> "timex_ts2068"
+                NativeCore.MODEL_PENTAGON_128,
+                NativeCore.MODEL_PENTAGON_512,
+                NativeCore.MODEL_PENTAGON_1024 -> "pentagon_soviet"
+                NativeCore.MODEL_SCORPION_ZS256,
+                NativeCore.MODEL_SCORPION_TURBO,
+                NativeCore.MODEL_ATM_TURBO_1,
+                NativeCore.MODEL_ATM_TURBO_2,
+                NativeCore.MODEL_ATM_TURBO_2PLUS -> "scorpion_steel"
+                NativeCore.MODEL_SPEC_128K,
+                NativeCore.MODEL_SPEC_PLUS2,
+                NativeCore.MODEL_SPEC_PLUS2A,
+                NativeCore.MODEL_SPEC_PLUS3,
+                NativeCore.MODEL_SPEC_PLUS3E -> "sinclair_rainbow"
+                else -> "spectrum_48k_rubber"
+            }
+        }
+        return resolve(key)
+    }
 }

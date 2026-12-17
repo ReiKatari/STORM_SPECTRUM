@@ -652,9 +652,9 @@ static VkInstance create_compat_instance(const VkFuncs& fns, uint32_t& out_inst_
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.pApplicationName = "STORM SPECTRUM";
-    app.applicationVersion = VK_MAKE_VERSION(1, 7, 7);
+    app.applicationVersion = VK_MAKE_VERSION(1, 11, 0);
     app.pEngineName = "STORM SPECTRUM";
-    app.engineVersion = VK_MAKE_VERSION(1, 7, 7);
+    app.engineVersion = VK_MAKE_VERSION(1, 11, 0);
     app.apiVersion = req_api;
 
     VkInstanceCreateInfo ici{};
@@ -1032,6 +1032,8 @@ public:
             need_recreate_ = true;
             return false;
         }
+        ++frame_serial_;
+        flush_deferred_locked(false);
 
         const PostProcessParams post = get_post_process_params();
         const bool fg_midpoint = post.frame_gen_enabled &&
@@ -1283,12 +1285,12 @@ public:
                              VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                              0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                              VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+            shader_out_target_.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             if (librashader_apply_vk(
                     instance_, phys_, device_, queue_, vk_.getInstanceProcAddr, slot.cmd,
                     active_src->img, VK_FORMAT_R8G8B8A8_UNORM, active_src->w, active_src->h,
                     shader_out_target_.img, VK_FORMAT_R8G8B8A8_UNORM, dst_w, dst_h,
                     static_cast<uint32_t>(swap_images_.size()), rotation_deg)) {
-                shader_out_target_.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
                 final_img = &shader_out_target_;
                 final_w = dst_w;
                 final_h = dst_h;
@@ -1416,7 +1418,7 @@ public:
         ppc.v0[1] = static_cast<float>(std::max(1u, final_h));
         ppc.v0[2] = static_cast<float>(std::max(1u, dst_w));
         ppc.v0[3] = static_cast<float>(std::max(1u, dst_h));
-        ppc.v1[0] = static_cast<float>(run_fsr_gpu ? 0 : present_mode);
+        ppc.v1[0] = static_cast<float>(present_mode);
         ppc.v1[1] = (swap_format_ == VK_FORMAT_R8G8B8A8_SRGB || swap_format_ == VK_FORMAT_B8G8R8A8_SRGB) ? 1.0f : 0.0f;
         vk_.cmdPushConstants(slot.cmd, present_pipe_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PresentPushConstants), &ppc);
 
@@ -1968,10 +1970,72 @@ private:
         vk_.cmdEndRenderPass(cmd);
     }
 
+    struct DeferredGarbage {
+        uint64_t retire_serial = 0;
+        VkBuffer buf = VK_NULL_HANDLE;
+        VkDeviceMemory mem = VK_NULL_HANDLE;
+        bool unmap_mem = false;
+        VkImage img = VK_NULL_HANDLE;
+        VkImageView view = VK_NULL_HANDLE;
+        VkFramebuffer fb = VK_NULL_HANDLE;
+    };
+
+    void defer_slot_staging_locked(FrameSlot& slot) {
+        if (!slot.staging_buf && !slot.staging_mem) return;
+        DeferredGarbage g{};
+        g.retire_serial = frame_serial_ + kFramesInFlight;
+        g.buf = slot.staging_buf;
+        g.mem = slot.staging_mem;
+        g.unmap_mem = (slot.mapped_ptr != nullptr);
+        deferred_garbage_.push_back(g);
+        slot.staging_buf = VK_NULL_HANDLE;
+        slot.staging_mem = VK_NULL_HANDLE;
+        slot.mapped_ptr = nullptr;
+        slot.staging_bytes = 0;
+    }
+
+    void defer_offscreen_locked(OffscreenTarget& t) {
+        if (!t.img && !t.mem && !t.view && !t.fb) return;
+        DeferredGarbage g{};
+        g.retire_serial = frame_serial_ + kFramesInFlight;
+        g.fb = t.fb;
+        g.view = t.view;
+        g.img = t.img;
+        g.mem = t.mem;
+        deferred_garbage_.push_back(g);
+        t.fb = VK_NULL_HANDLE;
+        t.view = VK_NULL_HANDLE;
+        t.img = VK_NULL_HANDLE;
+        t.mem = VK_NULL_HANDLE;
+        t.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        t.w = t.h = 0;
+    }
+
+    void flush_deferred_locked(bool force_all) {
+        if (deferred_garbage_.empty() || device_ == VK_NULL_HANDLE) return;
+        size_t keep = 0;
+        for (size_t i = 0; i < deferred_garbage_.size(); ++i) {
+            auto& g = deferred_garbage_[i];
+            if (!force_all && g.retire_serial > frame_serial_) {
+                if (keep != i) deferred_garbage_[keep] = g;
+                ++keep;
+                continue;
+            }
+            if (g.fb && vk_.destroyFramebuffer) vk_.destroyFramebuffer(device_, g.fb, nullptr);
+            if (g.view && vk_.destroyImageView) vk_.destroyImageView(device_, g.view, nullptr);
+            if (g.img && vk_.destroyImage) vk_.destroyImage(device_, g.img, nullptr);
+            if (g.buf && vk_.destroyBuffer) vk_.destroyBuffer(device_, g.buf, nullptr);
+            if (g.mem) {
+                if (g.unmap_mem && vk_.unmapMemory) vk_.unmapMemory(device_, g.mem);
+                if (vk_.freeMemory) vk_.freeMemory(device_, g.mem, nullptr);
+            }
+        }
+        deferred_garbage_.resize(keep);
+    }
+
     bool ensure_staging_locked(FrameSlot& slot, VkDeviceSize bytes) {
         if (slot.staging_buf && slot.staging_bytes >= bytes && slot.mapped_ptr) return true;
-        vk_.deviceWaitIdle(device_);
-        destroy_slot_staging_locked(slot);
+        defer_slot_staging_locked(slot);
 
         VkBufferCreateInfo bci{};
         bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -2003,8 +2067,7 @@ private:
 
     bool ensure_offscreen_locked(OffscreenTarget& t, uint32_t w, uint32_t h) {
         if (t.img && t.w == w && t.h == h) return true;
-        vk_.deviceWaitIdle(device_);
-        destroy_offscreen_locked(t);
+        defer_offscreen_locked(t);
 
         VkImageCreateInfo ici{};
         ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -2349,6 +2412,7 @@ private:
             destroy_offscreen_locked(fsr_rcas_target_);
             destroy_offscreen_locked(depth_target_);
             destroy_offscreen_locked(shader_out_target_);
+            flush_deferred_locked(true);
 
             auto dp = [&](VkPipeline& p) {
                 if (p && vk_.destroyPipeline) { vk_.destroyPipeline(device_, p, nullptr); p = VK_NULL_HANDLE; }
@@ -2421,6 +2485,8 @@ private:
     VkCommandPool cmd_pool_ = VK_NULL_HANDLE;
     std::array<FrameSlot, kFramesInFlight> frames_{};
     uint32_t frame_idx_ = 0;
+    uint64_t frame_serial_ = 0;
+    std::vector<DeferredGarbage> deferred_garbage_;
     std::vector<VkSemaphore> render_done_sems_;
 
     VkPipelineCache pipeline_cache_ = VK_NULL_HANDLE;

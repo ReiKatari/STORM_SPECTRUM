@@ -1,0 +1,577 @@
+@file:OptIn(ExperimentalMaterialApi::class, ExperimentalFoundationApi::class)
+
+package com.stormspectrum.emulator.ui.library
+
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.foundation.ExperimentalFoundationApi
+
+import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Icon
+import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.preference.PreferenceManager
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.data.SpectrumPrefs
+import com.stormspectrum.emulator.model.RomEntry
+import com.stormspectrum.emulator.model.RomModTagExtractor
+import com.stormspectrum.emulator.model.RomSortMode
+import com.stormspectrum.emulator.model.RomViewMode
+import com.stormspectrum.emulator.ui.common.StormBoxArtAspectRatio
+import com.stormspectrum.emulator.ui.common.StormCoverModPill
+import com.stormspectrum.emulator.ui.common.StormCoverPlatformPill
+import com.stormspectrum.emulator.ui.common.platformCoverPillColor
+import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
+import com.stormspectrum.emulator.ui.theme.WatermelonMono
+import com.stormspectrum.emulator.ui.theme.watermelon
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+
+@Composable
+internal fun LibrarySectionHeader(
+    title: String,
+    sortMode: RomSortMode,
+    sortAscending: Boolean,
+    gamesCount: Int,
+    viewMode: RomViewMode,
+    onToggleViewMode: () -> Unit,
+    onSortSelected: (RomSortMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = watermelon
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = colors.text,
+            fontFamily = SpaceGrotesk,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 132.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            items(
+                listOf(
+                    RomSortMode.TITLE to "A-Z",
+                    RomSortMode.RECENT to null,
+                    RomSortMode.PLAY_TIME to null,
+                ),
+            ) { (mode, literal) ->
+                val base = literal ?: when (mode) {
+                    RomSortMode.RECENT -> stringResource(R.string.library_sort_recent_chip)
+                    RomSortMode.PLAY_TIME -> stringResource(R.string.library_sort_most_played_chip)
+                    else -> ""
+                }
+                val active = sortMode == mode
+                val arrow = if (active) {
+                    if (sortAscending) " \u2191" else " \u2193"
+                } else {
+                    ""
+                }
+                WatermelonChip(
+                    label = base.uppercase() + arrow,
+                    selected = active,
+                    selectedBg = colors.green,
+                    onClick = { onSortSelected(mode) },
+                    fontSize = 8.5.sp,
+                    cornerRadius = 12.dp,
+                    horizontalPadding = 8.dp,
+                    verticalPadding = 4.dp,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.library_count_fmt, gamesCount),
+            color = colors.text3,
+            fontFamily = WatermelonMono,
+            fontSize = 10.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(4.dp))
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surface2)
+                .border(1.dp, colors.line, RoundedCornerShape(8.dp))
+                .clickable(onClick = onToggleViewMode),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (viewMode == RomViewMode.GRID) Icons.Filled.ViewList else Icons.Filled.GridView,
+                contentDescription = stringResource(R.string.rom_view_toggle),
+                tint = colors.green,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ContinuePlayingShelf(
+    roms: List<RomEntry>,
+    boxArtMap: Map<String, String>,
+    quickResumeHasSave: Boolean = false,
+    quickResumeSaveTimestampMs: Long? = null,
+    onRomClicked: (RomEntry) -> Unit,
+    onRomLongPressed: (RomEntry) -> Unit,
+    horizontalPadding: Dp = 16.dp,
+) {
+    if (roms.isEmpty()) return
+    val colors = watermelon
+    val context = LocalContext.current
+    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    var isCollapsed by remember { mutableStateOf(prefs.getBoolean("continue_playing_shelf_collapsed", false)) }
+
+    Column(modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                    val next = !isCollapsed
+                    isCollapsed = next
+                    prefs.edit().putBoolean("continue_playing_shelf_collapsed", next).apply()
+                }
+                .padding(start = horizontalPadding, end = horizontalPadding, top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.library_continue_playing),
+                    color = colors.text,
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surface2)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = roms.size.toString(),
+                        color = colors.text3,
+                        fontSize = 11.sp,
+                        fontFamily = WatermelonMono,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surface2)
+                    .border(1.dp, colors.line, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isCollapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                    contentDescription = stringResource(if (isCollapsed) R.string.v870_action_expand else R.string.v870_action_collapse),
+                    tint = colors.text2,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = !isCollapsed,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val topRom = roms.firstOrNull()
+                if (topRom != null) {
+                    QuickResumeBannerCard(
+                        rom = topRom,
+                        boxArtPath = boxArtMap[topRom.uriString],
+                        hasQuickSave = quickResumeHasSave,
+                        quickSaveTimestampMs = quickResumeSaveTimestampMs,
+                        onQuickResume = { onRomClicked(topRom) },
+                        onLongPress = { onRomLongPressed(topRom) },
+                        modifier = Modifier.padding(horizontal = horizontalPadding),
+                    )
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = horizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(roms, key = { it.uriString }) { rom ->
+                        ContinuePlayingCard(
+                            rom = rom,
+                            boxArtPath = boxArtMap[rom.uriString],
+                            onClick = { onRomClicked(rom) },
+                            onLongPress = { onRomLongPressed(rom) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun QuickResumeBannerCard(
+    rom: RomEntry,
+    boxArtPath: String?,
+    hasQuickSave: Boolean = false,
+    quickSaveTimestampMs: Long? = null,
+    onQuickResume: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = watermelon
+    val context = LocalContext.current
+    val cfg = SpectrumPrefs.coreConfigState.value
+    val title = rom.formattedTitle(cfg.romDisplayNameMode == 1)
+    val accentColor = Color(AppThemeManager.getAccentColor())
+    val onAccentColor = if (accentColor.luminance() > 0.55f) Color.Black else Color.White
+    val shape = RoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        label = "quick_resume_press",
+    )
+    val saveDateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
+
+    val subtitleText = if (hasQuickSave) {
+        if (quickSaveTimestampMs != null && quickSaveTimestampMs > 0L) {
+            stringResource(R.string.feature_quick_resume_from_save, saveDateFormat.format(Date(quickSaveTimestampMs)))
+        } else {
+            stringResource(R.string.feature_quick_resume_from_save_ready)
+        }
+    } else {
+        val lastPlayedLabel = if (rom.lastPlayedEpochMs > 0L) {
+            DateUtils.getRelativeTimeSpanString(
+                rom.lastPlayedEpochMs,
+                System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS,
+            ).toString()
+        } else {
+            null
+        }
+        if (lastPlayedLabel != null) {
+            stringResource(R.string.feature_quick_resume_last_played, lastPlayedLabel)
+        } else {
+            stringResource(R.string.feature_quick_resume_no_save_hint)
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(colors.surface2, colors.surface)))
+            .border(
+                width = if (isFocused) 2.dp else 1.dp,
+                color = if (isFocused) accentColor else accentColor.copy(alpha = 0.45f),
+                shape = shape,
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onQuickResume,
+                onLongClick = onLongPress,
+            )
+            .padding(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(56.dp)
+                .aspectRatio(StormBoxArtAspectRatio)
+                .clip(RoundedCornerShape(8.dp))
+                .background(remember(title) { fallbackGradient(title) }),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!boxArtPath.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(File(boxArtPath)).size(200, 200).allowRgb565(true).build(),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(rom.platformLabel, color = Color.White, fontFamily = WatermelonMono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            ScanlinesOverlay()
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StormCoverPlatformPill(
+                    text = rom.platformLabel,
+                    accent = platformCoverPillColor(rom.systemId),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.feature_quick_resume_continue),
+                    color = accentColor,
+                    fontFamily = WatermelonMono,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = title,
+                color = colors.text,
+                fontFamily = SpaceGrotesk,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitleText,
+                color = if (hasQuickSave) colors.green else colors.text3,
+                fontFamily = WatermelonMono,
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(accentColor)
+                .clickable(onClick = onQuickResume)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = stringResource(R.string.play_now),
+                tint = onAccentColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.feature_quick_resume_continue),
+                color = onAccentColor,
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ContinuePlayingCard(
+    rom: RomEntry,
+    boxArtPath: String?,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val colors = watermelon
+    val context = LocalContext.current
+    val cfg = SpectrumPrefs.coreConfigState.value
+    val title = rom.formattedTitle(cfg.romDisplayNameMode == 1)
+    val continueModLabel = remember(rom.fileName, rom.displayTitle, rom.internalTitle) {
+        if (cfg.showModBadge) RomModTagExtractor.primaryModTag(rom) else null
+    }
+    val shape = RoundedCornerShape(8.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "press",
+    )
+
+    Column(
+        modifier = Modifier
+            .width(116.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongPress,
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(StormBoxArtAspectRatio)
+                .shadow(6.dp, shape)
+                .clip(shape)
+                .background(remember(title) { fallbackGradient(title) })
+                .then(if (isFocused) Modifier.border(3.dp, colors.red, shape) else Modifier),
+        ) {
+            if (!boxArtPath.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(File(boxArtPath))
+                        .size(220, 220)
+                        .allowRgb565(true)
+                        .build(),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (continueModLabel != null) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 6.dp, top = 6.dp, end = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    StormCoverModPill(
+                        text = continueModLabel,
+                        compact = false,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
+                    .padding(start = 8.dp, end = 28.dp, top = 9.dp, bottom = 7.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 6.dp, bottom = 7.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.4f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+            }
+        }
+        if (rom.lastPlayedEpochMs > 0L) {
+            val rel = DateUtils.getRelativeTimeSpanString(
+                rom.lastPlayedEpochMs,
+                System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS,
+            ).toString()
+            Text(
+                text = stringResource(R.string.rom_last_played_format, rel),
+                color = colors.text3,
+                fontFamily = WatermelonMono,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 1.dp, top = 5.dp),
+            )
+        }
+    }
+}
+

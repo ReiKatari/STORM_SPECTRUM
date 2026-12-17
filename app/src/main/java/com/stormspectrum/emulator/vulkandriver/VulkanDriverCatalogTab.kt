@@ -1,0 +1,351 @@
+package com.stormspectrum.emulator.vulkandriver
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Button
+import androidx.compose.material.ButtonDefaults
+import androidx.compose.material.Card
+import androidx.compose.material.Icon
+import androidx.compose.material.IconButton
+import androidx.compose.material.LinearProgressIndicator
+import androidx.compose.material.OutlinedButton
+import androidx.compose.material.OutlinedTextField
+import androidx.compose.material.Surface
+import androidx.compose.material.Text
+import androidx.compose.material.TextFieldDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.ui.theme.WatermelonColors
+import com.stormspectrum.emulator.ui.theme.watermelon
+
+
+@Composable
+internal fun RecommendedDriversTabContent(
+    profile: GpuDeviceProfile,
+    recommendedGroups: List<VulkanDriverRepoGroup>,
+    installedDrivers: List<InstalledVulkanDriver>,
+    activeDriverPath: String,
+    isBusy: Boolean,
+    isSyncing: Boolean,
+    onSelectSystem: () -> Unit,
+    onInstallStorm: () -> Unit,
+    onSelectDriver: (InstalledVulkanDriver) -> Unit,
+    onInstallAsset: (VulkanDriverRepoSpec, VulkanDriverRelease, VulkanDriverAsset) -> Unit,
+    onImportZip: () -> Unit,
+) {
+    val colors = watermelon
+    val buttonContentColor = if (colors.isDark) Color.Black else Color.White
+    val stormInstalled = installedDrivers.any {
+        it.sourceRepo == "storm_driver" || it.displayName.contains("STORM", ignoreCase = true)
+    }
+    val adviceRes = when (profile.adrenoSubFamily) {
+        AdrenoSubFamily.ADRENO_840_PLUS -> R.string.vk_mgr_series_840
+        AdrenoSubFamily.ADRENO_8XX_ELITE -> R.string.vk_mgr_series_8xx
+        AdrenoSubFamily.ADRENO_710_720 -> R.string.vk_mgr_series_710
+        AdrenoSubFamily.ADRENO_7XX_MODERN -> R.string.vk_mgr_series_7xx
+        AdrenoSubFamily.ADRENO_6XX -> R.string.vk_mgr_series_6xx
+        AdrenoSubFamily.ADRENO_LEGACY_OR_UNKNOWN,
+        AdrenoSubFamily.NON_ADRENO,
+        -> if (profile.isMalisx2Supported) R.string.vk_mgr_advice_mali else R.string.vk_mgr_advice_system
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                backgroundColor = colors.surface,
+                border = BorderStroke(1.dp, colors.green),
+            ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Info, contentDescription = null, tint = WatermelonColors.gold)
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(adviceRes), color = colors.text, fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (isSyncing) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp), color = colors.green, backgroundColor = colors.surface3)
+            }
+        }
+
+        if (profile.isAdrenoTurnipCapable) {
+            item {
+                StormQuickInstallCard(isInstalled = stormInstalled, isBusy = isBusy, onClick = onInstallStorm)
+            }
+        } else if (profile.isMalisx2Supported) {
+            item {
+                Malisx2CompatibilityCard(profile = profile)
+            }
+        } else {
+            item {
+                NonAdrenoCompatibilityCard(profile = profile, showEmptyReposNotice = true)
+            }
+            item {
+                val isSystemActive = activeDriverPath.isBlank()
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    backgroundColor = colors.surface,
+                    border = BorderStroke(1.5.dp, if (isSystemActive) colors.green else WatermelonColors.gold),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.vk_mgr_system_title), color = colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(stringResource(R.string.vk_mgr_system_sub), color = colors.text2, fontSize = 12.sp)
+                        if (isSystemActive) {
+                            TelemetryPill(stringResource(R.string.vk_mgr_active_badge), colors.greenDim, colors.green)
+                        } else {
+                            Button(
+                                onClick = onSelectSystem,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(backgroundColor = colors.green, contentColor = buttonContentColor),
+                            ) {
+                                Text(stringResource(R.string.vk_mgr_activate), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        items(recommendedGroups, key = { "rec_${it.spec.id}" }) { group ->
+            RepoGroupCard(
+                group = group,
+                isRecommended = true,
+                expanded = true,
+                searchQuery = "",
+                onToggleExpand = {},
+                installedDrivers = installedDrivers,
+                activeDriverPath = activeDriverPath,
+                isBusy = isBusy,
+                maxReleasesShown = 3,
+                onSelectDriver = onSelectDriver,
+                onInstallAsset = { rel, asset -> onInstallAsset(group.spec, rel, asset) },
+            )
+        }
+
+        item {
+            OutlinedButton(
+                enabled = !isBusy,
+                onClick = onImportZip,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, colors.line),
+            ) {
+                Icon(Icons.Filled.FileOpen, contentDescription = null, tint = colors.green, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.vk_mgr_import_zip), color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogDriversTabContent(
+    profile: GpuDeviceProfile,
+    repoGroups: List<VulkanDriverRepoGroup>,
+    recommendedRepoIds: List<String>,
+    installedDrivers: List<InstalledVulkanDriver>,
+    activeDriverPath: String,
+    searchQuery: String,
+    selectedCategory: DriverRepoCategory,
+    isSyncing: Boolean,
+    isBusy: Boolean,
+    onSearchQueryChange: (String) -> Unit,
+    onCategorySelect: (DriverRepoCategory) -> Unit,
+    onSelectDriver: (InstalledVulkanDriver) -> Unit,
+    onInstallAsset: (VulkanDriverRepoSpec, VulkanDriverRelease, VulkanDriverAsset) -> Unit,
+    onImportZip: () -> Unit,
+) {
+    val colors = watermelon
+    val buttonContentColor = if (colors.isDark) Color.Black else Color.White
+    val query = searchQuery.trim()
+    val expandedMap = remember { mutableStateMapOf("storm_driver" to true) }
+
+    val availableCategories = remember(repoGroups) {
+        val cats = repoGroups.map { it.spec.category }.toSet()
+        buildList {
+            add(DriverRepoCategory.ALL)
+            if (DriverRepoCategory.STORM in cats) add(DriverRepoCategory.STORM)
+            if (DriverRepoCategory.TURNIP in cats) add(DriverRepoCategory.TURNIP)
+            if (DriverRepoCategory.QUALCOMM_8XX in cats) add(DriverRepoCategory.QUALCOMM_8XX)
+            if (DriverRepoCategory.ADRENO_710 in cats) add(DriverRepoCategory.ADRENO_710)
+        }
+    }
+    val effectiveCategory = if (selectedCategory in availableCategories) selectedCategory else DriverRepoCategory.ALL
+
+    val filtered = remember(repoGroups, query, effectiveCategory) {
+        repoGroups.filter { group ->
+            val catOk = effectiveCategory == DriverRepoCategory.ALL || group.spec.category == effectiveCategory
+            if (!catOk) return@filter false
+            if (query.isBlank()) return@filter true
+            group.spec.displayName.contains(query, ignoreCase = true) ||
+                group.spec.repoPath.contains(query, ignoreCase = true) ||
+                group.releases.any { rel ->
+                    rel.title.contains(query, ignoreCase = true) ||
+                        rel.tagName.contains(query, ignoreCase = true) ||
+                        rel.assets.any { it.name.contains(query, ignoreCase = true) }
+                }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            placeholder = { Text(stringResource(R.string.vk_mgr_search_hint), color = colors.text3, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = colors.text2) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                        Icon(Icons.Filled.Clear, contentDescription = null, tint = colors.text2)
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = TextFieldDefaults.outlinedTextFieldColors(
+                textColor = colors.text,
+                cursorColor = colors.green,
+                focusedBorderColor = colors.green,
+                unfocusedBorderColor = colors.line,
+                backgroundColor = colors.surface,
+            ),
+        )
+
+        if (availableCategories.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(availableCategories, key = { it.name }) { cat ->
+                    val label = when (cat) {
+                        DriverRepoCategory.ALL -> stringResource(R.string.vk_mgr_cat_all, repoGroups.size)
+                        DriverRepoCategory.STORM -> stringResource(R.string.vk_mgr_cat_storm)
+                        DriverRepoCategory.TURNIP -> stringResource(R.string.vk_mgr_cat_turnip)
+                        DriverRepoCategory.QUALCOMM_8XX -> stringResource(R.string.vk_mgr_cat_8xx)
+                        DriverRepoCategory.ADRENO_710 -> stringResource(R.string.vk_mgr_cat_710)
+                    }
+                    val sel = effectiveCategory == cat
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (sel) colors.green else colors.surface,
+                        border = BorderStroke(1.dp, if (sel) colors.green else colors.line),
+                        modifier = Modifier.clickable { onCategorySelect(cat) },
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (sel) buttonContentColor else colors.text,
+                            fontSize = 12.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isSyncing) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).height(3.dp),
+                color = colors.green,
+                backgroundColor = colors.surface3,
+            )
+            Text(
+                text = stringResource(R.string.vk_mgr_loading),
+                color = colors.text2,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (filtered.isEmpty() && !isSyncing) {
+                if (repoGroups.isEmpty() && !profile.isAdrenoTurnipCapable && !profile.isMalisx2Supported) {
+                    item {
+                        NonAdrenoCompatibilityCard(profile = profile, showEmptyReposNotice = true)
+                    }
+                    item {
+                        OutlinedButton(
+                            enabled = !isBusy,
+                            onClick = onImportZip,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, colors.line),
+                        ) {
+                            Icon(Icons.Filled.FileOpen, contentDescription = null, tint = colors.green, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.vk_mgr_import_zip), color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                    }
+                } else {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), backgroundColor = colors.surface) {
+                            Text(stringResource(R.string.vk_mgr_no_matches), color = colors.text2, modifier = Modifier.padding(16.dp))
+                        }
+                    }
+                }
+            } else {
+                items(filtered, key = { it.spec.id }) { group ->
+                    val expanded = if (query.isNotBlank()) true else (expandedMap[group.spec.id] == true)
+                    RepoGroupCard(
+                        group = group,
+                        isRecommended = group.spec.id in recommendedRepoIds,
+                        expanded = expanded,
+                        searchQuery = query,
+                        onToggleExpand = { expandedMap[group.spec.id] = !expanded },
+                        installedDrivers = installedDrivers,
+                        activeDriverPath = activeDriverPath,
+                        isBusy = isBusy,
+                        maxReleasesShown = 8,
+                        onSelectDriver = onSelectDriver,
+                        onInstallAsset = { rel, asset -> onInstallAsset(group.spec, rel, asset) },
+                    )
+                }
+            }
+        }
+    }
+}
+

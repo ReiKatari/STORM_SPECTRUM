@@ -1,5 +1,6 @@
 package com.stormspectrum.emulator.ui.emulator.overlay
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,13 +8,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,17 +51,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
 
 object OverlayCustomizationKit {
 
     data class ColorSwatch(val hex: String, val label: String, val color: Color)
-    data class StyleOption(val key: String, val labelRu: String, val labelEn: String)
-    data class IconChoice(val key: String, val label: String, val icon: ImageVector?)
+    data class StyleOption(val key: String, @StringRes val labelRes: Int)
+    data class IconChoice(val key: String, @StringRes val labelRes: Int, val fallbackLabel: String, val icon: ImageVector?)
+    data class TargetButton(val key: String, @StringRes val labelRes: Int, val fallbackLabel: String = "")
 
     val ACCENT_SWATCHES = listOf(
         ColorSwatch("", "Auto", Color(0xFF00E5FF)),
@@ -76,52 +81,52 @@ object OverlayCustomizationKit {
     )
 
     val STICK_STYLES = listOf(
-        StyleOption("classic", "Классика 3D", "Classic 3D"),
-        StyleOption("neon_ring", "Неоновое кольцо", "Neon Ring"),
-        StyleOption("arcade_octo", "Октагон (Аркада)", "Octagonal Gate"),
-        StyleOption("tactile_concave", "Вогнутый хват", "Concave Grip"),
-        StyleOption("minimal_dot", "Минимализм", "Minimal Dot"),
+        StyleOption("classic", R.string.ock_stick_classic),
+        StyleOption("neon_ring", R.string.ock_stick_neon),
+        StyleOption("arcade_octo", R.string.ock_stick_octo),
+        StyleOption("tactile_concave", R.string.ock_stick_concave),
+        StyleOption("minimal_dot", R.string.ock_stick_minimal),
     )
 
     val HOTKEY_STYLES = listOf(
-        StyleOption("circle", "Круглые", "Circle"),
-        StyleOption("rounded_square", "Квадратные", "Rounded Square"),
-        StyleOption("pill", "Капсулы", "Compact Pill"),
-        StyleOption("minimal", "Минимальные", "Minimal"),
+        StyleOption("circle", R.string.ock_hk_circle),
+        StyleOption("rounded_square", R.string.ock_hk_square),
+        StyleOption("pill", R.string.ock_hk_pill),
+        StyleOption("minimal", R.string.ock_hk_minimal),
     )
 
     val ICON_CHOICES = listOf(
-        IconChoice("", "Текст", null),
-        IconChoice("bolt", "Молния", Icons.Filled.Bolt),
-        IconChoice("star", "Звезда", Icons.Filled.Star),
-        IconChoice("shield", "Щит", Icons.Filled.Security),
-        IconChoice("heart", "Сердце", Icons.Filled.Favorite),
-        IconChoice("target", "Прицел", Icons.Filled.GpsFixed),
-        IconChoice("gamepad", "Геймпад", Icons.Filled.Gamepad),
-        IconChoice("play", "Пуск", Icons.Filled.PlayArrow),
-        IconChoice("flash", "Турбо", Icons.Filled.FlashOn),
-        IconChoice("history", "Отмотка", Icons.Filled.History),
-        IconChoice("ff", "Ускорение", Icons.Filled.FastForward),
-        IconChoice("save", "Сохранить", Icons.Filled.Save),
-        IconChoice("load", "Загрузить", Icons.Filled.Upload),
-        IconChoice("camera", "Снимок", Icons.Filled.CameraAlt),
-        IconChoice("menu", "Меню", Icons.Filled.Menu),
-        IconChoice("reset", "Сброс", Icons.Filled.Refresh),
-        IconChoice("bookmark", "Слот", Icons.Filled.Bookmark),
-        IconChoice("tune", "Настройки", Icons.Filled.Tune),
+        IconChoice("", R.string.hotkey_text, "Text", null),
+        IconChoice("bolt", 0, "Bolt", Icons.Filled.Bolt),
+        IconChoice("star", 0, "Star", Icons.Filled.Star),
+        IconChoice("shield", 0, "Shield", Icons.Filled.Security),
+        IconChoice("heart", 0, "Heart", Icons.Filled.Favorite),
+        IconChoice("target", 0, "Target", Icons.Filled.GpsFixed),
+        IconChoice("gamepad", R.string.ctrl_gamepad, "Gamepad", Icons.Filled.Gamepad),
+        IconChoice("play", 0, "Play", Icons.Filled.PlayArrow),
+        IconChoice("flash", 0, "Turbo", Icons.Filled.FlashOn),
+        IconChoice("history", R.string.hotkey_rewind, "", Icons.Filled.History),
+        IconChoice("ff", R.string.hotkey_fast_forward, "", Icons.Filled.FastForward),
+        IconChoice("save", R.string.hotkey_save_short, "", Icons.Filled.Save),
+        IconChoice("load", R.string.hotkey_load_short, "", Icons.Filled.Upload),
+        IconChoice("camera", R.string.hotkey_screenshot, "", Icons.Filled.CameraAlt),
+        IconChoice("menu", R.string.hotkey_menu, "", Icons.Filled.Menu),
+        IconChoice("reset", R.string.hotkey_reset, "", Icons.Filled.Refresh),
+        IconChoice("bookmark", 0, "Slot", Icons.Filled.Bookmark),
+        IconChoice("tune", R.string.settings_title, "", Icons.Filled.Tune),
     )
 
     val TARGET_BUTTONS = listOf(
-        "A" to "A",
-        "B" to "B",
-        "X" to "X",
-        "Y" to "Y",
-        "REWIND" to "Rewind",
-        "FAST_FORWARD" to "FF",
-        "QUICK_SAVE" to "Save",
-        "QUICK_LOAD" to "Load",
-        "SCREENSHOT" to "Shot",
-        "MENU" to "Menu",
+        TargetButton("A", 0, "A"),
+        TargetButton("B", 0, "B"),
+        TargetButton("X", 0, "X"),
+        TargetButton("Y", 0, "Y"),
+        TargetButton("REWIND", R.string.hotkey_rewind),
+        TargetButton("FAST_FORWARD", R.string.hotkey_ff_short),
+        TargetButton("QUICK_SAVE", R.string.hotkey_save_short),
+        TargetButton("QUICK_LOAD", R.string.hotkey_load_short),
+        TargetButton("SCREENSHOT", R.string.hotkey_snap_short),
+        TargetButton("MENU", R.string.hotkey_menu),
     )
 
     fun parseColorOrNull(hex: String): Color? {
@@ -134,6 +139,16 @@ object OverlayCustomizationKit {
     fun resolveIcon(key: String?): ImageVector? {
         if (key.isNullOrBlank()) return null
         return ICON_CHOICES.firstOrNull { it.key == key }?.icon
+    }
+
+    fun resolveIconOverride(overrides: Map<String, String>, buttonKey: String, fallback: ImageVector): ImageVector {
+        val raw = overrides[buttonKey] ?: overrides[buttonKey.uppercase()] ?: return fallback
+        return resolveIcon(raw) ?: fallback
+    }
+
+    fun resolveDpadStyle(styleKey: String?): String = when (styleKey?.lowercase()) {
+        "classic" -> "classic"
+        else -> "sculpted"
     }
 
     fun resolveHotkeyShape(styleKey: String): Shape = when (styleKey.lowercase()) {
@@ -166,16 +181,14 @@ fun OverlayCustomizationSection(
     onButtonIconChanged: (buttonId: String, iconKey: String) -> Unit,
 ) {
     val colors = watermelon
-    val isRu = java.util.Locale.getDefault().language.equals("ru", ignoreCase = true)
     var selectedBtnTarget by remember { mutableStateOf("A") }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 1. Custom Controls Accent Color
         Text(
-            text = if (isRu) "ЦВЕТ КНОПОК И ПОДСВЕТКИ" else "CONTROLS ACCENT COLOR",
+            text = stringResource(R.string.ock_accent_title),
             color = colors.text2,
             fontFamily = WatermelonMono,
             fontSize = 11.sp,
@@ -183,9 +196,7 @@ fun OverlayCustomizationSection(
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         ) {
             OverlayCustomizationKit.ACCENT_SWATCHES.forEach { sw ->
                 val selected = customAccentHex.equals(sw.hex, ignoreCase = true)
@@ -194,29 +205,19 @@ fun OverlayCustomizationSection(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(if (sw.hex.isBlank()) colors.surface2 else sw.color)
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) Color.White else colors.line,
-                            shape = CircleShape,
-                        )
+                        .border(if (selected) 2.5.dp else 1.dp, if (selected) Color.White else colors.line, CircleShape)
                         .clickable { onAccentChanged(sw.hex) },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (sw.hex.isBlank()) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Auto",
-                            tint = colors.text2,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.auto), tint = colors.text2, modifier = Modifier.size(16.dp))
                     }
                 }
             }
         }
 
-        // 2. Stick Visual Style
         Text(
-            text = if (isRu) "СТИЛЬ СТИКОВ" else "ANALOG STICK STYLE",
+            text = stringResource(R.string.ock_stick_style_title),
             color = colors.text2,
             fontFamily = WatermelonMono,
             fontSize = 11.sp,
@@ -226,12 +227,14 @@ fun OverlayCustomizationSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Max)
                 .horizontalScroll(rememberScrollState()),
         ) {
             OverlayCustomizationKit.STICK_STYLES.forEach { opt ->
                 val selected = stickStyle.equals(opt.key, ignoreCase = true)
                 Box(
                     modifier = Modifier
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (selected) colors.green else colors.surface2)
                         .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
@@ -240,19 +243,20 @@ fun OverlayCustomizationSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (isRu) opt.labelRu else opt.labelEn,
+                        text = stringResource(opt.labelRes),
                         color = if (selected) Color(0xFF05060A) else colors.text,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        softWrap = true,
                     )
                 }
             }
         }
 
-        // 3. Hotkey Strip Style
         Text(
-            text = if (isRu) "СТИЛЬ ГОРЯЧИХ КЛАВИШ" else "HOTKEYS STYLE",
+            text = stringResource(R.string.ock_hotkey_style_title),
             color = colors.text2,
             fontFamily = WatermelonMono,
             fontSize = 11.sp,
@@ -262,12 +266,14 @@ fun OverlayCustomizationSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Max)
                 .horizontalScroll(rememberScrollState()),
         ) {
             OverlayCustomizationKit.HOTKEY_STYLES.forEach { opt ->
                 val selected = hotkeyStyle.equals(opt.key, ignoreCase = true)
                 Box(
                     modifier = Modifier
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (selected) colors.green else colors.surface2)
                         .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
@@ -276,19 +282,20 @@ fun OverlayCustomizationSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (isRu) opt.labelRu else opt.labelEn,
+                        text = stringResource(opt.labelRes),
                         color = if (selected) Color(0xFF05060A) else colors.text,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        softWrap = true,
                     )
                 }
             }
         }
 
-        // 4. Custom Button & Hotkey Icons
         Text(
-            text = if (isRu) "ИКОНКИ КНОПОК И ГОРЯЧИХ КЛАВИШ" else "BUTTON & HOTKEY ICONS",
+            text = stringResource(R.string.ock_icons_title),
             color = colors.text2,
             fontFamily = WatermelonMono,
             fontSize = 11.sp,
@@ -298,13 +305,17 @@ fun OverlayCustomizationSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Max)
                 .horizontalScroll(rememberScrollState()),
         ) {
-            OverlayCustomizationKit.TARGET_BUTTONS.forEach { (btnKey, btnLbl) ->
+            OverlayCustomizationKit.TARGET_BUTTONS.forEach { target ->
+                val btnKey = target.key
+                val btnLbl = if (target.labelRes != 0) stringResource(target.labelRes) else target.fallbackLabel
                 val selected = selectedBtnTarget == btnKey
                 val hasCustom = !buttonIconOverrides[btnKey].isNullOrBlank()
                 Box(
                     modifier = Modifier
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (selected) colors.greenDim else colors.surface2)
                         .border(1.dp, if (selected) colors.green else if (hasCustom) colors.green.copy(alpha = 0.5f) else colors.line, RoundedCornerShape(8.dp))
@@ -318,6 +329,9 @@ fun OverlayCustomizationSection(
                         fontFamily = WatermelonMono,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        softWrap = true,
                     )
                 }
             }
@@ -325,12 +339,11 @@ fun OverlayCustomizationSection(
         val activeIconKey = buttonIconOverrides[selectedBtnTarget].orEmpty()
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         ) {
             OverlayCustomizationKit.ICON_CHOICES.forEach { choice ->
                 val selected = activeIconKey == choice.key
+                val choiceDesc = if (choice.labelRes != 0) stringResource(choice.labelRes) else choice.fallbackLabel
                 Box(
                     modifier = Modifier
                         .size(38.dp)
@@ -341,20 +354,9 @@ fun OverlayCustomizationSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (choice.icon != null) {
-                        Icon(
-                            imageVector = choice.icon,
-                            contentDescription = choice.label,
-                            tint = if (selected) Color(0xFF05060A) else colors.text,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Icon(choice.icon, contentDescription = choiceDesc, tint = if (selected) Color(0xFF05060A) else colors.text, modifier = Modifier.size(18.dp))
                     } else {
-                        Text(
-                            text = "Aa",
-                            color = if (selected) Color(0xFF05060A) else colors.text,
-                            fontFamily = WatermelonMono,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Text("Aa", color = if (selected) Color(0xFF05060A) else colors.text, fontFamily = WatermelonMono, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

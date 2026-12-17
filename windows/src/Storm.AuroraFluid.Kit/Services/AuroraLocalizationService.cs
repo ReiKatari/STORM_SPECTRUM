@@ -23,6 +23,7 @@ public enum AuroraLanguage
     Spanish,     // es
     Italian,     // it
     Portuguese,  // pt-BR
+    Indonesian,  // id
     Hindi        // hi
 }
 
@@ -63,6 +64,7 @@ public sealed class AuroraLocalizationService
             "es" => AuroraLanguage.Spanish,
             "it" => AuroraLanguage.Italian,
             "pt" => AuroraLanguage.Portuguese,
+            "id" or "in" => AuroraLanguage.Indonesian,
             "hi" => AuroraLanguage.Hindi,
             _ => AuroraLanguage.English
         };
@@ -93,6 +95,7 @@ public sealed class AuroraLocalizationService
             "es" => AuroraLanguage.Spanish,
             "it" => AuroraLanguage.Italian,
             "pt" => AuroraLanguage.Portuguese,
+            "id" or "in" => AuroraLanguage.Indonesian,
             "hi" => AuroraLanguage.Hindi,
             _ => AuroraLanguage.English
         };
@@ -330,6 +333,24 @@ public sealed class AuroraLocalizationService
             ["TrayOpenMainWindow"] = "Abrir janela principal",
             ["TrayExit"] = "Sair",
             ["UpdaterBothMirrorsFailed"] = "Falha ao conectar ao GitHub Releases e ao espelho STORM GAMES WORLD."
+        };
+
+        _stringTables[AuroraLanguage.Indonesian] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["AppTitle"] = "STORM SPECTRUM",
+            ["Play"] = "Mainkan",
+            ["Pause"] = "Jeda",
+            ["Stop"] = "Hentikan",
+            ["Settings"] = "Pengaturan",
+            ["Library"] = "Pustaka",
+            ["Favorites"] = "Favorit",
+            ["Recent"] = "Baru dimainkan",
+            ["Search"] = "Cari di pustaka...",
+            ["UpdateAvailable"] = "Pembaruan tersedia",
+            ["Exit"] = "Keluar",
+            ["TrayOpenMainWindow"] = "Buka Jendela Utama",
+            ["TrayExit"] = "Keluar",
+            ["UpdaterBothMirrorsFailed"] = "Gagal terhubung ke GitHub Releases dan mirror STORM GAMES WORLD."
         };
 
         _stringTables[AuroraLanguage.Hindi] = new(StringComparer.OrdinalIgnoreCase)

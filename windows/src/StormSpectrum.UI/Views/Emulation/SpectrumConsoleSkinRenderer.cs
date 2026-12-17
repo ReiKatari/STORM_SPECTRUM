@@ -74,6 +74,62 @@ public static class SpectrumConsoleSkinRenderer
     private sealed record CachedBezelEntry(long LastWriteTicks, SKBitmap Bitmap, SKRect? Cutout);
 
     private static readonly ConcurrentDictionary<string, CachedBezelEntry> s_customBezelCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, SKBitmap?> s_studioBezelCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string PlatformBezelKey(StormSpectrumSystem system) => system switch
+    {
+        StormSpectrumSystem.ZxSpectrum => "zx_spectrum",
+        StormSpectrumSystem.ZxSpectrumNext => "zx_spectrum_next",
+        StormSpectrumSystem.Pentagon => "zx_spectrum",
+        StormSpectrumSystem.Scorpion => "zx_spectrum",
+        StormSpectrumSystem.AtmTurbo => "zx_spectrum",
+        StormSpectrumSystem.Zx80 => "zx80",
+        StormSpectrumSystem.Zx81 => "zx81",
+        StormSpectrumSystem.SinclairQl => "sinclair_ql",
+        StormSpectrumSystem.SamCoupe => "sam_coupe",
+        StormSpectrumSystem.JupiterAce => "jupiter_ace",
+        _ => "zx_spectrum",
+    };
+
+    private static string StudioBezelStyleKey(StudioBezelStyle style) => style switch
+    {
+        StudioBezelStyle.HardwareBezel => "hardware_art",
+        StudioBezelStyle.CrtMonitorBezel => "super_border",
+        StudioBezelStyle.NeonPillarBezel => "cyber_arcade",
+        _ => string.Empty,
+    };
+
+    private static SKBitmap? LoadBundledStudioBezel(StormSpectrumSystem system, StudioBezelStyle style, bool isPortrait)
+    {
+        string styleKey = StudioBezelStyleKey(style);
+        if (string.IsNullOrEmpty(styleKey)) return null;
+        string platformKey = PlatformBezelKey(system);
+        string suffix = isPortrait ? "_portrait.webp" : ".webp";
+        string cacheKey = $"{platformKey}/{styleKey}{suffix}";
+        return s_studioBezelCache.GetOrAdd(cacheKey, _ =>
+        {
+            string baseDir = AppContext.BaseDirectory;
+            string[] candidates =
+            [
+                Path.Combine(baseDir, "assets", "bezels", platformKey, styleKey + suffix),
+                Path.Combine(baseDir, "assets", "bezels", platformKey, styleKey + ".webp"),
+                Path.Combine(baseDir, "assets", "bezels", styleKey + suffix),
+                Path.Combine(baseDir, "assets", "bezels", styleKey + ".webp"),
+            ];
+            foreach (string path in candidates)
+            {
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    var bmp = SKBitmap.Decode(path);
+                    if (bmp != null && bmp.Width > 0 && bmp.Height > 0) return bmp;
+                    bmp?.Dispose();
+                }
+                catch { }
+            }
+            return null;
+        });
+    }
 
     public static readonly IReadOnlyList<SpectrumSkinPalette> AllPalettes =
     [
@@ -722,7 +778,15 @@ public static class SpectrumConsoleSkinRenderer
         {
             if (pal.IsStudioBezel)
             {
-                DrawStudioBezel(canvas, w, h, holeRect, pal);
+                var studioBmp = LoadBundledStudioBezel(pal.System, pal.BezelStyle, h > w);
+                if (studioBmp != null)
+                {
+                    canvas.DrawBitmap(studioBmp, new SKRect(0, 0, w, h));
+                }
+                else
+                {
+                    DrawStudioBezel(canvas, w, h, holeRect, pal);
+                }
                 using (var clearPaint = new SKPaint { BlendMode = SKBlendMode.Clear })
                 {
                     canvas.DrawRect(holeRect, clearPaint);
@@ -765,7 +829,7 @@ public static class SpectrumConsoleSkinRenderer
     public static WriteableBitmap RenderMiniThumbnail(SpectrumSkinPalette pal, int width = 158, int height = 102)
     {
         var screenRect = pal.IsStudioBezel || pal.BezelStyle == StudioBezelStyle.CustomBezel
-            ? new Rect(Math.Round(width * 0.16), 4, Math.Round(width * 0.68), height - 8)
+            ? new Rect(Math.Round(width * 0.1719), Math.Round(height * 0.0622), Math.Round(width * 0.6562), Math.Round(height * 0.8756))
             : new Rect(22, 14, width - 44, height - 34);
         return RenderChassis(width, height, screenRect, pal, nightDimming: false);
     }
@@ -948,7 +1012,7 @@ public static class SpectrumConsoleSkinRenderer
                 using (var font = new SKFont(SKTypeface.FromFamilyName("Consolas", SKFontStyle.Bold), fontSz))
                 using (var txtPaint = new SKPaint { Color = SKColor.Parse("#E2E8F0"), IsAntialias = true })
                 {
-                    string subLabel = string.IsNullOrWhiteSpace(p.Subtitle) ? "STORM CORE" : p.Subtitle.ToUpperInvariant();
+                    string subLabel = string.IsNullOrWhiteSpace(p.Subtitle) ? "ZX SPECTRUM" : p.Subtitle.ToUpperInvariant();
                     canvas.DrawText(subLabel, rcx, cy + fontSz * 0.35f, SKTextAlign.Center, font, txtPaint);
                 }
                 canvas.Restore();
@@ -1214,7 +1278,7 @@ public static class SpectrumConsoleSkinRenderer
                 float sz = Math.Clamp(rightW * 0.20f, 7.5f, 13f);
                 using var font = new SKFont(SKTypeface.FromFamilyName("Consolas", SKFontStyle.Bold), sz);
                 using var txt = new SKPaint { Color = SKColor.Parse("#E2E8F0"), IsAntialias = true };
-                string subLabel = string.IsNullOrWhiteSpace(p.Subtitle) ? "STORM CORE" : p.Subtitle.ToUpperInvariant();
+                string subLabel = string.IsNullOrWhiteSpace(p.Subtitle) ? "ZX SPECTRUM" : p.Subtitle.ToUpperInvariant();
                 canvas.DrawText(subLabel, cx, h * 0.62f + sz * 0.34f, SKTextAlign.Center, font, txt);
                 canvas.Restore();
             }

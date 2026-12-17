@@ -2,6 +2,7 @@
 // Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
 
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Avalonia;
@@ -47,12 +48,21 @@ public class SettingsView : UserControl
     private readonly StackPanel _contentStack;
     private readonly AuroraSearchBox _searchBox;
     private readonly TextBlock _gpuProbeText;
+    private readonly AuroraVolumetricButton _profilesBtn;
+    private readonly TextBlock _profilesBtnText;
+    private readonly AuroraVolumetricButton _autoConfigBtn;
+    private readonly TextBlock _autoConfigBtnText;
+    private readonly AuroraModalHost _modalHost;
     private readonly XInputGamepadService _xinputProbe = new();
+    private double _measuredSidebarWidth = 256.0;
 
     private int _selectedTab;
     private bool _compactMode;
     private string _searchQuery = string.Empty;
     private string? _capturingBindingKey;
+    private string? _capturingXInputKey;
+    private XInputRawState _xinputCapturePrev;
+    private DispatcherTimer? _xinputCaptureTimer;
     private TextBlock? _captureHintText;
 
     private TextBlock? _jitModeReadout;
@@ -62,8 +72,8 @@ public class SettingsView : UserControl
     private TextBlock? _raProfileBanner;
     private DispatcherTimer? _liveTelemetryTimer;
     private Border? _hardcoreConfirmCard;
-    private ToggleSwitch? _enable3dShellTab0Toggle;
-    private ToggleSwitch? _enable3dShellTab3Toggle;
+    private AuroraNeonCheckBox? _enable3dShellTab0Toggle;
+    private AuroraNeonCheckBox? _enable3dShellTab3Toggle;
     private bool _suppressEnable3dShellToggle;
     private StormSpectrumSystem? _selectedSkinSystem;
 
@@ -84,14 +94,15 @@ public class SettingsView : UserControl
 
     public SettingsView()
     {
-        var rootGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Margin = new Thickness(16, 12, 16, 14) };
+        var outerHost = new Grid();
+        var rootGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), Margin = new Thickness(16, 12, 16, 10) };
 
-        // Top Header + Search Bar + GPU Probe badge
+        // Row 0: Title + GPU Probe Badge
         var headerBar = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             ColumnSpacing = 12,
-            Margin = new Thickness(0, 0, 0, 14)
+            Margin = new Thickness(0, 0, 0, 10)
         };
 
         var titleStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -143,11 +154,22 @@ public class SettingsView : UserControl
         };
         headerBar.Children.Add(gpuPill);
         Grid.SetColumn(gpuPill, 1);
+        rootGrid.Children.Add(headerBar);
+
+        // Row 1: Unified Top Toolbar: [Search Box] + [Settings Profiles] + [Auto-Config]
+        var topToolbar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+            ColumnSpacing = 8,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
 
         _searchBox = new AuroraSearchBox
         {
             PlaceholderText = SpectrumLoc.T("SettingsSearchWatermark"),
-            Width = 240,
+            HotkeyHint = string.Empty,
+            Height = 34,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Center
         };
         _searchBox.TextChanged += (_, _) =>
@@ -155,15 +177,68 @@ public class SettingsView : UserControl
             _searchQuery = _searchBox.Text ?? string.Empty;
             ApplySearchFilter();
         };
-        headerBar.Children.Add(_searchBox);
-        Grid.SetColumn(_searchBox, 2);
+        topToolbar.Children.Add(_searchBox);
 
-        rootGrid.Children.Add(headerBar);
+        _profilesBtnText = new TextBlock
+        {
+            Text = SpectrumLoc.T("SettingsProfilesBtn"),
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _profilesBtn = new AuroraVolumetricButton
+        {
+            Height = 34,
+            Padding = new Thickness(12, 0),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                Children =
+                {
+                    new AuroraVectorIcon { Kind = AuroraIconKind.ProfilesLayers, Size = 15, VerticalAlignment = VerticalAlignment.Center },
+                    _profilesBtnText
+                }
+            }
+        };
+        _profilesBtn.Click += (_, _) => ShowProfilesModal();
+        topToolbar.Children.Add(_profilesBtn);
+        Grid.SetColumn(_profilesBtn, 1);
 
-        // Main Split Layout: Rail (230px) / Compact Bar + Scrollable Content
+        _autoConfigBtnText = new TextBlock
+        {
+            Text = SpectrumLoc.T("SettingsAutoConfigBtn"),
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _autoConfigBtn = new AuroraVolumetricButton
+        {
+            Height = 34,
+            Padding = new Thickness(12, 0),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                Children =
+                {
+                    new AuroraVectorIcon { Kind = AuroraIconKind.AutoConfigWand, Size = 15, VerticalAlignment = VerticalAlignment.Center },
+                    _autoConfigBtnText
+                }
+            }
+        };
+        _autoConfigBtn.Click += (_, _) => ShowAutoConfigModal();
+        topToolbar.Children.Add(_autoConfigBtn);
+        Grid.SetColumn(_autoConfigBtn, 2);
+
+        rootGrid.Children.Add(topToolbar);
+        Grid.SetRow(topToolbar, 1);
+
+        // Row 2: Main Split Layout: Auto-measured Sidebar (240..280px) + Scrollable Content
+        _measuredSidebarWidth = MeasureSidebarWidth();
         _mainLayoutGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("230,*"),
+            ColumnDefinitions = new ColumnDefinitions($"{_measuredSidebarWidth:F0},*"),
             RowDefinitions = new RowDefinitions("Auto,*"),
             ColumnSpacing = 14
         };
@@ -200,8 +275,12 @@ public class SettingsView : UserControl
         Grid.SetRow(_contentScroll, 1);
 
         rootGrid.Children.Add(_mainLayoutGrid);
-        Grid.SetRow(_mainLayoutGrid, 1);
-        Content = rootGrid;
+        Grid.SetRow(_mainLayoutGrid, 2);
+
+        _modalHost = new AuroraModalHost();
+        outerHost.Children.Add(rootGrid);
+        outerHost.Children.Add(_modalHost);
+        Content = outerHost;
 
         BuildNavigationTabs();
         RebuildCurrentTabContent();
@@ -262,14 +341,45 @@ public class SettingsView : UserControl
     private static Color GetActiveAccent()
         => AuroraThemeManager.ResolveAccentColors(AuroraThemeManager.Instance.CurrentTheme, AuroraThemeManager.Instance.CurrentAccentOverride).Primary;
 
+    public void RefreshAllContent()
+    {
+        _measuredSidebarWidth = MeasureSidebarWidth();
+        if (!_compactMode)
+        {
+            _mainLayoutGrid.ColumnDefinitions[0].Width = new GridLength(_measuredSidebarWidth);
+        }
+        _searchBox.PlaceholderText = SpectrumLoc.T("SettingsSearchWatermark");
+        _profilesBtnText.Text = SpectrumLoc.T("SettingsProfilesBtn");
+        _autoConfigBtnText.Text = SpectrumLoc.T("SettingsAutoConfigBtn");
+        BuildNavigationTabs();
+        RebuildCurrentTabContent();
+    }
+
+    private static double MeasureSidebarWidth()
+    {
+        var typeface = new Typeface(
+            AuroraThemeManager.ResolveFontFamily(AuroraThemeManager.Instance.CurrentTypography),
+            FontStyle.Normal,
+            FontWeight.SemiBold);
+        double maxTextW = 0;
+        foreach (var tab in Tabs)
+        {
+            var ft = new FormattedText(
+                tab.LabelFactory(),
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                typeface,
+                13.0,
+                Brushes.White);
+            if (ft.Width > maxTextW) maxTextW = ft.Width;
+        }
+        // icon (18) + spacing (10) + button padding (24) + rail host padding (16) + breathing room (16)
+        return Math.Clamp(Math.Ceiling(maxTextW + 84.0), 240.0, 280.0);
+    }
+
     private void OnLanguageChanged(string _)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            _searchBox.PlaceholderText = SpectrumLoc.T("SettingsSearchWatermark");
-            BuildNavigationTabs();
-            RebuildCurrentTabContent();
-        });
+        Dispatcher.UIThread.Post(RefreshAllContent);
     }
 
     private void UpdateResponsiveLayout(double width)
@@ -289,7 +399,8 @@ public class SettingsView : UserControl
         {
             _railHost.IsVisible = true;
             _compactTabBar.IsVisible = false;
-            _mainLayoutGrid.ColumnDefinitions[0].Width = new GridLength(230);
+            _measuredSidebarWidth = MeasureSidebarWidth();
+            _mainLayoutGrid.ColumnDefinitions[0].Width = new GridLength(_measuredSidebarWidth);
             _mainLayoutGrid.ColumnSpacing = 14;
         }
         BuildNavigationTabs();
@@ -306,16 +417,16 @@ public class SettingsView : UserControl
             var icon = new AuroraVectorIcon
             {
                 Kind = tab.Icon,
-                Size = 16,
+                Size = 18,
                 VerticalAlignment = VerticalAlignment.Center
             };
             var lbl = new TextBlock
             {
                 Text = tab.LabelFactory(),
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = FontWeight.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
+                TextTrimming = _compactMode ? TextTrimming.CharacterEllipsis : TextTrimming.None
             };
             var row = new StackPanel
             {
@@ -698,44 +809,34 @@ public class SettingsView : UserControl
             Content = shaderCardsHost
         };
 
+        var discoveredPresets = RetroArchShaderService.DiscoverAllShaderPresets();
         var catalogEntries = new List<(string Id, string Category, string Title, string Desc, StormVideoFilter Filter, string CustomPath)>
         {
-            ("crt_scanlines", "crt", SpectrumLoc.T("FilterCrtScanlines"), SpectrumLoc.T("FilterCrtScanlinesDesc"), StormVideoFilter.CrtScanlines, string.Empty),
-            ("crt_lottes", "crt", SpectrumLoc.T("FilterCrtLottes"), SpectrumLoc.T("FilterCrtLottesDesc"), StormVideoFilter.CrtLottes, string.Empty),
-            ("lcd_grid", "handheld", SpectrumLoc.T("FilterLcdGrid"), SpectrumLoc.T("FilterLcdGridDesc"), StormVideoFilter.LcdGrid, string.Empty),
-            ("rgb_subpixel", "handheld", SpectrumLoc.T("FilterRgbSubpixel"), SpectrumLoc.T("FilterRgbSubpixelDesc"), StormVideoFilter.RgbSubpixel, string.Empty),
-            ("dot_matrix", "handheld", SpectrumLoc.T("FilterDotMatrix"), SpectrumLoc.T("FilterDotMatrixDesc"), StormVideoFilter.DotMatrix, string.Empty),
-            ("nearest", "pixel", SpectrumLoc.T("FilterNearest"), SpectrumLoc.T("FilterNearestDesc"), StormVideoFilter.Nearest, string.Empty),
-            ("pixellate", "pixel", SpectrumLoc.T("FilterPixellate"), SpectrumLoc.T("FilterPixellateDesc"), StormVideoFilter.Pixellate, string.Empty),
-            ("sharp_bilinear", "pixel", SpectrumLoc.T("FilterSharpBilinear"), SpectrumLoc.T("FilterSharpBilinearDesc"), StormVideoFilter.SharpBilinear, string.Empty),
-            ("bilinear", "upscale", SpectrumLoc.T("FilterBilinear"), SpectrumLoc.T("FilterBilinearDesc"), StormVideoFilter.Bilinear, string.Empty),
-            ("xbrz_lite", "upscale", SpectrumLoc.T("FilterXbrzLite"), SpectrumLoc.T("FilterXbrzLiteDesc"), StormVideoFilter.XbrzLite, string.Empty),
-            ("fsr1", "upscale", SpectrumLoc.T("FilterFsr1"), SpectrumLoc.T("FilterFsr1Desc"), StormVideoFilter.Fsr1, string.Empty),
-            ("fsr3", "upscale", SpectrumLoc.T("FilterFsr3"), SpectrumLoc.T("FilterFsr3Desc"), StormVideoFilter.Fsr3, string.Empty),
+            ("builtin_off", "pixel", SpectrumLoc.T("ShaderNoneImported"), SpectrumLoc.T("SetVideoFilterSub"), s.VideoFilter, string.Empty),
         };
+        var seenEntryIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "builtin_off" };
+        var seenEntryPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        try
+        foreach (var dp in discoveredPresets)
         {
-            if (Directory.Exists(StormSpectrumPaths.CustomShadersDirectory))
-            {
-                foreach (var customFile in Directory.EnumerateFiles(StormSpectrumPaths.CustomShadersDirectory, "*.*", SearchOption.AllDirectories)
-                             .Where(f => f.EndsWith(".slangp", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".glslp", StringComparison.OrdinalIgnoreCase))
-                             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-                {
-                    var inferred = RetroArchShaderService.InferFallbackFilter(customFile);
-                    catalogEntries.Add((
-                        "custom:" + customFile,
-                        "custom",
-                        Path.GetFileNameWithoutExtension(customFile),
-                        Path.GetFileName(customFile),
-                        inferred,
-                        customFile));
-                }
-            }
+            string normPath = RetroArchShaderService.NormalizeShaderPath(dp.Path);
+            if (!seenEntryIds.Add(dp.Id) || (!string.IsNullOrEmpty(normPath) && !seenEntryPaths.Add(normPath)))
+                continue;
+            catalogEntries.Add((
+                dp.Id,
+                dp.Category,
+                dp.Title,
+                dp.Description,
+                dp.FallbackFilter,
+                dp.Path));
         }
-        catch
+
+        string ResolveSelectedEntryId(string customShaderPath)
         {
+            if (string.IsNullOrWhiteSpace(customShaderPath)) return "builtin_off";
+            return RetroArchShaderService.ResolveSelectedShaderId(discoveredPresets, customShaderPath) ?? "builtin_off";
         }
+        string stagedEntryId = ResolveSelectedEntryId(stagedCustomShader);
 
         void RefreshShaderGalleryUi()
         {
@@ -746,12 +847,9 @@ public class SettingsView : UserControl
             cancelShaderBtn.IsEnabled = hasPending;
             cancelShaderBtn.Opacity = hasPending ? 1.0 : 0.48;
 
-            string stagedName = !string.IsNullOrWhiteSpace(stagedCustomShader)
-                ? Path.GetFileName(stagedCustomShader)
-                : catalogEntries.FirstOrDefault(e => string.IsNullOrEmpty(e.CustomPath) && e.Filter == stagedFilter).Title;
-            activeShaderLabel.Text = !string.IsNullOrWhiteSpace(stagedCustomShader)
-                ? $"{SpectrumLoc.T("ShaderActiveFileLabel")}: {stagedName}"
-                : $"{SpectrumLoc.T("ShaderActiveFileLabel")}: {stagedName}";
+            string stagedName = catalogEntries.FirstOrDefault(e => string.Equals(e.Id, stagedEntryId, StringComparison.Ordinal)).Title
+                ?? (!string.IsNullOrWhiteSpace(stagedCustomShader) ? Path.GetFileName(stagedCustomShader) : SpectrumLoc.T("ShaderNoneImported"));
+            activeShaderLabel.Text = $"{SpectrumLoc.T("ShaderActiveFileLabel")}: {stagedName}";
 
             catRow.Children.Clear();
             (string Key, string Label)[] cats =
@@ -761,6 +859,7 @@ public class SettingsView : UserControl
                 ("crt", SpectrumLoc.T("ShaderCatCrt")),
                 ("pixel", SpectrumLoc.T("ShaderCatPixel")),
                 ("upscale", SpectrumLoc.T("ShaderCatUpscale")),
+                ("analog_fx", SpectrumLoc.T("ShaderCatAnalog")),
                 ("custom", SpectrumLoc.T("ShaderCatCustom")),
             ];
             foreach (var (catKey, catLabel) in cats)
@@ -804,9 +903,7 @@ public class SettingsView : UserControl
                     !entry.Desc.Contains(q, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                bool selected = !string.IsNullOrWhiteSpace(entry.CustomPath)
-                    ? string.Equals(stagedCustomShader, entry.CustomPath, StringComparison.OrdinalIgnoreCase)
-                    : (string.IsNullOrWhiteSpace(stagedCustomShader) && stagedFilter == entry.Filter);
+                bool selected = string.Equals(stagedEntryId, entry.Id, StringComparison.Ordinal);
 
                 var card = new Border
                 {
@@ -842,8 +939,12 @@ public class SettingsView : UserControl
                 };
                 card.PointerPressed += (_, _) =>
                 {
+                    stagedEntryId = entry.Id;
                     stagedCustomShader = entry.CustomPath;
-                    stagedFilter = entry.Filter;
+                    if (!string.IsNullOrWhiteSpace(entry.CustomPath))
+                    {
+                        stagedFilter = entry.Filter;
+                    }
                     RefreshShaderGalleryUi();
                 };
                 shaderCardsHost.Children.Add(card);
@@ -864,6 +965,7 @@ public class SettingsView : UserControl
             if (!cancelShaderBtn.IsEnabled) return;
             stagedFilter = s.VideoFilter;
             stagedCustomShader = activeShaderPath;
+            stagedEntryId = ResolveSelectedEntryId(activeShaderPath);
             RefreshShaderGalleryUi();
         };
         shaderSearchBox.TextChanged += (_, _) =>
@@ -1282,17 +1384,67 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
-        // XInput Gamepad Status + Rumble
+        // XInput Gamepad Status (Player 1 & Player 2) + Swap + Rumble
         var xiStack = new StackPanel { Spacing = 8 };
+        _xinputProbe.PollRawState(0, out _);
+        _xinputProbe.PollRawState(1, out _);
+        var playersGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
+        Border BuildPlayerBadgeCard(string title, string statusText, Color accent, bool isConn) => new()
+        {
+            Padding = new Thickness(10, 7),
+            CornerRadius = new CornerRadius(9),
+            Background = new SolidColorBrush(Color.FromArgb((byte)(isConn ? 36 : 16), accent.R, accent.G, accent.B)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb((byte)(isConn ? 185 : 70), accent.R, accent.G, accent.B)),
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeight.Black, Foreground = new SolidColorBrush(accent) },
+                    new TextBlock { Text = statusText, FontSize = 10.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap }
+                }
+            }
+        };
+        int p1Slot = s.SwapPlayers ? 1 : 0;
+        int p2Slot = s.SwapPlayers ? 0 : 1;
+        bool p1Conn = _xinputProbe.IsPlayerConnected((uint)p1Slot);
+        bool p2Conn = _xinputProbe.IsPlayerConnected((uint)p2Slot);
+        var p1Card = BuildPlayerBadgeCard(
+            SpectrumLoc.T("Player1Label"),
+            p1Conn ? SpectrumLoc.T("XInputConnected") : SpectrumLoc.T("XInputWaiting"),
+            Color.Parse("#00E5FF"),
+            p1Conn);
+        var p2Card = BuildPlayerBadgeCard(
+            SpectrumLoc.T("Player2Label"),
+            p2Conn ? SpectrumLoc.T("XInputP2Connected") : SpectrumLoc.T("XInputP2Waiting"),
+            Color.Parse("#22C55E"),
+            p2Conn);
+        playersGrid.Children.Add(p1Card);
+        playersGrid.Children.Add(p2Card);
+        Grid.SetColumn(p2Card, 1);
+        xiStack.Children.Add(playersGrid);
+
         _xinputReadout = new TextBlock
         {
             Text = GetXInputStatusText(),
-            FontSize = 12,
+            FontSize = 11.5,
             FontWeight = FontWeight.SemiBold,
-            Foreground = StormThemeBrushes.PrimaryText
+            Foreground = StormThemeBrushes.SecondaryText
         };
         xiStack.Children.Add(_xinputReadout);
+
+        var swapPlayersBtn = CreateActionButton(
+            SpectrumLoc.T("GamepadSwapPlayers"),
+            s.SwapPlayers ? Color.Parse("#22C55E") : Color.Parse("#00E5FF"),
+            () =>
+            {
+                s.SwapPlayers = !s.SwapPlayers;
+                ui.SaveAndApplySettings();
+                RebuildCurrentTabContent();
+            });
         var rumbleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        rumbleRow.Children.Add(swapPlayersBtn);
         rumbleRow.Children.Add(new TextBlock
         {
             Text = SpectrumLoc.T("SetXInputRumble"),
@@ -1306,7 +1458,14 @@ public class SettingsView : UserControl
             ui.SaveAndApplySettings();
         }));
         xiStack.Children.Add(rumbleRow);
-        AddSettingRow(2, "xinput xbox gamepad controller rumble", SpectrumLoc.T("SetXInputCard"), SpectrumLoc.T("SetXInputCardSub"), xiStack);
+        AddSettingRow(2, "xinput xbox gamepad controller player 1 player 2 swap rumble", SpectrumLoc.T("SetXInputCard"), SpectrumLoc.T("SetXInputCardSub"), xiStack);
+
+        AddSettingRow(2, "gamepad stick deadzone threshold sensitivity", SpectrumLoc.T("SetGamepadDeadzone"), SpectrumLoc.T("SetGamepadDeadzoneSub"),
+            CreateSliderWithValue(s.GamepadDeadzonePercent, 5, 45, v => $"{(int)Math.Round(v)}%", v =>
+            {
+                s.GamepadDeadzonePercent = Math.Clamp((int)Math.Round(v), 5, 45);
+                ui.SaveAndApplySettings();
+            }));
 
         // Key Bindings Grid (3D keycaps)
         var bindPanel = new StackPanel { Spacing = 8 };
@@ -1412,6 +1571,132 @@ public class SettingsView : UserControl
 
         AddSettingRow(2, "keybindings keycap mapping joystick fire fast forward rewind quicksave", SpectrumLoc.T("SetKeyBindings"), SpectrumLoc.T("SetKeyBindingsSub"), bindPanel);
 
+        // Gamepad Hotkeys (XInput)
+        var gpPanel = new StackPanel { Spacing = 8 };
+        gpPanel.Children.Add(new TextBlock
+        {
+            Text = _capturingXInputKey != null
+                ? SpectrumLoc.T("SetXinputPressWait")
+                : SpectrumLoc.T("SetXinputHotkeysSub"),
+            FontSize = 11.5,
+            Foreground = _capturingXInputKey != null ? new SolidColorBrush(Color.Parse("#FACC15")) : StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var gpWrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        (string Key, string Label)[] gpActions =
+        [
+            ("FastForward", SpectrumLoc.T("BindFastForward")),
+            ("HoldFastForward", SpectrumLoc.T("BindHoldFastForward")),
+            ("Rewind", SpectrumLoc.T("BindRewind")),
+            ("QuickSave", SpectrumLoc.T("BindQuickSave")),
+            ("QuickLoad", SpectrumLoc.T("BindQuickLoad")),
+            ("ToggleKeyboard", SpectrumLoc.T("BindToggleKeyboard")),
+            ("TapePlayStop", SpectrumLoc.T("BindTapePlayStop")),
+            ("OpenMenu", SpectrumLoc.T("BindOpenMenu")),
+        ];
+        s.XInputHotkeyBindings ??= SpectrumAppSettings.CreateDefaultXInputHotkeyBindings();
+        foreach (var (gpKey, gpLabel) in gpActions)
+        {
+            string rawTok = s.XInputHotkeyBindings.TryGetValue(gpKey, out string? tv) ? tv : string.Empty;
+            string dispTok = XInputGamepadService.FormatTokenLabel(rawTok);
+            bool capturingGp = _capturingXInputKey == gpKey;
+
+            var cardRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = gpLabel,
+                        FontSize = 11.5,
+                        Foreground = StormThemeBrushes.SecondaryText,
+                        VerticalAlignment = VerticalAlignment.Center
+                    },
+                    new Border
+                    {
+                        Padding = new Thickness(7, 2),
+                        CornerRadius = new CornerRadius(6),
+                        Background = StormThemeBrushes.CardSurface,
+                        BorderBrush = StormThemeBrushes.SubtleBorder,
+                        BorderThickness = new Thickness(1),
+                        Child = new TextBlock
+                        {
+                            Text = capturingGp ? "..." : dispTok,
+                            FontSize = 11.5,
+                            FontWeight = FontWeight.Bold,
+                            FontFamily = new FontFamily("Consolas, monospace"),
+                            Foreground = StormThemeBrushes.PrimaryText
+                        }
+                    }
+                }
+            };
+
+            if (!string.IsNullOrWhiteSpace(rawTok) && !capturingGp)
+            {
+                var clrB = new Button
+                {
+                    Content = "X",
+                    Width = 22,
+                    Height = 22,
+                    Padding = new Thickness(0),
+                    FontSize = 10,
+                    FontWeight = FontWeight.Bold,
+                    CornerRadius = new CornerRadius(5),
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalContentAlignment = HorizontalAlignment.Center
+                };
+                string kCopy = gpKey;
+                clrB.Click += (_, ev) =>
+                {
+                    ev.Handled = true;
+                    s.XInputHotkeyBindings[kCopy] = string.Empty;
+                    ui.SaveAndApplySettings();
+                    RebuildCurrentTabContent();
+                };
+                cardRow.Children.Add(clrB);
+            }
+
+            var gpCard = new Border
+            {
+                Margin = new Thickness(0, 0, 8, 8),
+                Padding = new Thickness(10, 7),
+                CornerRadius = new CornerRadius(9),
+                Background = capturingGp
+                    ? new SolidColorBrush(Color.FromArgb(45, 250, 204, 21))
+                    : StormThemeBrushes.RowSurface,
+                BorderBrush = capturingGp
+                    ? new SolidColorBrush(Color.Parse("#FACC15"))
+                    : StormThemeBrushes.SubtleBorder,
+                BorderThickness = new Thickness(1, 1, 1, 3),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = cardRow
+            };
+            string kGp = gpKey;
+            gpCard.PointerPressed += (_, _) =>
+            {
+                _capturingBindingKey = null;
+                StartXInputCapture(kGp);
+                RebuildCurrentTabContent();
+                this.Focus();
+            };
+            gpWrap.Children.Add(gpCard);
+        }
+        gpPanel.Children.Add(gpWrap);
+
+        var clearGpBtn = CreateActionButton(SpectrumLoc.T("ClearXinputHotkeys"), Color.Parse("#64748B"), () =>
+        {
+            StopXInputCapture();
+            s.XInputHotkeyBindings = SpectrumAppSettings.CreateDefaultXInputHotkeyBindings();
+            ui.SaveAndApplySettings();
+            RebuildCurrentTabContent();
+        });
+        gpPanel.Children.Add(clearGpBtn);
+
+        AddSettingRow(2, "xinput gamepad controller stick trigger hotkeys rewind quicksave", SpectrumLoc.T("SetXinputHotkeysTitle"), SpectrumLoc.T("SetXinputHotkeysSub"), gpPanel);
+
         // Saved Control Profiles
         var profPanel = new StackPanel { Spacing = 8 };
         var profInputRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
@@ -1485,8 +1770,55 @@ public class SettingsView : UserControl
         AddSettingRow(2, "control profiles saved bindings macro preset", SpectrumLoc.T("CtrlProfilesTitle"), SpectrumLoc.T("CtrlProfilesSub"), profPanel);
     }
 
+    private void StartXInputCapture(string actionKey)
+    {
+        _capturingXInputKey = actionKey;
+        _xinputProbe.PollRawState(out _xinputCapturePrev);
+        if (_xinputCaptureTimer == null)
+        {
+            _xinputCaptureTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+            _xinputCaptureTimer.Tick += (_, _) =>
+            {
+                if (string.IsNullOrEmpty(_capturingXInputKey))
+                {
+                    _xinputCaptureTimer?.Stop();
+                    return;
+                }
+                if (!_xinputProbe.PollRawState(out var cur)) return;
+                string? tok = XInputGamepadService.DetectTriggeredToken(in cur, in _xinputCapturePrev);
+                _xinputCapturePrev = cur;
+                if (tok != null)
+                {
+                    var st = StormSpectrumUiState.Instance.Settings;
+                    st.XInputHotkeyBindings ??= SpectrumAppSettings.CreateDefaultXInputHotkeyBindings();
+                    st.XInputHotkeyBindings[_capturingXInputKey] = tok;
+                    StopXInputCapture();
+                    StormSpectrumUiState.Instance.SaveAndApplySettings();
+                    RebuildCurrentTabContent();
+                }
+            };
+        }
+        _xinputCaptureTimer.Start();
+    }
+
+    private void StopXInputCapture()
+    {
+        _xinputCaptureTimer?.Stop();
+        _capturingXInputKey = null;
+    }
+
     private void OnSettingsKeyDown(object? sender, KeyEventArgs e)
     {
+        if (!string.IsNullOrEmpty(_capturingXInputKey))
+        {
+            e.Handled = true;
+            if (e.Key == Key.Escape)
+            {
+                StopXInputCapture();
+                RebuildCurrentTabContent();
+            }
+            return;
+        }
         if (string.IsNullOrEmpty(_capturingBindingKey)) return;
         e.Handled = true;
         if (e.Key != Key.Escape)
@@ -1629,27 +1961,33 @@ public class SettingsView : UserControl
             ui.NotifySkinOrOverlayChanged();
         };
 
-        var profileSystemCombo = CreateEnumCombo(
-            systems.Select(x => x.DisplayName).ToArray(),
-            sysSelIdx,
-            idx =>
-            {
-                _selectedSkinSystem = systems[idx].System;
-                PopulateSkinComboForSystem(_selectedSkinSystem.Value);
-            });
+        var profileSystemCombo = new ComboBox
+        {
+            ItemsSource = systems.Select(x => new DropdownOptionItem(x.DisplayName, StormDropdownIcons.GetPlatformIconFile(x.System))).ToArray(),
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            SelectedIndex = Math.Clamp(sysSelIdx, 0, Math.Max(0, systems.Count - 1)),
+            MinWidth = 230,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        profileSystemCombo.SelectionChanged += (_, _) =>
+        {
+            if (profileSystemCombo.SelectedIndex < 0) return;
+            _selectedSkinSystem = systems[profileSystemCombo.SelectedIndex].System;
+            PopulateSkinComboForSystem(_selectedSkinSystem.Value);
+        };
 
         AddSettingRow(
             3,
             "system profile selector 10 platforms zx spectrum next pentagon scorpion atm zx80 zx81 ql sam coupe jupiter ace",
-            LocOrFallback("SetTab3ProfileSystem", "Per-System Profile"),
-            LocOrFallback("SetTab3ProfileSystemSub", "Select one of the 10 Sinclair / clone hardware systems to configure its 3D skin"),
+            SpectrumLoc.T("SetTab3ProfileSystem"),
+            SpectrumLoc.T("SetTab3ProfileSystemSub"),
             profileSystemCombo);
 
         AddSettingRow(
             3,
             "3d skin chassis shell console",
-            LocOrFallback("SetTab3SelectedSkin", "3D Hardware Skin for Selected System"),
-            LocOrFallback("SetTab3SelectedSkinSub", "Choose 3D bezel and chassis edition for the selected system profile"),
+            SpectrumLoc.T("SetTab3SelectedSkin"),
+            SpectrumLoc.T("SetTab3SelectedSkinSub"),
             skinCombo);
 
         var bezelImportPanel = new StackPanel { Spacing = 8 };
@@ -1699,11 +2037,11 @@ public class SettingsView : UserControl
 
         // Group 1: STORM CORE & STORM COMPILER
         if (!searchMode)
-            AddGroupHeader(4, LocOrFallback("SetGroupCoreCompiler", "STORM CORE & STORM COMPILER"), LocOrFallback("SetGroupCoreCompilerSub", "Unified core execution, Z80/Z80N JIT compiler, CPU turbo & rewind"));
+            AddGroupHeader(4, SpectrumLoc.T("SetGroupCoreCompiler"), SpectrumLoc.T("SetGroupCoreCompilerSub"));
 
         // STORM COMPILER 5-Profile Selector + Live Description & Telemetry
         var jitPanel = new StackPanel { Spacing = 6 };
-        string[] jitProfiles = ["auto", "compatibility", "balanced", "performance", "ultra"];
+        string[] jitProfiles = StormCompilerProfiles.All;
         string[] jitDescs =
         [
             SpectrumLoc.T("CompilerProfileAutoDesc"),
@@ -1758,7 +2096,7 @@ public class SettingsView : UserControl
         };
         jitPanel.Children.Add(_jitModeReadout);
         jitPanel.Children.Add(_jitStatsReadout);
-        AddSettingRow(4, "storm core storm compiler storm turbo jit z80 z80n cpu interpreter superblock telemetry", "STORM COMPILER (Z80/Z80N JIT)", SpectrumLoc.T("SetJitModeSub"), jitPanel);
+        AddSettingRow(4, "storm core storm compiler storm turbo jit z80 z80n cpu interpreter superblock telemetry", SpectrumLoc.T("JitModeCompiler"), SpectrumLoc.T("SetJitModeSub"), jitPanel);
 
         // CPU Turbo MHz + Live Description
         int[] turboValues = [0, 7, 14, 28, 56];
@@ -1847,9 +2185,16 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
+        AddSettingRow(4, "rewind speed multiplier", SpectrumLoc.T("SetRewindSpeed"), SpectrumLoc.T("SetRewindSpeedSub"),
+            CreateSliderWithValue(s.RewindSpeedMultiplier, 0.5, 4.0, v => $"{v:F1}x", v =>
+            {
+                s.RewindSpeedMultiplier = (float)Math.Clamp(Math.Round(v, 1), 0.5, 4.0);
+                ui.SaveAndApplySettings();
+            }));
+
         // Group 2: Machine & Tape Deck
         if (!searchMode)
-            AddGroupHeader(4, LocOrFallback("SetGroupMachineTape", "Machine & Tape Deck"), LocOrFallback("SetGroupMachineTapeSub", "Default hardware model, submodel revision and tape deck automation"));
+            AddGroupHeader(4, SpectrumLoc.T("SetGroupMachineTape"), SpectrumLoc.T("SetGroupMachineTapeSub"));
 
         var systemsList = SpectrumSystems.All;
         int sysIdx = 0;
@@ -1857,16 +2202,22 @@ public class SettingsView : UserControl
         {
             if (systemsList[i].System == s.ActiveSystem) { sysIdx = i; break; }
         }
-        var sysCombo = CreateEnumCombo(
-            systemsList.Select(x => $"{x.DisplayName} ({x.EngineName})").ToArray(),
-            sysIdx,
-            idx =>
-            {
-                s.ActiveSystem = systemsList[idx].System;
-                s.ActiveSubmodel = SpectrumSystems.GetDefaultSubmodel(s.ActiveSystem);
-                ui.SaveAndApplySettings();
-                RebuildCurrentTabContent();
-            });
+        var sysCombo = new ComboBox
+        {
+            ItemsSource = systemsList.Select(x => new DropdownOptionItem($"{x.DisplayName} ({x.EngineName})", StormDropdownIcons.GetPlatformIconFile(x.System))).ToArray(),
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            SelectedIndex = Math.Clamp(sysIdx, 0, Math.Max(0, systemsList.Count - 1)),
+            MinWidth = 230,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        sysCombo.SelectionChanged += (_, _) =>
+        {
+            if (sysCombo.SelectedIndex < 0) return;
+            s.ActiveSystem = systemsList[sysCombo.SelectedIndex].System;
+            s.ActiveSubmodel = SpectrumSystems.GetDefaultSubmodel(s.ActiveSystem);
+            ui.SaveAndApplySettings();
+            RebuildCurrentTabContent();
+        };
         AddSettingRow(4, "system machine zx spectrum pentagon scorpion sam coupe ql jupiter ace", SpectrumLoc.T("SetActiveSystem"), SpectrumLoc.T("SetActiveSystemSub"), sysCombo);
 
         var submodels = SpectrumSystems.Get(s.ActiveSystem).Submodels;
@@ -1905,7 +2256,7 @@ public class SettingsView : UserControl
 
         // Group 3: BIOS & Library
         if (!searchMode)
-            AddGroupHeader(4, LocOrFallback("SetGroupBiosLibrary", "BIOS & Library"), LocOrFallback("SetGroupBiosLibrarySub", "Firmware overrides, media library folders, boxart & badges"));
+            AddGroupHeader(4, SpectrumLoc.T("SetGroupBiosLibrary"), SpectrumLoc.T("SetGroupBiosLibrarySub"));
 
         // BIOS Directory
         var biosPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -1992,6 +2343,14 @@ public class SettingsView : UserControl
         romDirsPanel.Children.Add(romBtnRow);
         AddSettingRow(4, "rom directories folders library scan games", SpectrumLoc.T("SetRomDirs"), SpectrumLoc.T("SetRomDirsSub"), romDirsPanel);
 
+        // STORM GAMES WORLD Direct Play
+        AddSettingRow(
+            4,
+            "sgw storm games world direct play cloud stream catalog",
+            SpectrumLoc.T("SgwDirectPlayToggle"),
+            SpectrumLoc.T("SgwDirectPlayDesc"),
+            CreateToggle(s.SgwDirectPlayEnabled, val => ui.SetSgwDirectPlayEnabled(val)));
+
         // Boxart & Badges
         var coverToggles = new StackPanel { Spacing = 8 };
         coverToggles.Children.Add(CreateInlineCheck(SpectrumLoc.T("SetAutoFetchCovers"), s.AutoFetchCovers, v => { s.AutoFetchCovers = v; ui.SaveAndApplySettings(); }));
@@ -2015,6 +2374,13 @@ public class SettingsView : UserControl
             catch { }
         }));
         AddSettingRow(4, "covers boxart badges libretro retroachievements mod platform", SpectrumLoc.T("SetCoversBadges"), SpectrumLoc.T("SetCoversBadgesSub"), coverToggles);
+
+        AddSettingRow(4, "cover card size width grid 152 256", SpectrumLoc.T("SetCoverSize"), SpectrumLoc.T("SetCoverSizeSub"),
+            CreateSliderWithValue(s.CoverCardSize, 152, 256, v => SpectrumLoc.Format("SetCoverSizeFmt", (int)Math.Round(v)), v =>
+            {
+                s.CoverCardSize = Math.Clamp((int)Math.Round(v), 152, 256);
+                ui.SaveAndApplySettings();
+            }));
     }
 
     // =========================================================================
@@ -2199,7 +2565,7 @@ public class SettingsView : UserControl
                                 new TextBlock { Text = t.DisplayName, FontSize = 12, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(t.TextPrimaryColor) }
                             }
                         },
-                        new TextBlock { Text = t.IsDark ? "NIGHT" : "DAY", FontSize = 9.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(t.TextSecondaryColor) }
+                        new TextBlock { Text = SpectrumLoc.T(t.IsDark ? "ThemeToneDark" : "ThemeToneLight"), FontSize = 9.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(t.TextSecondaryColor) }
                     }
                 }
             };
@@ -2322,7 +2688,7 @@ public class SettingsView : UserControl
         };
         var updateStack = new StackPanel { Spacing = 10 };
         var sourceCombo = CreateEnumCombo(
-            [SpectrumLoc.T("UpdSourceAsk"), "STORM GAMES WORLD (Mirror)", "GitHub Releases"],
+            [SpectrumLoc.T("UpdSourceAsk"), "STORM GAMES WORLD", "GitHub Releases"],
             srcIdx,
             idx =>
             {
@@ -2372,7 +2738,331 @@ public class SettingsView : UserControl
         });
         aboutStack.Children.Add(aboutWrap);
 
-        AddSettingRow(6, "about version 1.10.0 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+        AddSettingRow(6, "about version 1.11.3 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+    }
+
+    private void ShowProfilesModal()
+    {
+        var ui = StormSpectrumUiState.Instance;
+        var s = ui.Settings;
+        string profilesDir = Path.Combine(StormSpectrumPaths.ConfigDirectory, "profiles");
+        Directory.CreateDirectory(profilesDir);
+
+        var card = new AuroraGlassCard { Width = 540, Padding = new Thickness(20), SpotlightEnabled = true };
+        var stack = new StackPanel { Spacing = 10 };
+        stack.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children =
+            {
+                new AuroraVectorIcon { Kind = AuroraIconKind.ProfilesLayers, Size = 18, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = SpectrumLoc.T("ProfilesModalTitle"), FontSize = 16, FontWeight = FontWeight.Black, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center }
+            }
+        });
+        stack.Children.Add(new TextBlock { Text = SpectrumLoc.T("ProfilesModalSub"), FontSize = 11.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap });
+
+        // Curated built-in presets
+        var presetsWrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        void AddPresetBtn(string labelKey, Action apply)
+        {
+            var b = new AuroraVolumetricButton
+            {
+                Height = 32,
+                Padding = new Thickness(12, 0),
+                Margin = new Thickness(0, 0, 8, 6),
+                Content = new TextBlock { Text = SpectrumLoc.T(labelKey), FontSize = 11.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }
+            };
+            b.Click += (_, _) =>
+            {
+                apply();
+                ui.SaveAndApplySettings(true);
+                RefreshAllContent();
+                _modalHost.Dismiss();
+            };
+            presetsWrap.Children.Add(b);
+        }
+
+        AddPresetBtn("ProfilesPresetDefault", () =>
+        {
+            s.GraphicsBackend = StormGraphicsBackend.Vulkan;
+            s.VideoFilter = StormVideoFilter.CrtScanlines;
+            s.OptimizationProfile = StormOptimizationProfile.Balanced;
+            s.CompilerProfile = "auto";
+            s.JitMode = StormJitMode.Auto;
+            s.ResolutionScale = 1;
+            s.DynamicRateControl = true;
+            s.AudioInterpMode = StormAudioInterpMode.Hermite;
+        });
+        AddPresetBtn("ProfilesPresetPerf", () =>
+        {
+            s.GraphicsBackend = StormGraphicsBackend.Vulkan;
+            s.VideoFilter = StormVideoFilter.SharpBilinear;
+            s.OptimizationProfile = StormOptimizationProfile.Performance;
+            s.CompilerProfile = "ultra";
+            s.JitMode = StormJitMode.Ultra;
+            s.ResolutionScale = 1;
+            s.FrameGeneration = false;
+        });
+        AddPresetBtn("ProfilesPresetCrt", () =>
+        {
+            s.VideoFilter = StormVideoFilter.CrtLottes;
+            s.OptimizationProfile = StormOptimizationProfile.HighAccuracy;
+            s.CompilerProfile = "balanced";
+            s.JitMode = StormJitMode.Balanced;
+            s.ResolutionScale = 2;
+            s.AyStereoMode = StormAyStereoMode.Abc;
+            s.AudioInterpMode = StormAudioInterpMode.Hermite;
+        });
+        stack.Children.Add(presetsWrap);
+
+        // Save new named profile
+        var nameBox = new TextBox { PlaceholderText = SpectrumLoc.T("ProfilesNameHint"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var saveRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        saveRow.Children.Add(nameBox);
+        var saveBtn = new AuroraVolumetricButton
+        {
+            IsHero = true,
+            Height = 32,
+            Padding = new Thickness(14, 0),
+            Content = new TextBlock { Text = SpectrumLoc.T("ProfilesSaveBtn"), FontSize = 11.5, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center }
+        };
+        var savedList = new StackPanel { Spacing = 6 };
+        void PopulateSavedProfiles()
+        {
+            savedList.Children.Clear();
+            foreach (string file in Directory.EnumerateFiles(profilesDir, "*.json").OrderBy(f => f))
+            {
+                string profName = Path.GetFileNameWithoutExtension(file);
+                string fileCopy = file;
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
+                row.Children.Add(new TextBlock { Text = profName, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center });
+                var applyB = new AuroraVolumetricButton
+                {
+                    Height = 28,
+                    Padding = new Thickness(10, 0),
+                    Content = new TextBlock { Text = SpectrumLoc.T("ProfilesApplyBtn"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center }
+                };
+                applyB.Click += (_, _) =>
+                {
+                    try
+                    {
+                        var loaded = SpectrumSettingsStore.DeserializeFromJson(File.ReadAllText(fileCopy));
+                        if (loaded != null)
+                        {
+                            var preservedDirs = s.RomDirectories.ToList();
+                            string json = SpectrumSettingsStore.SerializeToJson(loaded);
+                            var target = SpectrumSettingsStore.DeserializeFromJson(json);
+                            if (target != null)
+                            {
+                                target.RomDirectories = preservedDirs;
+                                ApplySettingsSnapshotTo(target, s);
+                                ui.SaveAndApplySettings(true);
+                                AuroraThemeManager.Instance.ApplyTheme(s.Theme);
+                                SpectrumLoc.CurrentLanguage = s.Language;
+                                RefreshAllContent();
+                                _modalHost.Dismiss();
+                            }
+                        }
+                    }
+                    catch { }
+                };
+                row.Children.Add(applyB);
+                Grid.SetColumn(applyB, 1);
+
+                var delB = new AuroraVolumetricButton
+                {
+                    IsDestructive = true,
+                    Height = 28,
+                    Padding = new Thickness(10, 0),
+                    Content = new TextBlock { Text = SpectrumLoc.T("ProfilesDeleteBtn"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center }
+                };
+                delB.Click += (_, _) =>
+                {
+                    try { File.Delete(fileCopy); } catch { }
+                    PopulateSavedProfiles();
+                };
+                row.Children.Add(delB);
+                Grid.SetColumn(delB, 2);
+                savedList.Children.Add(row);
+            }
+        }
+        PopulateSavedProfiles();
+
+        saveBtn.Click += (_, _) =>
+        {
+            string rawName = (nameBox.Text ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(rawName)) rawName = $"Profile_{DateTime.Now:yyyyMMdd_HHmmss}";
+            string safe = StormSpectrumPaths.SanitizeFileKey(rawName);
+            File.WriteAllText(Path.Combine(profilesDir, $"{safe}.json"), SpectrumSettingsStore.SerializeToJson(s));
+            nameBox.Text = string.Empty;
+            PopulateSavedProfiles();
+        };
+        saveRow.Children.Add(saveBtn);
+        Grid.SetColumn(saveBtn, 1);
+        stack.Children.Add(saveRow);
+
+        stack.Children.Add(new ScrollViewer { MaxHeight = 160, Content = savedList });
+
+        var closeBtn = new AuroraVolumetricButton
+        {
+            IsDestructive = true,
+            Height = 32,
+            Width = 120,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Content = new TextBlock { Text = SpectrumLoc.T("ActionClose"), FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        };
+        closeBtn.Click += (_, _) => _modalHost.Dismiss();
+        stack.Children.Add(closeBtn);
+        card.Content = stack;
+        _modalHost.Show(card);
+    }
+
+    private void ShowAutoConfigModal()
+    {
+        var ui = StormSpectrumUiState.Instance;
+        var s = ui.Settings;
+        var gpu = AuroraGpuBootstrap.ProbeDeviceGpuApis();
+        int threads = Environment.ProcessorCount;
+        string gpuSummary = gpu.VulkanSupported
+            ? $"Vulkan {gpu.VulkanVersion} / OpenGL {gpu.OpenGlVersion}"
+            : $"OpenGL {gpu.OpenGlVersion}";
+
+        var card = new AuroraGlassCard { Width = 520, Padding = new Thickness(20), SpotlightEnabled = true };
+        var stack = new StackPanel { Spacing = 12 };
+        stack.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children =
+            {
+                new AuroraVectorIcon { Kind = AuroraIconKind.AutoConfigWand, Size = 18, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = SpectrumLoc.T("AutoConfigModalTitle"), FontSize = 16, FontWeight = FontWeight.Black, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center }
+            }
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.Format("AutoConfigModalDesc", threads, gpuSummary),
+            FontSize = 12.5,
+            Foreground = StormThemeBrushes.BodyText,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancelBtn = new AuroraVolumetricButton
+        {
+            IsDestructive = true,
+            Height = 34,
+            MinWidth = 110,
+            Content = new TextBlock { Text = SpectrumLoc.T("ActionCancel"), FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        };
+        cancelBtn.Click += (_, _) => _modalHost.Dismiss();
+
+        var applyBtn = new AuroraVolumetricButton
+        {
+            IsHero = true,
+            Height = 34,
+            Padding = new Thickness(16, 0),
+            Content = new TextBlock { Text = SpectrumLoc.T("AutoConfigApplyBtn"), FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        };
+        applyBtn.Click += (_, _) =>
+        {
+            s.GraphicsBackend = gpu.VulkanSupported ? StormGraphicsBackend.Vulkan : StormGraphicsBackend.OpenGL;
+            s.CompilerProfile = threads >= 4 ? "ultra" : "balanced";
+            s.JitMode = StormCompilerProfiles.ToJitMode(s.CompilerProfile);
+            s.OptimizationProfile = threads >= 6 ? StormOptimizationProfile.Balanced : StormOptimizationProfile.Performance;
+            s.VideoFilter = StormVideoFilter.CrtScanlines;
+            s.DynamicRateControl = true;
+            s.AudioInterpMode = StormAudioInterpMode.Hermite;
+            s.ResolutionScale = threads >= 8 ? 2 : 1;
+            ui.SaveAndApplySettings(true);
+            ui.NotifyStatus(SpectrumLoc.T("AutoConfigAppliedMsg"));
+            RefreshAllContent();
+            _modalHost.Dismiss();
+        };
+        btnRow.Children.Add(applyBtn);
+        btnRow.Children.Add(cancelBtn);
+        stack.Children.Add(btnRow);
+
+        card.Content = stack;
+        _modalHost.Show(card);
+    }
+
+    internal static void ApplySettingsSnapshotTo(SpectrumAppSettings src, SpectrumAppSettings dst)
+    {
+        dst.Theme = src.Theme;
+        dst.AccentName = src.AccentName;
+        dst.TypographyName = src.TypographyName;
+        dst.Language = src.Language;
+        dst.UiScaleFactor = src.UiScaleFactor;
+        dst.CoverCardSize = src.CoverCardSize;
+        dst.GraphicsBackend = src.GraphicsBackend;
+        dst.ResolutionScale = src.ResolutionScale;
+        dst.UpscaleMode = src.UpscaleMode;
+        dst.VideoFilter = src.VideoFilter;
+        dst.CustomShaderPath = src.CustomShaderPath;
+        dst.ShaderFilterLinear = src.ShaderFilterLinear;
+        dst.ShaderScaleFactor = src.ShaderScaleFactor;
+        dst.FsrSharpness = src.FsrSharpness;
+        dst.FsrQualityMode = src.FsrQualityMode;
+        dst.FrameGeneration = src.FrameGeneration;
+        dst.Depth3dMode = src.Depth3dMode;
+        dst.Depth3dStrength = src.Depth3dStrength;
+        dst.ScaleMode = src.ScaleMode;
+        dst.BorderMode = src.BorderMode;
+        dst.PaletteMode = src.PaletteMode;
+        dst.AyEnabled = src.AyEnabled;
+        dst.AyStereoMode = src.AyStereoMode;
+        dst.TurboSoundEnabled = src.TurboSoundEnabled;
+        dst.CovoxEnabled = src.CovoxEnabled;
+        dst.AudioHighpassMode = src.AudioHighpassMode;
+        dst.AudioInterpMode = src.AudioInterpMode;
+        dst.BeeperVolume = src.BeeperVolume;
+        dst.AyVolume = src.AyVolume;
+        dst.MasterVolume = src.MasterVolume;
+        dst.DynamicRateControl = src.DynamicRateControl;
+        dst.DrcMaxSkew = src.DrcMaxSkew;
+        dst.AudioMuted = src.AudioMuted;
+        dst.ActiveSystem = src.ActiveSystem;
+        dst.ActiveSubmodel = src.ActiveSubmodel;
+        dst.JitMode = src.JitMode;
+        dst.CompilerProfile = src.CompilerProfile;
+        dst.CompilerProfileExplicit = src.CompilerProfileExplicit;
+        dst.CpuTurboMhz = src.CpuTurboMhz;
+        dst.OptimizationProfile = src.OptimizationProfile;
+        dst.RewindEnabled = src.RewindEnabled;
+        dst.RewindSpeedMultiplier = src.RewindSpeedMultiplier;
+        dst.FastForwardMultiplier = src.FastForwardMultiplier;
+        dst.SwapPlayers = src.SwapPlayers;
+        dst.TapeFastLoad = src.TapeFastLoad;
+        dst.TapeAutoPlay = src.TapeAutoPlay;
+        dst.BiosDir = src.BiosDir;
+        dst.AutoFetchCovers = src.AutoFetchCovers;
+        dst.ShowLibretroCovers = src.ShowLibretroCovers;
+        dst.ShowRaCovers = src.ShowRaCovers;
+        dst.ShowPlatformBadge = src.ShowPlatformBadge;
+        dst.ShowRegionBadge = src.ShowRegionBadge;
+        dst.ShowHardwareBadges = src.ShowHardwareBadges;
+        dst.ShowRaBadge = src.ShowRaBadge;
+        dst.JoystickType = src.JoystickType;
+        dst.PhysicalKeyboardPassthrough = src.PhysicalKeyboardPassthrough;
+        dst.XInputHotkeyBindings = src.XInputHotkeyBindings != null
+            ? new Dictionary<string, string>(src.XInputHotkeyBindings, StringComparer.OrdinalIgnoreCase)
+            : SpectrumAppSettings.CreateDefaultXInputHotkeyBindings();
+        dst.RumbleToXInput = src.RumbleToXInput;
+        dst.Enable3DConsoleShell = src.Enable3DConsoleShell;
+        dst.SkinNightDimming = src.SkinNightDimming;
+        dst.VirtualKeyboardVisible = src.VirtualKeyboardVisible;
+        dst.TapeDeckOverlayVisible = src.TapeDeckOverlayVisible;
+        dst.UiTactileAudioEnabled = src.UiTactileAudioEnabled;
+        dst.AutoCheckUpdates = src.AutoCheckUpdates;
+        dst.AutoCheckGameUpdates = src.AutoCheckGameUpdates;
+        dst.DefaultUpdateSource = src.DefaultUpdateSource;
+        dst.Show3DBootSplash = src.Show3DBootSplash;
+        dst.StatusBarShowSpeed = src.StatusBarShowSpeed;
+        dst.StatusBarShowFps = src.StatusBarShowFps;
+        dst.StatusBarShowFrametime = src.StatusBarShowFrametime;
+        dst.StatusBarShowRam = src.StatusBarShowRam;
     }
 
     private async Task PickAndImportCustomShaderAsync()
@@ -2646,24 +3336,22 @@ public class SettingsView : UserControl
         return cb;
     }
 
-    private static ToggleSwitch CreateToggle(bool initial, Action<bool> onChanged)
+    private static AuroraNeonCheckBox CreateToggle(bool initial, Action<bool> onChanged)
     {
-        var ts = new ToggleSwitch { IsChecked = initial };
-        ts.IsCheckedChanged += (_, _) => onChanged(ts.IsChecked == true);
-        return ts;
+        var chk = new AuroraNeonCheckBox { IsChecked = initial };
+        chk.IsCheckedChanged += (_, val) => onChanged(val);
+        return chk;
     }
 
-    private static CheckBox CreateInlineCheck(string label, bool initial, Action<bool> onChanged)
+    private static AuroraNeonCheckBox CreateInlineCheck(string label, bool initial, Action<bool> onChanged)
     {
-        var cb = new CheckBox
+        var chk = new AuroraNeonCheckBox
         {
-            Content = label,
-            IsChecked = initial,
-            FontSize = 12,
-            Foreground = StormThemeBrushes.PrimaryText
+            Label = label,
+            IsChecked = initial
         };
-        cb.IsCheckedChanged += (_, _) => onChanged(cb.IsChecked == true);
-        return cb;
+        chk.IsCheckedChanged += (_, val) => onChanged(val);
+        return chk;
     }
 
     private static Control CreateSliderWithValue(double initial, double min, double max, Func<double, string> format, Action<double> onChanged)

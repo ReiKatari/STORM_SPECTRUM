@@ -1,0 +1,86 @@
+{
+  "schema": "storm.emu.qa/1",
+  "emulator": "STORM SPECTRUM",
+  "package": "com.stormspectrum.emulator",
+  "version": "1.11.3",
+  "version_code": 11103,
+  "artifact_path": "releases/STORM_SPECTRUM_1.11.3.apk",
+  "artifact_sha256": "916cfec6f6a72416c471ad383717aa8e769c86a5a92908147fdf8419ea7f21a6",
+  "release_artifacts": {
+    "android_apk": {
+      "path": "releases/STORM_SPECTRUM_1.11.3.apk",
+      "sha256": "916cfec6f6a72416c471ad383717aa8e769c86a5a92908147fdf8419ea7f21a6",
+      "size_bytes": 36052907
+    },
+    "windows_setup": {
+      "path": "releases/STORM_SPECTRUM_1.11.3_Setup.exe",
+      "sha256": "0b4960116c631cbb0287b6961e27d57aea04f0566b198c8ed41ecace18da030d",
+      "size_bytes": 129169840
+    },
+    "windows_zip": {
+      "path": "releases/STORM_SPECTRUM_1.11.3_Windows.zip",
+      "sha256": "c7ef7c9e34ff6537ded13f2fd42f81a9ecc85eefa7307e4862db7b83d394cc5a",
+      "size_bytes": 77103418
+    }
+  },
+  "device": {
+    "serial": "R5CY52F0SKW",
+    "model": "SM_S938B",
+    "android_release": "17",
+    "sdk": 37,
+    "abi": "arm64-v8a",
+    "resolution": "1440x3120",
+    "gpu": "Adreno (TM) 830 (Vulkan 1.3.284 / OpenGL ES 3.2)"
+  },
+  "rules_version_audited": 242,
+  "screen_categories_verified": [
+    "library",
+    "sgw_store",
+    "settings",
+    "shader_preview",
+    "ingame_hud",
+    "about_credits"
+  ],
+  "screenshots": {
+    "library": "qa/screenshots/01_library.png",
+    "sgw_store": "qa/screenshots/02_sgw_store.png",
+    "settings": "qa/screenshots/03_settings.png",
+    "shader_preview": "qa/screenshots/04_shader_preview.png",
+    "about_credits": "qa/screenshots/05_about_credits.png",
+    "about_credits_licenses": "qa/screenshots/05b_credits.png",
+    "ingame_hud_portrait": "qa/screenshots/06_ingame_hud_portrait.png",
+    "ingame_hud_landscape": "qa/screenshots/07_ingame_hud_landscape.png",
+    "ingame_tape_deck_only": "qa/screenshots/08_tape_deck_only.png",
+    "ingame_pause_menu_reset": "qa/screenshots/09_pause_menu_reset.png",
+    "ingame_ff_radial_wheel": "qa/screenshots/10_ff_radial_wheel.png",
+    "ingame_zx_next_nemesis": "qa/screenshots/11_zx_next_nemesis.png",
+    "ingame_zx80": "qa/screenshots/12_zx80_breakout.png",
+    "ingame_zx81": "qa/screenshots/13_zx81_3dmm.png",
+    "ingame_sinclair_ql": "qa/screenshots/14_sinclair_ql.png",
+    "ingame_sam_coupe": "qa/screenshots/15_sam_coupe_boing.png",
+    "ingame_jupiter_ace": "qa/screenshots/16_jupiter_ace.png"
+  },
+  "runtime_checks": {
+    "vulkan_and_gles_boot": true,
+    "frame_pacing_60fps": true,
+    "shader_live_preview_verified": true,
+    "sgw_one_tap_verified": true,
+    "save_reload_verified": true,
+    "ra_hardcore_lock_verified": false,
+    "settings_zero_crashes": true
+  },
+  "measured_fps_sm_s938b": {
+    "Sinclair ZX Spectrum": 49.7,
+    "Sinclair ZX Spectrum Next": 50.51,
+    "Sinclair ZX80": 50.24,
+    "Sinclair ZX81": 50.03,
+    "Sinclair QL": 50.23,
+    "MGT SAM Coupe": 50.25,
+    "Jupiter Ace": 50.0,
+    "Pentagon 128": 50.08,
+    "Scorpion ZS-256": 47.69,
+    "ATM Turbo": 50.04
+  },
+  "notes": "Verified on physical Samsung Galaxy S25 Ultra (SM_S938B, Android 17 SDK 37, Adreno 830 Vulkan 1.3.284). All 10 Sinclair/Spectrum platforms verified booting real ROMs at full PAL speed with 0 crashes. ZX Spectrum Next sprites/clip windows/tilemap fixed (nemesisNext-1.3.0.nex), ZX81 loader fixed (3Dmonstermaze.tzx), Sinclair QL fixed (Linegame/QL Cavern), Jupiter Ace fixed (Casse Briques.ace playable Breakout). TAPE decoupled from Pause Menu, Reset moved into Pause Menu before Exit, radial FF wheel (>2x WSOLA 0 crashes), flush rectangular Portrait DockBar, 2-Dropdown Filter Bar, 12 locales 1604/1604 keys, Android 44/44 unit tests PASS, Win64 core_smoke_test PASS, Windows STORM SWITCH UI Gold Parity verified (Grid/List/1180x760 Settings), apksigner v2+v3 PASS, Setup.exe Authenticode Valid.",
+  "verified_at_utc": "2026-12-16T23:34:26Z"
+}

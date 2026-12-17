@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Storm.AuroraFluid.Kit.Icons;
+using StormSpectrum.Core.Localization;
 using StormSpectrum.UI.Common;
 
 namespace StormSpectrum.UI.Views.Modals;
@@ -34,7 +35,7 @@ public class DropImportOverlay : Border
                 Children =
                 {
                     new AuroraVectorIcon { Kind = AuroraIconKind.FolderVault, Size = 48, HorizontalAlignment = HorizontalAlignment.Center },
-                    new TextBlock { Text = "Drop Spectrum / Sinclair Media", FontSize = 16, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = SpectrumLoc.T("DropOverlayTitle"), FontSize = 16, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
                     new TextBlock { Text = ".tap .tzx .z80 .sna .nex .trd .scl .dsk .p .o .mdv .mgt .ace .zip", FontSize = 11.5, Foreground = new SolidColorBrush(Color.Parse("#CBD5E1")), HorizontalAlignment = HorizontalAlignment.Center }
                 }
             }

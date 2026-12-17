@@ -6,7 +6,7 @@
 
 ### Unified Sinclair & ZX-Family Multi-System Emulator (`Android` & `Windows x64`)
 
-[![Version](https://img.shields.io/badge/Version-1.6.0-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
+[![Version](https://img.shields.io/badge/Version-1.11.3-EC4899?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Platform](https://img.shields.io/badge/Platforms-Android%20%7C%20Windows%20x64-00E5FF?style=for-the-badge)](https://github.com/ReiKatari/STORM_SPECTRUM/releases)
 [![Catalog](https://img.shields.io/badge/Catalog-STORM%20GAMES%20WORLD-8B5CF6?style=for-the-badge)](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM)
 [![License](https://img.shields.io/badge/License-GPLv2%2B%20%2F%20MPL--2.0-10B981?style=for-the-badge)](LICENSE)

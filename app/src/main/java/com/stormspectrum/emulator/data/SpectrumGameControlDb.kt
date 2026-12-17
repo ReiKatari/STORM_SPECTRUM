@@ -2,6 +2,7 @@ package com.stormspectrum.emulator.data
 
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
+import com.stormspectrum.emulator.model.SystemOverlayProfile
 import ru.stormgames.spectrum.NativeCore
 
 data class ResolvedControlScheme(
@@ -204,7 +205,7 @@ object SpectrumGameControlDb {
         GameControlEntry("dizzy", kempstonScheme("Dizzy (Kempston + Jump)", fire2Vkey = NativeCore.VKEY_ENTER, jumpVkey = NativeCore.VKEY_SPACE)),
 
         // Matthew Smith & Platform Classics
-        GameControlEntry("manic miner", qaopScheme("Manic Miner (O/P + Space)", fire1Vkey = NativeCore.VKEY_SPACE, fire2Vkey = NativeCore.VKEY_M, jumpVkey = NativeCore.VKEY_SPACE).copy(leftVkey = NativeCore.VKEY_Q, rightVkey = NativeCore.VKEY_W)),
+        GameControlEntry("manic miner", qaopScheme("Manic Miner (O/P + Space)", fire1Vkey = NativeCore.VKEY_SPACE, fire2Vkey = NativeCore.VKEY_M, jumpVkey = NativeCore.VKEY_SPACE).copy(leftVkey = NativeCore.VKEY_O, rightVkey = NativeCore.VKEY_P)),
         GameControlEntry("jet set willy ii", kempstonScheme("JSW II (Kempston + Space)", fire2Vkey = NativeCore.VKEY_SPACE, jumpVkey = NativeCore.VKEY_SPACE)),
         GameControlEntry("jet set willy", kempstonScheme("JSW (Kempston + Space)", fire2Vkey = NativeCore.VKEY_SPACE, jumpVkey = NativeCore.VKEY_SPACE)),
         GameControlEntry("chuckie egg", kempstonScheme("Chuckie Egg (Kempston)", fire2Vkey = NativeCore.VKEY_SPACE, startVkey = NativeCore.VKEY_S)),
@@ -368,6 +369,19 @@ object SpectrumGameControlDb {
         return NON_ALNUM_REGEX.replace(noTags.lowercase(), " ").trim()
     }
 
+    fun customScheme(profile: SystemOverlayProfile): ResolvedControlScheme = ResolvedControlScheme(
+        schemeName = "Redefine Keys",
+        useKempston = false,
+        leftVkey = profile.customLeftVkey,
+        rightVkey = profile.customRightVkey,
+        upVkey = profile.customUpVkey,
+        downVkey = profile.customDownVkey,
+        fire1Vkey = profile.customFire1Vkey,
+        fire2Vkey = profile.customFire2Vkey,
+        jumpVkey = profile.customJumpVkey,
+        startVkey = NativeCore.VKEY_ENTER,
+    )
+
     fun schemeForMode(mode: SpectrumJoystickMode): ResolvedControlScheme? = when (mode) {
         SpectrumJoystickMode.AUTO -> null
         SpectrumJoystickMode.KEMPSTON -> kempstonScheme("Kempston")
@@ -376,6 +390,8 @@ object SpectrumGameControlDb {
         SpectrumJoystickMode.CURSOR -> cursorScheme()
         SpectrumJoystickMode.QAOP_SPACE -> qaopScheme()
         SpectrumJoystickMode.ZX_KM_ENTER -> zxKmScheme()
+        SpectrumJoystickMode.FULLER -> kempstonScheme("Fuller Joystick")
+        SpectrumJoystickMode.CUSTOM_KEYS -> qaopScheme("Redefine Keys")
     }
 
     private fun schemeFromCorePortScanner(detectedCoreScheme: Int): ResolvedControlScheme? = when (detectedCoreScheme) {

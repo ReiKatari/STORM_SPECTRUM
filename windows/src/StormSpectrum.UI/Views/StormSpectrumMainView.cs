@@ -9,12 +9,15 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Storm.AuroraFluid.Kit.Controls;
+using Storm.AuroraFluid.Kit.Icons;
 using Storm.AuroraFluid.Kit.Platform;
 using Storm.AuroraFluid.Kit.Services;
+using Storm.AuroraFluid.Kit.Themes;
 using StormSpectrum.Core.Library;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Models;
 using StormSpectrum.Core.Native;
+using StormSpectrum.Core.Subsystems;
 using StormSpectrum.Core.Systems;
 using StormSpectrum.UI.Common;
 using StormSpectrum.UI.Views.Bento;
@@ -26,6 +29,7 @@ using StormSpectrum.UI.Views.Sections;
 using StormSpectrum.UI.Views.Settings;
 using StormSpectrum.UI.Views.StatusBar;
 using StormSpectrum.UI.Views.TitleBar;
+using StormSpectrum.UI.Windows;
 
 namespace StormSpectrum.UI.Views;
 
@@ -43,7 +47,7 @@ public class StormSpectrumMainView : Grid
     private readonly AchievementsView _achievementsView;
     private readonly NetplayView _netplayView;
     private readonly PlayerStatsView _statsView;
-    private readonly SettingsView _settingsView;
+    private SettingsWindow? _settingsWindow;
     private readonly RomInspectorPane _inspectorPane;
     private readonly SingleScreenSessionView _emulationView;
     private readonly StormStatusBar _statusBar;
@@ -96,7 +100,6 @@ public class StormSpectrumMainView : Grid
         _achievementsView = new AchievementsView { IsVisible = false };
         _netplayView = new NetplayView { IsVisible = false };
         _statsView = new PlayerStatsView { IsVisible = false };
-        _settingsView = new SettingsView { IsVisible = false };
         _emulationView = new SingleScreenSessionView { IsVisible = false };
 
         _centerGrid.Children.Add(_bentoWorkspace);
@@ -105,7 +108,6 @@ public class StormSpectrumMainView : Grid
         _centerGrid.Children.Add(_achievementsView);
         _centerGrid.Children.Add(_netplayView);
         _centerGrid.Children.Add(_statsView);
-        _centerGrid.Children.Add(_settingsView);
         _centerGrid.Children.Add(_emulationView);
         workspaceGrid.Children.Add(_centerGrid);
         Grid.SetColumn(_centerGrid, 1);
@@ -147,11 +149,8 @@ public class StormSpectrumMainView : Grid
 
         KeyDown += OnRootKeyDown;
         StormSpectrumUiState.Instance.NavSectionChanged += OnNavSectionChanged;
-        StormSpectrumUiState.Instance.SettingsTabRequested += tabIdx =>
-        {
-            StormSpectrumUiState.Instance.SetNavSection(NavSectionKind.Settings);
-            _settingsView.OpenTab(tabIdx);
-        };
+        StormSpectrumUiState.Instance.OpenSettingsWindowRequested += () => OpenSettingsWindow(null);
+        StormSpectrumUiState.Instance.SettingsTabRequested += tabIdx => OpenSettingsWindow(tabIdx);
         StormSpectrumUiState.Instance.CatalogUpdatesRequested += () => _catalogView.OpenUpdatesTab();
         StormSpectrumUiState.Instance.EmulationStarted += _ => SwitchToEmulation(true);
         StormSpectrumUiState.Instance.EmulationStopped += () => SwitchToEmulation(false);
@@ -167,6 +166,8 @@ public class StormSpectrumMainView : Grid
         };
         StormSpectrumUiState.Instance.RomModalRequested += ShowRomModal;
         StormSpectrumUiState.Instance.CoverViewerRequested += ShowCoverViewer;
+        StormSpectrumUiState.Instance.DeleteRomRequested += ShowDeleteConfirmModal;
+        StormSpectrumUiState.Instance.CloudStreamLaunchRequested += rom => _ = ShowCloudStreamLaunchModalAsync(rom);
         SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(ApplyHeaderTextsAndTheme);
         StormThemeBrushes.BindTheme(this, ApplyHeaderTextsAndTheme);
 
@@ -183,7 +184,8 @@ public class StormSpectrumMainView : Grid
         try
         {
             await StormSpectrumUiState.Instance.Library.ScanDirectoriesAsync(StormSpectrumUiState.Instance.Settings.RomDirectories);
-            if (StormSpectrumUiState.Instance.Settings.AutoCheckGameUpdates)
+            if (StormSpectrumUiState.Instance.Settings.AutoCheckGameUpdates ||
+                StormSpectrumUiState.Instance.Settings.SgwDirectPlayEnabled)
             {
                 await StormSpectrumUiState.Instance.RefreshCatalogAndUpdatesAsync(forceRefresh: false);
             }
@@ -390,10 +392,26 @@ public class StormSpectrumMainView : Grid
 
     private void ShowAboutModal()
     {
-        var card = new AuroraGlassCard { Width = 520, Padding = new Thickness(22), SpotlightEnabled = true };
+        var card = new AuroraGlassCard { Width = 540, Padding = new Thickness(22), SpotlightEnabled = true };
         var sp = new StackPanel { Spacing = 10 };
-        sp.Children.Add(new TextBlock { Text = $"STORM SPECTRUM {SpectrumLoc.AppVersion}", FontSize = 18, FontWeight = FontWeight.Black, Foreground = StormThemeBrushes.Accent });
-        sp.Children.Add(new TextBlock { Text = SpectrumLoc.T("AppSubtitle"), FontSize = 12.5, Foreground = StormThemeBrushes.PrimaryText, TextWrapping = TextWrapping.Wrap });
+
+        var headerRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        headerRow.Children.Add(new Border
+        {
+            Width = 42,
+            Height = 42,
+            CornerRadius = new CornerRadius(11),
+            Background = StormThemeBrushes.BadgeFill(StormThemeBrushes.AccentPrimaryColor),
+            BorderBrush = StormThemeBrushes.BadgeBorder(StormThemeBrushes.AccentPrimaryColor),
+            BorderThickness = new Thickness(1),
+            Child = new AuroraVectorIcon { Kind = AuroraIconKind.LibraryGrid, Size = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        });
+        var titleCol = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        titleCol.Children.Add(new TextBlock { Text = $"STORM SPECTRUM {SpectrumLoc.AppVersion}", FontSize = 18, FontWeight = FontWeight.Black, Foreground = StormThemeBrushes.Accent });
+        titleCol.Children.Add(new TextBlock { Text = SpectrumLoc.T("AppSubtitle"), FontSize = 12, Foreground = StormThemeBrushes.PrimaryText, TextWrapping = TextWrapping.Wrap });
+        headerRow.Children.Add(titleCol);
+        sp.Children.Add(headerRow);
+
         sp.Children.Add(new TextBlock { Text = SpectrumLoc.Format("MainCoresVersionFmt", NativeCore.GetVersionString()), FontSize = 11.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(new TextBlock { Text = $"{SpectrumLoc.T("StatusGpuDeviceLabel")}: {SkiaLcdViewportControl.ActiveRendererInfo}", FontSize = 11.5, Foreground = StormThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(new TextBlock { Text = SpectrumLoc.T("AboutOpenSourceDesc"), FontSize = 11.5, Foreground = StormThemeBrushes.BodyText, TextWrapping = TextWrapping.Wrap });
@@ -432,12 +450,42 @@ public class StormSpectrumMainView : Grid
         AddLink(SpectrumLoc.T("ThirdPartyLicensesLink"), "https://github.com/ReiKatari/STORM_SPECTRUM/blob/main/THIRD_PARTY_LICENSES.md");
         sp.Children.Add(linkRow);
 
-        var closeBtn = new AuroraVolumetricButton { Height = 32, Width = 140, HorizontalAlignment = HorizontalAlignment.Right };
-        closeBtn.Content = new TextBlock { Text = SpectrumLoc.T("ActionClose"), FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var closeBtn = new AuroraVolumetricButton { IsHero = true, Height = 34, Width = 140, HorizontalAlignment = HorizontalAlignment.Right };
+        closeBtn.Content = new TextBlock { Text = SpectrumLoc.T("ActionClose"), FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         closeBtn.Click += (_, _) => _modalHost.Dismiss();
         sp.Children.Add(closeBtn);
         card.Content = sp;
         _modalHost.Show(card);
+    }
+
+    private void OpenSettingsWindow(int? tabIndex)
+    {
+        if (_settingsWindow == null)
+        {
+            var owner = _hostWindow ?? TopLevel.GetTopLevel(this) as Window;
+            _settingsWindow = new SettingsWindow(tabIndex ?? 0);
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            if (owner != null)
+            {
+                _settingsWindow.Show(owner);
+            }
+            else
+            {
+                _settingsWindow.Show();
+            }
+        }
+        else
+        {
+            if (tabIndex.HasValue)
+            {
+                _settingsWindow.OpenTab(tabIndex.Value);
+            }
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
+            _settingsWindow.Activate();
+        }
     }
 
     private async Task PickAndOpenRomAsync()
@@ -491,7 +539,7 @@ public class StormSpectrumMainView : Grid
 
         try
         {
-            var curVer = AuroraDualMirrorUpdater.TryParseSemanticVersion(SpectrumLoc.AppVersion, out var parsed) ? parsed : new Version(1, 2, 0);
+            var curVer = AuroraDualMirrorUpdater.TryParseSemanticVersion(SpectrumLoc.AppVersion, out var parsed) ? parsed : new Version(1, 11, 0);
             var updater = new AuroraDualMirrorUpdater();
             var res = await updater.CheckStormSpectrumUpdateAsync(curVer, StormSpectrumUiState.Instance.Settings.DefaultUpdateSource);
 
@@ -525,7 +573,7 @@ public class StormSpectrumMainView : Grid
         {
             if (manual && modal != null)
             {
-                var curVer = new Version(1, 2, 0);
+                var curVer = new Version(1, 11, 0);
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     modal.UpdateState(StormUpdateModal.UpdateModalMode.Error, new AuroraUpdateCheckResult(false, curVer, curVer, string.Empty, string.Empty, null, "None", CheckSucceeded: false, ErrorMessage: ex.Message));
@@ -555,6 +603,238 @@ public class StormSpectrumMainView : Grid
         _modalHost.Show(viewer);
     }
 
+    private void ShowDeleteConfirmModal(SpectrumRomRecord rom)
+    {
+        if (rom.IsCloudSgw) return;
+
+        var card = new AuroraGlassCard
+        {
+            Width = 440,
+            Padding = new Thickness(22),
+            CornerRadius = new CornerRadius(14),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            SpotlightEnabled = true
+        };
+
+        var stack = new StackPanel { Spacing = 14 };
+        var headerRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        headerRow.Children.Add(new AuroraVectorIcon
+        {
+            Kind = AuroraIconKind.TrashClean,
+            Size = 20,
+            CustomColorOverride = new SolidColorBrush(Color.Parse("#EF4444")),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        headerRow.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("DeleteGameConfirmTitle"),
+            FontSize = 15,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.PrimaryText,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        stack.Children.Add(headerRow);
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.Format("DeleteGameConfirmMsgFmt", rom.GetDisplayTitle(), rom.FilePath),
+            FontSize = 12,
+            Foreground = StormThemeBrushes.BodyText,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var btnRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+
+        var cancelBtn = new AuroraVolumetricButton
+        {
+            Height = 34,
+            Padding = new Thickness(16, 0),
+            Content = new TextBlock
+            {
+                Text = SpectrumLoc.T("ActionCancel"),
+                FontSize = 12,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = StormThemeBrushes.PrimaryText,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        cancelBtn.Click += (_, _) => _modalHost.Dismiss();
+        btnRow.Children.Add(cancelBtn);
+
+        var deleteBtn = new AuroraVolumetricButton
+        {
+            Height = 34,
+            Padding = new Thickness(16, 0),
+            Background = new SolidColorBrush(Color.Parse("#DC2626")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#EF4444")),
+            Content = new TextBlock
+            {
+                Text = SpectrumLoc.T("ActionDelete"),
+                FontSize = 12,
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        deleteBtn.Click += (_, _) =>
+        {
+            _modalHost.Dismiss();
+            StormSpectrumUiState.Instance.DeleteRomFromDisk(rom);
+        };
+        btnRow.Children.Add(deleteBtn);
+
+        stack.Children.Add(btnRow);
+        card.Content = stack;
+        _modalHost.Show(card);
+    }
+
+    private async Task ShowCloudStreamLaunchModalAsync(SpectrumRomRecord rom)
+    {
+        using var cts = new CancellationTokenSource();
+        var statusText = new TextBlock
+        {
+            Text = SpectrumLoc.T("SgwStreamPreparing"),
+            FontSize = 12,
+            Foreground = StormThemeBrushes.SecondaryText,
+            TextWrapping = TextWrapping.Wrap
+        };
+        var progressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            IsIndeterminate = true,
+            Height = 8,
+            Foreground = StormThemeBrushes.Accent
+        };
+        var detailText = new TextBlock
+        {
+            Text = string.Empty,
+            FontSize = 11,
+            Foreground = StormThemeBrushes.SecondaryText
+        };
+
+        var card = new AuroraGlassCard
+        {
+            Width = 440,
+            Padding = new Thickness(22),
+            CornerRadius = new CornerRadius(14),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            SpotlightEnabled = true
+        };
+
+        var stack = new StackPanel { Spacing = 12 };
+        var headerRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        headerRow.Children.Add(new AuroraVectorIcon
+        {
+            Kind = AuroraIconKind.WifiGlobe,
+            Size = 20,
+            CustomColorOverride = StormThemeBrushes.Accent,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        headerRow.Children.Add(new TextBlock
+        {
+            Text = SpectrumLoc.T("SgwStreamLaunchingTitle"),
+            FontSize = 14.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = StormThemeBrushes.PrimaryText,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        stack.Children.Add(headerRow);
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = rom.GetDisplayTitle(),
+            FontSize = 13,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = StormThemeBrushes.Accent,
+            TextWrapping = TextWrapping.Wrap
+        });
+        stack.Children.Add(statusText);
+        stack.Children.Add(progressBar);
+        stack.Children.Add(detailText);
+
+        var cancelBtn = new AuroraVolumetricButton
+        {
+            Height = 32,
+            Padding = new Thickness(16, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Content = new TextBlock
+            {
+                Text = SpectrumLoc.T("ActionCancel"),
+                FontSize = 12,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = StormThemeBrushes.PrimaryText,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        cancelBtn.Click += (_, _) =>
+        {
+            try { cts.Cancel(); } catch { }
+            _modalHost.Dismiss();
+        };
+        stack.Children.Add(cancelBtn);
+        card.Content = stack;
+        _modalHost.Show(card);
+
+        var progress = new Progress<SgwDownloadProgress>(p =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                statusText.Text = string.IsNullOrWhiteSpace(p.StatusText) ? SpectrumLoc.T("SgwStreamDownloading") : p.StatusText;
+                if (p.TotalBytes > 0)
+                {
+                    progressBar.IsIndeterminate = false;
+                    double pct = Math.Clamp((p.DownloadedBytes * 100.0) / p.TotalBytes, 0.0, 100.0);
+                    progressBar.Value = pct;
+                    detailText.Text = $"{pct:0}%  |  {BentoRomCard.FormatRomSize(p.DownloadedBytes)} / {BentoRomCard.FormatRomSize(p.TotalBytes)}";
+                }
+                else
+                {
+                    progressBar.IsIndeterminate = true;
+                    detailText.Text = BentoRomCard.FormatRomSize(p.DownloadedBytes);
+                }
+            });
+        });
+
+        try
+        {
+            var res = await SgwDirectPlayService.StreamAndPrepareRomAsync(
+                rom,
+                StormSpectrumUiState.Instance.CatalogService,
+                progress,
+                cts.Token);
+
+            _modalHost.Dismiss();
+            if (res.Success && !string.IsNullOrWhiteSpace(res.FinalFilePath))
+            {
+                rom.StreamedLocalPath = res.FinalFilePath;
+                StormSpectrumUiState.Instance.StartEmulation(rom);
+            }
+            else if (!cts.IsCancellationRequested)
+            {
+                StormSpectrumUiState.Instance.NotifyStatus(res.ErrorMessage ?? "Stream failed");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _modalHost.Dismiss();
+        }
+        catch (Exception ex)
+        {
+            _modalHost.Dismiss();
+            StormSpectrumUiState.Instance.NotifyStatus(ex.Message);
+        }
+    }
+
     private void OnNavSectionChanged(NavSectionKind section)
     {
         if (StormSpectrumUiState.Instance.IsEmulationActive) return;
@@ -564,7 +844,6 @@ public class StormSpectrumMainView : Grid
         _achievementsView.IsVisible = section == NavSectionKind.Achievements;
         _netplayView.IsVisible = section == NavSectionKind.Netplay;
         _statsView.IsVisible = section == NavSectionKind.PlayerStats;
-        _settingsView.IsVisible = section == NavSectionKind.Settings;
         if (_statsView.IsVisible) _statsView.RefreshData();
         if (_catalogView.IsVisible) _ = _catalogView.EnsureLoadedAsync();
         if (_skinsView.IsVisible) _skinsView.RefreshBody();
@@ -583,7 +862,6 @@ public class StormSpectrumMainView : Grid
         _achievementsView.IsVisible = !active && sec == NavSectionKind.Achievements;
         _netplayView.IsVisible = !active && sec == NavSectionKind.Netplay;
         _statsView.IsVisible = !active && sec == NavSectionKind.PlayerStats;
-        _settingsView.IsVisible = !active && sec == NavSectionKind.Settings;
         UpdateResponsiveChrome();
         if (active) _emulationView.Focus();
     }
@@ -636,14 +914,7 @@ public class StormSpectrumMainView : Grid
         }
         if (e.Key == Key.F && (e.KeyModifiers & KeyModifiers.Control) != 0)
         {
-            if (_settingsView.IsVisible)
-            {
-                _settingsView.FocusSearchBox();
-            }
-            else
-            {
-                _searchBox?.Focus();
-            }
+            _searchBox?.Focus();
             e.Handled = true;
             return;
         }

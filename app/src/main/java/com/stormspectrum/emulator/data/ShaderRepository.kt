@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.zip.ZipInputStream
 
 data class RetroArchShaderPreset(
@@ -80,7 +81,7 @@ object ShaderRepository {
         val dir = shadersDir(context)
         runCatching {
             val verFile = File(dir, ".extracted_ver")
-            val curVer = BuildConfig.VERSION_CODE.toString()
+            val curVer = "${BuildConfig.VERSION_CODE}_s2"
             val forceRefresh = !verFile.isFile || verFile.readText().trim() != curVer
             fun copyShaderAssetTree(assetRelDir: String, dstDir: File) {
                 val entries = context.assets.list(assetRelDir) ?: emptyArray()
@@ -104,6 +105,66 @@ object ShaderRepository {
         }
     }
 
+    private val BUILT_IN_STEM_ALIASES = mapOf(
+        "sabr-v3" to "sabr",
+        "vhs-retro" to "vhs",
+        "crt-scanlines" to "crt-scanlines",
+    )
+
+    fun normalizeShaderPath(path: String): String {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return ""
+        return runCatching { File(trimmed).canonicalPath }
+            .getOrElse { trimmed }
+            .replace('\\', '/')
+    }
+
+    internal fun canonicalBuiltInStem(fileOrPath: String): String {
+        val base = File(fileOrPath.replace('\\', '/')).nameWithoutExtension
+            .trim()
+            .lowercase(Locale.ROOT)
+        return BUILT_IN_STEM_ALIASES[base] ?: base
+    }
+
+    fun deduplicateShaderPresets(presets: List<RetroArchShaderPreset>): List<RetroArchShaderPreset> {
+        val seenIds = HashSet<String>()
+        val seenPaths = HashSet<String>()
+        val seenBuiltInStems = HashSet<String>()
+        val out = ArrayList<RetroArchShaderPreset>(presets.size)
+        for (preset in presets) {
+            if (preset.path.isBlank()) {
+                if (seenPaths.add("")) {
+                    out.add(preset)
+                }
+                continue
+            }
+            val normPath = normalizeShaderPath(preset.path).lowercase(Locale.ROOT)
+            val normId = preset.id.trim().lowercase(Locale.ROOT)
+            if (normId.isNotEmpty() && normId in seenIds) continue
+            if (normPath in seenPaths) continue
+            if (preset.isBuiltIn) {
+                val stem = canonicalBuiltInStem(preset.path)
+                if (stem.isNotEmpty() && !seenBuiltInStems.add(stem)) continue
+            }
+            if (normId.isNotEmpty()) seenIds.add(normId)
+            seenPaths.add(normPath)
+            out.add(preset)
+        }
+        return out
+    }
+
+    fun resolveSelectedShaderId(
+        presets: List<RetroArchShaderPreset>,
+        activeShaderPath: String,
+    ): String? {
+        val normActive = normalizeShaderPath(activeShaderPath)
+        if (normActive.isEmpty()) {
+            return presets.firstOrNull { it.path.isBlank() }?.id
+        }
+        return presets.firstOrNull { it.path == activeShaderPath }?.id
+            ?: presets.firstOrNull { normalizeShaderPath(it.path).equals(normActive, ignoreCase = true) }?.id
+    }
+
     fun listPresets(context: Context): List<RetroArchShaderPreset> {
         ensureExtracted(context)
         val dir = shadersDir(context)
@@ -120,7 +181,10 @@ object ShaderRepository {
             )
         )
         val builtInByFile = BUILT_INS.associateBy { it.file }
+        val builtInByStem = BUILT_INS.associateBy { canonicalBuiltInStem(it.file) }
         val addedPaths = HashSet<String>()
+        val addedIds = HashSet<String>()
+        val addedBuiltInStems = HashSet<String>()
         runCatching {
             val catJson = context.assets.open("shaders/shaders_catalog.json").bufferedReader().use { it.readText() }
             val arr = org.json.JSONArray(catJson)
@@ -130,13 +194,19 @@ object ShaderRepository {
                 if (rel.isBlank()) continue
                 val f = File(dir, rel)
                 if (!f.isFile) continue
-                val match = builtInByFile[rel] ?: builtInByFile[f.name]
+                val normPath = normalizeShaderPath(f.absolutePath).lowercase(Locale.ROOT)
+                val id = obj.optString("id").ifBlank { rel }
+                val stem = canonicalBuiltInStem(rel)
+                if (normPath in addedPaths || id.lowercase(Locale.ROOT) in addedIds || stem in addedBuiltInStems) continue
+                val match = builtInByFile[rel] ?: builtInByFile[f.name] ?: builtInByStem[stem]
                 val grp = obj.optString("group", obj.optString("category", "pixel")).ifBlank { "pixel" }
                 val featured = obj.optBoolean("featured", false)
-                addedPaths.add(f.absolutePath)
+                addedPaths.add(normPath)
+                addedIds.add(id.lowercase(Locale.ROOT))
+                if (stem.isNotEmpty()) addedBuiltInStems.add(stem)
                 result.add(
                     RetroArchShaderPreset(
-                        id = obj.optString("id").ifBlank { rel },
+                        id = id,
                         name = if (match != null) StormSpectrumApplication.appString(match.displayNameRes) else obj.optString("name", f.nameWithoutExtension),
                         description = if (match != null) StormSpectrumApplication.appString(match.descRes) else "",
                         path = f.absolutePath,
@@ -151,7 +221,12 @@ object ShaderRepository {
         }
         for (def in BUILT_INS) {
             val f = File(dir, def.file)
-            if (f.exists() && addedPaths.add(f.absolutePath)) {
+            val normPath = normalizeShaderPath(f.absolutePath).lowercase(Locale.ROOT)
+            val stem = canonicalBuiltInStem(def.file)
+            if (f.exists() && normPath !in addedPaths && stem !in addedBuiltInStems && def.file.lowercase(Locale.ROOT) !in addedIds) {
+                addedPaths.add(normPath)
+                addedIds.add(def.file.lowercase(Locale.ROOT))
+                addedBuiltInStems.add(stem)
                 result.add(
                     RetroArchShaderPreset(
                         id = def.file,
@@ -185,7 +260,7 @@ object ShaderRepository {
                 )
             )
         }
-        return result
+        return deduplicateShaderPresets(result)
     }
 
     private const val PREF_FAVORITE_SHADERS = "favorite_shader_ids"
@@ -357,8 +432,9 @@ object ShaderRepository {
         val srcFile = File(presetPath)
         if (!srcFile.isFile) return presetPath
 
+        val parentDir = srcFile.parentFile
         val customDir = context?.let { customShadersDir(it) }
-            ?: if (srcFile.parentFile?.name == "custom") srcFile.parentFile!! else File(srcFile.parentFile ?: srcFile, "custom")
+            ?: if (parentDir != null && parentDir.name == "custom") parentDir else File(parentDir ?: srcFile, "custom")
         customDir.mkdirs()
 
         val isAlreadyInCustom = runCatching {

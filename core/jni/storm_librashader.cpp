@@ -174,8 +174,16 @@ public:
         reset_vk_locked();
     }
 
-    bool apply_gl(GLuint src_tex, uint32_t src_w, uint32_t src_h,
-                  int vp_x, int vp_y, uint32_t vp_w, uint32_t vp_h, int rotation_deg) {
+    void set_fps(float fps) {
+        if (fps > 10.0f && fps < 240.0f) {
+            target_fps_.store(fps, std::memory_order_relaxed);
+        }
+    }
+
+    bool apply_gl_internal(GLuint src_tex, uint32_t src_w, uint32_t src_h,
+                           int vp_x, int vp_y, uint32_t vp_w, uint32_t vp_h,
+                           int rotation_deg, bool blit_to_screen,
+                           GLuint* out_tex, GLuint* out_fbo) {
         std::lock_guard<std::mutex> lock(mu_);
         if (desired_preset_.empty() || src_tex == 0 || src_w == 0 || src_h == 0 || vp_w == 0 || vp_h == 0) {
             if (gl_chain_) reset_gl_locked();
@@ -193,39 +201,63 @@ public:
         GlStateGuard guard;
 
         if (!gl_chain_) {
-            libra_preset_ctx_t ctx = nullptr;
-            libra_shader_preset_t preset = nullptr;
-            if (libra_error_t err = api.preset_ctx_create(&ctx)) {
-                last_status_ = api.consume_error("gl.ctx_create", err);
-                failed_preset_ = desired_preset_;
-                return false;
+            const char* gl_ver_cstr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+            const std::string gl_ver_str = gl_ver_cstr ? gl_ver_cstr : "";
+            const bool is_gles = (gl_ver_str.find("OpenGL ES") != std::string::npos);
+            uint16_t preferred_gles_glsl = 300;
+            if (gl_ver_str.find("OpenGL ES 3.2") != std::string::npos) {
+                preferred_gles_glsl = 320;
+            } else if (gl_ver_str.find("OpenGL ES 3.1") != std::string::npos) {
+                preferred_gles_glsl = 310;
             }
-            if (api.preset_ctx_set_runtime) {
-                api.preset_ctx_set_runtime(&ctx, LIBRA_PRESET_CTX_RUNTIME_GL_CORE);
-            }
-            libra_preset_opt_t p_opt{};
-            p_opt.version = LIBRASHADER_CURRENT_ABI;
-            p_opt.original_aspect_uniforms = true;
-            p_opt.frametime_uniforms = true;
-
-            if (libra_error_t err = api.preset_create_with_options(desired_preset_.c_str(), &ctx, &p_opt, &preset)) {
-                last_status_ = api.consume_error("gl.preset_create", err);
+            auto try_build_gl = [&](LIBRA_PRESET_CTX_RUNTIME rt_kind, uint16_t glsl_ver, bool no_mipmaps, std::string& err_out) -> bool {
+                libra_preset_ctx_t ctx = nullptr;
+                libra_shader_preset_t preset = nullptr;
+                if (libra_error_t err = api.preset_ctx_create(&ctx)) {
+                    err_out = api.consume_error("gl.ctx_create", err);
+                    return false;
+                }
+                if (api.preset_ctx_set_runtime) {
+                    api.preset_ctx_set_runtime(&ctx, rt_kind);
+                }
+                libra_preset_opt_t p_opt{};
+                p_opt.version = LIBRASHADER_CURRENT_ABI;
+                p_opt.original_aspect_uniforms = true;
+                p_opt.frametime_uniforms = true;
+                if (libra_error_t err = api.preset_create_with_options(desired_preset_.c_str(), &ctx, &p_opt, &preset)) {
+                    err_out = api.consume_error("gl.preset_create", err);
+                    if (ctx) api.preset_ctx_free(&ctx);
+                    return false;
+                }
                 if (ctx) api.preset_ctx_free(&ctx);
-                failed_preset_ = desired_preset_;
-                return false;
+                filter_chain_gl_opt_t c_opt{};
+                c_opt.version = LIBRASHADER_CURRENT_ABI;
+                c_opt.glsl_version = glsl_ver;
+                c_opt.use_dsa = false;
+                c_opt.force_no_mipmaps = no_mipmaps;
+                c_opt.disable_cache = false;
+                if (libra_error_t err = api.gl_create(&preset, &android_gl_loader, &c_opt, &gl_chain_)) {
+                    err_out = api.consume_error("gl.chain_create", err);
+                    if (preset) api.preset_free(&preset);
+                    gl_chain_ = nullptr;
+                    return false;
+                }
+                return true;
+            };
+            std::string build_err;
+            bool created = try_build_gl(
+                is_gles ? LIBRA_PRESET_CTX_RUNTIME_NONE : LIBRA_PRESET_CTX_RUNTIME_GL_CORE,
+                is_gles ? preferred_gles_glsl : 0,
+                false,
+                build_err);
+            if (!created && is_gles && preferred_gles_glsl != 300) {
+                created = try_build_gl(LIBRA_PRESET_CTX_RUNTIME_NONE, 300, true, build_err);
             }
-            if (ctx) api.preset_ctx_free(&ctx);
-
-            filter_chain_gl_opt_t c_opt{};
-            c_opt.version = LIBRASHADER_CURRENT_ABI;
-            c_opt.glsl_version = 0;
-            c_opt.use_dsa = false;
-            c_opt.force_no_mipmaps = false;
-            c_opt.disable_cache = false;
-
-            if (libra_error_t err = api.gl_create(&preset, &android_gl_loader, &c_opt, &gl_chain_)) {
-                last_status_ = api.consume_error("gl.chain_create", err);
-                if (preset) api.preset_free(&preset);
+            if (!created) {
+                created = try_build_gl(LIBRA_PRESET_CTX_RUNTIME_GL_CORE, 0, true, build_err);
+            }
+            if (!created) {
+                last_status_ = build_err;
                 failed_preset_ = desired_preset_;
                 return false;
             }
@@ -244,6 +276,8 @@ public:
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
             glBindFramebuffer(GL_FRAMEBUFFER, gl_out_fbo_);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gl_out_tex_, 0);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -252,10 +286,16 @@ public:
         }
 
         gl_frame_count_++;
-        libra_image_gl_t src{ src_tex, GL_RGBA8, src_w, src_h };
+        glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, src_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    libra_image_gl_t src{ src_tex, GL_RGBA8, src_w, src_h };
         libra_image_gl_t dst{ gl_out_tex_, GL_RGBA8, vp_w, vp_h };
         libra_viewport_t vp{ 0.0f, 0.0f, vp_w, vp_h };
 
+        const float fps = target_fps_.load(std::memory_order_relaxed);
+        const uint32_t dt_ms = static_cast<uint32_t>(std::max(1.0f, 1000.0f / std::max(10.0f, fps) + 0.5f));
         frame_gl_opt_t f_opt{};
         f_opt.version = LIBRASHADER_CURRENT_ABI;
         f_opt.clear_history = (gl_frame_count_ <= 1);
@@ -264,24 +304,41 @@ public:
         f_opt.total_subframes = 1;
         f_opt.current_subframe = 1;
         f_opt.aspect_ratio = static_cast<float>(vp_w) / std::max(1.0f, static_cast<float>(vp_h));
-        f_opt.frames_per_second = 59.7275f;
-        f_opt.frametime_delta = 16;
+        f_opt.frames_per_second = fps;
+        f_opt.frametime_delta = dt_ms;
 
         if (libra_error_t err = api.gl_frame(&gl_chain_, static_cast<size_t>(gl_frame_count_), src, dst, &vp, nullptr, &f_opt)) {
             last_status_ = api.consume_error("gl.chain_frame", err);
             failed_preset_ = desired_preset_;
+            reset_gl_locked();
             return false;
         }
 
-        // Blit filtered texture onto default framebuffer at exact custom viewport (flip Y for top-down RGBA)
-        glDisable(GL_SCISSOR_TEST);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, gl_out_fbo_);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        glBlitFramebuffer(0, static_cast<GLint>(vp_h), static_cast<GLint>(vp_w), 0,
-                          vp_x, vp_y, vp_x + static_cast<GLint>(vp_w), vp_y + static_cast<GLint>(vp_h),
-                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        if (out_tex) *out_tex = gl_out_tex_;
+        if (out_fbo) *out_fbo = gl_out_fbo_;
+
+        if (blit_to_screen) {
+            // Blit filtered texture onto default framebuffer at exact custom viewport (flip Y for top-down RGBA)
+            glDisable(GL_SCISSOR_TEST);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, gl_out_fbo_);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            glBlitFramebuffer(0, static_cast<GLint>(vp_h), static_cast<GLint>(vp_w), 0,
+                              vp_x, vp_y, vp_x + static_cast<GLint>(vp_w), vp_y + static_cast<GLint>(vp_h),
+                              GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        }
         return true;
+    }
+
+    bool apply_gl(GLuint src_tex, uint32_t src_w, uint32_t src_h,
+                  int vp_x, int vp_y, uint32_t vp_w, uint32_t vp_h, int rotation_deg) {
+        return apply_gl_internal(src_tex, src_w, src_h, vp_x, vp_y, vp_w, vp_h, rotation_deg, true, nullptr, nullptr);
+    }
+
+    bool apply_gl_tex(GLuint src_tex, uint32_t src_w, uint32_t src_h,
+                      uint32_t vp_w, uint32_t vp_h, int rotation_deg,
+                      GLuint* out_tex, GLuint* out_fbo) {
+        return apply_gl_internal(src_tex, src_w, src_h, 0, 0, vp_w, vp_h, rotation_deg, false, out_tex, out_fbo);
     }
 
     bool apply_vk(VkInstance instance, VkPhysicalDevice phys, VkDevice device, VkQueue queue,
@@ -344,8 +401,29 @@ public:
             if (libra_error_t err = api.vk_create(&preset, vk_info, &c_opt, &vk_chain_)) {
                 last_status_ = api.consume_error("vk.chain_create", err);
                 if (preset) api.preset_free(&preset);
-                failed_preset_ = desired_preset_;
-                return false;
+                vk_chain_ = nullptr;
+                // Retry once with force_no_mipmaps=true for mobile Vulkan GPUs lacking mip-blit on certain formats
+                libra_preset_ctx_t rctx = nullptr;
+                libra_shader_preset_t rpreset = nullptr;
+                bool retried = false;
+                if (api.preset_ctx_create(&rctx) == nullptr) {
+                    if (api.preset_ctx_set_runtime) api.preset_ctx_set_runtime(&rctx, LIBRA_PRESET_CTX_RUNTIME_VULKAN);
+                    if (api.preset_create_with_options(desired_preset_.c_str(), &rctx, &p_opt, &rpreset) == nullptr) {
+                        c_opt.force_no_mipmaps = true;
+                        if (libra_error_t rerr = api.vk_create(&rpreset, vk_info, &c_opt, &vk_chain_)) {
+                            last_status_ = api.consume_error("vk.chain_create_nomip", rerr);
+                            if (rpreset) api.preset_free(&rpreset);
+                            vk_chain_ = nullptr;
+                        } else {
+                            retried = true;
+                        }
+                    }
+                    if (rctx) api.preset_ctx_free(&rctx);
+                }
+                if (!retried) {
+                    failed_preset_ = desired_preset_;
+                    return false;
+                }
             }
             vk_active_preset_ = desired_preset_;
             vk_device_ = device;
@@ -358,6 +436,8 @@ public:
         libra_image_vk_t dst{ dst_img, dst_fmt, dst_w, dst_h };
         libra_viewport_t vp{ 0.0f, 0.0f, dst_w, dst_h };
 
+        const float fps = target_fps_.load(std::memory_order_relaxed);
+        const uint32_t dt_ms = static_cast<uint32_t>(std::max(1.0f, 1000.0f / std::max(10.0f, fps) + 0.5f));
         frame_vk_opt_t f_opt{};
         f_opt.version = LIBRASHADER_CURRENT_ABI;
         f_opt.clear_history = (vk_frame_count_ <= 1);
@@ -366,12 +446,13 @@ public:
         f_opt.total_subframes = 1;
         f_opt.current_subframe = 1;
         f_opt.aspect_ratio = static_cast<float>(dst_w) / std::max(1.0f, static_cast<float>(dst_h));
-        f_opt.frames_per_second = 59.7275f;
-        f_opt.frametime_delta = 16;
+        f_opt.frames_per_second = fps;
+        f_opt.frametime_delta = dt_ms;
 
         if (libra_error_t err = api.vk_frame(&vk_chain_, cmd, static_cast<size_t>(vk_frame_count_), src, dst, &vp, nullptr, &f_opt)) {
             last_status_ = api.consume_error("vk.chain_frame", err);
             failed_preset_ = desired_preset_;
+            reset_vk_locked();
             return false;
         }
         return true;
@@ -405,7 +486,8 @@ private:
     std::mutex mu_;
     std::string desired_preset_;
     std::string failed_preset_;
-    std::string last_status_ = "Ожидание пресета";
+    std::string last_status_ = "Idle";
+    std::atomic<float> target_fps_{ 50.08f };
 
     libra_gl_filter_chain_t gl_chain_ = nullptr;
     std::string gl_active_preset_;
@@ -429,12 +511,19 @@ bool librashader_is_available() { return g_libra.is_available(); }
 bool librashader_has_preset() { return g_libra.is_available() && !g_libra.get_preset().empty(); }
 std::string librashader_status() { return g_libra.status(); }
 void librashader_set_preset(const std::string& path) { g_libra.set_preset(path); }
+void librashader_set_fps(float fps) { g_libra.set_fps(fps); }
 void librashader_reset_gl() { g_libra.reset_gl(); }
 void librashader_reset_vk() { g_libra.reset_vk(); }
 
 bool librashader_apply_gl(GLuint src_tex, uint32_t src_w, uint32_t src_h,
                           int vp_x, int vp_y, uint32_t vp_w, uint32_t vp_h, int rotation_deg) {
     return g_libra.apply_gl(src_tex, src_w, src_h, vp_x, vp_y, vp_w, vp_h, rotation_deg);
+}
+
+bool librashader_apply_gl_tex(GLuint src_tex, uint32_t src_w, uint32_t src_h,
+                              uint32_t vp_w, uint32_t vp_h, int rotation_deg,
+                              GLuint* out_tex, GLuint* out_fbo) {
+    return g_libra.apply_gl_tex(src_tex, src_w, src_h, vp_w, vp_h, rotation_deg, out_tex, out_fbo);
 }
 
 bool librashader_apply_vk(VkInstance instance, VkPhysicalDevice phys, VkDevice device, VkQueue queue,

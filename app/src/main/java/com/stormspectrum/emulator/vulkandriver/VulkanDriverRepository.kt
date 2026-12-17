@@ -23,13 +23,25 @@ object VulkanDriverRepository {
     private const val CACHE_TTL_MS = 30L * 60L * 1000L
     private const val RELEASES_PER_PAGE = 12
     private const val MAX_CONCURRENT_REQUESTS = 4
-    const val USER_AGENT = "STORM-SPECTRUM/1.8.1 (Android)"
+    const val USER_AGENT = "STORM-SPECTRUM/1.11.3 (Android)"
+    const val LATEST_STORM_DRIVER_VERSION = "13.0.0"
+    private const val LATEST_STORM_DRIVER_DATE = "2026-12-01"
+    private const val LATEST_STORM_DRIVER_SIZE_BYTES = 10453646L
 
-    val STORM_DRIVER_MIRRORS: List<String> = listOf(
-        "https://stormgamesworld.ru/uploads/programs/STORM_DRIVER/STORM_DRIVER_12.0.0.zip",
-        "https://github.com/ReiKatari/STORM_DRIVER/releases/download/12.0.0/STORM_DRIVER_12.0.0.zip",
-        "https://media.githubusercontent.com/media/ReiKatari/STORM_GAMES_WORLD/main/Files/STORM_DRIVER_12.0.0.zip",
-        "https://github.com/ReiKatari/STORM_GAMES_WORLD/raw/main/Files/STORM_DRIVER_12.0.0.zip",
+    fun stormDriverMirrorsFor(tagName: String, assetName: String): List<String> {
+        val cleanTag = tagName.trim().removePrefix("v").removePrefix("V").ifBlank { LATEST_STORM_DRIVER_VERSION }
+        val cleanAsset = assetName.trim().ifBlank { "STORM_DRIVER_${cleanTag}.zip" }
+        return listOf(
+            "https://stormgamesworld.ru/uploads/programs/STORM_DRIVER/$cleanAsset",
+            "https://github.com/ReiKatari/STORM_DRIVER/releases/download/$cleanTag/$cleanAsset",
+            "https://media.githubusercontent.com/media/ReiKatari/STORM_GAMES_WORLD/main/Files/$cleanAsset",
+            "https://github.com/ReiKatari/STORM_GAMES_WORLD/raw/main/Files/$cleanAsset",
+        ).distinct()
+    }
+
+    val STORM_DRIVER_MIRRORS: List<String> = stormDriverMirrorsFor(
+        LATEST_STORM_DRIVER_VERSION,
+        "STORM_DRIVER_${LATEST_STORM_DRIVER_VERSION}.zip",
     )
 
     val ALL_REPOSITORIES: List<VulkanDriverRepoSpec> = listOf(
@@ -405,8 +417,8 @@ object VulkanDriverRepository {
                 if (assetName.isEmpty() || downloadUrl.isEmpty()) continue
                 if (!isSupportedDriverArchiveName(assetName, spec.id)) continue
 
-                val extraMirrors = if (spec.id == "storm_driver" && assetName.equals("STORM_DRIVER_12.0.0.zip", ignoreCase = true)) {
-                    STORM_DRIVER_MIRRORS
+                val extraMirrors = if (spec.id == "storm_driver") {
+                    stormDriverMirrorsFor(tagName, assetName)
                 } else {
                     emptyList()
                 }
@@ -463,18 +475,18 @@ object VulkanDriverRepository {
         return when (spec.id) {
             "storm_driver" -> listOf(
                 VulkanDriverRelease(
-                    id = "offline:storm_driver:12.0.0",
+                    id = "offline:storm_driver:$LATEST_STORM_DRIVER_VERSION",
                     repoId = spec.id,
                     repoDisplayName = spec.displayName,
-                    title = "STORM DRIVER 12.0.0",
-                    tagName = "12.0.0",
-                    publishedAt = "2026",
+                    title = "STORM DRIVER $LATEST_STORM_DRIVER_VERSION",
+                    tagName = LATEST_STORM_DRIVER_VERSION,
+                    publishedAt = LATEST_STORM_DRIVER_DATE,
                     releaseNotes = StormSpectrumApplication.appString(R.string.vk_storm_driver_desc),
                     assets = listOf(
                         VulkanDriverAsset(
-                            name = "STORM_DRIVER_12.0.0.zip",
+                            name = "STORM_DRIVER_${LATEST_STORM_DRIVER_VERSION}.zip",
                             downloadUrl = STORM_DRIVER_MIRRORS.first(),
-                            sizeBytes = 0L,
+                            sizeBytes = LATEST_STORM_DRIVER_SIZE_BYTES,
                             mirrorUrls = STORM_DRIVER_MIRRORS.drop(1),
                         )
                     ),

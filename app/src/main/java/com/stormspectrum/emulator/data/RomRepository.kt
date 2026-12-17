@@ -107,15 +107,17 @@ object RomRepository {
     }
 
     suspend fun scanFolders(context: Context, forceRescan: Boolean = false): List<RomEntry> = withContext(Dispatchers.IO) {
-        val existingByUri = SpectrumPrefs.getCachedRoms().associateBy { it.uriString }
+        val cachedRoms = SpectrumPrefs.getCachedRoms()
+        val existingByUri = cachedRoms.associateBy { it.uriString }
         val result = mutableListOf<RomEntry>()
         val folders = SpectrumPrefs.getRomFolders()
+        val unreachableFolders = RemovableStorageHelper.findUnreachableFolderPrefixes(context, folders)
         val scannedRoots = HashSet<String>()
 
         for (folderStr in folders) {
             val treeUri = runCatching { Uri.parse(folderStr) }.getOrNull() ?: continue
-            if (treeUri.scheme == "file") {
-                val dir = treeUri.path?.let { File(it) } ?: continue
+            if (treeUri.scheme == "file" || treeUri.scheme == null) {
+                val dir = (treeUri.path ?: folderStr).let { File(it) }
                 if (dir.isDirectory && dir.canRead()) {
                     val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
                     if (scannedRoots.add(key)) {
@@ -124,10 +126,10 @@ object RomRepository {
                 }
                 continue
             }
-            val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: continue
-            if (!rootDoc.exists() || !rootDoc.isDirectory) continue
+            val rootDoc = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull() ?: continue
+            if (!runCatching { rootDoc.exists() && rootDoc.isDirectory }.getOrDefault(false)) continue
             resolvePrimaryExternalPath(treeUri)?.let { scannedRoots.add(it) }
-            scanDocumentDir(context, rootDoc, existingByUri, result, depth = 0, forceRescan = forceRescan, folderPath = rootDoc.name ?: "")
+            scanDocumentDir(context, rootDoc, existingByUri, result, depth = 0, forceRescan = forceRescan, folderPath = runCatching { rootDoc.name }.getOrNull() ?: "")
         }
 
         val fallbackDir = getDefaultFallbackRomsDir(context)
@@ -155,6 +157,14 @@ object RomRepository {
             }
         }
 
+        if (unreachableFolders.isNotEmpty()) {
+            for (prev in cachedRoms) {
+                if (RemovableStorageHelper.isUriUnderUnreachableFolder(prev.uriString, unreachableFolders)) {
+                    result.add(prev)
+                }
+            }
+        }
+
         val dedupedByUri = result.distinctBy { it.uriString }
         val seenLogical = HashSet<Triple<Int, String, String>>()
         val deduped = dedupedByUri.filter { entry ->
@@ -177,7 +187,7 @@ object RomRepository {
         forceRescan: Boolean,
     ) {
         if (depth > 8) return
-        val children = dir.listFiles() ?: return
+        val children = runCatching { dir.listFiles() }.getOrNull() ?: return ?: return
         for (child in children) {
             if (child.isDirectory) {
                 scanLocalDir(context, child, existingByUri, out, depth + 1, forceRescan)
@@ -320,6 +330,9 @@ object RomRepository {
     }
 
     suspend fun materializeRomToCache(context: Context, rom: RomEntry): File? = withContext(Dispatchers.IO) {
+        if (rom.isCloudSgw) {
+            return@withContext com.stormspectrum.emulator.sgw.SgwDirectPlayManager.findCachedPlayableFile(context, rom)
+        }
         val uri = Uri.parse(rom.uriString)
         val ext = rom.fileName.substringAfterLast('.', "").lowercase()
         val pair = runCatching { extractRomBytes(context, uri, rom.fileName, ext) }.getOrNull() ?: return@withContext null
@@ -332,6 +345,10 @@ object RomRepository {
     }
 
     suspend fun materializeRomBytes(context: Context, rom: RomEntry): Pair<ByteArray, String>? = withContext(Dispatchers.IO) {
+        if (rom.isCloudSgw) {
+            val f = com.stormspectrum.emulator.sgw.SgwDirectPlayManager.findCachedPlayableFile(context, rom) ?: return@withContext null
+            return@withContext runCatching { f.readBytes() to f.name }.getOrNull()
+        }
         val uri = Uri.parse(rom.uriString)
         val ext = rom.fileName.substringAfterLast('.', "").lowercase()
         runCatching { extractRomBytes(context, uri, rom.fileName, ext) }.getOrNull()

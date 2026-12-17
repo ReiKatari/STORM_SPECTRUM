@@ -476,18 +476,42 @@ class StormInternetRelayClient(
         relayJob = scope.launch(Dispatchers.IO) {
             var tick = 0
             while (isActive && activeRoomCode.isNotBlank()) {
+                if (nativeHandle != 0L) {
+                    var drained = 0
+                    while (drained < 16) {
+                        val raw = NativeCore.nativeNetplayPopRelayPacket(nativeHandle) ?: break
+                        if (raw.size >= 8) {
+                            val frame = (raw[0].toInt() and 0xFF) or
+                                ((raw[1].toInt() and 0xFF) shl 8) or
+                                ((raw[2].toInt() and 0xFF) shl 16) or
+                                ((raw[3].toInt() and 0xFF) shl 24)
+                            val channel = (raw[4].toInt() and 0xFF) or ((raw[5].toInt() and 0xFF) shl 8)
+                            val slot = raw[6].toInt() and 0xFF
+                            val flags = raw[7].toInt() and 0xFF
+                            val payload = if (raw.size > 8) raw.copyOfRange(8, raw.size) else ByteArray(0)
+                            enqueueOutboundPacket(frame, channel, slot, flags, payload)
+                        }
+                        drained++
+                    }
+                }
                 flushOutboundPackets()
                 val pull = pullPackets(nativeHandle)
                 pull.onSuccess { resp ->
+                    if (nativeHandle != 0L) {
+                        NativeCore.nativeNetplaySetRelayInfo(nativeHandle, resp.playerCount, lastPingMs)
+                    }
                     onTelemetry?.invoke(resp.playerCount, lastPingMs)
                 }
                 if (tick % 40 == 0) {
                     heartbeat().onSuccess { (players, _) ->
+                        if (nativeHandle != 0L) {
+                            NativeCore.nativeNetplaySetRelayInfo(nativeHandle, players, lastPingMs)
+                        }
                         onTelemetry?.invoke(players, lastPingMs)
                     }
                 }
                 tick++
-                delay(50L)
+                delay(16L)
             }
         }
     }

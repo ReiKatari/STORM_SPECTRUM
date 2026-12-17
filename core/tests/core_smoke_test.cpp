@@ -667,21 +667,27 @@ static bool test_b2_optimizations_and_netplay() {
     });
     uint32_t last_seq = 0;
     uint32_t reads = 0;
-    while (!prod_done.load(std::memory_order_acquire) || tb.try_acquire_read(&out_ptr)) {
+    auto verify_frame = [&](TestFrame* f) -> bool {
+        if (!f || f->seq <= last_seq) return false;
+        for (int k = 0; k < 64; ++k) {
+            if (f->data[k] != (f->seq ^ static_cast<uint32_t>(k * 131))) return false;
+        }
+        last_seq = f->seq;
+        ++reads;
+        return true;
+    };
+    for (;;) {
         TestFrame* f = nullptr;
         if (tb.try_acquire_read(&f)) {
-            if (!f || f->seq <= last_seq) {
+            if (!verify_frame(f)) {
                 tb_ok.store(false, std::memory_order_release);
                 break;
             }
-            for (int k = 0; k < 64; ++k) {
-                if (f->data[k] != (f->seq ^ static_cast<uint32_t>(k * 131))) {
-                    tb_ok.store(false, std::memory_order_release);
-                    break;
-                }
+        } else if (prod_done.load(std::memory_order_acquire)) {
+            if (tb.try_acquire_read(&f)) {
+                if (!verify_frame(f)) tb_ok.store(false, std::memory_order_release);
             }
-            last_seq = f->seq;
-            ++reads;
+            break;
         } else {
             std::this_thread::yield();
         }
@@ -798,6 +804,76 @@ static bool test_b2_optimizations_and_netplay() {
     return true;
 }
 
+static bool test_audio_dsp_wsola_stress() {
+    // Minimal Next .nex generating a loud ~1 kHz beeper square wave on every frame
+    // so AudioDsp::apply_wsola_stretch exercises correlation, cursor advance, drop & compaction.
+    std::vector<uint8_t> nex(512 + 16384, 0);
+    std::memcpy(nex.data(), "Next", 4);
+    std::memcpy(nex.data() + 4, "V1.2", 4);
+    nex[8] = 0; nex[9] = 1; nex[10] = 0; nex[11] = 1;
+    nex[12] = 0x00; nex[13] = 0x7F; // SP = 0x7F00
+    nex[14] = 0x00; nex[15] = 0x60; // PC = 0x6000
+    nex[18 + 5] = 1;
+    nex[139] = 5;
+    const uint8_t prog[] = {
+        0xF3,             // DI
+        0x3E, 0x10,       // LD A, 0x10
+        0xEE, 0x10,       // loop: XOR 0x10
+        0xD3, 0xFE,       // OUT (0xFE), A
+        0x06, 0x40,       // LD B, 0x40
+        0x10, 0xFE,       // delay: DJNZ delay
+        0x18, 0xF6        // JR loop
+    };
+    std::memcpy(nex.data() + 512 + 0x2000, prog, sizeof(prog));
+
+    StormSpectrumContext* ctx = storm_spectrum_create();
+    if (!ctx) return false;
+    StormSpectrumConfig cfg{};
+    storm_spectrum_get_default_config(&cfg);
+    cfg.system = STORM_SYS_ZX_SPECTRUM_NEXT;
+    cfg.submodel = STORM_MODEL_NEXT_ISSUE4;
+    cfg.rewind_enabled = 0;
+    cfg.jit_mode = STORM_JIT_STORM_COMPILER;
+    cfg.master_volume = 1.0f;
+    cfg.dynamic_rate_control = 1;
+    storm_spectrum_set_config(ctx, &cfg);
+    if (!storm_spectrum_load_buffer(ctx, nex.data(), nex.size(), "wsola_tone.nex")) {
+        storm_spectrum_destroy(ctx);
+        std::printf("[FAIL] AudioDsp WSOLA stress: failed to load tone .nex\n");
+        return false;
+    }
+
+    const float mults[] = {1.0f, 2.0f, 3.0f, 4.0f, 8.0f, 16.0f};
+    int16_t pcm[4096]{};
+    for (float m : mults) {
+        storm_spectrum_set_fast_forward(ctx, m);
+        long long total_frames = 0;
+        long long nonzero = 0;
+        for (int f = 0; f < 200; ++f) {
+            if (!storm_spectrum_run_frame(ctx)) {
+                storm_spectrum_destroy(ctx);
+                std::printf("[FAIL] AudioDsp WSOLA stress: run_frame failed at %.0fx frame %d\n", m, f);
+                return false;
+            }
+            const int got = storm_spectrum_read_audio(ctx, pcm, 2048);
+            total_frames += got;
+            for (int i = 0; i < got * 2; ++i) {
+                if (pcm[i] != 0) ++nonzero;
+            }
+        }
+        if (m <= 4.0f && (total_frames == 0 || nonzero == 0)) {
+            storm_spectrum_destroy(ctx);
+            std::printf("[FAIL] AudioDsp WSOLA stress: expected audible PCM at %.0fx (frames=%lld nonzero=%lld)\n",
+                        m, total_frames, nonzero);
+            return false;
+        }
+    }
+    storm_spectrum_set_fast_forward(ctx, 1.0f);
+    storm_spectrum_destroy(ctx);
+    std::printf("[PASS] AudioDsp WSOLA stress (1x, 2x, 3x, 4x, 8x, 16x x 200 frames, 0 crashes)\n");
+    return true;
+}
+
 } // namespace
 
 int main() {
@@ -871,6 +947,7 @@ int main() {
     all_ok &= test_rewind_xor_rle(next_nex);
     all_ok &= test_compiler_differential_and_benchmark();
     all_ok &= test_b2_optimizations_and_netplay();
+    all_ok &= test_audio_dsp_wsola_stress();
 
     std::printf("\nSummary: %s\n", all_ok ? "ALL 10 SYSTEMS PASSED" : "SOME TESTS FAILED");
     return all_ok ? 0 : 1;

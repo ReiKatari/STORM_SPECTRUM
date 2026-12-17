@@ -29,12 +29,14 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class UpdateAsset(
     val name: String,
     val url: String,
     val sizeBytes: Long,
+    val sha256: String = "",
 )
 
 data class UpdateReleaseInfo(
@@ -109,14 +111,64 @@ object StormUpdateMirrorClient {
         return if (fixedHost.startsWith("/")) "$hostBase$fixedHost" else fixedHost
     }
 
+    internal fun normalizeSha256(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("sha256:")
+            .removePrefix("SHA256:")
+            .trim()
+            .lowercase()
+        return if (cleaned.length == 64 && cleaned.all { it in '0'..'9' || it in 'a'..'f' }) cleaned else ""
+    }
+
+    internal fun computeFileSha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(32768)
+        FileInputStream(file).use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun extractSha256FromChecksumText(text: String, targetFileName: String): String {
+        val targetLower = targetFileName.lowercase()
+        val lines = text.lines()
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            val parts = trimmed.split(Regex("\\s+"))
+            val hash = normalizeSha256(parts.firstOrNull().orEmpty())
+            if (hash.isNotEmpty()) {
+                val fname = parts.getOrNull(1)?.trimStart('*')?.lowercase().orEmpty()
+                if (fname.isEmpty() || fname == targetLower || fname.endsWith("/$targetLower")) {
+                    return hash
+                }
+            }
+        }
+        return ""
+    }
+
+    private fun fetchSha256Sidecar(url: String, targetFileName: String): String {
+        if (url.isBlank()) return ""
+        return runCatching {
+            val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use ""
+                val text = resp.body?.string().orEmpty()
+                extractSha256FromChecksumText(text, targetFileName)
+            }
+        }.getOrDefault("")
+    }
+
     suspend fun checkLatestUpdateDetailed(
         preferredSource: String = "auto",
-        updateChannel: String = "stable",
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val includePrerelease = updateChannel.equals("beta", ignoreCase = true)
         coroutineScope {
-            val ghTask = async { fetchGitHubReleasesOutcome(includePrerelease) }
-            val sgwTask = async { fetchSgwReleasesOutcome(includePrerelease) }
+            val ghTask = async { fetchGitHubReleasesOutcome() }
+            val sgwTask = async { fetchSgwReleasesOutcome() }
 
             val ghOutcome = ghTask.await()
             val sgwOutcome = sgwTask.await()
@@ -146,7 +198,8 @@ object StormUpdateMirrorClient {
                 bestGh != null && bestSgw != null ->
                     if (compareVersions(bestSgw.version, bestGh.version) >= 0) bestSgw.version else bestGh.version
                 bestSgw != null -> bestSgw.version
-                else -> bestGh!!.version
+                bestGh != null -> bestGh.version
+                else -> return@coroutineScope UpdateCheckResult.UpToDate(cleanCur)
             }
 
             val sgwForHighest = bestSgw?.takeIf { compareVersions(it.version, highestVer) == 0 }
@@ -169,12 +222,11 @@ object StormUpdateMirrorClient {
 
     suspend fun checkLatestUpdate(
         preferredSource: String = "auto",
-        updateChannel: String = "stable",
     ): DualMirrorUpdateBundle? {
-        return (checkLatestUpdateDetailed(preferredSource, updateChannel) as? UpdateCheckResult.Available)?.bundle
+        return (checkLatestUpdateDetailed(preferredSource) as? UpdateCheckResult.Available)?.bundle
     }
 
-    private fun fetchGitHubReleasesOutcome(includePrerelease: Boolean = false): MirrorFetchOutcome {
+    private fun fetchGitHubReleasesOutcome(): MirrorFetchOutcome {
         return runCatching {
             val req = Request.Builder().url(GITHUB_API).header("User-Agent", USER_AGENT).build()
             client.newCall(req).execute().use { resp ->
@@ -190,23 +242,29 @@ object StormUpdateMirrorClient {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     if (obj.optBoolean("draft", false)) continue
-                    if (!includePrerelease && obj.optBoolean("prerelease", false)) continue
+                    if (obj.optBoolean("prerelease", false)) continue
                     val tag = optCleanString(obj, "tag_name").removePrefix("v").removePrefix("V")
                     if (tag.isBlank()) continue
                     val assetsArr = obj.optJSONArray("assets")
                     var apk: UpdateAsset? = null
+                    var shaSidecarUrl = ""
                     if (assetsArr != null) {
                         for (j in 0 until assetsArr.length()) {
                             val a = assetsArr.optJSONObject(j) ?: continue
                             val name = optCleanString(a, "name")
-                            if (name.endsWith(".apk", ignoreCase = true)) {
-                                val dl = optCleanString(a, "browser_download_url")
-                                if (dl.isNotBlank()) {
-                                    apk = UpdateAsset(name = name, url = dl, sizeBytes = a.optLong("size", 0L))
-                                    break
-                                }
+                            val dl = optCleanString(a, "browser_download_url")
+                            if (name.endsWith(".apk", ignoreCase = true) && dl.isNotBlank() && apk == null) {
+                                val digest = normalizeSha256(
+                                    optCleanString(a, "digest").ifBlank { optCleanString(a, "sha256") },
+                                )
+                                apk = UpdateAsset(name = name, url = dl, sizeBytes = a.optLong("size", 0L), sha256 = digest)
+                            } else if ((name.endsWith(".sha256", ignoreCase = true) || name.equals("SHA256SUMS.txt", ignoreCase = true) || name.equals("SHA256SUMS", ignoreCase = true)) && dl.isNotBlank()) {
+                                shaSidecarUrl = dl
                             }
                         }
+                    }
+                    if (apk != null && apk.sha256.isEmpty() && shaSidecarUrl.isNotBlank()) {
+                        apk = apk.copy(sha256 = fetchSha256Sidecar(shaSidecarUrl, apk.name))
                     }
                     out.add(
                         UpdateReleaseInfo(
@@ -227,7 +285,7 @@ object StormUpdateMirrorClient {
         }
     }
 
-    private fun fetchSgwReleasesOutcome(includePrerelease: Boolean = false): MirrorFetchOutcome {
+    private fun fetchSgwReleasesOutcome(): MirrorFetchOutcome {
         val endpoints = listOf(
             SGW_API_PRIMARY to "https://stormgamesworld.ru",
             SGW_API_MIRROR to "https://storm-games.world",
@@ -253,7 +311,7 @@ object StormUpdateMirrorClient {
                     val out = mutableListOf<UpdateReleaseInfo>()
                     for (i in 0 until arr.length()) {
                         val rel = arr.optJSONObject(i) ?: continue
-                        if (!includePrerelease && rel.optBoolean("isPrerelease", false)) continue
+                        if (rel.optBoolean("isPrerelease", false)) continue
                         val ver = optCleanString(rel, "version").removePrefix("v").removePrefix("V")
                         if (ver.isBlank()) continue
                         val assetsArr = rel.optJSONArray("assets")
@@ -266,8 +324,13 @@ object StormUpdateMirrorClient {
                                     val rawDl = optCleanString(a, "downloadUrl")
                                         .ifBlank { optCleanString(a, "browser_download_url") }
                                     val dlUrl = sanitizeSgwUrl(rawDl, hostBase)
+                                    val sha = normalizeSha256(
+                                        optCleanString(a, "sha256")
+                                            .ifBlank { optCleanString(a, "checksum") }
+                                            .ifBlank { optCleanString(a, "digest") },
+                                    )
                                     if (dlUrl.isNotBlank()) {
-                                        apk = UpdateAsset(name, dlUrl, a.optLong("size", 0L))
+                                        apk = UpdateAsset(name, dlUrl, a.optLong("size", 0L), sha)
                                         break
                                     }
                                 }
@@ -403,6 +466,13 @@ object StormUpdateMirrorClient {
                     }
                     if (!verifyApkZipHeader(tmpFile)) {
                         error(StormSpectrumApplication.appString(R.string.err_invalid_apk))
+                    }
+                    val expectedSha = normalizeSha256(asset.sha256)
+                    if (expectedSha.isNotEmpty()) {
+                        val actualSha = computeFileSha256(tmpFile)
+                        if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                            error(StormSpectrumApplication.appString(R.string.err_invalid_apk))
+                        }
                     }
 
                     onProgress(UpdateDownloadState.Downloading(readTotal, total.coerceAtLeast(readTotal), emaSpeed.toLong()))

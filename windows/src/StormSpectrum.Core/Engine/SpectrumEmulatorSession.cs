@@ -40,7 +40,19 @@ public sealed class SpectrumEmulatorSession : IDisposable
     private uint _keyboardJoyMask;
     private uint _overlayJoyMask;
     private float _fastForwardMult = 1.0f;
+    private float _rewindSpeedMult = 1.0f;
+    private float _rewindStepAccum;
     private bool _fastForwardActive;
+    private volatile bool _keyboardRewindHold;
+    private volatile bool _gamepadRewindHold;
+    private volatile bool _latchedRewindActive;
+    private volatile bool _swapPlayers;
+    private volatile int _gamepadDeadzonePercent = 24;
+    private volatile string _fastForwardMode = "toggle";
+    private readonly object _hotkeyLock = new();
+    private Dictionary<string, string> _xinputHotkeyBindings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _prevXInputHotkeyStates = new(StringComparer.OrdinalIgnoreCase);
+    private bool _hcRewindNotified;
 
     private byte[] _frameBgra = new byte[320 * 240 * 4];
     private byte[] _prevFrameBgra = new byte[320 * 240 * 4];
@@ -76,10 +88,14 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
     public bool IsRunning => _isRunning;
     public bool IsGamepadConnected => _gamepad.IsConnected;
+    public bool IsPlayer2GamepadConnected => _gamepad.IsPlayer2Connected;
+    public int ActiveVirtualPort => 0;
     public bool IsPaused => _isPaused;
     public bool IsFastForward => _fastForwardActive;
+    public bool IsRewindActive => _keyboardRewindHold || _gamepadRewindHold || _latchedRewindActive;
     public bool IsHardcoreMode => _hardcoreMode;
     public float FastForwardMultiplier => _fastForwardMult;
+    public float RewindSpeedMultiplier => _rewindSpeedMult;
     public nint NativeContext => _ctx;
     public StormSpectrumSystem ActiveSystem { get; private set; } = StormSpectrumSystem.ZxSpectrum;
     public StormSpectrumModel ActiveSubmodel { get; private set; } = StormSpectrumModel.Spec128K;
@@ -93,6 +109,8 @@ public sealed class SpectrumEmulatorSession : IDisposable
     public int DetectedCoreScheme => _detectedCoreScheme;
 
     public event Action<SpectrumFrameMetrics>? FrameCompleted;
+    public event Action? PauseToggleRequested;
+    public event Action? ToggleKeyboardRequested;
     public event Action<ResolvedControlScheme>? ControlSchemeChanged;
     public event Action<string>? StatusMessage;
     public event Action<RaAchievementInfo, bool>? RaAchievementUnlocked;
@@ -176,6 +194,16 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         _audioOut.IsMuted = settings.AudioMuted;
         _fastForwardMult = Math.Clamp(settings.FastForwardMultiplier, 1f, 8f);
+        _rewindSpeedMult = Math.Clamp(settings.RewindSpeedMultiplier, 0.5f, 4.0f);
+        _swapPlayers = settings.SwapPlayers;
+        _gamepadDeadzonePercent = Math.Clamp(settings.GamepadDeadzonePercent, 5, 45);
+        _fastForwardMode = string.Equals(settings.FastForwardMode, "hold", StringComparison.OrdinalIgnoreCase) ? "hold" : "toggle";
+        lock (_hotkeyLock)
+        {
+            _xinputHotkeyBindings = settings.XInputHotkeyBindings != null
+                ? new Dictionary<string, string>(settings.XInputHotkeyBindings, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     public unsafe bool LoadAndStartMedia(
@@ -185,7 +213,10 @@ public sealed class SpectrumEmulatorSession : IDisposable
         RetroAchievementsService raService)
     {
         Stop();
-        if (_ctx == nint.Zero || !File.Exists(rom.FilePath)) return false;
+        string launchPath = rom.IsCloudSgw && !string.IsNullOrWhiteSpace(rom.StreamedLocalPath)
+            ? rom.StreamedLocalPath
+            : rom.FilePath;
+        if (_ctx == nint.Zero || string.IsNullOrWhiteSpace(launchPath) || !File.Exists(launchPath)) return false;
 
         _raService = raService;
         _hardcoreMode = raService.IsEnabled && raService.IsHardcoreMode;
@@ -203,7 +234,9 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         int rc = 0;
         StormSpectrumMediaInfo info = default;
-        bool isZip = string.Equals(Path.GetExtension(rom.FilePath), ".zip", StringComparison.OrdinalIgnoreCase);
+        string ext = Path.GetExtension(launchPath);
+        bool isArchive = string.Equals(ext, ".zip", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(ext, ".7z", StringComparison.OrdinalIgnoreCase);
 
         lock (_coreLock)
         {
@@ -211,9 +244,9 @@ public sealed class SpectrumEmulatorSession : IDisposable
             NativeCore.storm_spectrum_set_hardcore_mode(_ctx, 0);
             NativeCore.storm_spectrum_select_system(_ctx, (int)ActiveSystem, (int)ActiveSubmodel);
 
-            if (isZip)
+            if (isArchive)
             {
-                if (!RomLibraryService.TryExtractMediaFromZip(rom.FilePath, out byte[] zipBytes, out string innerName))
+                if (!RomLibraryService.TryExtractMediaFromZip(launchPath, out byte[] zipBytes, out string innerName))
                     return false;
                 fixed (byte* p = zipBytes)
                 {
@@ -222,10 +255,10 @@ public sealed class SpectrumEmulatorSession : IDisposable
             }
             else
             {
-                rc = NativeCore.storm_spectrum_load_file(_ctx, rom.FilePath);
+                rc = NativeCore.storm_spectrum_load_file(_ctx, launchPath);
                 if (rc == 0)
                 {
-                    byte[] raw = File.ReadAllBytes(rom.FilePath);
+                    byte[] raw = File.ReadAllBytes(launchPath);
                     fixed (byte* p = raw)
                     {
                         rc = NativeCore.storm_spectrum_load_buffer(_ctx, p, (nuint)raw.Length, rom.FileName);
@@ -371,6 +404,9 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         _stopRequested = true;
         _isRunning = false;
+        _keyboardRewindHold = false;
+        _gamepadRewindHold = false;
+        _prevXInputHotkeyStates.Clear();
         if (_runnerThread != null && _runnerThread.IsAlive)
         {
             _runnerThread.Join(1500);
@@ -393,11 +429,74 @@ public sealed class SpectrumEmulatorSession : IDisposable
         }
     }
 
+    public void SetKeyboardRewindHold(bool active)
+    {
+        if (active)
+        {
+            if (_hardcoreMode)
+            {
+                if (!_hcRewindNotified)
+                {
+                    _hcRewindNotified = true;
+                    StatusMessage?.Invoke("Rewind blocked in Hardcore mode");
+                }
+                return;
+            }
+            if (_fastForwardActive) SetFastForward(false, _fastForwardMult);
+            if (GetRewindAvailableFrames() <= 0) return;
+            if (!_keyboardRewindHold) _rewindStepAccum = 1.0f;
+            _keyboardRewindHold = true;
+        }
+        else
+        {
+            _keyboardRewindHold = false;
+            _latchedRewindActive = false;
+            _rewindStepAccum = 0f;
+            _hcRewindNotified = false;
+        }
+    }
+
+    public void SetLatchedRewind(bool active)
+    {
+        if (active)
+        {
+            if (_hardcoreMode)
+            {
+                StatusMessage?.Invoke("Rewind blocked in Hardcore mode");
+                _latchedRewindActive = false;
+                return;
+            }
+            if (GetRewindAvailableFrames() <= 0)
+            {
+                _latchedRewindActive = false;
+                return;
+            }
+            if (_fastForwardActive) SetFastForward(false, _fastForwardMult);
+            _rewindStepAccum = 1.0f;
+            _latchedRewindActive = true;
+        }
+        else
+        {
+            _latchedRewindActive = false;
+            _keyboardRewindHold = false;
+            _rewindStepAccum = 0f;
+            _hcRewindNotified = false;
+        }
+    }
+
+    public void SetRewindSpeedMultiplier(float multiplier)
+    {
+        _rewindSpeedMult = Math.Clamp(multiplier, 0.5f, 4.0f);
+    }
+
     public void SetPaused(bool paused)
     {
         _isPaused = paused;
         if (paused)
         {
+            _keyboardRewindHold = false;
+            _gamepadRewindHold = false;
+            _latchedRewindActive = false;
             _audioOut.ResetQueue();
             lock (_coreLock)
             {
@@ -471,6 +570,12 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
     public void SetFastForward(bool enabled, float multiplier = 3.0f)
     {
+        if (enabled)
+        {
+            _latchedRewindActive = false;
+            _keyboardRewindHold = false;
+            _gamepadRewindHold = false;
+        }
         _fastForwardActive = enabled;
         _fastForwardMult = Math.Clamp(multiplier, 1.0f, 8.0f);
         lock (_coreLock)
@@ -623,8 +728,29 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         while (!_stopRequested)
         {
+            Dictionary<string, string> hkSnapshot;
+            lock (_hotkeyLock)
+            {
+                hkSnapshot = _xinputHotkeyBindings.Count > 0
+                    ? new Dictionary<string, string>(_xinputHotkeyBindings, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+
             if (_isPaused)
             {
+                if (_gamepad.PollRawState(out var pausedRaw) &&
+                    hkSnapshot.TryGetValue("OpenMenu", out string? openTok) &&
+                    !string.IsNullOrWhiteSpace(openTok))
+                {
+                    bool nowOpen = XInputGamepadService.IsTokenActive(in pausedRaw, openTok);
+                    bool wasOpen = _prevXInputHotkeyStates.TryGetValue("OpenMenu", out bool p) && p;
+                    _prevXInputHotkeyStates["OpenMenu"] = nowOpen;
+                    if (nowOpen && !wasOpen) PauseToggleRequested?.Invoke();
+                }
+                else
+                {
+                    _prevXInputHotkeyStates["OpenMenu"] = false;
+                }
                 Thread.Sleep(16);
                 nextFrameDueSec = sw.Elapsed.TotalSeconds;
                 continue;
@@ -633,8 +759,149 @@ public sealed class SpectrumEmulatorSession : IDisposable
             double frameStartMs = sw.Elapsed.TotalMilliseconds;
             int steps = _fastForwardActive ? Math.Clamp((int)Math.Round(_fastForwardMult), 2, 8) : 1;
 
-            uint gpMask = _gamepad.PollJoystickMask(out _, out _, out bool gpStart);
-            uint combinedJoy = _keyboardJoyMask | _overlayJoyMask | gpMask;
+            HashSet<string>? suppressedTokens = null;
+            foreach (string tok in hkSnapshot.Values)
+            {
+                if (!string.IsNullOrWhiteSpace(tok))
+                {
+                    suppressedTokens ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    suppressedTokens.Add(tok.Trim());
+                }
+            }
+
+            int dzPct = _gamepadDeadzonePercent;
+            uint pad0Mask = _gamepad.PollJoystickMask(0, out XInputRawState rawGp, out _, out _, out bool gpStart0, suppressedTokens, dzPct);
+            uint pad1Mask = _gamepad.PollJoystickMask(1, out _, out _, out _, out bool gpStart1, null, dzPct);
+            bool swapped = _swapPlayers;
+            uint gpMask = swapped ? pad1Mask : pad0Mask;
+            uint gp2Mask = swapped ? pad0Mask : pad1Mask;
+            bool gpStart = swapped ? gpStart1 : gpStart0;
+            bool gpRewindActive = false;
+            foreach (string actionKey in SpectrumAppSettings.HotkeyActionKeys)
+            {
+                hkSnapshot.TryGetValue(actionKey, out string? tok);
+                bool nowActive = !string.IsNullOrWhiteSpace(tok) && XInputGamepadService.IsTokenActive(in rawGp, tok);
+                bool wasActive = _prevXInputHotkeyStates.TryGetValue(actionKey, out bool prevAct) && prevAct;
+                _prevXInputHotkeyStates[actionKey] = nowActive;
+
+                switch (actionKey)
+                {
+                    case "Rewind":
+                        if (nowActive) gpRewindActive = true;
+                        break;
+                    case "HoldFastForward":
+                        if (nowActive != wasActive)
+                            SetFastForward(nowActive, nowActive ? _fastForwardMult : 1.0f);
+                        break;
+                    case "FastForward":
+                        if (string.Equals(_fastForwardMode, "hold", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (nowActive != wasActive)
+                                SetFastForward(nowActive, nowActive ? _fastForwardMult : 1.0f);
+                        }
+                        else if (nowActive && !wasActive)
+                        {
+                            SetFastForward(!_fastForwardActive, _fastForwardMult);
+                        }
+                        break;
+                    case "QuickSave":
+                        if (nowActive && !wasActive) SaveState(0);
+                        break;
+                    case "QuickLoad":
+                        if (nowActive && !wasActive) LoadState(0);
+                        break;
+                    case "ToggleKeyboard":
+                        if (nowActive && !wasActive) ToggleKeyboardRequested?.Invoke();
+                        break;
+                    case "TapePlayStop":
+                        if (nowActive && !wasActive)
+                        {
+                            if (GetTapeStatus().Playing) TapeStop(); else TapePlay();
+                        }
+                        break;
+                    case "OpenMenu":
+                        if (nowActive && !wasActive) PauseToggleRequested?.Invoke();
+                        break;
+                }
+            }
+            if (gpRewindActive && !_gamepadRewindHold)
+            {
+                _rewindStepAccum = 1.0f;
+            }
+            _gamepadRewindHold = gpRewindActive;
+
+            if (_keyboardRewindHold || _gamepadRewindHold || _latchedRewindActive)
+            {
+                if (_hardcoreMode)
+                {
+                    _latchedRewindActive = false;
+                    _keyboardRewindHold = false;
+                    if (!_hcRewindNotified)
+                    {
+                        _hcRewindNotified = true;
+                        StatusMessage?.Invoke("Rewind blocked in Hardcore mode");
+                    }
+                }
+                else
+                {
+                    _hcRewindNotified = false;
+                    if (_fastForwardActive) SetFastForward(false, _fastForwardMult);
+                    float rwMult = Math.Clamp(_rewindSpeedMult, 0.5f, 4.0f);
+                    _rewindStepAccum += rwMult;
+                    int rwSteps = 0;
+                    bool anyStepped = false;
+                    bool exhausted = false;
+                    while (_rewindStepAccum >= 1.0f && rwSteps < 8)
+                    {
+                        if (RewindStep())
+                        {
+                            anyStepped = true;
+                        }
+                        else
+                        {
+                            exhausted = true;
+                            break;
+                        }
+                        _rewindStepAccum -= 1.0f;
+                        rwSteps++;
+                    }
+                    int rwFrames = GetRewindAvailableFrames();
+                    if (exhausted || (!anyStepped && rwSteps > 0) || rwFrames <= 0)
+                    {
+                        _latchedRewindActive = false;
+                        _keyboardRewindHold = false;
+                        _rewindStepAccum = 0f;
+                    }
+                    _frameCounter++;
+                    FrameCompleted?.Invoke(new SpectrumFrameMetrics(
+                        _frameWidth,
+                        _frameHeight,
+                        _targetFps,
+                        _measuredFps,
+                        sw.Elapsed.TotalMilliseconds - frameStartMs,
+                        rwFrames,
+                        _activeEngineName,
+                        ActiveSystem,
+                        _lastCompilerStats,
+                        _lastTapeStatus));
+                    double rwStepPeriod = 1.0 / Math.Max(25.0, _targetFps);
+                    nextFrameDueSec += rwStepPeriod;
+                    double rwNow = sw.Elapsed.TotalSeconds;
+                    if (rwNow - nextFrameDueSec > 0.1) nextFrameDueSec = rwNow;
+                    double rwRem = nextFrameDueSec - rwNow;
+                    if (rwRem > 0.002) Thread.Sleep((int)((rwRem - 0.001) * 1000.0));
+                    while (sw.Elapsed.TotalSeconds < nextFrameDueSec && !_stopRequested) Thread.SpinWait(20);
+                    continue;
+                }
+            }
+            else
+            {
+                _hcRewindNotified = false;
+            }
+
+            uint virtualJoy = _keyboardJoyMask | _overlayJoyMask;
+            uint combinedJoy = virtualJoy | gpMask;
+            uint combinedP2Joy = gp2Mask;
 
             int rwAvail = 0;
             ResolvedControlScheme? updatedScheme = null;
@@ -644,6 +911,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
                 if (_ctx == nint.Zero || _stopRequested) break;
 
                 ApplyAutoControlInputLocked(combinedJoy, gpStart);
+                NativeCore.storm_spectrum_set_joystick(_ctx, 1, combinedP2Joy);
 
                 for (int s = 0; s < steps; s++)
                 {
@@ -926,9 +1194,9 @@ public sealed class SpectrumEmulatorSession : IDisposable
         }
     }
 
-    private static string NormalizeEngineName(string? raw)
+    private string NormalizeEngineName(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return "STORM CORE";
-        return raw.Contains("STORM", StringComparison.OrdinalIgnoreCase) ? raw.Trim() : "STORM CORE";
+        if (string.IsNullOrWhiteSpace(raw)) return SpectrumSystems.Get(ActiveSystem).EngineName;
+        return raw.Trim();
     }
 }

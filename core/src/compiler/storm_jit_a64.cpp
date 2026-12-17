@@ -235,6 +235,30 @@ public:
     void csel_w(uint32_t wd, uint32_t wn, uint32_t wm, uint32_t cond) {
         emit(0x1A800000u | ((wm & 31u) << 16) | ((cond & 15u) << 12) | ((wn & 31u) << 5) | (wd & 31u));
     }
+    // ADD Xd, Xn, #imm12 (64-bit)
+    void add_x_imm(uint32_t xd, uint32_t xn, uint32_t imm12) {
+        emit(0x91000000u | ((imm12 & 0xFFFu) << 10) | ((xn & 31u) << 5) | (xd & 31u));
+    }
+    // LDR Xt, [Xn, Xm, LSL #3]
+    void ldr_x_reg_lsl3(uint32_t xt, uint32_t xn, uint32_t xm) {
+        emit(0xF8607800u | ((xm & 31u) << 16) | ((xn & 31u) << 5) | (xt & 31u));
+    }
+    // LDRB Wt, [Xn, Xm]
+    void ldrb_reg(uint32_t wt, uint32_t xn, uint32_t xm) {
+        emit(0x38606800u | ((xm & 31u) << 16) | ((xn & 31u) << 5) | (wt & 31u));
+    }
+    // UBFX Wd, Wn, #12, #4 (addr >> 12)
+    void ubfx_w_12_4(uint32_t wd, uint32_t wn) {
+        emit(0x530C3C00u | ((wn & 31u) << 5) | (wd & 31u));
+    }
+    // UBFX Wd, Wn, #0, #12 (addr & 0xFFF)
+    void ubfx_w_0_12(uint32_t wd, uint32_t wn) {
+        emit(0x53002C00u | ((wn & 31u) << 5) | (wd & 31u));
+    }
+    // BIC Wd, Wn, Wm
+    void bic_w_reg(uint32_t wd, uint32_t wn, uint32_t wm) {
+        emit(0x0A200000u | ((wm & 31u) << 16) | ((wn & 31u) << 5) | (wd & 31u));
+    }
     // CBZ Wt, #imm19 (word offset)
     void cbz_w(uint32_t wt, int32_t word_off) {
         emit(0x34000000u | ((static_cast<uint32_t>(word_off) & 0x7FFFFu) << 5) | (wt & 31u));
@@ -252,9 +276,17 @@ public:
 
 } // namespace
 
-NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, const Z80CpuState&) {
+NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, const Z80CpuState& state) {
     if (!ready_ || !ops || count == 0 || count > 64) return nullptr;
-    if (cursor_ + 1536 >= capacity_) return nullptr;
+    if (cursor_ + 2048 >= capacity_) return nullptr;
+
+    bool all_read_pages_valid = true;
+    for (int s = 0; s < 16; ++s) {
+        if (!state.ReadPages[s]) {
+            all_read_pages_valid = false;
+            break;
+        }
+    }
 
     // Special-case native DJNZ self-loop burst (10 FE)
     if (count == 1 && ops[0].kind == IrKind::DjnzE && ops[0].imm16 == ops[0].pc) {
@@ -328,6 +360,7 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
     bool set_memptr = false;
     uint16_t final_memptr = 0;
     bool has_cond_branch = false;
+    bool has_djnz_branch = false;
     for (size_t i = 0; i < count; ++i) {
         const auto& op = ops[i];
         switch (op.kind) {
@@ -342,6 +375,18 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
             case IrKind::Exx:
                 r_inc += 1u;
                 break;
+            case IrKind::LdR_HL:
+            case IrKind::LdA_Indirect:
+                if (!all_read_pages_valid) return nullptr;
+                r_inc += 1u;
+                break;
+            case IrKind::BitSetRes: {
+                int cx = op.op0 >> 6;
+                int cz = op.op0 & 7;
+                if (cx < 2 || cz == 6) return nullptr; // RES/SET on register only
+                r_inc += 1u;
+                break;
+            }
             case IrKind::Z80nMulDE:
             case IrKind::Z80nAddHlA:
                 r_inc += 2u;
@@ -374,13 +419,20 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
                 r_inc += 1u;
                 break;
             case IrKind::JpCcNn:
+                if (i + 1 != count || op.op0 > 7u) return nullptr;
+                has_cond_branch = true;
+                set_memptr = true;
+                final_memptr = op.imm16;
+                r_inc += 1u;
+                break;
             case IrKind::JrCcE:
                 if (i + 1 != count || op.op0 > 3u) return nullptr;
                 has_cond_branch = true;
-                if (op.kind == IrKind::JpCcNn) {
-                    set_memptr = true;
-                    final_memptr = op.imm16;
-                }
+                r_inc += 1u;
+                break;
+            case IrKind::DjnzE:
+                if (i + 1 != count) return nullptr;
+                has_djnz_branch = true;
                 r_inc += 1u;
                 break;
             default:
@@ -567,12 +619,60 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
                 w.strb_x0(9, a_off);
                 break;
             }
+            case IrKind::LdR_HL: {
+                int dst = a64_z80_reg8_offset(op.op0);
+                if (dst < 0) { if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                int hl_off = static_cast<int>(offsetof(Z80CpuState, HL));
+                uint32_t rp_off = static_cast<uint32_t>(offsetof(Z80CpuState, ReadPages));
+                w.ldrh_x0(9, hl_off);
+                w.ubfx_w_12_4(10, 9);
+                w.add_x_imm(11, 0, rp_off);
+                w.ldr_x_reg_lsl3(11, 11, 10);
+                w.ubfx_w_0_12(10, 9);
+                w.ldrb_reg(9, 11, 10);
+                w.strb_x0(9, dst);
+                break;
+            }
+            case IrKind::LdA_Indirect: {
+                int a_off = static_cast<int>(offsetof(Z80CpuState, A));
+                int mp_off = static_cast<int>(offsetof(Z80CpuState, MemPtr));
+                uint32_t rp_off = static_cast<uint32_t>(offsetof(Z80CpuState, ReadPages));
+                if (op.op0 == 0) {
+                    w.ldrh_x0(9, static_cast<int>(offsetof(Z80CpuState, BC)));
+                } else if (op.op0 == 1) {
+                    w.ldrh_x0(9, static_cast<int>(offsetof(Z80CpuState, DE)));
+                } else {
+                    w.movz_w(9, op.imm16);
+                }
+                w.add_w_imm(12, 9, 1);
+                w.strh_x0(12, mp_off);
+                w.ubfx_w_12_4(10, 9);
+                w.add_x_imm(11, 0, rp_off);
+                w.ldr_x_reg_lsl3(11, 11, 10);
+                w.ubfx_w_0_12(10, 9);
+                w.ldrb_reg(9, 11, 10);
+                w.strb_x0(9, a_off);
+                break;
+            }
+            case IrKind::BitSetRes: {
+                int cx = op.op0 >> 6;
+                int cy = (op.op0 >> 3) & 7;
+                int dst = a64_z80_reg8_offset(op.op0 & 7u);
+                if (dst < 0) { if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC); return nullptr; }
+                w.ldrb_x0(9, dst);
+                w.movz_w(10, static_cast<uint16_t>(1u << cy));
+                if (cx == 2) w.bic_w_reg(9, 9, 10);
+                else w.orr_w_reg(9, 9, 10);
+                w.strb_x0(9, dst);
+                break;
+            }
             case IrKind::JpNN:
             case IrKind::JrE:
                 final_pc = op.imm16;
                 break;
             case IrKind::JpCcNn:
             case IrKind::JrCcE:
+            case IrKind::DjnzE:
                 break;
             default:
                 if (!rx_buffer_) mprotect(buffer_, capacity_, PROT_READ | PROT_EXEC);
@@ -598,7 +698,8 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
         const auto& br = ops[count - 1];
         const int f_off = static_cast<int>(offsetof(Z80CpuState, F));
         const int mp_off = static_cast<int>(offsetof(Z80CpuState, MemPtr));
-        const uint16_t mask = (br.op0 < 2u) ? 0x40u : 0x01u;
+        static constexpr uint16_t kCcMask[8] = { 0x40u, 0x40u, 0x01u, 0x01u, 0x04u, 0x04u, 0x80u, 0x80u };
+        const uint16_t mask = kCcMask[br.op0 & 7u];
         const bool want_set = (br.op0 & 1u) != 0u;
         const uint32_t taken_t = total_t + ((br.kind == IrKind::JrCcE) ? 5u : 0u);
         w.ldrb_x0(9, f_off);
@@ -619,6 +720,33 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
         w.movz_w(12, final_pc);
         w.strh_x0(12, pc_off);
         w.movz_w(10, static_cast<uint16_t>(total_t));
+        // Tail
+        w.ldrw_x0(12, t_off);
+        w.add_w_reg(12, 12, 10);
+        w.strw_x0(12, t_off);
+        w.add_w_imm(0, 10, 0);
+        w.ret();
+    } else if (has_djnz_branch) {
+        const auto& br = ops[count - 1];
+        const int b_off = static_cast<int>(offsetof(Z80CpuState, B));
+        const int mp_off = static_cast<int>(offsetof(Z80CpuState, MemPtr));
+        const uint32_t taken_t = total_t;
+        const uint32_t not_taken_t = (total_t >= 5u) ? (total_t - 5u) : total_t;
+        w.ldrb_x0(9, b_off);
+        w.sub_w_imm(9, 9, 1);
+        w.uxtb_w(9, 9);
+        w.strb_x0(9, b_off);
+        w.cbz_w(9, 6);
+        // Taken (5 words)
+        w.movz_w(12, br.imm16);
+        w.strh_x0(12, pc_off);
+        w.strh_x0(12, mp_off);
+        w.movz_w(10, static_cast<uint16_t>(taken_t));
+        w.b_imm(4);
+        // Not taken (3 words)
+        w.movz_w(12, final_pc);
+        w.strh_x0(12, pc_off);
+        w.movz_w(10, static_cast<uint16_t>(not_taken_t));
         // Tail
         w.ldrw_x0(12, t_off);
         w.add_w_reg(12, 12, 10);

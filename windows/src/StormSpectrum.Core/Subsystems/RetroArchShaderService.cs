@@ -4,11 +4,22 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using StormSpectrum.Core.Native;
 using StormSpectrum.Core.Paths;
 
 namespace StormSpectrum.Core.Subsystems;
+
+public sealed record DiscoveredShaderPreset(
+    string Id,
+    string Category,
+    string Title,
+    string Description,
+    StormVideoFilter FallbackFilter,
+    string Path,
+    bool IsBuiltIn
+);
 
 public sealed record RetroArchShaderOptions(
     bool FilterLinear = false,
@@ -129,18 +140,220 @@ public static partial class RetroArchShaderService
         if (string.IsNullOrWhiteSpace(shaderPath)) return StormVideoFilter.DotMatrix;
         string lower = Path.GetFileName(shaderPath).ToLowerInvariant();
         if (lower.Contains("dot")) return StormVideoFilter.DotMatrix;
-        if (lower.Contains("lottes") || lower.Contains("geom") || lower.Contains("easymode") || lower.Contains("zfast"))
-            return StormVideoFilter.CrtLottes;
-        if (lower.Contains("crt") || lower.Contains("scan") || lower.Contains("ntsc"))
+        if (lower.Contains("crt") || lower.Contains("scan") || lower.Contains("lottes") || lower.Contains("geom") || lower.Contains("easymode") || lower.Contains("zfast") || lower.Contains("hyllian") || lower.Contains("aperture") || lower.Contains("mattias") || lower.Contains("caligari"))
+            return lower.Contains("scan") ? StormVideoFilter.CrtScanlines : StormVideoFilter.CrtLottes;
+        if (lower.Contains("ntsc") || lower.Contains("vhs") || lower.Contains("dither") || lower.Contains("vibrant") || lower.Contains("gray") || lower.Contains("ags101") || lower.Contains("gbc"))
             return StormVideoFilter.CrtScanlines;
-        if (lower.Contains("pixel")) return StormVideoFilter.Pixellate;
+        if (lower.Contains("pixel") || lower.Contains("nearest") || lower.Contains("bilinear") && !lower.Contains("sharp"))
+            return lower.Contains("bilinear") ? StormVideoFilter.Bilinear : StormVideoFilter.Pixellate;
         if (lower.Contains("sharp")) return StormVideoFilter.SharpBilinear;
-        if (lower.Contains("xbrz")) return StormVideoFilter.XbrzLite;
+        if (lower.Contains("xbr") || lower.Contains("hq2x") || lower.Contains("sabr") || lower.Contains("scalefx") || lower.Contains("scale2x"))
+            return StormVideoFilter.XbrzLite;
         if (lower.Contains("lcd") || lower.Contains("dmg") || lower.Contains("gba") || lower.Contains("gbc"))
             return StormVideoFilter.LcdGrid;
         if (lower.Contains("fsr3")) return StormVideoFilter.Fsr3;
-        if (lower.Contains("fsr")) return StormVideoFilter.Fsr1;
+        if (lower.Contains("fsr") || lower.Contains("fxaa") || lower.Contains("smaa") || lower.Contains("sharpen")) return StormVideoFilter.Fsr1;
         return StormVideoFilter.DotMatrix;
+    }
+
+    private static readonly Dictionary<string, string> s_builtInStemAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["sabr-v3"] = "sabr",
+        ["vhs-retro"] = "vhs",
+    };
+
+    public static string NormalizeShaderPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+        string trimmed = path.Trim();
+        try
+        {
+            return Path.GetFullPath(trimmed).Replace('\\', '/');
+        }
+        catch
+        {
+            return trimmed.Replace('\\', '/');
+        }
+    }
+
+    public static string CanonicalBuiltInStem(string? fileOrPath)
+    {
+        if (string.IsNullOrWhiteSpace(fileOrPath)) return string.Empty;
+        string baseName = Path.GetFileNameWithoutExtension(fileOrPath.Replace('\\', '/')).Trim().ToLowerInvariant();
+        return s_builtInStemAliases.TryGetValue(baseName, out string? mapped) ? mapped : baseName;
+    }
+
+    public static List<DiscoveredShaderPreset> DeduplicateShaderPresets(IEnumerable<DiscoveredShaderPreset> presets)
+    {
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenBuiltInStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var results = new List<DiscoveredShaderPreset>();
+        foreach (var preset in presets)
+        {
+            string normPath = NormalizeShaderPath(preset.Path);
+            if (!string.IsNullOrWhiteSpace(preset.Id) && !seenIds.Add(preset.Id.Trim())) continue;
+            if (!seenPaths.Add(normPath)) continue;
+            if (preset.IsBuiltIn && !string.IsNullOrEmpty(normPath))
+            {
+                string stem = CanonicalBuiltInStem(preset.Path);
+                if (!string.IsNullOrEmpty(stem) && !seenBuiltInStems.Add(stem)) continue;
+            }
+            results.Add(preset);
+        }
+        return results;
+    }
+
+    public static string? ResolveSelectedShaderId(IReadOnlyList<DiscoveredShaderPreset> presets, string? activeShaderPath)
+    {
+        string normActive = NormalizeShaderPath(activeShaderPath);
+        if (string.IsNullOrEmpty(normActive))
+        {
+            return presets.FirstOrDefault(p => string.IsNullOrWhiteSpace(p.Path))?.Id;
+        }
+        var exact = presets.FirstOrDefault(p => string.Equals(p.Path, activeShaderPath, StringComparison.OrdinalIgnoreCase));
+        if (exact != null) return exact.Id;
+        return presets.FirstOrDefault(p => string.Equals(NormalizeShaderPath(p.Path), normActive, StringComparison.OrdinalIgnoreCase))?.Id;
+    }
+
+    public static List<DiscoveredShaderPreset> DiscoverAllShaderPresets()
+    {
+        var results = new List<DiscoveredShaderPreset>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenBuiltInStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        static string NormalizeCat(string? raw)
+        {
+            return (raw ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "handheld" => "handheld",
+                "crt" => "crt",
+                "pixel" => "pixel",
+                "upscale" or "upscale_aa" or "upscaling" => "upscale",
+                "analog_fx" or "aa_ntsc" => "analog_fx",
+                "custom" => "custom",
+                _ => "pixel",
+            };
+        }
+
+        string bundledRoot = Path.Combine(AppContext.BaseDirectory, "shaders");
+        string catalogJsonPath = Path.Combine(bundledRoot, "shaders_catalog.json");
+        if (File.Exists(catalogJsonPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(catalogJsonPath));
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in doc.RootElement.EnumerateArray())
+                    {
+                        string rel = el.TryGetProperty("slangpFallback", out var fbProp) && !string.IsNullOrWhiteSpace(fbProp.GetString())
+                            ? fbProp.GetString()!
+                            : (el.TryGetProperty("presetPath", out var pp) ? pp.GetString() ?? string.Empty : string.Empty);
+                        if (string.IsNullOrWhiteSpace(rel)) continue;
+                        string normalizedRel = rel.Replace('/', Path.DirectorySeparatorChar);
+                        string fullPath = Path.GetFullPath(Path.Combine(bundledRoot, normalizedRel));
+                        if (!File.Exists(fullPath)) continue;
+                        string id = el.TryGetProperty("id", out var idProp) && !string.IsNullOrWhiteSpace(idProp.GetString())
+                            ? idProp.GetString()!
+                            : rel;
+                        string stem = CanonicalBuiltInStem(rel);
+                        if (seenPaths.Contains(fullPath) || seenIds.Contains(id) || (!string.IsNullOrEmpty(stem) && seenBuiltInStems.Contains(stem)))
+                            continue;
+                        seenPaths.Add(fullPath);
+                        seenIds.Add(id);
+                        if (!string.IsNullOrEmpty(stem)) seenBuiltInStems.Add(stem);
+                        string title = el.TryGetProperty("name", out var nameProp) && !string.IsNullOrWhiteSpace(nameProp.GetString())
+                            ? nameProp.GetString()!
+                            : Path.GetFileNameWithoutExtension(fullPath);
+                        string rawGrp = el.TryGetProperty("group", out var grpProp) ? grpProp.GetString() ?? string.Empty : string.Empty;
+                        if (string.IsNullOrWhiteSpace(rawGrp) && el.TryGetProperty("category", out var catProp))
+                            rawGrp = catProp.GetString() ?? string.Empty;
+                        results.Add(new DiscoveredShaderPreset(
+                            id,
+                            NormalizeCat(rawGrp),
+                            title,
+                            rel,
+                            InferFallbackFilter(fullPath),
+                            fullPath,
+                            true));
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        // Scan any extra presets inside bundled subdirectories not listed in catalog JSON (skipping alias stems/wrappers)
+        if (Directory.Exists(bundledRoot))
+        {
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(bundledRoot, "*.*", SearchOption.AllDirectories)
+                             .Where(f => f.EndsWith(".slangp", StringComparison.OrdinalIgnoreCase))
+                             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                {
+                    string full = Path.GetFullPath(file);
+                    string rel = Path.GetRelativePath(bundledRoot, full).Replace('\\', '/');
+                    string stem = CanonicalBuiltInStem(rel);
+                    if (seenPaths.Contains(full) || (!string.IsNullOrEmpty(stem) && seenBuiltInStems.Contains(stem)))
+                        continue;
+                    seenPaths.Add(full);
+                    if (!string.IsNullOrEmpty(stem)) seenBuiltInStems.Add(stem);
+                    string cat = rel.StartsWith("crt/", StringComparison.OrdinalIgnoreCase) ? "crt"
+                        : rel.StartsWith("handheld/", StringComparison.OrdinalIgnoreCase) ? "handheld"
+                        : rel.StartsWith("ntsc/", StringComparison.OrdinalIgnoreCase) || rel.StartsWith("vhs/", StringComparison.OrdinalIgnoreCase) ? "analog_fx"
+                        : rel.StartsWith("anti-aliasing/", StringComparison.OrdinalIgnoreCase) || rel.StartsWith("sharpen/", StringComparison.OrdinalIgnoreCase) || rel.Contains("fsr", StringComparison.OrdinalIgnoreCase) ? "upscale"
+                        : "pixel";
+                    string id = "bundled:" + rel;
+                    seenIds.Add(id);
+                    results.Add(new DiscoveredShaderPreset(
+                        id,
+                        cat,
+                        Path.GetFileNameWithoutExtension(full),
+                        rel,
+                        InferFallbackFilter(full),
+                        full,
+                        true));
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        // Scan user-imported / custom shader directories
+        foreach (string extraDir in new[] { StormSpectrumPaths.ShadersDirectory, StormSpectrumPaths.CustomShadersDirectory })
+        {
+            if (!Directory.Exists(extraDir)) continue;
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(extraDir, "*.*", SearchOption.AllDirectories)
+                             .Where(f => f.EndsWith(".slangp", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".glslp", StringComparison.OrdinalIgnoreCase))
+                             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                {
+                    string full = Path.GetFullPath(file);
+                    if (!seenPaths.Add(full)) continue;
+                    string id = "custom:" + full;
+                    if (!seenIds.Add(id)) continue;
+                    results.Add(new DiscoveredShaderPreset(
+                        id,
+                        "custom",
+                        Path.GetFileNameWithoutExtension(full),
+                        Path.GetFileName(full),
+                        InferFallbackFilter(full),
+                        full,
+                        false));
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        return DeduplicateShaderPresets(results);
     }
 
     public static string? TryExtractDirectSksl(string? shaderOrPresetPath, out StormVideoFilter fallbackFilter)

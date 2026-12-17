@@ -1,6 +1,22 @@
 cmake_minimum_required(VERSION 3.22)
 project(storm_spectrum_core LANGUAGES C CXX)
 
+# STORM Fast-Build: auto-enable sccache / ccache compiler launcher for Android NDK & non-MSVC builds
+if((ANDROID OR NOT MSVC) AND NOT CMAKE_C_COMPILER_LAUNCHER AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(STORM_SCCACHE_BIN
+        NAMES sccache sccache.exe ccache ccache.exe
+        PATHS
+            "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Packages/Mozilla.sccache_Microsoft.Winget.Source_8wekyb3d8bbwe/sccache-v0.21.0-x86_64-pc-windows-msvc"
+            "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links"
+        NO_CMAKE_FIND_ROOT_PATH
+    )
+    if(STORM_SCCACHE_BIN)
+        message(STATUS "STORM SPECTRUM: enabling compiler cache (${STORM_SCCACHE_BIN})")
+        set(CMAKE_C_COMPILER_LAUNCHER "${STORM_SCCACHE_BIN}")
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${STORM_SCCACHE_BIN}")
+    endif()
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

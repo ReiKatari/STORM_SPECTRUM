@@ -40,7 +40,12 @@ import com.stormspectrum.emulator.data.RomSaveFileManager
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
+import com.stormspectrum.emulator.data.RemovableStorageHelper
+import com.stormspectrum.emulator.sgw.SgwDirectPlayManager
 import com.stormspectrum.emulator.ui.emulator.EmulatorActivity
+import com.stormspectrum.emulator.ui.library.MainActivityCloudAndDelete
+import com.stormspectrum.emulator.ui.library.SgwStreamDownloadDialog
+import kotlinx.coroutines.Job
 import com.stormspectrum.emulator.ui.ra.RetroAchievementsAccountDialog
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
 import com.stormspectrum.emulator.ui.theme.Manrope
@@ -83,11 +88,15 @@ class RomDetailsActivity : AppCompatActivity() {
     private val showFullCoverState = mutableStateOf(false)
     private val showRaLoginState = mutableStateOf(false)
     private val pendingImportSaveUriState = mutableStateOf<Uri?>(null)
+    private val sgwStreamState = mutableStateOf<Triple<String, Long, Long>?>(null)
+    private val sgwStreamStatusState = mutableStateOf("")
+    private var sgwStreamJob: Job? = null
+    @Volatile private var sgwStreamCancelled = false
 
     private val patchPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val rom = romState.value ?: return@registerForActivityResult
         if (uri != null) {
-            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            RemovableStorageHelper.takePersistableUriPermissionSafe(contentResolver, uri)
             updateCurrentRom { it.copy(softPatchUri = uri.toString()) }
             Toast.makeText(this, getString(R.string.toast_patch_linked), Toast.LENGTH_SHORT).show()
         }
@@ -157,8 +166,15 @@ class RomDetailsActivity : AppCompatActivity() {
                     raSession = raSessionState.value,
                     raLoading = raLoadingState.value,
                     onNavigateBack = { finish() },
-                    onLaunchRom = { startActivity(EmulatorActivity.createIntent(this, rom)) },
-                    onToggleFavorite = { updateCurrentRom { it.copy(isFavorite = !it.isFavorite) } },
+                    onLaunchRom = { launchRomOrStream(rom) },
+                    onToggleFavorite = {
+                        if (rom.isCloudSgw) {
+                            SpectrumPrefs.toggleSgwCloudFavorite(rom.uriString)
+                            romState.value = rom.copy(isFavorite = !rom.isFavorite)
+                        } else {
+                            updateCurrentRom { it.copy(isFavorite = !it.isFavorite) }
+                        }
+                    },
                     onSetCustomName = { name -> updateCurrentRom { it.copy(customName = name) } },
                     onSetSubmodelOverride = { subId -> updateCurrentRom { it.copy(submodelOverride = subId) } },
                     onPickSoftPatch = { patchPicker.launch(arrayOf("*/*")) },
@@ -184,6 +200,21 @@ class RomDetailsActivity : AppCompatActivity() {
                         onPickCustomCover = { coverPicker.launch(arrayOf("image/*")) },
                         onResetCustomCover = { resetCustomCover(rom) },
                         onDismiss = { showFullCoverState.value = false },
+                    )
+                }
+
+                sgwStreamState.value?.let { (streamTitle, dlBytes, totBytes) ->
+                    SgwStreamDownloadDialog(
+                        title = streamTitle,
+                        downloadedBytes = dlBytes,
+                        totalBytes = totBytes,
+                        statusText = sgwStreamStatusState.value,
+                        onCancel = {
+                            sgwStreamCancelled = true
+                            sgwStreamJob?.cancel()
+                            sgwStreamJob = null
+                            sgwStreamState.value = null
+                        },
                     )
                 }
 
@@ -294,9 +325,13 @@ class RomDetailsActivity : AppCompatActivity() {
             val cached = BoxArtRepository.getCachedBoxArtPath(
                 this@RomDetailsActivity,
                 rom,
-                allowLibretro = cfg.showLibretroCovers,
-                allowRa = cfg.showRaCovers,
-            )
+                allowLibretro = cfg.showLibretroCovers && !rom.isCloudSgw,
+                allowRa = cfg.showRaCovers && !rom.isCloudSgw,
+            ) ?: if (rom.isCloudSgw) {
+                SgwDirectPlayManager.resolveOrFetchCloudCover(this@RomDetailsActivity, rom)
+            } else {
+                null
+            }
             withContext(Dispatchers.Main) {
                 hasCustomCoverState.value = custom
                 hasSaveFileState.value = saveExists
@@ -352,7 +387,7 @@ class RomDetailsActivity : AppCompatActivity() {
         raLoadingState.value = true
         lifecycleScope.launch {
             val hash = withContext(Dispatchers.IO) {
-                if (rom.md5.isNotBlank()) return@withContext rom.md5
+                if (rom.md5.isNotBlank() || rom.isCloudSgw) return@withContext rom.md5
                 val uri = runCatching { Uri.parse(rom.uriString) }.getOrNull() ?: return@withContext ""
                 val f = RomRepository.materializeUriToCache(this@RomDetailsActivity, uri, "ra_details")
                 val computed = f?.let { file ->
@@ -364,5 +399,23 @@ class RomDetailsActivity : AppCompatActivity() {
             raSessionState.value = if (hash.isNotBlank()) RetroAchievementsClient.lookupGameSession(hash) else null
             raLoadingState.value = false
         }
+    }
+
+    private fun launchRomOrStream(rom: RomEntry) {
+        if (!rom.isCloudSgw) {
+            startActivity(EmulatorActivity.createIntent(this, rom))
+            return
+        }
+        sgwStreamCancelled = false
+        MainActivityCloudAndDelete.launchCloudSgwRom(
+            context = this,
+            scope = lifecycleScope,
+            rom = rom,
+            streamProgressState = sgwStreamState,
+            streamStatusState = sgwStreamStatusState,
+            activeJobSetter = { sgwStreamJob = it },
+            isCancelled = { sgwStreamCancelled },
+            onReadyToLaunch = { staged -> startActivity(EmulatorActivity.createIntent(this, staged)) },
+        )
     }
 }

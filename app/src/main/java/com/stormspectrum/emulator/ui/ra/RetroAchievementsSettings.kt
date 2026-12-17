@@ -1,0 +1,638 @@
+package com.stormspectrum.emulator.ui.ra
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.data.SpectrumPrefs
+import com.stormspectrum.emulator.data.RaConnectionDiagnostics
+import com.stormspectrum.emulator.data.RetroAchievementsClient
+import com.stormspectrum.emulator.ui.common.StormChoiceOption
+import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
+import com.stormspectrum.emulator.ui.common.StormDsPreferenceCard
+import com.stormspectrum.emulator.ui.common.StormDsPreferenceCategory
+import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
+import com.stormspectrum.emulator.ui.common.StormSettingsChoiceDialog
+import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
+import com.stormspectrum.emulator.ui.theme.WatermelonColors
+import com.stormspectrum.emulator.ui.theme.watermelon
+import kotlinx.coroutines.launch
+
+
+internal enum class RaTestConnState {
+    IDLE,
+    TESTING,
+    RESULT,
+}
+
+@Composable
+fun RetroAchievementsSettingsContent(
+    modifier: Modifier = Modifier,
+    onHardcoreChanged: ((Boolean) -> Unit)? = null,
+    onLoginChanged: () -> Unit = {},
+) {
+    val colors = watermelon
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val soundOptions = remember {
+        listOf(
+            "chime" to R.string.ra_sound_chime,
+            "trophy" to R.string.ra_sound_trophy,
+            "retro" to R.string.ra_sound_retro,
+            "none" to R.string.ra_sound_none,
+        )
+    }
+
+    var profile by remember { mutableStateOf(RetroAchievementsClient.getCachedProfile()) }
+    var busy by remember { mutableStateOf(false) }
+
+    var showLoginModal by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showTestConnModal by remember { mutableStateOf(false) }
+    var testConnState by remember { mutableStateOf(RaTestConnState.IDLE) }
+    var diagResult by remember { mutableStateOf<RaConnectionDiagnostics?>(null) }
+
+    var showPosChoice by remember { mutableStateOf(false) }
+    var showStyleChoice by remember { mutableStateOf(false) }
+    var showSoundChoice by remember { mutableStateOf(false) }
+
+    var raEnabled by remember { mutableStateOf(SpectrumPrefs.isRaEnabled()) }
+    var hardcore by remember { mutableStateOf(SpectrumPrefs.isRaHardcore()) }
+    LaunchedEffect(SpectrumPrefs.raHardcoreState.value) {
+        hardcore = SpectrumPrefs.raHardcoreState.value
+    }
+    var richPresence by remember { mutableStateOf(SpectrumPrefs.isRaRichPresence()) }
+    var encore by remember { mutableStateOf(SpectrumPrefs.isRaEncore()) }
+    var unofficial by remember { mutableStateOf(SpectrumPrefs.isRaUnofficial()) }
+    var offlineSoftcore by remember { mutableStateOf(SpectrumPrefs.isRaOfflineSoftcore()) }
+    var challengeInd by remember { mutableStateOf(SpectrumPrefs.isRaChallengeIndicators()) }
+    var progressInd by remember { mutableStateOf(SpectrumPrefs.isRaProgressIndicators()) }
+    var leaderboardInd by remember { mutableStateOf(SpectrumPrefs.isRaLeaderboardIndicators()) }
+    var notifications by remember { mutableStateOf(SpectrumPrefs.isRaNotifications()) }
+    var notifPos by remember { mutableStateOf(SpectrumPrefs.getRaNotifPosition()) }
+    var notifStyle by remember { mutableStateOf(SpectrumPrefs.getRaNotifStyle()) }
+    var notifSound by remember { mutableStateOf(SpectrumPrefs.getRaNotifSound()) }
+    var pendingCount by remember { mutableIntStateOf(SpectrumPrefs.getRaPendingQueueCount()) }
+
+    val raRev = SpectrumPrefs.raPrefsRevState.intValue
+    LaunchedEffect(raRev) {
+        profile = RetroAchievementsClient.getCachedProfile()
+        raEnabled = SpectrumPrefs.isRaEnabled()
+        hardcore = SpectrumPrefs.isRaHardcore()
+        richPresence = SpectrumPrefs.isRaRichPresence()
+        encore = SpectrumPrefs.isRaEncore()
+        unofficial = SpectrumPrefs.isRaUnofficial()
+        offlineSoftcore = SpectrumPrefs.isRaOfflineSoftcore()
+        challengeInd = SpectrumPrefs.isRaChallengeIndicators()
+        progressInd = SpectrumPrefs.isRaProgressIndicators()
+        leaderboardInd = SpectrumPrefs.isRaLeaderboardIndicators()
+        notifications = SpectrumPrefs.isRaNotifications()
+        notifPos = SpectrumPrefs.getRaNotifPosition()
+        notifStyle = SpectrumPrefs.getRaNotifStyle()
+        notifSound = SpectrumPrefs.getRaNotifSound()
+        pendingCount = SpectrumPrefs.getRaPendingQueueCount()
+    }
+
+    LaunchedEffect(Unit) {
+        if (profile.connected) {
+            busy = true
+            profile = RetroAchievementsClient.refreshProfileWithToken()
+            busy = false
+        }
+    }
+
+    fun runConnectionTest() {
+        testConnState = RaTestConnState.TESTING
+        diagResult = null
+        scope.launch {
+            diagResult = RetroAchievementsClient.testConnection()
+            testConnState = RaTestConnState.RESULT
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (profile.connected) {
+            RetroAchievementsProfileCard(
+                profile = profile,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            StormDsPreferenceCard(
+                title = stringResource(R.string.ra_sign_out),
+                summary = stringResource(R.string.ra_connected_as, profile.username),
+                onClick = { showLogoutConfirm = true },
+            )
+            StormDsPreferenceCard(
+                title = stringResource(R.string.ra_refresh_profile),
+                summary = if (busy) stringResource(R.string.ra_loading) else profile.motto.ifBlank { profile.username },
+                enabled = !busy,
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        profile = RetroAchievementsClient.refreshProfileWithToken()
+                        busy = false
+                        val msg = if (profile.error.isBlank()) {
+                            context.getString(R.string.ra_ok_profile_fmt, profile.username, profile.points)
+                        } else {
+                            profile.error
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        } else {
+            StormDsPreferenceCard(
+                title = stringResource(R.string.ra_login_title),
+                summary = stringResource(R.string.ra_not_logged_in),
+                onClick = { showLoginModal = true },
+            )
+        }
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_enable),
+            summary = stringResource(R.string.ra_enable_sub),
+            checked = raEnabled,
+            enabled = profile.connected,
+            onCheckedChange = {
+                raEnabled = it
+                SpectrumPrefs.setRaEnabled(it)
+            },
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_hardcore),
+            summary = stringResource(R.string.ra_hardcore_sub),
+            checked = hardcore,
+            onCheckedChange = {
+                hardcore = it
+                SpectrumPrefs.setRaHardcore(it)
+                onHardcoreChanged?.invoke(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_rich_presence),
+            summary = stringResource(R.string.ra_rich_presence_sub),
+            checked = richPresence,
+            onCheckedChange = {
+                richPresence = it
+                SpectrumPrefs.setRaRichPresence(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_unofficial),
+            summary = stringResource(R.string.ra_unofficial_sub),
+            checked = unofficial,
+            onCheckedChange = {
+                unofficial = it
+                SpectrumPrefs.setRaUnofficial(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_encore),
+            summary = stringResource(R.string.ra_encore_sub),
+            checked = encore,
+            onCheckedChange = {
+                encore = it
+                SpectrumPrefs.setRaEncore(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_offline_casual),
+            summary = stringResource(R.string.ra_offline_casual_sub),
+            checked = offlineSoftcore,
+            onCheckedChange = {
+                offlineSoftcore = it
+                SpectrumPrefs.setRaOfflineSoftcore(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_challenge_ind),
+            checked = challengeInd,
+            onCheckedChange = {
+                challengeInd = it
+                SpectrumPrefs.setRaChallengeIndicators(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_progress_ind),
+            checked = progressInd,
+            onCheckedChange = {
+                progressInd = it
+                SpectrumPrefs.setRaProgressIndicators(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_lb_ind),
+            checked = leaderboardInd,
+            onCheckedChange = {
+                leaderboardInd = it
+                SpectrumPrefs.setRaLeaderboardIndicators(it)
+            },
+            enabled = profile.connected && raEnabled,
+        )
+
+        StormDsPreferenceCategory(title = stringResource(R.string.ra_notif_section))
+
+        StormDsSwitchPreferenceCard(
+            title = stringResource(R.string.ra_notif_enabled),
+            checked = notifications,
+            onCheckedChange = {
+                notifications = it
+                SpectrumPrefs.setRaNotifications(it)
+            },
+        )
+
+        val posLabel = stringResource(if (notifPos == "bottom") R.string.ra_pos_bottom else R.string.ra_pos_top)
+        StormDsPreferenceCard(
+            title = stringResource(R.string.ra_notif_pos),
+            summary = posLabel,
+            enabled = notifications,
+            onClick = { showPosChoice = true },
+        )
+
+        val styleLabel = stringResource(if (notifStyle == "compact") R.string.ra_style_compact else R.string.ra_style_detailed)
+        StormDsPreferenceCard(
+            title = stringResource(R.string.ra_notif_style),
+            summary = styleLabel,
+            enabled = notifications,
+            onClick = { showStyleChoice = true },
+        )
+
+        val soundLabel = stringResource(soundOptions.firstOrNull { it.first == notifSound }?.second ?: R.string.ra_sound_chime)
+        StormDsPreferenceCard(
+            title = stringResource(R.string.ra_notif_sound),
+            summary = soundLabel,
+            enabled = notifications,
+            onClick = { showSoundChoice = true },
+        )
+
+        StormDsPreferenceCategory(title = stringResource(R.string.rom_offline_queue_title))
+
+        StormDsPreferenceCard(
+            title = stringResource(R.string.ra_sync_pending),
+            summary = if (pendingCount == 0) {
+                stringResource(R.string.ra_sync_all_synced)
+            } else {
+                stringResource(R.string.ra_pending_count_fmt, pendingCount)
+            },
+            onClick = {
+                scope.launch {
+                    val synced = RetroAchievementsClient.syncPendingSubmissions()
+                    pendingCount = SpectrumPrefs.getRaPendingQueueCount()
+                    val msg = if (synced > 0) {
+                        context.getString(R.string.ra_synced_pending_fmt, synced)
+                    } else {
+                        context.getString(R.string.ra_sync_all_synced)
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+
+        StormDsPreferenceCard(
+            title = stringResource(R.string.ra_test_connection),
+            summary = stringResource(R.string.ra_test_connection_sub),
+            onClick = {
+                showTestConnModal = true
+                runConnectionTest()
+            },
+        )
+    }
+
+    if (showLoginModal) {
+        RetroAchievementsLoginModal(
+            existingUsername = SpectrumPrefs.getRaUsername(),
+            onLoginSuccess = { loggedProfile ->
+                profile = loggedProfile
+                showLoginModal = false
+            },
+            onDismiss = { showLoginModal = false },
+        )
+    }
+
+    if (showLogoutConfirm) {
+        StormDsDialogScaffold(
+            onDismiss = { showLogoutConfirm = false },
+            title = stringResource(R.string.ra_sign_out),
+            subtitle = stringResource(R.string.ra_connected_as, profile.username),
+            icon = Icons.Filled.Person,
+            iconTint = colors.red,
+            maxWidth = 520.dp,
+            maxHeightFraction = 0.65f,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ra_logout_confirm_msg),
+                    color = colors.text2,
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 13.5.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                            .clickable { showLogoutConfirm = false }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            color = colors.text2,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.red)
+                            .clickable {
+                                SpectrumPrefs.clearRaAccount()
+                                profile = RetroAchievementsClient.getCachedProfile()
+                                showLogoutConfirm = false
+                            }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ra_sign_out),
+                            color = Color.White,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTestConnModal) {
+        StormDsDialogScaffold(
+            onDismiss = { showTestConnModal = false },
+            title = stringResource(R.string.ra_test_connection),
+            icon = Icons.Filled.Wifi,
+            maxWidth = 760.dp,
+            maxHeightFraction = 0.85f,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (testConnState) {
+                    RaTestConnState.IDLE,
+                    RaTestConnState.TESTING -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                color = colors.green,
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.ra_diag_checking),
+                                color = colors.text,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                    RaTestConnState.RESULT -> {
+                        val current = diagResult
+                        if (current != null) {
+                            val reachValue = if (current.serverReachable) {
+                                stringResource(R.string.ra_diag_reachable_fmt, current.latencyMs)
+                            } else {
+                                stringResource(R.string.ra_diag_unreachable_fmt, current.message)
+                            }
+                            ConnectionDiagnosticRow(
+                                label = stringResource(R.string.ra_diag_reachability),
+                                value = reachValue,
+                                statusIcon = if (current.serverReachable) Icons.Filled.CheckCircle else Icons.Filled.Error,
+                                statusColor = if (current.serverReachable) colors.green else colors.red,
+                            )
+
+                            val (authText, authIcon, authColor) = if (current.authenticated) {
+                                Triple(
+                                    stringResource(R.string.ra_diag_auth_ok_fmt, current.username),
+                                    Icons.Filled.CheckCircle,
+                                    colors.green,
+                                )
+                            } else {
+                                Triple(
+                                    stringResource(R.string.ra_diag_auth_none),
+                                    Icons.Filled.Warning,
+                                    WatermelonColors.gold,
+                                )
+                            }
+                            ConnectionDiagnosticRow(
+                                label = stringResource(R.string.ra_diag_account),
+                                value = authText,
+                                statusIcon = authIcon,
+                                statusColor = authColor,
+                            )
+
+                            val queueText = if (pendingCount == 0) {
+                                stringResource(R.string.ra_sync_all_synced)
+                            } else {
+                                stringResource(R.string.ra_pending_count_fmt, pendingCount)
+                            }
+                            ConnectionDiagnosticRow(
+                                label = stringResource(R.string.ra_sync_pending),
+                                value = queueText,
+                                statusIcon = if (pendingCount == 0) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                                statusColor = if (pendingCount == 0) colors.green else WatermelonColors.gold,
+                            )
+
+                            Spacer(Modifier.height(4.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.surface2)
+                                        .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                                        .clickable { runConnectionTest() }
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ra_diag_retest),
+                                        color = colors.text,
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                val onAccent = if (colors.green.luminance() > 0.45f) Color(0xFF0B0F14) else Color.White
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.green)
+                                        .clickable { showTestConnModal = false }
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.close),
+                                        color = onAccent,
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPosChoice) {
+        val posKeys = listOf("top", "bottom")
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.ra_notif_pos),
+            icon = Icons.Filled.EmojiEvents,
+            options = listOf(
+                StormChoiceOption(stringResource(R.string.ra_pos_top)),
+                StormChoiceOption(stringResource(R.string.ra_pos_bottom)),
+            ),
+            selectedIndex = posKeys.indexOf(notifPos).coerceAtLeast(0),
+            onSelect = { idx ->
+                val chosen = posKeys.getOrElse(idx) { "top" }
+                notifPos = chosen
+                SpectrumPrefs.setRaNotifPosition(chosen)
+            },
+            onDismiss = { showPosChoice = false },
+        )
+    }
+
+    if (showStyleChoice) {
+        val styleKeys = listOf("detailed", "compact")
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.ra_notif_style),
+            icon = Icons.Filled.EmojiEvents,
+            options = listOf(
+                StormChoiceOption(stringResource(R.string.ra_style_detailed)),
+                StormChoiceOption(stringResource(R.string.ra_style_compact)),
+            ),
+            selectedIndex = styleKeys.indexOf(notifStyle).coerceAtLeast(0),
+            onSelect = { idx ->
+                val chosen = styleKeys.getOrElse(idx) { "detailed" }
+                notifStyle = chosen
+                SpectrumPrefs.setRaNotifStyle(chosen)
+            },
+            onDismiss = { showStyleChoice = false },
+        )
+    }
+
+    if (showSoundChoice) {
+        val soundChoiceOptions = listOf(
+            StormChoiceOption(stringResource(soundOptions[0].second)),
+            StormChoiceOption(stringResource(soundOptions[1].second)),
+            StormChoiceOption(stringResource(soundOptions[2].second)),
+            StormChoiceOption(stringResource(soundOptions[3].second)),
+        )
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.ra_notif_sound),
+            icon = Icons.Filled.EmojiEvents,
+            options = soundChoiceOptions,
+            selectedIndex = soundOptions.indexOfFirst { it.first == notifSound }.coerceAtLeast(0),
+            onSelect = { idx ->
+                val chosen = soundOptions.getOrElse(idx) { soundOptions.first() }.first
+                notifSound = chosen
+                SpectrumPrefs.setRaNotifSound(chosen)
+            },
+            onDismiss = { showSoundChoice = false },
+        )
+    }
+}
+

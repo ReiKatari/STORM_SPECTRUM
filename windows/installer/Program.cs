@@ -77,7 +77,7 @@ public sealed class VolumetricButton : Button
 public sealed class InstallerForm : Form
 {
     private const string AppDisplayName = "STORM SPECTRUM";
-    private static readonly string AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.10.0";
+    private static readonly string AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.11.3";
     private const string AppFolderName = "STORM SPECTRUM";
     private const string ExeName = "STORM SPECTRUM.exe";
     private const string IcoName = "app.ico";
@@ -114,6 +114,8 @@ public sealed class InstallerForm : Form
     private bool isInstalling = false;
     private Color currentAccent = Color.FromArgb(139, 92, 246);
     private string currentLang = DetectDefaultLanguageCode();
+    private static readonly string[] SupportedLangCodes = { "ru", "uk", "en", "de", "fr", "zh", "ko", "ja", "es", "it", "pt", "id", "hi" };
+
     private static int DetectDefaultLanguageIndex()
     {
         try
@@ -124,32 +126,32 @@ public sealed class InstallerForm : Form
 
             return uiLang switch
             {
-                "ru" or "uk" or "be" or "kk" => 0,
-                "en" => 1,
-                "de" => 2,
-                "fr" => 3,
-                "zh" => 4,
-                "ko" => 5,
-                "ja" => 6,
-                "es" => 7,
-                "it" => 8,
-                "pt" => 9,
-                "hi" => 10,
+                "ru" or "be" or "kk" => 0,
+                "uk" => 1,
+                "en" => 2,
+                "de" => 3,
+                "fr" => 4,
+                "zh" => 5,
+                "ko" => 6,
+                "ja" => 7,
+                "es" => 8,
+                "it" => 9,
+                "pt" => 10,
                 "id" or "in" => 11,
-                _ => 1 // default fallback -> "en"
+                "hi" => 12,
+                _ => 2
             };
         }
         catch
         {
-            return 1;
+            return 2;
         }
     }
 
     private static string DetectDefaultLanguageCode()
     {
-        string[] langs = { "ru", "en", "de", "fr", "zh", "ko", "ja", "es", "it", "pt", "hi", "id" };
         int idx = DetectDefaultLanguageIndex();
-        return langs[Math.Clamp(idx, 0, langs.Length - 1)];
+        return SupportedLangCodes[Math.Clamp(idx, 0, SupportedLangCodes.Length - 1)];
     }
 
     private int currentInstallStep = -1;
@@ -190,30 +192,30 @@ public sealed class InstallerForm : Form
     private static readonly Dictionary<string, string[]> L10n = new()
     {
         ["ru"] = new[] {
-            $"Мастер установки • Версия {AppVersion}",
+            $"Мастер установки - Версия {AppVersion}",
             "Режим установки:",
-            $"📦 Стандартная установка в C:\\Program Files\\{AppFolderName}",
-            "⚡ Портативный режим (Portable Mode - папка data/ и .portable, без реестра)",
+            $"Стандартная установка в C:\\Program Files\\{AppFolderName}",
+            "Портативный режим (Portable Mode - папка data/ и .portable, без реестра)",
             "Папка назначения (поддерживается Drag-and-Drop папки из Проводника):",
-            "📂 Обзор...",
-            "✨ Перетащите любую папку из Проводника Windows прямо в это окно (UAC UIPI активен)",
-            "Параметры интеграции (уникальные семантические иконки):",
-            $"🖥️  Создать ярлык на Рабочем столе ({AppDisplayName}.lnk)",
-            "📌  Добавить в меню «Пуск» и список приложений Windows",
-            "🛡️  Добавить в исключения Брандмауэра Windows (входящие и исходящие)",
-            "🔐  Установить единый сертификат доверия STORM SERTIFICATE (SIGNATURE)",
-            $"⚡  Запустить {AppDisplayName} сразу после завершения установки",
-            "✖ Отмена",
-            "⚡ Установить",
+            "Обзор...",
+            "Перетащите любую папку из Проводника Windows прямо в это окно (UAC UIPI активен)",
+            "Параметры интеграции:",
+            $"Создать ярлык на Рабочем столе ({AppDisplayName}.lnk)",
+            "Добавить в меню «Пуск» и список приложений Windows",
+            "Добавить в исключения Брандмауэра Windows (входящие и исходящие)",
+            "Установить единый сертификат доверия STORM CERTIFICATE (SIGNATURE)",
+            $"Запустить {AppDisplayName} сразу после завершения установки",
+            "Отмена",
+            "Установить",
             $"Остановка запущенных процессов {AppDisplayName}...",
-            "Регистрация единого сертификата STORM SERTIFICATE (SIGNATURE)...",
+            "Регистрация единого сертификата STORM CERTIFICATE (SIGNATURE)...",
             $"Распаковка файлов {AppDisplayName} {AppVersion}...",
             "Создание ярлыков и регистрация в Windows...",
             "Настройка правил Брандмауэра Windows (входящие и исходящие)...",
-            $"✨ {AppDisplayName} {AppVersion} успешно установлен!",
-            "✓ Готово",
+            $"{AppDisplayName} {AppVersion} успешно установлен!",
+            "Готово",
             "Закрыть",
-            "✗ Ошибка установки: ",
+            "Ошибка установки: ",
             "Установщик STORM",
             "Заблокирован небезопасный путь записи архива: ",
             "Фиолетовый (#8B5CF6)",
@@ -230,31 +232,72 @@ public sealed class InstallerForm : Form
             "Маджента фуксия (#EC4899)",
             "Платиновое серебро (#E2E8F0)"
         },
+        ["uk"] = new[] {
+            $"Майстер встановлення - Версія {AppVersion}",
+            "Режим встановлення:",
+            $"Стандартне встановлення до C:\\Program Files\\{AppFolderName}",
+            "Портативний режим (папка data/ та .portable, без реєстру)",
+            "Тека призначення (підтримується перетягування теки з Провідника):",
+            "Огляд...",
+            "Перетягніть будь-яку теку з Провідника Windows прямо в це вікно (UAC UIPI активний)",
+            "Параметри інтеграції:",
+            $"Створити ярлик на Робочому столі ({AppDisplayName}.lnk)",
+            "Додати до меню «Пуск» та списку програм Windows",
+            "Додати до винятків Брандмауера Windows (вхідні та вихідні)",
+            "Встановити єдиний сертифікат довіри STORM CERTIFICATE (SIGNATURE)",
+            $"Запустити {AppDisplayName} одразу після завершення встановлення",
+            "Скасувати",
+            "Встановити",
+            $"Зупинка запущених процесів {AppDisplayName}...",
+            "Реєстрація єдиного сертифіката STORM CERTIFICATE (SIGNATURE)...",
+            $"Розпакування файлів {AppDisplayName} {AppVersion}...",
+            "Створення ярликів і реєстрація в Windows...",
+            "Налаштування правил Брандмауера Windows (вхідні та вихідні)...",
+            $"{AppDisplayName} {AppVersion} успішно встановлено!",
+            "Готово",
+            "Закрити",
+            "Помилка встановлення: ",
+            "Встановлювач STORM",
+            "Заблоковано небезпечний шлях запису архіву: ",
+            "Фіолетовий (#8B5CF6)",
+            "Ціан (#06B6D4)",
+            "Електрик синій (#3B82F6)",
+            "Королівський індиго (#6366F1)",
+            "Бірюзова м'ята (#14B8A6)",
+            "Смарагдовий зелений (#10B981)",
+            "Неоновий лайм (#84CC16)",
+            "Бурштинове золото (#F59E0B)",
+            "Сонячний помаранчевий (#F97316)",
+            "Червоний (#EF4444)",
+            "Ніжно-рожевий (#F43F5E)",
+            "Маджента фуксія (#EC4899)",
+            "Платинове срібло (#E2E8F0)"
+        },
         ["en"] = new[] {
-            $"Setup Wizard • Version {AppVersion}",
+            $"Setup Wizard - Version {AppVersion}",
             "Installation Mode:",
-            $"📦 Standard installation to C:\\Program Files\\{AppFolderName}",
-            "⚡ Portable mode (creates .portable and data/ folder, zero registry writes)",
+            $"Standard installation to C:\\Program Files\\{AppFolderName}",
+            "Portable mode (creates .portable and data/ folder, zero registry writes)",
             "Destination folder (Drag-and-Drop folder from Explorer supported):",
-            "📂 Browse...",
-            "✨ Drag and drop any folder from Windows Explorer directly into this window (UAC UIPI enabled)",
+            "Browse...",
+            "Drag and drop any folder from Windows Explorer directly into this window (UAC UIPI enabled)",
             "System integration options:",
-            $"🖥️  Create Desktop shortcut ({AppDisplayName}.lnk)",
-            "📌  Add to Windows Start Menu and installed apps",
-            "🛡️  Add Windows Firewall inbound and outbound exceptions",
-            "🔐  Install unified trust certificate STORM SERTIFICATE (SIGNATURE)",
-            $"⚡  Launch {AppDisplayName} immediately after installation",
-            "✖ Cancel",
-            "⚡ Install",
+            $"Create Desktop shortcut ({AppDisplayName}.lnk)",
+            "Add to Windows Start Menu and installed apps",
+            "Add Windows Firewall inbound and outbound exceptions",
+            "Install unified trust certificate STORM CERTIFICATE (SIGNATURE)",
+            $"Launch {AppDisplayName} immediately after installation",
+            "Cancel",
+            "Install",
             $"Stopping running {AppDisplayName} processes...",
-            "Registering unified certificate STORM SERTIFICATE (SIGNATURE)...",
+            "Registering unified certificate STORM CERTIFICATE (SIGNATURE)...",
             $"Extracting {AppDisplayName} {AppVersion} files...",
             "Creating shortcuts and registering in Windows...",
             "Configuring Windows Firewall rules (inbound and outbound)...",
-            $"✨ {AppDisplayName} {AppVersion} installed successfully!",
-            "✓ Done",
+            $"{AppDisplayName} {AppVersion} installed successfully!",
+            "Done",
             "Close",
-            "✗ Installation error: ",
+            "Installation error: ",
             "STORM INSTALLER",
             "Unsafe archive entry path blocked: ",
             "Violet (#8B5CF6)",
@@ -272,30 +315,30 @@ public sealed class InstallerForm : Form
             "Platinum Silver (#E2E8F0)"
         },
         ["de"] = new[] {
-            $"Installationsassistent • Version {AppVersion}",
+            $"Installationsassistent - Version {AppVersion}",
             "Installationsmodus:",
-            $"📦 Standardinstallation in C:\\Program Files\\{AppFolderName}",
-            "⚡ Portabler Modus (.portable und data/-Ordner, ohne Registry)",
+            $"Standardinstallation in C:\\Program Files\\{AppFolderName}",
+            "Portabler Modus (.portable und data/-Ordner, ohne Registry)",
             "Zielordner (Drag-and-Drop aus dem Explorer unterstützt):",
-            "📂 Durchsuchen...",
-            "✨ Ziehen Sie einen beliebigen Ordner per Drag-and-Drop in dieses Fenster",
+            "Durchsuchen...",
+            "Ziehen Sie einen beliebigen Ordner per Drag-and-Drop in dieses Fenster",
             "Integrationsoptionen:",
-            $"🖥️  Desktop-Verknüpfung erstellen ({AppDisplayName}.lnk)",
-            "📌  Im Startmenü und in der App-Liste registrieren",
-            "🛡️  Windows-Firewall-Ausnahmen hinzufügen (Ein- und Ausgehend)",
-            "🔐  Einheitliches Zertifikat STORM SERTIFICATE (SIGNATURE) installieren",
-            $"⚡  {AppDisplayName} sofort nach der Installation starten",
-            "✖ Abbrechen",
-            "⚡ Installieren",
+            $"Desktop-Verknüpfung erstellen ({AppDisplayName}.lnk)",
+            "Im Startmenü und in der App-Liste registrieren",
+            "Windows-Firewall-Ausnahmen hinzufügen (Ein- und Ausgehend)",
+            "Einheitliches Zertifikat STORM CERTIFICATE (SIGNATURE) installieren",
+            $"{AppDisplayName} sofort nach der Installation starten",
+            "Abbrechen",
+            "Installieren",
             $"Laufende Prozesse von {AppDisplayName} werden beendet...",
-            "Einheitliches Zertifikat STORM SERTIFICATE (SIGNATURE) wird registriert...",
+            "Einheitliches Zertifikat STORM CERTIFICATE (SIGNATURE) wird registriert...",
             $"Dateien von {AppDisplayName} {AppVersion} werden entpackt...",
             "Verknüpfungen werden erstellt und in Windows registriert...",
             "Windows-Firewall-Regeln werden konfiguriert...",
-            $"✨ {AppDisplayName} {AppVersion} wurde erfolgreich installiert!",
-            "✓ Fertig",
+            $"{AppDisplayName} {AppVersion} wurde erfolgreich installiert!",
+            "Fertig",
             "Schließen",
-            "✗ Installationsfehler: ",
+            "Installationsfehler: ",
             "STORM INSTALLATIONSPROGRAMM",
             "Unsicherer Archivpfad blockiert: ",
             "Violett (#8B5CF6)",
@@ -313,30 +356,30 @@ public sealed class InstallerForm : Form
             "Platinsilber (#E2E8F0)"
         },
         ["fr"] = new[] {
-            $"Assistant d'installation • Version {AppVersion}",
+            $"Assistant d'installation - Version {AppVersion}",
             "Mode d'installation :",
-            $"📦 Installation standard dans C:\\Program Files\\{AppFolderName}",
-            "⚡ Mode portable (dossier data/ et .portable, sans registre)",
+            $"Installation standard dans C:\\Program Files\\{AppFolderName}",
+            "Mode portable (dossier data/ et .portable, sans registre)",
             "Dossier de destination (glisser-déposer pris en charge) :",
-            "📂 Parcourir...",
-            "✨ Glissez et déposez un dossier depuis l'Explorateur Windows dans cette fenêtre",
+            "Parcourir...",
+            "Glissez et déposez un dossier depuis l'Explorateur Windows dans cette fenêtre",
             "Options d'intégration :",
-            $"🖥️  Créer un raccourci sur le Bureau ({AppDisplayName}.lnk)",
-            "📌  Ajouter au menu Démarrer de Windows",
-            "🛡️  Ajouter aux exceptions du Pare-feu Windows (entrant et sortant)",
-            "🔐  Installer le certificat unifié STORM SERTIFICATE (SIGNATURE)",
-            $"⚡  Lancer {AppDisplayName} immédiatement après l'installation",
-            "✖ Annuler",
-            "⚡ Installer",
+            $"Créer un raccourci sur le Bureau ({AppDisplayName}.lnk)",
+            "Ajouter au menu Démarrer de Windows",
+            "Ajouter aux exceptions du Pare-feu Windows (entrant et sortant)",
+            "Installer le certificat unifié STORM CERTIFICATE (SIGNATURE)",
+            $"Lancer {AppDisplayName} immédiatement après l'installation",
+            "Annuler",
+            "Installer",
             $"Arrêt des processus {AppDisplayName} en cours...",
-            "Enregistrement du certificat unifié STORM SERTIFICATE (SIGNATURE)...",
+            "Enregistrement du certificat unifié STORM CERTIFICATE (SIGNATURE)...",
             $"Extraction des fichiers de {AppDisplayName} {AppVersion}...",
             "Création des raccourcis et enregistrement dans Windows...",
             "Configuration des règles du Pare-feu Windows...",
-            $"✨ {AppDisplayName} {AppVersion} installé avec succès !",
-            "✓ Terminé",
+            $"{AppDisplayName} {AppVersion} installé avec succès !",
+            "Terminé",
             "Fermer",
-            "✗ Erreur d'installation : ",
+            "Erreur d'installation : ",
             "PROGRAMME D'INSTALLATION STORM",
             "Chemin d'archive non sécurisé bloqué : ",
             "Violet (#8B5CF6)",
@@ -354,30 +397,30 @@ public sealed class InstallerForm : Form
             "Argent platine (#E2E8F0)"
         },
         ["zh"] = new[] {
-            $"安装向导 • 版本 {AppVersion}",
+            $"安装向导 - 版本 {AppVersion}",
             "安装模式：",
-            $"📦 标准安装至 C:\\Program Files\\{AppFolderName}",
-            "⚡ 便携模式 (Portable Mode - 创建 .portable 与 data/ 目录，不写注册表)",
+            $"标准安装至 C:\\Program Files\\{AppFolderName}",
+            "便携模式 (Portable Mode - 创建 .portable 与 data/ 目录，不写注册表)",
             "目标文件夹（支持从资源管理器直接拖放文件夹）：",
-            "📂 浏览...",
-            "✨ 支持将任意文件夹直接拖入此窗口（已启用 UAC UIPI 穿透）",
+            "浏览...",
+            "支持将任意文件夹直接拖入此窗口（已启用 UAC UIPI 穿透）",
             "系统集成选项：",
-            $"🖥️  创建桌面快捷方式 ({AppDisplayName}.lnk)",
-            "📌  添加到 Windows“开始”菜单与应用列表",
-            "🛡️  添加 Windows 防火墙入站与出站例外规则",
-            "🔐  安装统一信任证书 STORM SERTIFICATE (SIGNATURE)",
-            $"⚡  安装完成后立即启动 {AppDisplayName}",
-            "✖ 取消",
-            "⚡ 安装",
+            $"创建桌面快捷方式 ({AppDisplayName}.lnk)",
+            "添加到 Windows“开始”菜单与应用列表",
+            "添加 Windows 防火墙入站与出站例外规则",
+            "安装统一信任证书 STORM CERTIFICATE (SIGNATURE)",
+            $"安装完成后立即启动 {AppDisplayName}",
+            "取消",
+            "安装",
             $"正在停止运行中的 {AppDisplayName} 进程...",
-            "正在注册统一数字证书 STORM SERTIFICATE (SIGNATURE)...",
+            "正在注册统一数字证书 STORM CERTIFICATE (SIGNATURE)...",
             $"正在解压 {AppDisplayName} {AppVersion} 文件...",
             "正在创建快捷方式并注册到 Windows...",
             "正在配置 Windows 防火墙入站和出站规则...",
-            $"✨ {AppDisplayName} {AppVersion} 安装成功！",
-            "✓ 完成",
+            $"{AppDisplayName} {AppVersion} 安装成功！",
+            "完成",
             "关闭",
-            "✗ 安装错误：",
+            "安装错误：",
             "STORM 安装程序",
             "已拦截不安全的压缩包路径: ",
             "紫罗兰 (#8B5CF6)",
@@ -395,30 +438,30 @@ public sealed class InstallerForm : Form
             "铂金银 (#E2E8F0)"
         },
         ["ko"] = new[] {
-            $"설치 마법사 • 버전 {AppVersion}",
+            $"설치 마법사 - 버전 {AppVersion}",
             "설치 모드:",
-            $"📦 표준 설치 (C:\\Program Files\\{AppFolderName})",
-            "⚡ 포터블 모드 (.portable 및 data/ 폴더 생성, 레지스트리 미사용)",
+            $"표준 설치 (C:\\Program Files\\{AppFolderName})",
+            "포터블 모드 (.portable 및 data/ 폴더 생성, 레지스트리 미사용)",
             "설치 경로 (탐색기 폴더 드래그 앤 드롭 지원):",
-            "📂 찾아보기...",
-            "✨ Windows 탐색기에서 폴더를 이 창으로 직접 드래그하세요 (UAC UIPI 우회 적용)",
+            "찾아보기...",
+            "Windows 탐색기에서 폴더를 이 창으로 직접 드래그하세요 (UAC UIPI 우회 적용)",
             "시스템 통합 옵션:",
-            $"🖥️  바탕화면 바로가기 생성 ({AppDisplayName}.lnk)",
-            "📌  Windows 시작 메뉴 및 앱 목록에 등록",
-            "🛡️  Windows 방화벽 인바운드 및 아웃바운드 예외 추가",
-            "🔐  통합 인증서 STORM SERTIFICATE (SIGNATURE) 설치",
-            $"⚡  설치 완료 후 즉시 {AppDisplayName} 실행",
-            "✖ 취소",
-            "⚡ 설치",
+            $"바탕화면 바로가기 생성 ({AppDisplayName}.lnk)",
+            "Windows 시작 메뉴 및 앱 목록에 등록",
+            "Windows 방화벽 인바운드 및 아웃바운드 예외 추가",
+            "통합 인증서 STORM CERTIFICATE (SIGNATURE) 설치",
+            $"설치 완료 후 즉시 {AppDisplayName} 실행",
+            "취소",
+            "설치",
             $"실행 중인 {AppDisplayName} 프로세스 종료 중...",
-            "통합 인증서 STORM SERTIFICATE (SIGNATURE) 등록 중...",
+            "통합 인증서 STORM CERTIFICATE (SIGNATURE) 등록 중...",
             $"{AppDisplayName} {AppVersion} 파일 압축 해제 중...",
             "바로가기 생성 및 Windows 레지스트리 등록 중...",
             "Windows 방화벽 규칙 설정 중...",
-            $"✨ {AppDisplayName} {AppVersion} 설치가 완료되었습니다!",
-            "✓ 완료",
+            $"{AppDisplayName} {AppVersion} 설치가 완료되었습니다!",
+            "완료",
             "닫기",
-            "✗ 설치 오류: ",
+            "설치 오류: ",
             "STORM 설치 프로그램",
             "안전하지 않은 압축 파일 경로가 차단됨: ",
             "바이올렛 (#8B5CF6)",
@@ -436,30 +479,30 @@ public sealed class InstallerForm : Form
             "플래티넘 실버 (#E2E8F0)"
         },
         ["ja"] = new[] {
-            $"セットアップウィザード • バージョン {AppVersion}",
+            $"セットアップウィザード - バージョン {AppVersion}",
             "インストールモード:",
-            $"📦 標準インストール (C:\\Program Files\\{AppFolderName})",
-            "⚡ ポータブルモード (.portable と data/ を作成 - レジストリ不使用)",
+            $"標準インストール (C:\\Program Files\\{AppFolderName})",
+            "ポータブルモード (.portable と data/ を作成 - レジストリ不使用)",
             "インストール先フォルダ (エクスプローラーからのドラッグ＆ドロップ対応):",
-            "📂 参照...",
-            "✨ フォルダをこのウィンドウにドロップしてパスを変更できます (UAC UIPI 対応)",
+            "参照...",
+            "フォルダをこのウィンドウにドロップしてパスを変更できます (UAC UIPI 対応)",
             "統合オプション:",
-            $"🖥️  デスクトップにショートカットを作成 ({AppDisplayName}.lnk)",
-            "📌  スタートメニューとアプリ一覧に登録",
-            "🛡️  Windows ファイアウォールの受信および送信ルールを追加",
-            "🔐  統一証明書 STORM SERTIFICATE (SIGNATURE) をインストール",
-            $"⚡  インストール完了後にすぐ {AppDisplayName} を起動",
-            "✖ キャンセル",
-            "⚡ インストール",
+            $"デスクトップにショートカットを作成 ({AppDisplayName}.lnk)",
+            "スタートメニューとアプリ一覧に登録",
+            "Windows ファイアウォールの受信および送信ルールを追加",
+            "統一証明書 STORM CERTIFICATE (SIGNATURE) をインストール",
+            $"インストール完了後にすぐ {AppDisplayName} を起動",
+            "キャンセル",
+            "インストール",
             $"実行中の {AppDisplayName} プロセスを終了しています...",
-            "統一証明書 STORM SERTIFICATE (SIGNATURE) を登録しています...",
+            "統一証明書 STORM CERTIFICATE (SIGNATURE) を登録しています...",
             $"{AppDisplayName} {AppVersion} のファイルを展開しています...",
             "ショートカットを作成し Windows に登録しています...",
             "Windows ファイアウォールのルールを設定しています...",
-            $"✨ {AppDisplayName} {AppVersion} のインストールが完了しました！",
-            "✓ 完了",
+            $"{AppDisplayName} {AppVersion} のインストールが完了しました！",
+            "完了",
             "閉じる",
-            "✗ インストールエラー: ",
+            "インストールエラー: ",
             "STORM インストーラー",
             "安全でないアーカイブパスをブロックしました: ",
             "バイオレット (#8B5CF6)",
@@ -477,30 +520,30 @@ public sealed class InstallerForm : Form
             "プラチナシルバー (#E2E8F0)"
         },
         ["es"] = new[] {
-            $"Asistente de instalación • Versión {AppVersion}",
+            $"Asistente de instalación - Versión {AppVersion}",
             "Modo de instalación:",
-            $"📦 Instalación estándar en C:\\Program Files\\{AppFolderName}",
-            "⚡ Modo portátil (crea .portable y data/, sin registro)",
+            $"Instalación estándar en C:\\Program Files\\{AppFolderName}",
+            "Modo portátil (crea .portable y data/, sin registro)",
             "Carpeta de destino (soporta arrastrar y soltar carpeta):",
-            "📂 Examinar...",
-            "✨ Arrastre cualquier carpeta del Explorador de Windows a esta ventana",
+            "Examinar...",
+            "Arrastre cualquier carpeta del Explorador de Windows a esta ventana",
             "Opciones de integración:",
-            $"🖥️  Crear acceso directo en el Escritorio ({AppDisplayName}.lnk)",
-            "📌  Añadir al menú Inicio de Windows",
-            "🛡️  Añadir excepciones al Firewall de Windows (entrada y salida)",
-            "🔐  Instalar certificado unificado STORM SERTIFICATE (SIGNATURE)",
-            $"⚡  Iniciar {AppDisplayName} inmediatamente al finalizar",
-            "✖ Cancelar",
-            "⚡ Instalar",
+            $"Crear acceso directo en el Escritorio ({AppDisplayName}.lnk)",
+            "Añadir al menú Inicio de Windows",
+            "Añadir excepciones al Firewall de Windows (entrada y salida)",
+            "Instalar certificado unificado STORM CERTIFICATE (SIGNATURE)",
+            $"Iniciar {AppDisplayName} inmediatamente al finalizar",
+            "Cancelar",
+            "Instalar",
             $"Deteniendo procesos activos de {AppDisplayName}...",
-            "Registrando certificado unificado STORM SERTIFICATE (SIGNATURE)...",
+            "Registrando certificado unificado STORM CERTIFICATE (SIGNATURE)...",
             $"Extrayendo archivos de {AppDisplayName} {AppVersion}...",
             "Creando accesos directos y registrando en Windows...",
             "Configurando reglas del Firewall de Windows...",
-            $"✨ ¡{AppDisplayName} {AppVersion} instalado correctamente!",
-            "✓ Listo",
+            $"¡{AppDisplayName} {AppVersion} instalado correctamente!",
+            "Listo",
             "Cerrar",
-            "✗ Error de instalación: ",
+            "Error de instalación: ",
             "INSTALADOR STORM",
             "Ruta de archivo insegura bloqueada: ",
             "Violeta (#8B5CF6)",
@@ -518,30 +561,30 @@ public sealed class InstallerForm : Form
             "Plata platino (#E2E8F0)"
         },
         ["it"] = new[] {
-            $"Procedura d'installazione • Versione {AppVersion}",
+            $"Procedura d'installazione - Versione {AppVersion}",
             "Modalità d'installazione:",
-            $"📦 Installazione standard in C:\\Program Files\\{AppFolderName}",
-            "⚡ Modalità portatile (crea .portable e data/, senza registro)",
+            $"Installazione standard in C:\\Program Files\\{AppFolderName}",
+            "Modalità portatile (crea .portable e data/, senza registro)",
             "Cartella di destinazione (Drag-and-Drop supportato):",
-            "📂 Sfoglia...",
-            "✨ Trascina qualsiasi cartella da Esplora file in questa finestra",
+            "Sfoglia...",
+            "Trascina qualsiasi cartella da Esplora file in questa finestra",
             "Opzioni d'integrazione:",
-            $"🖥️  Crea collegamento sul Desktop ({AppDisplayName}.lnk)",
-            "📌  Aggiungi al menu Start di Windows",
-            "🛡️  Aggiungi eccezioni a Windows Firewall (entrata e uscita)",
-            "🔐  Installa certificato unificato STORM SERTIFICATE (SIGNATURE)",
-            $"⚡  Avvia {AppDisplayName} subito dopo l'installazione",
-            "✖ Annulla",
-            "⚡ Installa",
+            $"Crea collegamento sul Desktop ({AppDisplayName}.lnk)",
+            "Aggiungi al menu Start di Windows",
+            "Aggiungi eccezioni a Windows Firewall (entrata e uscita)",
+            "Installa certificato unificato STORM CERTIFICATE (SIGNATURE)",
+            $"Avvia {AppDisplayName} subito dopo l'installazione",
+            "Annulla",
+            "Installa",
             $"Arresto dei processi {AppDisplayName} in esecuzione...",
-            "Registrazione del certificato unificato STORM SERTIFICATE (SIGNATURE)...",
+            "Registrazione del certificato unificato STORM CERTIFICATE (SIGNATURE)...",
             $"Estrazione dei file di {AppDisplayName} {AppVersion}...",
             "Creazione dei collegamenti e registrazione in Windows...",
             "Configurazione delle regole di Windows Firewall...",
-            $"✨ {AppDisplayName} {AppVersion} installato correttamente!",
-            "✓ Fatto",
+            $"{AppDisplayName} {AppVersion} installato correttamente!",
+            "Fatto",
             "Chiudi",
-            "✗ Errore d'installazione: ",
+            "Errore d'installazione: ",
             "INSTALLER STORM",
             "Percorso archivio non sicuro bloccato: ",
             "Viola (#8B5CF6)",
@@ -559,30 +602,30 @@ public sealed class InstallerForm : Form
             "Argento platino (#E2E8F0)"
         },
         ["pt"] = new[] {
-            $"Assistente de instalação • Versão {AppVersion}",
+            $"Assistente de instalação - Versão {AppVersion}",
             "Modo de instalação:",
-            $"📦 Instalação padrão em C:\\Program Files\\{AppFolderName}",
-            "⚡ Modo portátil (cria .portable e pasta data/, sem registro)",
+            $"Instalação padrão em C:\\Program Files\\{AppFolderName}",
+            "Modo portátil (cria .portable e pasta data/, sem registro)",
             "Pasta de destino (suporta arrastar e soltar):",
-            "📂 Procurar...",
-            "✨ Arraste qualquer pasta do Windows Explorer diretamente para esta janela",
+            "Procurar...",
+            "Arraste qualquer pasta do Windows Explorer diretamente para esta janela",
             "Opções de integração:",
-            $"🖥️  Criar atalho na Área de Trabalho ({AppDisplayName}.lnk)",
-            "📌  Adicionar ao menu Iniciar do Windows",
-            "🛡️  Adicionar exceções no Firewall do Windows (entrada e saída)",
-            "🔐  Instalar certificado unificado STORM SERTIFICATE (SIGNATURE)",
-            $"⚡  Iniciar {AppDisplayName} imediatamente após a instalação",
-            "✖ Cancelar",
-            "⚡ Instalar",
+            $"Criar atalho na Área de Trabalho ({AppDisplayName}.lnk)",
+            "Adicionar ao menu Iniciar do Windows",
+            "Adicionar exceções no Firewall do Windows (entrada e saída)",
+            "Instalar certificado unificado STORM CERTIFICATE (SIGNATURE)",
+            $"Iniciar {AppDisplayName} imediatamente após a instalação",
+            "Cancelar",
+            "Instalar",
             $"Encerrando processos ativos do {AppDisplayName}...",
-            "Registrando certificado unificado STORM SERTIFICATE (SIGNATURE)...",
+            "Registrando certificado unificado STORM CERTIFICATE (SIGNATURE)...",
             $"Extraindo arquivos do {AppDisplayName} {AppVersion}...",
             "Criando atalhos e registrando no Windows...",
             "Configurando regras do Firewall do Windows...",
-            $"✨ {AppDisplayName} {AppVersion} instalado com sucesso!",
-            "✓ Concluído",
+            $"{AppDisplayName} {AppVersion} instalado com sucesso!",
+            "Concluído",
             "Fechar",
-            "✗ Erro na instalação: ",
+            "Erro na instalação: ",
             "INSTALADOR STORM",
             "Caminho inseguro no arquivo bloqueado: ",
             "Violeta (#8B5CF6)",
@@ -599,31 +642,72 @@ public sealed class InstallerForm : Form
             "Magenta fúcsia (#EC4899)",
             "Prata platina (#E2E8F0)"
         },
+        ["id"] = new[] {
+            $"Panduan Pemasangan - Versi {AppVersion}",
+            "Mode Pemasangan:",
+            $"Pemasangan standar di C:\\Program Files\\{AppFolderName}",
+            "Mode portabel (membuat folder data/ dan .portable, tanpa registri)",
+            "Folder tujuan (mendukung Drag-and-Drop folder dari Explorer):",
+            "Telusuri...",
+            "Seret dan lepas folder apa pun dari Windows Explorer ke jendela ini (UAC UIPI aktif)",
+            "Opsi integrasi sistem:",
+            $"Buat pintasan Desktop ({AppDisplayName}.lnk)",
+            "Tambahkan ke Menu Mulai Windows dan daftar aplikasi",
+            "Tambahkan pengecualian Windows Firewall (masuk dan keluar)",
+            "Pasang sertifikat kepercayaan terpadu STORM CERTIFICATE (SIGNATURE)",
+            $"Jalankan {AppDisplayName} segera setelah pemasangan selesai",
+            "Batal",
+            "Pasang",
+            $"Menghentikan proses {AppDisplayName} yang berjalan...",
+            "Mendaftarkan sertifikat terpadu STORM CERTIFICATE (SIGNATURE)...",
+            $"Mengekstrak berkas {AppDisplayName} {AppVersion}...",
+            "Membuat pintasan dan mendaftarkan di Windows...",
+            "Mengatur aturan Windows Firewall (masuk dan keluar)...",
+            $"{AppDisplayName} {AppVersion} berhasil dipasang!",
+            "Selesai",
+            "Tutup",
+            "Kesalahan pemasangan: ",
+            "PEMASANG STORM",
+            "Jalur arsip tidak aman diblokir: ",
+            "Violet (#8B5CF6)",
+            "Sian (#06B6D4)",
+            "Biru Elektrik (#3B82F6)",
+            "Indigo Kerajaan (#6366F1)",
+            "Mint Toska (#14B8A6)",
+            "Hijau Zamrud (#10B981)",
+            "Limau Neon (#84CC16)",
+            "Emas Amber (#F59E0B)",
+            "Oranye Surya (#F97316)",
+            "Merah Krimson (#EF4444)",
+            "Merah Muda Mawar (#F43F5E)",
+            "Magenta Fuchsia (#EC4899)",
+            "Perak Platinum (#E2E8F0)"
+        },
         ["hi"] = new[] {
-            $"इंस्टॉलेशन विज़ार्ड • संस्करण {AppVersion}",
+            $"इंस्टॉलेशन विज़ार्ड - संस्करण {AppVersion}",
             "इंस्टॉलेशन मोड:",
-            $"📦 मानक इंस्टॉलेशन (C:\\Program Files\\{AppFolderName})",
-            "⚡ पोर्टेबल मोड (.portable और data/ फ़ोल्डर, बिना रजिस्ट्री)",
+            $"मानक इंस्टॉलेशन (C:\\Program Files\\{AppFolderName})",
+            "पोर्टेबल मोड (.portable और data/ फ़ोल्डर, बिना रजिस्ट्री)",
             "गंतव्य फ़ोल्डर (फ़ोल्डर ड्रैग-एंड-ड्रॉप समर्थित):",
-            "📂 ब्राउज़ करें...",
-            "✨ विंडोज़ एक्सप्लोरर से किसी भी फ़ोल्डर को सीधे इस विंडो में ड्रॉप करें",
+            "ब्राउज़ करें...",
+            "विंडोज़ एक्सप्लोरर से किसी भी फ़ोल्डर को सीधे इस विंडो में ड्रॉप करें",
             "एकीकरण विकल्प:",
-            $"🖥️  डेस्कटॉप शॉर्टकट बनाएँ ({AppDisplayName}.lnk)",
-            "📌  स्टार्ट मेनू और ऐप सूची में जोड़ें",
-            "🛡️  Windows फ़ायरवॉल इनबाउंड और आउटबाउंड अपवाद जोड़ें",
-            "🔐  एकीकृत प्रमाणपत्र STORM SERTIFICATE (SIGNATURE) इंस्टॉल करें",
-            $"⚡  इंस्टॉलेशन के तुरंत बाद {AppDisplayName} चलाएँ",
-            "✖ रद्द करें",
-            "⚡ इंस्टॉल",
+            $"डेस्कटॉप शॉर्टकट बनाएँ ({AppDisplayName}.lnk)",
+            "स्टार्ट मेनू और ऐप सूची में जोड़ें",
+            "Windows फ़ायरवॉल इनबाउंड और आउटबाउंड अपवाद जोड़ें",
+            "एकीकृत प्रमाणपत्र STORM CERTIFICATE (SIGNATURE) इंस्टॉल करें",
+            $"इंस्टॉलेशन के तुरंत बाद {AppDisplayName} चलाएँ",
+            "रद्द करें",
+            "इंस्टॉल",
             $"चल रही {AppDisplayName} प्रक्रियाएँ बंद की जा रही हैं...",
-            "एकीकृत प्रमाणपत्र STORM SERTIFICATE (SIGNATURE) पंजीकृत किया जा रहा है...",
+            "एकीकृत प्रमाणपत्र STORM CERTIFICATE (SIGNATURE) पंजीकृत किया जा रहा है...",
             $"{AppDisplayName} {AppVersion} फ़ाइलें निकाली जा रही हैं...",
             "शॉर्टकट बनाए जा रहे हैं और Windows में पंजीकरण हो रहा है...",
             "Windows फ़ायरवॉल नियम कॉन्फ़िगर किए जा रहे हैं...",
-            $"✨ {AppDisplayName} {AppVersion} सफलतापूर्वक इंस्टॉल हो गया!",
-            "✓ पूर्ण",
+            $"{AppDisplayName} {AppVersion} सफलतापूर्वक इंस्टॉल हो गया!",
+            "पूर्ण",
             "बंद करें",
-            "✗ इंस्टॉलेशन त्रुटि: ",
+            "इंस्टॉलेशन त्रुटि: ",
             "STORM इंस्टॉलर",
             "असुरक्षित संग्रह पथ अवरुद्ध: ",
             "वायलेट (#8B5CF6)",
@@ -800,7 +884,7 @@ public sealed class InstallerForm : Form
 
         lblSubtitle = new Label
         {
-            Text = $"Мастер установки • Версия {AppVersion}",
+            Text = $"Мастер установки - Версия {AppVersion}",
             Font = new Font("Segoe UI", 9.2f, FontStyle.Regular),
             ForeColor = currentAccent,
             Location = new Point(90, 48),
@@ -820,9 +904,10 @@ public sealed class InstallerForm : Form
             FlatStyle = FlatStyle.Flat
         };
         cmbLang.Items.AddRange(new object[] {
-            "Русский (ru)", "English (en)", "Deutsch (de)", "Français (fr)",
-            "简体中文 (zh)", "한국어 (ko)", "日本語 (ja)", "Español (es)",
-            "Italiano (it)", "Português (pt)", "हिन्दी (hi)"
+            "Русский (ru)", "Українська (uk)", "English (en)", "Deutsch (de)",
+            "Français (fr)", "简体中文 (zh)", "한국어 (ko)", "日本語 (ja)",
+            "Español (es)", "Italiano (it)", "Português (pt)", "Bahasa Indonesia (id)",
+            "हिन्दी (hi)"
         });
         cmbLang.SelectedIndex = 0;
         cmbLang.SelectedIndexChanged += (s, e) => ChangeLanguageByIndex(cmbLang.SelectedIndex);
@@ -839,7 +924,8 @@ public sealed class InstallerForm : Form
         };
         cmbTheme.Items.AddRange(new object[] {
             "MIDNIGHT", "NIGHT", "DARK", "DAY",
-            "FANTASY", "CYBERPUNK", "WARHAMMER 40K", "ELEMENTAL", "STORM"
+            "FANTASY", "CYBERPUNK", "WARHAMMER 40K", "ELEMENTAL",
+            "MATRIX", "GOTHIC", "FLAGSHIP"
         });
         cmbTheme.SelectedIndex = 0;
         cmbTheme.SelectedIndexChanged += (s, e) => ApplyTheme(cmbTheme.SelectedItem?.ToString() ?? "MIDNIGHT");
@@ -887,7 +973,7 @@ public sealed class InstallerForm : Form
 
         rbStandard = new RadioButton
         {
-            Text = $"📦 Стандартная установка в C:\\Program Files\\{AppFolderName}",
+            Text = $"Стандартная установка в C:\\Program Files\\{AppFolderName}",
             Checked = true,
             Location = new Point(8, 26),
             AutoSize = true,
@@ -899,7 +985,7 @@ public sealed class InstallerForm : Form
 
         rbPortable = new RadioButton
         {
-            Text = "⚡ Портативный режим (Portable Mode - папка data/ и .portable, без реестра)",
+            Text = "Портативный режим (Portable Mode - папка data/ и .portable, без реестра)",
             Location = new Point(8, 50),
             AutoSize = true,
             UseMnemonic = false,
@@ -932,7 +1018,7 @@ public sealed class InstallerForm : Form
 
         btnBrowse = new VolumetricButton
         {
-            Text = "📂 Обзор...",
+            Text = "Обзор...",
             Location = new Point(668, 103),
             Size = new Size(124, 30),
             ForeColor = Color.White
@@ -942,7 +1028,7 @@ public sealed class InstallerForm : Form
 
         lblDropHint = new Label
         {
-            Text = "✨ Перетащите любую папку из Проводника Windows прямо в это окно (UAC UIPI активен)",
+            Text = "Перетащите любую папку из Проводника Windows прямо в это окно (UAC UIPI активен)",
             Font = new Font("Segoe UI", 8.6f, FontStyle.Italic),
             ForeColor = Color.FromArgb(56, 189, 248),
             Location = new Point(4, 136),
@@ -953,7 +1039,7 @@ public sealed class InstallerForm : Form
 
         lblOptionsTitle = new Label
         {
-            Text = "Параметры интеграции (уникальные семантические иконки):",
+            Text = "Параметры интеграции:",
             Font = new Font("Segoe UI", 9.8f, FontStyle.Bold),
             ForeColor = Color.FromArgb(226, 232, 240),
             Location = new Point(0, 164),
@@ -964,7 +1050,7 @@ public sealed class InstallerForm : Form
 
         chkDesktop = new CheckBox
         {
-            Text = $"🖥️  Создать ярлык на Рабочем столе ({AppDisplayName}.lnk)",
+            Text = $"Создать ярлык на Рабочем столе ({AppDisplayName}.lnk)",
             Checked = true,
             Location = new Point(8, 190),
             UseMnemonic = false,
@@ -975,7 +1061,7 @@ public sealed class InstallerForm : Form
 
         chkStartMenu = new CheckBox
         {
-            Text = "📌  Добавить в меню «Пуск» и список приложений Windows",
+            Text = "Добавить в меню «Пуск» и список приложений Windows",
             Checked = true,
             Location = new Point(8, 217),
             UseMnemonic = false,
@@ -986,7 +1072,7 @@ public sealed class InstallerForm : Form
 
         chkFirewall = new CheckBox
         {
-            Text = "🛡️  Добавить в исключения Брандмауэра Windows (входящие и исходящие)",
+            Text = "Добавить в исключения Брандмауэра Windows (входящие и исходящие)",
             Checked = true,
             Location = new Point(8, 244),
             UseMnemonic = false,
@@ -997,7 +1083,7 @@ public sealed class InstallerForm : Form
 
         chkInstallCert = new CheckBox
         {
-            Text = "🔐  Установить единый сертификат доверия STORM SERTIFICATE (SIGNATURE)",
+            Text = "Установить единый сертификат доверия STORM CERTIFICATE (SIGNATURE)",
             Checked = true,
             Location = new Point(8, 271),
             UseMnemonic = false,
@@ -1008,7 +1094,7 @@ public sealed class InstallerForm : Form
 
         chkRunAfter = new CheckBox
         {
-            Text = $"⚡  Запустить {AppDisplayName} сразу после завершения установки",
+            Text = $"Запустить {AppDisplayName} сразу после завершения установки",
             Checked = true,
             Location = new Point(8, 298),
             UseMnemonic = false,
@@ -1053,9 +1139,12 @@ public sealed class InstallerForm : Form
 
         btnCancel = new VolumetricButton
         {
-            Text = "✖ Отмена",
+            Text = "Отмена",
             Size = new Size(130, 38),
             Location = new Point(516, 13),
+            IsPrimary = true,
+            PrimaryColor = Color.FromArgb(239, 68, 68),
+            SecondaryColor = Color.FromArgb(185, 28, 28),
             ForeColor = Color.White
         };
         btnCancel.Click += (s, e) => this.Close();
@@ -1063,7 +1152,7 @@ public sealed class InstallerForm : Form
 
         btnInstall = new VolumetricButton
         {
-            Text = "⚡ Установить",
+            Text = "Установить",
             Size = new Size(160, 38),
             Location = new Point(658, 13),
             IsPrimary = true,
@@ -1130,7 +1219,7 @@ public sealed class InstallerForm : Form
 
     private void ChangeLanguageByIndex(int index)
     {
-        string[] langs = { "ru", "en", "de", "fr", "zh", "ko", "ja", "es", "it", "pt", "hi" };
+        string[] langs = SupportedLangCodes;
         currentLang = langs[Math.Clamp(index, 0, langs.Length - 1)];
 
         this.Text = $"{AppDisplayName} - {T(24)}";
@@ -1173,15 +1262,17 @@ public sealed class InstallerForm : Form
     {
         (Color bg, Color hdr, Color fg) = theme switch
         {
-            "NIGHT" => (Color.FromArgb(0, 0, 0), Color.FromArgb(6, 6, 9), Color.White),
-            "DARK" => (Color.FromArgb(17, 19, 24), Color.FromArgb(24, 28, 36), Color.White),
+            "NIGHT" => (Color.FromArgb(0, 0, 0), Color.FromArgb(10, 12, 18), Color.White),
+            "DARK" => (Color.FromArgb(17, 19, 24), Color.FromArgb(26, 30, 39), Color.White),
             "DAY" => (Color.FromArgb(241, 245, 249), Color.FromArgb(226, 232, 240), Color.FromArgb(15, 23, 42)),
             "FANTASY" => (Color.FromArgb(14, 19, 36), Color.FromArgb(22, 30, 56), Color.FromArgb(254, 249, 195)),
             "CYBERPUNK" => (Color.FromArgb(11, 10, 16), Color.FromArgb(22, 16, 34), Color.FromArgb(252, 238, 9)),
             "WARHAMMER 40K" => (Color.FromArgb(12, 10, 8), Color.FromArgb(26, 19, 15), Color.FromArgb(254, 240, 138)),
             "ELEMENTAL" => (Color.FromArgb(9, 19, 24), Color.FromArgb(14, 30, 38), Color.White),
-            "STORM" => (Color.FromArgb(7, 5, 16), Color.FromArgb(16, 11, 36), Color.White),
-            _ => (Color.FromArgb(13, 11, 24), Color.FromArgb(20, 16, 38), Color.White)
+            "MATRIX" => (Color.FromArgb(4, 10, 6), Color.FromArgb(10, 22, 14), Color.FromArgb(220, 252, 231)),
+            "GOTHIC" => (Color.FromArgb(13, 10, 14), Color.FromArgb(24, 18, 25), Color.FromArgb(245, 240, 246)),
+            "FLAGSHIP" or "STORM" => (Color.FromArgb(7, 5, 16), Color.FromArgb(16, 11, 36), Color.White),
+            _ => (Color.FromArgb(11, 14, 23), Color.FromArgb(17, 23, 38), Color.White)
         };
 
         this.BackColor = bg;

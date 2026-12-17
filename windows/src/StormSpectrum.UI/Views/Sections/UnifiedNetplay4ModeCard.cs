@@ -18,7 +18,8 @@ namespace StormSpectrum.UI.Views.Sections;
 
 public sealed class UnifiedNetplay4ModeCard : AuroraGlassCard
 {
-    private readonly StormInternetRelayClient _relay = new("SPECTRUM");
+    private static readonly StormInternetRelayClient s_sharedRelay = new("SPECTRUM");
+    private readonly StormInternetRelayClient _relay = s_sharedRelay;
     private readonly TextBlock _titleBlock;
     private readonly TextBlock _statusBlock;
     private readonly TextBlock _descBlock;
@@ -109,7 +110,6 @@ public sealed class UnifiedNetplay4ModeCard : AuroraGlassCard
         DetachedFromVisualTree += (_, _) =>
         {
             _statusTimer.Stop();
-            _relay.StopRelayLoop();
         };
 
         SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(ApplyLocalization);

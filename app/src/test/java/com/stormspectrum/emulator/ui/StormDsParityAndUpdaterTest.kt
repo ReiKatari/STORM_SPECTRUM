@@ -22,6 +22,15 @@ class StormDsParityAndUpdaterTest {
 
     private val forbiddenDashes = listOf('\u2014', '\u2013', '\u2012', '\u2015')
 
+    private fun readPackageKt(repoRoot: File, relDir: String): String {
+        val dir = File(repoRoot, relDir)
+        return dir.listFiles { f -> f.isFile && f.extension == "kt" }
+            ?.sortedBy { it.name }
+            ?.joinToString("\n") { it.readText(Charsets.UTF_8) }
+            ?.replace("\r\n", "\n")
+            ?: ""
+    }
+
     private fun resolveRepoRoot(): File {
         var cur: File? = File(".").canonicalFile
         while (cur != null) {
@@ -169,11 +178,10 @@ class StormDsParityAndUpdaterTest {
     @Test
     fun androidTopBarFollowsStormDsOrderWithoutSystemUpdate() {
         val repoRoot = resolveRepoRoot()
-        val browserFile = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/RomBrowserScreen.kt")
-        val content = browserFile.readText(Charsets.UTF_8)
+        val content = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library")
         val headerStart = content.indexOf("fun WatermelonLibraryHeader(")
         assertTrue("WatermelonLibraryHeader not found in RomBrowserScreen.kt", headerStart >= 0)
-        val headerEnd = content.indexOf("private fun WatermelonChip(", startIndex = headerStart)
+        val headerEnd = content.indexOf("fun LibrarySectionHeader(", startIndex = headerStart).let { if (it > headerStart) it else content.length }
         assertTrue("End of WatermelonLibraryHeader not found", headerEnd > headerStart)
         val headerBody = content.substring(headerStart, headerEnd)
 
@@ -190,8 +198,7 @@ class StormDsParityAndUpdaterTest {
     @Test
     fun stormDsUiComponentsAndBottomBackBarDefaultExist() {
         val repoRoot = resolveRepoRoot()
-        val components = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/common/WatermelonComponents.kt")
-            .readText(Charsets.UTF_8)
+        val components = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/common")
         val backBarStart = components.indexOf("fun StormBottomBackBar(")
         assertTrue("StormBottomBackBar not found", backBarStart >= 0)
         val backBarSig = components.substring(backBarStart, (backBarStart + 350).coerceAtMost(components.length))
@@ -206,8 +213,7 @@ class StormDsParityAndUpdaterTest {
             assertTrue("Missing $sig in WatermelonComponents.kt", components.contains(sig))
         }
 
-        val raUi = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/ra/RetroAchievementsUi.kt")
-            .readText(Charsets.UTF_8)
+        val raUi = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/ra")
         listOf(
             "fun RetroAchievementsProfileCard(",
             "fun WatermelonAchievementCard(",
@@ -252,15 +258,13 @@ class StormDsParityAndUpdaterTest {
     fun stormDsDialogScaffoldsAndCanonicalNamesMatch() {
         val repoRoot = resolveRepoRoot()
 
-        val components = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/common/WatermelonComponents.kt")
-            .readText(Charsets.UTF_8)
+        val components = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/common")
         assertTrue(components.contains(".fillMaxHeight(maxHeightFraction)"))
         assertTrue(components.contains("maxHeightFraction: Float = 0.85f"))
         assertTrue(components.contains("0.82f"))
         assertTrue(components.contains("Slider("))
 
-        val updateDialogs = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/update/StormUpdateDialogs.kt")
-            .readText(Charsets.UTF_8)
+        val updateDialogs = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/update")
         assertTrue(updateDialogs.contains("fun UpdateDialogCardShell("))
 
         listOf(
@@ -346,21 +350,22 @@ class StormDsParityAndUpdaterTest {
         val repoRoot = resolveRepoRoot()
 
         // 1. WatermelonLibraryHeader must NOT contain duplicate view toggle; LibrarySectionHeader MUST retain it
-        val browserSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/RomBrowserScreen.kt")
+        val headerSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/RomBrowserHeader.kt")
             .readText(Charsets.UTF_8)
             .replace("\r\n", "\n")
-        val hdrStart = browserSrc.indexOf("fun WatermelonLibraryHeader(")
-        val hdrEnd = browserSrc.indexOf("private fun WatermelonChip(", startIndex = hdrStart)
+        val hdrStart = headerSrc.indexOf("fun WatermelonLibraryHeader(")
+        val hdrEnd = headerSrc.indexOf("fun LibrarySectionHeader(", startIndex = hdrStart).let { if (it > hdrStart) it else headerSrc.length }
         assertTrue("WatermelonLibraryHeader bounds missing", hdrStart >= 0 && hdrEnd > hdrStart)
-        val hdrBody = browserSrc.substring(hdrStart, hdrEnd)
+        val hdrBody = headerSrc.substring(hdrStart, hdrEnd)
         assertFalse("WatermelonLibraryHeader must not contain ViewList", hdrBody.contains("Icons.Filled.ViewList"))
         assertFalse("WatermelonLibraryHeader must not contain GridView", hdrBody.contains("Icons.Filled.GridView"))
         assertFalse("WatermelonLibraryHeader must not contain onToggleViewMode", hdrBody.contains("onToggleViewMode"))
 
-        val secStart = browserSrc.indexOf("fun LibrarySectionHeader(")
-        val secEnd = browserSrc.indexOf("@Composable\nprivate", startIndex = secStart)
+        val libAllSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library")
+        val secStart = libAllSrc.indexOf("fun LibrarySectionHeader(")
+        val secEnd = libAllSrc.indexOf("fun ", startIndex = secStart + 30).let { if (it > secStart) it else libAllSrc.length }
         assertTrue("LibrarySectionHeader bounds missing", secStart >= 0 && secEnd > secStart)
-        val secBody = browserSrc.substring(secStart, secEnd)
+        val secBody = libAllSrc.substring(secStart, secEnd)
         assertTrue("LibrarySectionHeader must retain onToggleViewMode", secBody.contains("onToggleViewMode"))
         assertTrue("LibrarySectionHeader must retain Icons.Filled.ViewList", secBody.contains("Icons.Filled.ViewList"))
         assertTrue("LibrarySectionHeader must retain Icons.Filled.GridView", secBody.contains("Icons.Filled.GridView"))
@@ -417,19 +422,11 @@ class StormDsParityAndUpdaterTest {
         }
 
         // 4. SettingsActivity.kt deduplication checks
-        val settingsSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/settings/SettingsActivity.kt")
-            .readText(Charsets.UTF_8)
-        val controlsStart = settingsSrc.indexOf("SettingsPage.CONTROLS -> {")
-        val controlsEnd = settingsSrc.indexOf("SettingsPage.GAMEPAD -> {", startIndex = controlsStart)
-        assertTrue("SettingsPage.CONTROLS bounds missing", controlsStart >= 0 && controlsEnd > controlsStart)
-        val controlsBody = settingsSrc.substring(controlsStart, controlsEnd)
+        val controlsBody = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/settings/SettingsAudioControlsSection.kt").readText(Charsets.UTF_8)
         assertFalse("SettingsPage.CONTROLS must not loop SpectrumSystem.entries.forEach", controlsBody.contains("SpectrumSystem.entries.forEach"))
         assertTrue("SettingsPage.CONTROLS must contain opt_joystick_type", controlsBody.contains("R.string.opt_joystick_type"))
 
-        val videoStart = settingsSrc.indexOf("private fun SettingsVideoPageContent(")
-        val videoEnd = settingsSrc.indexOf("private fun SettingsSystemVideoDialogs(", startIndex = videoStart)
-        assertTrue("SettingsVideoPageContent bounds missing", videoStart >= 0 && videoEnd > videoStart)
-        val videoBody = settingsSrc.substring(videoStart, videoEnd)
+        val videoBody = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/settings/SettingsVideoSection.kt").readText(Charsets.UTF_8)
         assertFalse("SettingsVideoPageContent must not duplicate skin_title", videoBody.contains("skin_title"))
     }
 
@@ -443,26 +440,22 @@ class StormDsParityAndUpdaterTest {
         assertFalse("StormUpdateDialogs.kt must not use nested Surface(...) wrappers", updateSrc.contains("Surface("))
 
         // 2. selectLocalizedReleaseNotes picks the active system locale section cleanly from RELEASE_NOTES.md
-        val fullNotes = File(repoRoot, "RELEASE_NOTES.md").readText(Charsets.UTF_8)
-        val start120 = fullNotes.indexOf("# STORM SPECTRUM 1.2.0")
-        val nextVer = fullNotes.indexOf("\n# STORM SPECTRUM 1.1.0", startIndex = start120.coerceAtLeast(0))
-        assertTrue("Missing 1.2.0 section in RELEASE_NOTES.md", start120 >= 0 && nextVer > start120)
-        val notes120 = fullNotes.substring(start120, nextVer).trim()
+        val fullNotes = File(repoRoot, "RELEASE_NOTES.md").readText(Charsets.UTF_8).trim()
+        assertTrue("Missing STORM SPECTRUM release section in RELEASE_NOTES.md", fullNotes.contains("# STORM SPECTRUM"))
 
-        val ruPicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(notes120, java.util.Locale.forLanguageTag("ru-RU"))
-        assertTrue("Russian release notes missing RU text", ruPicked.contains("Единое ядро STORM CORE"))
-        assertFalse("Russian release notes must not leak English section", ruPicked.contains("Unified STORM CORE Engine"))
+        val ruPicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(fullNotes, java.util.Locale.forLanguageTag("ru-RU"))
+        assertTrue("Russian release notes missing RU text", ruPicked.contains("Иконки платформ"))
+        assertFalse("Russian release notes must not leak English section", ruPicked.contains("Direct Play from STORM GAMES WORLD"))
 
-        val enPicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(notes120, java.util.Locale.ENGLISH)
-        assertTrue("English release notes missing EN text", enPicked.contains("Unified STORM CORE Engine"))
-        assertFalse("English release notes must not leak Russian section", enPicked.contains("Единое ядро STORM CORE"))
+        val enPicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(fullNotes, java.util.Locale.ENGLISH)
+        assertTrue("English release notes missing EN text", enPicked.contains("Direct Play from STORM GAMES WORLD"))
+        assertFalse("English release notes must not leak Russian section", enPicked.contains("Иконки платформ"))
 
-        val dePicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(notes120, java.util.Locale.GERMAN)
-        assertTrue("German release notes missing DE text", dePicked.contains("Vereinheitlichter STORM CORE"))
+        val dePicked = com.stormspectrum.emulator.update.selectLocalizedReleaseNotes(fullNotes, java.util.Locale.GERMAN)
+        assertTrue("German release notes missing DE text", dePicked.contains("Plattform-Icons"))
 
         // 3. RetroAchievementsSettingsContent & Settings sub-pages follow STORM DS iconSpaceReserved=false
-        val raSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/ra/RetroAchievementsUi.kt")
-            .readText(Charsets.UTF_8)
+        val raSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/ra")
         val raSetStart = raSrc.indexOf("fun RetroAchievementsSettingsContent(")
         val raSetEnd = raSrc.indexOf("if (showLoginModal) {", startIndex = raSetStart)
         assertTrue("RetroAchievementsSettingsContent bounds missing", raSetStart >= 0 && raSetEnd > raSetStart)
@@ -476,12 +469,9 @@ class StormDsParityAndUpdaterTest {
             Regex("""\bicon\s*=\s*Icons\.""").containsMatchIn(raSetBody),
         )
 
-        val settingsSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/settings/SettingsActivity.kt")
-            .readText(Charsets.UTF_8)
-        val subPagesStart = settingsSrc.indexOf("SettingsPage.SYSTEM -> {")
-        assertTrue("Settings sub-pages marker missing", subPagesStart > 0)
+        val settingsSrc = listOf("SettingsSystemSection.kt", "SettingsVideoSection.kt", "SettingsAudioControlsSection.kt", "SettingsLibraryGeneralSection.kt", "SettingsAboutSection.kt").map { File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/settings/$it") }.filter { it.isFile }.joinToString("\n") { it.readText(Charsets.UTF_8) }
         val cardCallRegex = Regex("""StormDs(?:Switch|SeekBar)?PreferenceCard\([^)]*\)""", RegexOption.DOT_MATCHES_ALL)
-        val subPageCardWithIcon = cardCallRegex.findAll(settingsSrc.substring(subPagesStart))
+        val subPageCardWithIcon = cardCallRegex.findAll(settingsSrc)
             .firstOrNull { Regex("""\bicon\s*=""").containsMatchIn(it.value) }
         assertTrue("Settings sub-pages must not pass icon= on cards: ${subPageCardWithIcon?.value}", subPageCardWithIcon == null)
     }
@@ -490,9 +480,11 @@ class StormDsParityAndUpdaterTest {
     fun stormSpectrum140ParitySgwPauseOverlayAndHud() {
         val repoRoot = resolveRepoRoot()
 
-        // 1. EmulatorActivity.kt must NOT contain unconditional top-right "STORM CORE | " telemetry HUD
-        val emulatorSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/EmulatorActivity.kt")
-            .readText(Charsets.UTF_8)
+        // 1. Live gameplay HUD files must NOT contain unconditional top-right "STORM CORE | " telemetry HUD
+        val emulatorSrc = listOf("EmulatorActivity.kt", "EmulatorScreenContent.kt", "EmulatorFpsAndBanners.kt")
+            .map { File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/$it") }
+            .filter { it.isFile }
+            .joinToString("\n") { it.readText(Charsets.UTF_8) }
         assertFalse(
             "EmulatorActivity.kt must not contain unconditional 'STORM CORE | ' telemetry text",
             emulatorSrc.contains("STORM CORE | "),
@@ -519,36 +511,27 @@ class StormDsParityAndUpdaterTest {
         }
 
         // 3. StormGamesWorldScreen.kt renders all 10 SgwPlatform.entries chips cleanly without short badge codes or ellipsis on platform chips/pills
-        val sgwScreenSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt")
-            .readText(Charsets.UTF_8)
+        val sgwScreenSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw")
         assertTrue("StormGamesWorldScreen.kt must iterate SgwPlatform.entries", sgwScreenSrc.contains("SgwPlatform.entries"))
         assertTrue("StormGamesWorldScreen.kt must use SgwFullPlatformPill", sgwScreenSrc.contains("SgwFullPlatformPill("))
         listOf("\"P128\"", "\"ZS256\"", "\"NEXT\"").forEach { badge ->
             assertFalse("Short badge code $badge must not exist in StormGamesWorldScreen.kt", sgwScreenSrc.contains(badge))
         }
-        val chipStart = sgwScreenSrc.indexOf("private fun SgwFilterChip(")
-        val chipEnd = sgwScreenSrc.indexOf("private fun SgwGlobalDownloadBar(", startIndex = chipStart)
-        assertTrue("SgwFilterChip bounds missing", chipStart >= 0 && chipEnd > chipStart)
-        assertFalse(
-            "SgwFilterChip must not truncate platform names with TextOverflow.Ellipsis",
-            sgwScreenSrc.substring(chipStart, chipEnd).contains("TextOverflow.Ellipsis"),
-        )
-        val pillStart = sgwScreenSrc.indexOf("private fun SgwFullPlatformPill(")
+        val pillStart = sgwScreenSrc.indexOf("fun SgwFullPlatformPill(")
         assertTrue("SgwFullPlatformPill missing", pillStart >= 0)
         assertFalse(
             "SgwFullPlatformPill must not truncate platform names with TextOverflow.Ellipsis",
             sgwScreenSrc.substring(pillStart, (pillStart + 700).coerceAtMost(sgwScreenSrc.length)).contains("TextOverflow.Ellipsis"),
         )
 
-        // 4. SgwStoreView.cs sets chip.IsVisible = true for all 10 platforms and renders full game.PlatformName on cards
+        // 4. SgwStoreView.cs uses unified icon dropdowns and renders full game.PlatformName on cards
         val sgwWinSrc = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Sections/SgwStoreView.cs")
             .readText(Charsets.UTF_8)
-        assertTrue("SgwStoreView.cs must set chip.IsVisible = true", sgwWinSrc.contains("chip.IsVisible = true"))
+        assertTrue("SgwStoreView.cs must use icon dropdown template", sgwWinSrc.contains("StormDropdownIcons.ItemTemplate"))
         assertTrue("SgwStoreView.cs must render game.PlatformName on cards", sgwWinSrc.contains("game.PlatformName"))
 
         // 5. Android PauseMenuOverlay.kt and Windows EmulationPauseOverlay.cs parity
-        val pauseKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/PauseMenuOverlay.kt")
-            .readText(Charsets.UTF_8)
+        val pauseKt = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator")
         listOf(
             "PauseMenuCustomizationStore",
             "PauseMenuCustomizerDialog",
@@ -570,15 +553,14 @@ class StormDsParityAndUpdaterTest {
         }
 
         // 6. VirtualGamepadOverlay.kt modern 3D controls & ButtonThemeManager >= 16 styles
-        val vgpSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay/VirtualGamepadOverlay.kt")
-            .readText(Charsets.UTF_8)
+        val vgpSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay")
         listOf(
             "Modern3DDpad",
             "ModernAnalogStick",
             "ConcaveCircleButton",
             "PillButton",
-            "ShoulderButton",
-            "FloatingQuickActionButton",
+            "GamepadDockBar",
+            "StormFastForwardRadialMenu",
         ).forEach { sym ->
             assertTrue("Missing $sym in VirtualGamepadOverlay.kt", vgpSrc.contains(sym))
         }
@@ -606,7 +588,7 @@ class StormDsParityAndUpdaterTest {
         )
 
         // 3. LayoutEditorActivity uses non-overlapping StormDsDialogScaffold + LiveMiniScreenPreviewCard and natural slider heights
-        val editorSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay/LayoutEditorActivity.kt").readText(Charsets.UTF_8)
+        val editorSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay")
         assertFalse("LayoutEditorActivity must not clip Slider with .height(26.dp)", editorSrc.contains(".height(26.dp)"))
         assertTrue("LayoutEditorActivity must use LiveMiniScreenPreviewCard", editorSrc.contains("LiveMiniScreenPreviewCard"))
         assertTrue("LayoutEditorActivity must support dockable toolbarAtBottom", editorSrc.contains("toolbarAtBottom"))
@@ -670,8 +652,8 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.8.1"))
-        val sgwKt = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
+        assertTrue(coreH.contains("1.11.3"))
+        val sgwKt = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw")
         val idxAll = sgwKt.indexOf("R.string.sgw_filter_all")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
         assertTrue("SGW All chip/tab must precede SgwPlatform.entries", idxAll in 0 until idxPlats)
@@ -681,8 +663,8 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 10801"))
-        assertTrue(gradleText.contains("versionName = \"1.8.1\""))
+        assertTrue(gradleText.contains("versionCode = 11103"))
+        assertTrue(gradleText.contains("versionName = \"1.11.3\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)
@@ -693,13 +675,13 @@ class StormDsParityAndUpdaterTest {
         assertTrue(jitCpp.contains("IrKind::JrCcE"))
 
         val vulkanCpp = File(repoRoot, "core/jni/storm_vulkan_renderer.cpp").readText(Charsets.UTF_8)
-        assertTrue(vulkanCpp.contains("VK_MAKE_VERSION(1, 7, 7)"))
+        assertTrue(vulkanCpp.contains("VK_MAKE_VERSION(1, 11, 0)"))
         assertTrue(vulkanCpp.contains("VK_KHR_portability_subset"))
         assertTrue(vulkanCpp.contains("VK_API_VERSION_1_0"))
 
-        val modelsText = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/model/SpectrumModels.kt").readText(Charsets.UTF_8)
+        val modelsText = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/model")
         assertTrue(modelsText.contains("val keepHotkeysOnGamepad: Boolean = false"))
-        val emuText = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/EmulatorActivity.kt").readText(Charsets.UTF_8)
+        val emuText = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator")
         assertTrue(emuText.contains("unregisterInputDeviceListener"))
         assertTrue(emuText.contains("hideGameplayControls = hideGameplayForGamepad"))
     }
@@ -736,14 +718,14 @@ class StormDsParityAndUpdaterTest {
         )
 
         // 2. TopBar Multiplayer Groups button, #00E5FF accent, and 22f / 24f mark aspect
-        val browserSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/RomBrowserScreen.kt").readText(Charsets.UTF_8)
+        val browserSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library")
         assertTrue(browserSrc.contains("Icons.Rounded.Groups"))
         assertTrue(browserSrc.contains("color = Color(0xFF00E5FF)"))
         val markSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/common/WatermelonMark.kt").readText(Charsets.UTF_8)
         assertTrue(markSrc.contains("22f / 24f"))
 
         // 3. SGW dynamic update counter & replacement fixes
-        val replaceSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/sgw/RomFileReplacementManager.kt").readText(Charsets.UTF_8)
+        val replaceSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/sgw")
         assertTrue(replaceSrc.contains("RomRepository.scanFolders(context, forceRescan = true)"))
         assertTrue(replaceSrc.contains("SgwVersionMatcher.isTranslatedCatalogEntry(entry)"))
         val mainSrc = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/library/MainActivity.kt").readText(Charsets.UTF_8)
@@ -760,7 +742,7 @@ class StormDsParityAndUpdaterTest {
         assertTrue(audioDspCpp.contains("apply_wsola_stretch"))
         assertTrue(audioDspCpp.contains("flush_rewind_audio"))
         assertTrue(audioDspCpp.contains("set_rewind_active"))
-        val emuText = File(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/EmulatorActivity.kt").readText(Charsets.UTF_8)
+        val emuText = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator")
         assertTrue(emuText.contains("NativeCore.setFastForward("))
         assertTrue(emuText.contains("NativeCore.setRewindActive("))
     }

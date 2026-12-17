@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Native;
 using StormSpectrum.UI.Common;
 
@@ -36,7 +37,7 @@ public sealed class VirtualKeyboardView : Border
         var topRow = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         _modeBadge = new TextBlock
         {
-            Text = "ZX SPECTRUM KEYBOARD",
+            Text = SpectrumLoc.T("VkbTitle"),
             FontSize = 10.5,
             FontWeight = FontWeight.Black,
             Foreground = new SolidColorBrush(Color.Parse("#A78BFA")),

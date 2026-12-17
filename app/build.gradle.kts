@@ -69,22 +69,32 @@ android {
         applicationId = "com.stormspectrum.emulator"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11000
-        versionName = "1.10.0"
+        versionCode = 11103
+        versionName = "1.11.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
         externalNativeBuild {
             cmake {
-                arguments(
+                val sccacheExe = listOf(
+                    file("C:/Users/ReiKa/AppData/Local/Microsoft/WinGet/Packages/Mozilla.sccache_Microsoft.Winget.Source_8wekyb3d8bbwe/sccache-v0.21.0-x86_64-pc-windows-msvc/sccache.exe"),
+                    file("C:/ProgramData/chocolatey/bin/sccache.exe"),
+                ).firstOrNull { it.exists() }
+                val cmakeArgs = mutableListOf(
                     "-DANDROID_STL=c++_shared",
                     "-DSTORM_SPECTRUM_BUILD_TESTS=OFF",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     "-DCMAKE_BUILD_PARALLEL_LEVEL=4",
                 )
+                if (sccacheExe != null) {
+                    val sccachePath = sccacheExe.absolutePath.replace("\\", "/")
+                    cmakeArgs += "-DCMAKE_C_COMPILER_LAUNCHER=$sccachePath"
+                    cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$sccachePath"
+                }
+                arguments(*cmakeArgs.toTypedArray())
                 targets("storm_spectrum_core")
             }
         }
@@ -125,7 +135,7 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = true
+            useLegacyPackaging = false
             pickFirsts += "**/libc++_shared.so"
         }
         resources {
@@ -191,22 +201,23 @@ dependencies {
     testImplementation(libs.junit)
 }
 
+val namedApkVersion = android.defaultConfig.versionName ?: "1.11.3"
+val releaseApkDirProvider = layout.buildDirectory.dir("outputs/apk/release")
+val persistentReleasesDir = rootDir.resolve("releases")
+
 tasks.register("copyNamedReleaseApk") {
+    val apkName = "STORM_SPECTRUM_${namedApkVersion}.apk"
+    val srcDirProvider = releaseApkDirProvider
+    val outReleasesDir = persistentReleasesDir
     doLast {
-        val ver = android.defaultConfig.versionName ?: "1.6.0"
-        val apkName = "STORM_SPECTRUM_${ver}.apk"
-        val releaseDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+        val releaseDir = srcDirProvider.get().asFile
         val defaultApk = File(releaseDir, "app-release.apk")
         val targetApk = File(releaseDir, apkName)
-        val releasesDir = rootDir.resolve("releases").apply { mkdirs() }
-        val persistentApk = File(releasesDir, apkName)
-        val filesDir = rootDir.resolve("Files")
+        outReleasesDir.mkdirs()
+        val persistentApk = File(outReleasesDir, apkName)
         if (defaultApk.exists()) {
             defaultApk.copyTo(targetApk, overwrite = true)
             defaultApk.copyTo(persistentApk, overwrite = true)
-            if (filesDir.isDirectory) {
-                defaultApk.copyTo(File(filesDir, apkName), overwrite = true)
-            }
         }
     }
 }

@@ -19,10 +19,16 @@ extern "C" {
 #include "emudisk.h"
 #include "ipc.h"
 #include "mdv.h"
+#include "qimi.h"
 #include "qlkeys.h"
 #include "unixstuff.h"
 
 extern int QLdone;
+extern int HasPTR;
+extern int getMouseX(void);
+extern int getMouseY(void);
+extern void setMouseXY(int x, int y);
+extern void QLButton(int bnr, int press);
 extern unsigned int sdl_keyrow[8];
 extern int sdl_shiftstate, sdl_controlstate, sdl_altstate;
 extern int ux_boot;
@@ -125,14 +131,26 @@ public:
         static char val_snd[] = "8";
         static char opt_spd[] = "--speed";
         static char val_spd[] = "1.0";
-        char* argv[] = { arg0, opt_skip, val_one, opt_ram, const_cast<char*>(ram_kb), opt_snd, val_snd, opt_spd, val_spd };
+        static char opt_romport[] = "--romport";
+        static char val_tk2[] = "TK232.rom";
+        static char opt_mouse[] = "--mouse";
+        static char val_qimi[] = "QIMI";
+        char* argv[] = {
+            arg0,
+            opt_skip, val_one,
+            opt_ram, const_cast<char*>(ram_kb),
+            opt_snd, val_snd,
+            opt_spd, val_spd,
+            opt_romport, val_tk2,
+            opt_mouse, val_qimi,
+        };
 
         QLdone = 0;
         if (options_parsed_) {
             emulatorOptionsRemove();
             options_parsed_ = false;
         }
-        if (emulatorOptionParse(9, argv) != 0) {
+        if (emulatorOptionParse(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv) != 0) {
             return false;
         }
         options_parsed_ = true;
@@ -146,6 +164,7 @@ public:
         if (initialized_) {
             initialized_ = false;
             QLdone = 1;
+            mdv_sync();
             KillSound();
             closeSound();
             cleanup_temp_mdv();
@@ -162,6 +181,8 @@ public:
 
     void apply_config(const StormSpectrumConfig& cfg) override {
         cfg_ = cfg;
+        ql_turbo_mult_ = (cfg_.cpu_turbo_mhz >= 28) ? 4
+                       : (cfg_.cpu_turbo_mhz >= 14) ? 2 : 1;
     }
 
     bool load_media(const uint8_t* data, size_t size, const std::string& filename, const std::string& ext) override {
@@ -229,18 +250,10 @@ public:
                 dev_arg = "WIN1," + posix_img + ",qdos-fs";
                 boot_dev = "win1";
             } else {
-                std::filesystem::path mdv2_path = tmp_dir / ("storm_ql_m1_" + base);
-                {
-                    std::ofstream ofs2(mdv2_path, std::ios::binary | std::ios::trunc);
-                    if (ofs2) {
-                        ofs2.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
-                    }
-                }
-                temp_mdv2_path_ = mdv2_path.string();
-                std::string posix_img2 = temp_mdv2_path_;
-                for (char& ch : posix_img2) if (ch == '\\') ch = '/';
+                // Mount raw QDOS floppy image on FLP1 and alias MDV1 to the same file
+                // so floppy-converted microdrive packages (e.g. Psion Abacus) find mdv1_ assets cleanly
                 dev_arg = "FLP1," + posix_img + ",qdos-fs";
-                dev_arg2 = "MDV1," + posix_img2 + ",qdos-fs";
+                dev_arg2 = "MDV1," + posix_img + ",qdos-fs";
                 boot_dev = "flp1";
             }
         } else {
@@ -273,6 +286,10 @@ public:
         argv.push_back(push_str("8"));
         argv.push_back(push_str("--speed"));
         argv.push_back(push_str("1.0"));
+        argv.push_back(push_str("--romport"));
+        argv.push_back(push_str("TK232.rom"));
+        argv.push_back(push_str("--mouse"));
+        argv.push_back(push_str("QIMI"));
         argv.push_back(push_str("--boot_device"));
         argv.push_back(const_cast<char*>(boot_dev.c_str()));
         if (!dev_arg.empty()) {
@@ -296,7 +313,7 @@ public:
         } else {
             mdv_unload(0);
         }
-        // Avoid double-executing flp1_boot: ROM already auto-runs flp1_boot via --boot_device flp1
+        // Avoid double-executing flp1_boot: ROM already auto-runs boot via --boot_device
         ux_boot = 0;
         emulatorReset();
         QLRunInit();
@@ -304,13 +321,29 @@ public:
         auto_boot_f1_frames_ = 0;
 
         if (cfg_.tape_fast_load != 0) {
-            std::vector<uint32_t> tmp_rgba;
-            std::vector<int16_t> tmp_aud;
-            int w = 0, h = 0, sr = 0;
-            float fps = 0.0f;
-            const int boot_frames = (low_ext == "bas") ? 380 : 120;
-            for (int f = 0; f < boot_frames; ++f) {
-                run_frame(tmp_rgba, w, h, fps, tmp_aud, sr);
+            const bool is_mdv = !mdv_arg.empty();
+            const int max_boot_frames = is_mdv ? 2800 : (low_ext == "bas" ? 380 : 200);
+            int idle_after_mdv = 0;
+            bool saw_mdv_active = false;
+            for (int f = 0; f < max_boot_frames; ++f) {
+                int guard = 2000;
+                while (--guard > 0) {
+                    if (QLRunStep()) {
+                        QLRunTick();
+                        break;
+                    }
+                }
+                ++frames_exec_;
+                if (is_mdv) {
+                    if (mdv_is_selected()) {
+                        saw_mdv_active = true;
+                        idle_after_mdv = 0;
+                    } else if (saw_mdv_active) {
+                        if (++idle_after_mdv >= 75) break;
+                    } else if (f >= 260) {
+                        break;
+                    }
+                }
             }
         }
         return true;
@@ -339,7 +372,20 @@ public:
     }
 
     void set_joystick(int port, uint32_t mask, int /*joy_type*/) override {
-        if (!initialized_ || port != 0) return;
+        if (!initialized_ || (port != 0 && port != 1)) return;
+        if (port == 1) {
+            const uint32_t diff = mask ^ prev_joy_p2_mask_;
+            if (diff == 0) return;
+            prev_joy_p2_mask_ = mask;
+            if (diff & STORM_JOY_UP)    set_key(STORM_VKEY_W, (mask & STORM_JOY_UP) != 0);
+            if (diff & STORM_JOY_DOWN)  set_key(STORM_VKEY_S, (mask & STORM_JOY_DOWN) != 0);
+            if (diff & STORM_JOY_LEFT)  set_key(STORM_VKEY_A, (mask & STORM_JOY_LEFT) != 0);
+            if (diff & STORM_JOY_RIGHT) set_key(STORM_VKEY_D, (mask & STORM_JOY_RIGHT) != 0);
+            if (diff & STORM_JOY_FIRE1) set_key(STORM_VKEY_TAB, (mask & STORM_JOY_FIRE1) != 0);
+            if (diff & STORM_JOY_FIRE2) set_key(STORM_VKEY_F1, (mask & STORM_JOY_FIRE2) != 0);
+            if (diff & STORM_JOY_FIRE3) set_key(STORM_VKEY_F2, (mask & STORM_JOY_FIRE3) != 0);
+            return;
+        }
         const uint32_t diff = mask ^ prev_joy_mask_;
         if (diff == 0) return;
         prev_joy_mask_ = mask;
@@ -387,6 +433,28 @@ public:
         if (ipc_lle_active()) ipc_lle_key(c, pressed ? 1 : 0);
     }
 
+    void set_mouse_delta(int dx, int dy, uint32_t buttons) override {
+        if (!initialized_) return;
+        if (qimi_mapped) {
+            if (dx != 0 || dy != 0) qimi_move(dx, dy);
+            qimi_buttons(static_cast<int>(buttons & 3u));
+        }
+        if (HasPTR) {
+            int max_x = (qlscreen.xres > 1) ? (qlscreen.xres - 1) : 511;
+            int max_y = (qlscreen.yres > 1) ? (qlscreen.yres - 1) : 255;
+            if (dx != 0 || dy != 0) {
+                int nx = std::clamp(getMouseX() + dx, 1, max_x);
+                int ny = std::clamp(getMouseY() + dy, 1, max_y);
+                setMouseXY(nx, ny);
+            }
+            const uint32_t bdiff = buttons ^ prev_mouse_buttons_;
+            if (bdiff & 1u) QLButton(1, (buttons & 1u) ? 1 : 0);
+            if (bdiff & 2u) QLButton(2, (buttons & 2u) ? 1 : 0);
+            if (bdiff & 4u) QLButton(3, (buttons & 4u) ? 1 : 0);
+        }
+        prev_mouse_buttons_ = buttons;
+    }
+
     void release_all_keys() override {
         std::memset(sdl_keyrow, 0, sizeof(sdl_keyrow));
         sdl_shiftstate = sdl_controlstate = sdl_altstate = 0;
@@ -404,14 +472,23 @@ public:
             }
             ++auto_boot_f1_frames_;
         }
-        int guard = 2000;
-        while (--guard > 0) {
-            if (QLRunStep()) {
-                QLRunTick();
+        int burst = ql_turbo_mult_;
+        if (cfg_.tape_fast_load != 0 && mdv_is_selected()) {
+            burst = std::max(burst, 12);
+        }
+        for (int step = 0; step < burst; ++step) {
+            int guard = 2000;
+            while (--guard > 0) {
+                if (QLRunStep()) {
+                    QLRunTick();
+                    break;
+                }
+            }
+            ++frames_exec_;
+            if (step + 1 < burst && burst > ql_turbo_mult_ && !mdv_is_selected()) {
                 break;
             }
         }
-        ++frames_exec_;
 
         out_w = qlscreen.xres > 0 ? qlscreen.xres : 512;
         out_h = qlscreen.yres > 0 ? qlscreen.yres : 256;
@@ -429,18 +506,93 @@ public:
 
     bool save_state(std::vector<uint8_t>& out_state) override {
         if (!initialized_ || !memBase) return false;
-        uint32_t sz = std::min<uint32_t>(RTOP, 4u * 1024u * 1024u);
-        out_state.resize(sizeof(reg) + 16 + sz);
-        std::memcpy(out_state.data(), reg, sizeof(reg));
-        std::memcpy(out_state.data() + sizeof(reg) + 16, memBase, sz);
+        out_state.clear();
+        auto push_pod = [&](const auto& v) {
+            const uint8_t* p = reinterpret_cast<const uint8_t*>(&v);
+            out_state.insert(out_state.end(), p, p + sizeof(v));
+        };
+        const uint32_t magic = 0x4C515453u; // 'STQL'
+        const uint32_t ver = 1u;
+        const uint32_t mem_sz = std::min<uint32_t>(static_cast<uint32_t>(RTOP), 4u * 1024u * 1024u);
+        const uintptr_t pc_diff = (reinterpret_cast<uintptr_t>(pc) >= reinterpret_cast<uintptr_t>(memBase))
+            ? (reinterpret_cast<uintptr_t>(pc) - reinterpret_cast<uintptr_t>(memBase))
+            : 0u;
+        const uint32_t pc_off = static_cast<uint32_t>(pc_diff);
+
+        push_pod(magic);
+        push_pod(ver);
+        push_pod(mem_sz);
+        push_pod(pc_off);
+        const uint8_t* reg_p = reinterpret_cast<const uint8_t*>(reg);
+        out_state.insert(out_state.end(), reg_p, reg_p + sizeof(reg));
+        push_pod(usp);
+        push_pod(ssp);
+        push_pod(code);
+        push_pod(nInst);
+        push_pod(trace);
+        push_pod(supervisor);
+        push_pod(xflag);
+        push_pod(negative);
+        push_pod(zero);
+        push_pod(overflow);
+        push_pod(carry);
+        push_pod(iMask);
+        push_pod(stopped);
+        const char pend_irq = pendingInterrupt;
+        const Cond ex_flag = extraFlag;
+        const w8 the_int = theInt;
+        push_pod(pend_irq);
+        push_pod(ex_flag);
+        push_pod(the_int);
+        push_pod(dispScreen);
+        push_pod(dispMode);
+        push_pod(ql_sysvars);
+        push_pod(qlscreen.xres);
+        push_pod(qlscreen.yres);
+        push_pod(qlscreen.linel);
+        push_pod(qlscreen.qm_lo);
+        push_pod(qlscreen.qm_hi);
+        push_pod(qlscreen.qm_len);
+        const uint8_t* m = reinterpret_cast<const uint8_t*>(memBase);
+        out_state.insert(out_state.end(), m, m + mem_sz);
         return true;
     }
 
     bool load_state(const uint8_t* data, size_t size) override {
-        if (!initialized_ || !memBase || !data || size <= sizeof(reg) + 16) return false;
-        uint32_t sz = static_cast<uint32_t>(size - sizeof(reg) - 16);
-        std::memcpy(reg, data, sizeof(reg));
-        std::memcpy(memBase, data + sizeof(reg) + 16, std::min<uint32_t>(sz, static_cast<uint32_t>(RTOP)));
+        if (!initialized_ || !memBase || !data || size < 128) return false;
+        size_t pos = 0;
+        auto pop_pod = [&](auto& v) -> bool {
+            if (pos + sizeof(v) > size) return false;
+            std::memcpy(&v, data + pos, sizeof(v));
+            pos += sizeof(v);
+            return true;
+        };
+        uint32_t magic = 0, ver = 0, mem_sz = 0, pc_off = 0;
+        if (!pop_pod(magic) || magic != 0x4C515453u) return false;
+        if (!pop_pod(ver) || ver != 1u) return false;
+        if (!pop_pod(mem_sz) || !pop_pod(pc_off)) return false;
+        if (mem_sz == 0 || mem_sz > static_cast<uint32_t>(RTOP) || pc_off >= mem_sz) return false;
+        if (pos + sizeof(reg) > size) return false;
+        std::memcpy(reg, data + pos, sizeof(reg));
+        pos += sizeof(reg);
+        char pend_irq = 0;
+        Cond ex_flag = 0;
+        w8 the_int = 0;
+        if (!pop_pod(usp) || !pop_pod(ssp) || !pop_pod(code) || !pop_pod(nInst) ||
+            !pop_pod(trace) || !pop_pod(supervisor) || !pop_pod(xflag) || !pop_pod(negative) ||
+            !pop_pod(zero) || !pop_pod(overflow) || !pop_pod(carry) || !pop_pod(iMask) ||
+            !pop_pod(stopped) || !pop_pod(pend_irq) || !pop_pod(ex_flag) || !pop_pod(the_int) ||
+            !pop_pod(dispScreen) || !pop_pod(dispMode) || !pop_pod(ql_sysvars) ||
+            !pop_pod(qlscreen.xres) || !pop_pod(qlscreen.yres) || !pop_pod(qlscreen.linel) ||
+            !pop_pod(qlscreen.qm_lo) || !pop_pod(qlscreen.qm_hi) || !pop_pod(qlscreen.qm_len)) {
+            return false;
+        }
+        if (pos + mem_sz > size) return false;
+        std::memcpy(memBase, data + pos, mem_sz);
+        pc = reinterpret_cast<uw16*>(reinterpret_cast<uint8_t*>(memBase) + pc_off);
+        pendingInterrupt = pend_irq;
+        extraFlag = ex_flag;
+        theInt = the_int;
         return true;
     }
 
@@ -466,10 +618,12 @@ public:
 
     void get_compiler_stats(StormCompilerStats& out) const override {
         out = {};
-        out.mode = cfg_.jit_mode;
-        out.compiled_blocks = frames_exec_ * 40u;
-        out.cache_hits = frames_exec_ * 39u;
-        out.estimated_mhz = 7.5f;
+        out.mode = STORM_JIT_INTERPRETER;
+        out.native_jit_active = 0;
+        out.jit_supported_by_engine = 0;
+        out.compiled_blocks = 0;
+        out.cache_hits = 0;
+        out.estimated_mhz = 7.5f * static_cast<float>(ql_turbo_mult_);
     }
 
 private:
@@ -505,6 +659,9 @@ private:
     std::string boot_cmd_buf_;
     uint64_t frames_exec_ = 0;
     uint32_t prev_joy_mask_ = 0;
+    uint32_t prev_joy_p2_mask_ = 0;
+    uint32_t prev_mouse_buttons_ = 0;
+    int ql_turbo_mult_ = 1;
     bool auto_boot_f1_pending_ = false;
     uint64_t auto_boot_f1_frames_ = 0;
 };

@@ -26,6 +26,7 @@ public:
 
     virtual void set_joystick(int port, uint32_t mask, int joy_type) = 0;
     virtual void set_key(int vkey, bool pressed) = 0;
+    virtual void set_mouse_delta(int /*dx*/, int /*dy*/, uint32_t /*buttons*/) {}
     virtual void release_all_keys() = 0;
 
     virtual bool run_frame(

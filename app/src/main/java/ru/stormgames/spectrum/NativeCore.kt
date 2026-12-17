@@ -344,6 +344,15 @@ object NativeCore {
         rewindEnabled: Int,
         biosDir: String,
     )
+    @JvmStatic external fun setExtendedConfig(
+        ptr: Long,
+        rewindBufferMb: Int,
+        rewindInterval: Int,
+        tapeAutoPlay: Int,
+        drcMaxSkew: Float,
+        optProfile: Int,
+    )
+    @JvmStatic external fun setMouse(ptr: Long, dx: Int, dy: Int, buttons: Int)
     @JvmStatic external fun loadFile(ptr: Long, path: String): Boolean
     @JvmStatic external fun loadBuffer(ptr: Long, data: ByteArray, name: String): Boolean
     @JvmStatic external fun unload(ptr: Long)
@@ -351,6 +360,15 @@ object NativeCore {
     @JvmStatic external fun runFrame(ptr: Long): Boolean
     @JvmStatic external fun setFastForward(ptr: Long, mult: Float)
     @JvmStatic external fun setJoystick(ptr: Long, port: Int, mask: Int)
+    @JvmStatic external fun nativeSetPlayerKeys(ptr: Long, player: Int, mask: Int)
+
+    fun setPlayerKeysSafe(ptr: Long, player: Int, mask: Int) {
+        try {
+            nativeSetPlayerKeys(ptr, player, mask)
+        } catch (_: UnsatisfiedLinkError) {
+            setJoystick(ptr, player, mask)
+        }
+    }
     @JvmStatic external fun setKey(ptr: Long, vkey: Int, pressed: Boolean)
     @JvmStatic external fun releaseAllKeys(ptr: Long)
     @JvmStatic external fun typeText(ptr: Long, text: String)
@@ -496,6 +514,8 @@ object NativeCore {
     @JvmStatic external fun netplayStartInternet(handle: Long, mode: Int, roomCode: String, playerSlot: Int, gameTitle: String): Int
     @JvmStatic external fun netplayDiscoverLan(timeoutMs: Int): Array<String>?
     @JvmStatic external fun netplayPushRelayPacket(handle: Long, frame: Int, channel: Int, playerSlot: Int, flags: Int, payload: ByteArray?): Int
+    @JvmStatic external fun netplayPopRelayPacket(handle: Long): ByteArray?
+    @JvmStatic external fun netplaySetRelayInfo(handle: Long, playerCount: Int, pingMs: Int): Int
     @JvmStatic external fun netplayGetStatus(handle: Long): String?
     @JvmStatic external fun netplayStop(handle: Long)
 
@@ -506,6 +526,8 @@ object NativeCore {
     @JvmStatic fun nativeNetplayStartInternet(handle: Long, mode: Int, roomCode: String, playerSlot: Int, gameTitle: String): Int = netplayStartInternet(handle, mode, roomCode, playerSlot, gameTitle)
     @JvmStatic fun nativeNetplayDiscoverLan(timeoutMs: Int): Array<String>? = netplayDiscoverLan(timeoutMs)
     @JvmStatic fun nativeNetplayPushRelayPacket(handle: Long, frame: Int, channel: Int, playerSlot: Int, flags: Int, payload: ByteArray?): Int = netplayPushRelayPacket(handle, frame, channel, playerSlot, flags, payload)
+    @JvmStatic fun nativeNetplayPopRelayPacket(handle: Long): ByteArray? = netplayPopRelayPacket(handle)
+    @JvmStatic fun nativeNetplaySetRelayInfo(handle: Long, playerCount: Int, pingMs: Int): Int = netplaySetRelayInfo(handle, playerCount, pingMs)
     @JvmStatic fun nativeNetplayGetStatus(handle: Long): String? = netplayGetStatus(handle)
     @JvmStatic fun nativeNetplayStop(handle: Long) = netplayStop(handle)
 

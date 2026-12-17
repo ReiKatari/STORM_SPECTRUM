@@ -243,14 +243,26 @@ public:
     }
 
     void set_joystick(int port, uint32_t mask, int /*joy_type*/) override {
-        if (!initialized_ || port != 0) return;
+        if (!initialized_ || (port != 0 && port != 1)) return;
+        auto& prev = prev_joy_p_[port];
         auto sync = [&](uint32_t bit, int hk) {
             bool down = (mask & bit) != 0;
-            if (down != prev_joy_[bit]) {
-                prev_joy_[bit] = down;
+            if (down != prev[bit]) {
+                prev[bit] = down;
                 Keyboard::SetKey(hk, down, 0, hk);
             }
         };
+        if (port == 1) {
+            sync(STORM_JOY_LEFT, '1');
+            sync(STORM_JOY_RIGHT, '2');
+            sync(STORM_JOY_DOWN, '3');
+            sync(STORM_JOY_UP, '4');
+            sync(STORM_JOY_FIRE1, '5');
+            sync(STORM_JOY_FIRE2, '0');
+            Keyboard::Update();
+            IO::UpdateInput();
+            return;
+        }
         sync(STORM_JOY_UP, HK_UP);
         sync(STORM_JOY_DOWN, HK_DOWN);
         sync(STORM_JOY_LEFT, HK_LEFT);
@@ -382,9 +394,13 @@ public:
 
     void get_compiler_stats(StormCompilerStats& out) const override {
         out = {};
-        out.mode = cfg_.jit_mode;
-        out.compiled_blocks = frames_exec_ * 48u;
-        out.cache_hits = frames_exec_ * 47u;
+        // Honest telemetry (SPEC-017): SimCoupe uses cycle-exact Z80 interpreter (no STORM JIT)
+        out.mode = STORM_JIT_INTERPRETER;
+        out.native_jit_active = 0;
+        out.jit_supported_by_engine = 0;
+        out.compiled_blocks = 0;
+        out.native_jit_blocks = 0;
+        out.cache_hits = 0;
         out.estimated_mhz = 6.0f;
     }
 
@@ -412,7 +428,7 @@ private:
     int submodel_ = STORM_MODEL_SAM_512K;
     StormSpectrumConfig cfg_{};
     bool initialized_ = false;
-    bool prev_joy_[128]{};
+    bool prev_joy_p_[2][128]{};
     uint64_t frames_exec_ = 0;
     std::string temp_tape_path_;
     bool boot_f9_pending_ = false;

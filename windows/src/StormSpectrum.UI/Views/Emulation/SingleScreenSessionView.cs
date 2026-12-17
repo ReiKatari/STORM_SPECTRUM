@@ -49,9 +49,12 @@ public class SingleScreenSessionView : Grid
     private readonly VirtualKeyboardView _virtualKeyboard;
     private readonly Console3DBootView _bootSplash;
     private readonly EmulationPauseOverlay _pauseOverlay;
+    private readonly SpeedRadialWheelOverlay _speedWheelOverlay;
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _hintTimer;
 
+    private Border? _rwBtn;
+    private Border? _ffBtn;
     private TextBlock? _skinBtnLabel;
     private TextBlock? _kbdBtnLabel;
     private TextBlock? _tapeBtnLabel;
@@ -102,12 +105,87 @@ public class SingleScreenSessionView : Grid
         _tapeBtnLabel = tapeLbl;
         actionsWrap.Children.Add(tapeBtn);
 
-        var (rwBtn, rwLbl) = CreateHudPillPair(AuroraIconKind.RewindVortex, SpectrumLoc.T("HudRewindBtn"), "#38BDF8", PerformRewind);
+        var (rwBtn, rwLbl) = CreateHudPillPair(AuroraIconKind.RewindVortex, SpectrumLoc.T("HudRewindBtn"), "#38BDF8", null);
+        _rwBtn = rwBtn;
         _rwBtnLabel = rwLbl;
+        SpeedHotkeyGestureController.AttachToButton(
+            rwBtn,
+            getActive: () => StormSpectrumUiState.Instance.Emulator.IsRewindActive,
+            setActive: active =>
+            {
+                var st = StormSpectrumUiState.Instance;
+                if (active && st.Emulator.IsHardcoreMode)
+                {
+                    st.NotifyStatus(SpectrumLoc.T("RaHardcoreRewindBlocked"));
+                    UpdateSpeedHudVisuals();
+                    return;
+                }
+                st.Emulator.SetLatchedRewind(active);
+                UpdateSpeedHudVisuals();
+            },
+            openRadial: pt =>
+            {
+                var st = StormSpectrumUiState.Instance;
+                var anchor = rwBtn.TranslatePoint(pt, _stageHost) ?? new Point(160, 120);
+                _speedWheelOverlay.Open(
+                    SpectrumLoc.T("HudRewindBtn"),
+                    SpeedRadialWheelOverlay.RewindPresets,
+                    st.Settings.RewindSpeedMultiplier,
+                    Color.Parse("#38BDF8"),
+                    anchor,
+                    speed =>
+                    {
+                        st.Settings.RewindSpeedMultiplier = speed;
+                        st.Emulator.SetRewindSpeedMultiplier(speed);
+                        st.SaveSettings();
+                        UpdateSpeedHudVisuals();
+                    });
+            },
+            updateRadialDrag: pt =>
+            {
+                var stagePt = rwBtn.TranslatePoint(pt, _stageHost);
+                if (stagePt.HasValue) _speedWheelOverlay.UpdateDrag(stagePt.Value);
+            },
+            finishRadialDrag: () => _speedWheelOverlay.FinishDrag());
         actionsWrap.Children.Add(rwBtn);
 
-        var (ffBtn, ffLbl) = CreateHudPillPair(AuroraIconKind.FastForwardBolt, "1x", "#F59E0B", ToggleFastForward);
+        var (ffBtn, ffLbl) = CreateHudPillPair(AuroraIconKind.FastForwardBolt, "1x", "#F59E0B", null);
+        _ffBtn = ffBtn;
         _ffText = ffLbl;
+        SpeedHotkeyGestureController.AttachToButton(
+            ffBtn,
+            getActive: () => StormSpectrumUiState.Instance.Emulator.IsFastForward,
+            setActive: active =>
+            {
+                var st = StormSpectrumUiState.Instance;
+                float mult = st.Settings.FastForwardMultiplier;
+                st.Emulator.SetFastForward(active, mult);
+                UpdateSpeedHudVisuals();
+            },
+            openRadial: pt =>
+            {
+                var st = StormSpectrumUiState.Instance;
+                var anchor = ffBtn.TranslatePoint(pt, _stageHost) ?? new Point(240, 120);
+                _speedWheelOverlay.Open(
+                    "SPEED",
+                    SpeedRadialWheelOverlay.FastForwardPresets,
+                    st.Settings.FastForwardMultiplier,
+                    Color.Parse("#F59E0B"),
+                    anchor,
+                    speed =>
+                    {
+                        st.Settings.FastForwardMultiplier = speed;
+                        st.Emulator.SetFastForward(true, speed);
+                        st.SaveSettings();
+                        UpdateSpeedHudVisuals();
+                    });
+            },
+            updateRadialDrag: pt =>
+            {
+                var stagePt = ffBtn.TranslatePoint(pt, _stageHost);
+                if (stagePt.HasValue) _speedWheelOverlay.UpdateDrag(stagePt.Value);
+            },
+            finishRadialDrag: () => _speedWheelOverlay.FinishDrag());
         actionsWrap.Children.Add(ffBtn);
 
         var (fsBtn, fsLbl) = CreateHudPillPair(AuroraIconKind.FullScreenExpand, SpectrumLoc.T("HudFullscreenBtn"), "#0EA5E9", () => StormSpectrumUiState.Instance.RequestToggleFullscreen());
@@ -228,6 +306,7 @@ public class SingleScreenSessionView : Grid
         };
 
         _bootSplash = new Console3DBootView();
+        _speedWheelOverlay = new SpeedRadialWheelOverlay();
         _pauseOverlay = new EmulationPauseOverlay { IsVisible = false };
         _pauseOverlay.ResumeRequested += () => StormSpectrumUiState.Instance.SetPaused(false);
         _pauseOverlay.StopRequested += () => StormSpectrumUiState.Instance.StopEmulation();
@@ -261,6 +340,7 @@ public class SingleScreenSessionView : Grid
         _stageHost.Children.Add(_customMacroBar);
         _stageHost.Children.Add(_fpsOverlayPill);
         _stageHost.Children.Add(_fullscreenHintBanner);
+        _stageHost.Children.Add(_speedWheelOverlay);
         _stageHost.Children.Add(_bootSplash);
         _stageHost.Children.Add(_pauseOverlay);
         _stageHost.SizeChanged += (_, _) => LayoutViewportAndSkin();
@@ -310,6 +390,20 @@ public class SingleScreenSessionView : Grid
         });
         state.StateChanged += () => Dispatcher.UIThread.Post(SyncPauseOverlayState);
         state.FullscreenChanged += OnFullscreenChanged;
+        state.Emulator.PauseToggleRequested += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (StormSpectrumUiState.Instance.IsEmulationActive)
+            {
+                TogglePauseMenu();
+            }
+        });
+        state.Emulator.ToggleKeyboardRequested += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (StormSpectrumUiState.Instance.IsEmulationActive && !StormSpectrumUiState.Instance.IsPaused)
+            {
+                ToggleVirtualKeyboard();
+            }
+        });
         SpectrumLoc.LanguageChanged += _ => OnLocaleChanged();
     }
 
@@ -387,6 +481,7 @@ public class SingleScreenSessionView : Grid
         {
             _uiTimer.Stop();
             _hintTimer.Stop();
+            _speedWheelOverlay.Dismiss();
             _pauseOverlay.IsVisible = false;
             _bootSplash.Dismiss();
             _fullscreenHintBanner.IsVisible = false;
@@ -399,7 +494,12 @@ public class SingleScreenSessionView : Grid
     {
         bool paused = StormSpectrumUiState.Instance.IsEmulationActive && StormSpectrumUiState.Instance.IsPaused;
         _pauseOverlay.IsVisible = paused;
-        if (paused) _pauseOverlay.RefreshOverlay();
+        if (paused)
+        {
+            _speedWheelOverlay.Dismiss();
+            UpdateSpeedHudVisuals();
+            _pauseOverlay.RefreshOverlay();
+        }
     }
 
     private void OnFrameTimerTick(object? sender, EventArgs e)
@@ -437,6 +537,31 @@ public class SingleScreenSessionView : Grid
         if (_tapeDeckOverlay.IsVisible)
         {
             _tapeDeckOverlay.UpdateFromSnapshot(metrics.Tape);
+        }
+        UpdateSpeedHudVisuals();
+    }
+
+    private void UpdateSpeedHudVisuals()
+    {
+        var st = StormSpectrumUiState.Instance;
+        var emu = st.Emulator;
+        bool ffOn = emu.IsFastForward;
+        bool rwOn = emu.IsRewindActive;
+
+        _ffText.Text = ffOn ? SpeedRadialWheelOverlay.FormatSpeedLabel(st.Settings.FastForwardMultiplier) : "1x";
+        if (_ffBtn != null)
+        {
+            Color amber = Color.Parse("#F59E0B");
+            _ffBtn.Background = new SolidColorBrush(Color.FromArgb(ffOn ? (byte)115 : (byte)52, amber.R, amber.G, amber.B));
+            _ffBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(ffOn ? (byte)240 : (byte)148, amber.R, amber.G, amber.B));
+            _ffBtn.BorderThickness = new Thickness(ffOn ? 1.5 : 1);
+        }
+        if (_rwBtn != null)
+        {
+            Color cyan = Color.Parse("#38BDF8");
+            _rwBtn.Background = new SolidColorBrush(Color.FromArgb(rwOn ? (byte)115 : (byte)52, cyan.R, cyan.G, cyan.B));
+            _rwBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(rwOn ? (byte)240 : (byte)148, cyan.R, cyan.G, cyan.B));
+            _rwBtn.BorderThickness = new Thickness(rwOn ? 1.5 : 1);
         }
     }
 
@@ -527,7 +652,7 @@ public class SingleScreenSessionView : Grid
         float mult = StormSpectrumUiState.Instance.Settings.FastForwardMultiplier;
         bool next = !emu.IsFastForward;
         emu.SetFastForward(next, mult);
-        _ffText.Text = next ? $"{mult:F0}x" : "1x";
+        UpdateSpeedHudVisuals();
     }
 
     private void TogglePauseMenu()
@@ -602,7 +727,7 @@ public class SingleScreenSessionView : Grid
             e.Handled = true;
             return;
         }
-        if (MatchesBinding(bindings, "Rewind", Key.F10, e.Key)) { PerformRewind(); e.Handled = true; return; }
+        if (MatchesBinding(bindings, "Rewind", Key.F10, e.Key)) { state.Emulator.SetKeyboardRewindHold(true); e.Handled = true; return; }
 
         uint joyBit = MapJoystickBit(bindings, e.Key);
         if (joyBit != 0)
@@ -629,6 +754,12 @@ public class SingleScreenSessionView : Grid
         if (!state.IsEmulationActive) return;
 
         var upBindings = state.Settings.KeyBindings;
+        if (MatchesBinding(upBindings, "Rewind", Key.F10, e.Key))
+        {
+            state.Emulator.SetKeyboardRewindHold(false);
+            e.Handled = true;
+            return;
+        }
         if (MatchesBinding(upBindings, "HoldFastForward", Key.LeftShift, e.Key) ||
             (string.Equals(state.Settings.FastForwardMode, "hold", StringComparison.OrdinalIgnoreCase) &&
              MatchesBinding(upBindings, "FastForward", Key.F9, e.Key)))
@@ -659,6 +790,7 @@ public class SingleScreenSessionView : Grid
 
     private void ReleaseAllInput()
     {
+        StormSpectrumUiState.Instance.Emulator.SetKeyboardRewindHold(false);
         _keyboardJoyMask = 0;
         StormSpectrumUiState.Instance.Emulator.SetKeyboardJoystickMask(0);
         StormSpectrumUiState.Instance.Emulator.ReleaseAllKeys();
@@ -824,7 +956,7 @@ public class SingleScreenSessionView : Grid
         _customMacroBar.IsVisible = true;
     }
 
-    private static (Border Btn, TextBlock Label) CreateHudPillPair(AuroraIconKind icon, string text, string hex, Action onClick)
+    private static (Border Btn, TextBlock Label) CreateHudPillPair(AuroraIconKind icon, string text, string hex, Action? onClick)
     {
         Color c = Color.Parse(hex);
         var lbl = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
@@ -846,12 +978,15 @@ public class SingleScreenSessionView : Grid
                 Children = { new AuroraVectorIcon { Kind = icon, Size = 13, VerticalAlignment = VerticalAlignment.Center }, lbl }
             }
         };
-        b.PointerPressed += (_, e) =>
+        if (onClick != null)
         {
-            e.Handled = true;
-            AuroraTactileFeedbackService.Instance.PlayClick();
-            onClick();
-        };
+            b.PointerPressed += (_, e) =>
+            {
+                e.Handled = true;
+                AuroraTactileFeedbackService.Instance.PlayClick();
+                onClick();
+            };
+        }
         return (b, lbl);
     }
 }

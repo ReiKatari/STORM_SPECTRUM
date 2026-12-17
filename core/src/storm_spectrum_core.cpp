@@ -223,8 +223,59 @@ static bool unwrap_state_envelope(const uint8_t* src, size_t size, const uint8_t
 
 } // namespace
 
+struct InputCmd {
+    enum Type : uint8_t { Key = 1, Joy = 2, ReleaseAll = 3, Mouse = 4 };
+    Type type = Key;
+    int a = 0;
+    int b = 0;
+    uint32_t mask = 0;
+};
+
+struct LockFreeInputQueue {
+    static constexpr uint32_t kCap = 256u;
+    static constexpr uint32_t kMask = kCap - 1u;
+    InputCmd slots[kCap]{};
+    std::atomic<uint32_t> write_idx{0};
+    std::atomic<uint32_t> read_idx{0};
+    std::atomic<uint32_t> spin_prod{0};
+
+    void push(const InputCmd& cmd) {
+        // Brief spinlock only among producers (never touches ctx->mutex -> zero blocking against run_frame)
+        while (spin_prod.exchange(1u, std::memory_order_acquire) != 0u) {}
+        uint32_t w = write_idx.load(std::memory_order_relaxed);
+        uint32_t r = read_idx.load(std::memory_order_acquire);
+        if ((w - r) < kCap - 1u) {
+            slots[w & kMask] = cmd;
+            write_idx.store(w + 1u, std::memory_order_release);
+        }
+        spin_prod.store(0u, std::memory_order_release);
+    }
+
+    bool pop(InputCmd& out) {
+        uint32_t r = read_idx.load(std::memory_order_relaxed);
+        uint32_t w = write_idx.load(std::memory_order_acquire);
+        if (r == w) return false;
+        out = slots[r & kMask];
+        read_idx.store(r + 1u, std::memory_order_release);
+        return true;
+    }
+
+    void clear() {
+        while (spin_prod.exchange(1u, std::memory_order_acquire) != 0u) {}
+        uint32_t w = write_idx.load(std::memory_order_relaxed);
+        read_idx.store(w, std::memory_order_release);
+        spin_prod.store(0u, std::memory_order_release);
+    }
+};
+
+struct TypingStep {
+    int vkey = STORM_VKEY_NONE;
+    int mod_vkey = STORM_VKEY_NONE; // Optional CAPS_SHIFT or SYMBOL_SHIFT modifier
+};
+
 struct StormSpectrumContext {
     mutable std::recursive_mutex mutex;
+    mutable std::mutex frame_front_mutex;
     StormSpectrumConfig cfg{};
     std::unique_ptr<storm::ISpectrumEngine> engine;
     int active_system = STORM_SYS_ZX_SPECTRUM;
@@ -237,8 +288,11 @@ struct StormSpectrumContext {
     char ra_hash[33]{};
 
     std::vector<uint32_t> raw_frame_rgba;
+    std::vector<uint32_t> front_frame_rgba;
     int raw_w = 320;
     int raw_h = 240;
+    int front_w = 320;
+    int front_h = 240;
     float fps = 50.0f;
 
     storm::VideoPostProcessor video_pp;
@@ -249,6 +303,7 @@ struct StormSpectrumContext {
 
     std::vector<CheatEntry> cheats;
     std::vector<uint8_t> scratch_state;
+    std::vector<uint8_t> run_ahead_state;
     std::vector<uint8_t> scratch_envelope;
     std::vector<int16_t> raw_audio_scratch;
     std::vector<uint32_t> upscaled_rgba;
@@ -259,11 +314,16 @@ struct StormSpectrumContext {
     bool hardcore_mode = false;
     bool rom_loaded = false;
 
-    std::deque<int> typing_queue;
+    LockFreeInputQueue input_queue{};
+    std::deque<TypingStep> typing_queue;
     int typing_phase = 0;
     bool key_phys_down[256]{};
     int key_hold_frames[256]{};
     storm::StormNetplayTransport netplay{};
+    uint32_t netplay_frame = 0;
+    uint32_t netplay_local_mask = 0;
+    uint32_t netplay_p2_local_mask = 0;
+    uint32_t netplay_remote_mask = 0;
     storm::StormTripleBuffer<std::vector<uint32_t>> b2_triple_buf{};
 };
 
@@ -349,17 +409,21 @@ std::string storm_resolve_writable_temp_dir(const char* bios_dir) {
         return true;
     };
 
-    if (bios_dir && bios_dir[0]) {
-        std::filesystem::path p(bios_dir);
-        if (is_dir_writable(p)) return p.string();
+    std::error_code ec;
+    auto sys_tmp = std::filesystem::temp_directory_path(ec);
+    if (!ec && is_dir_writable(sys_tmp)) {
+        auto sub = sys_tmp / "storm_spectrum_tmp";
+        if (is_dir_writable(sub)) return sub.string();
+        return sys_tmp.string();
     }
     if (!g_loaded_media_path.empty()) {
         std::filesystem::path p = std::filesystem::path(g_loaded_media_path).parent_path();
         if (is_dir_writable(p)) return p.string();
     }
-    std::error_code ec;
-    auto sys_tmp = std::filesystem::temp_directory_path(ec);
-    if (!ec && is_dir_writable(sys_tmp)) return sys_tmp.string();
+    if (bios_dir && bios_dir[0]) {
+        std::filesystem::path p(bios_dir);
+        if (is_dir_writable(p)) return p.string();
+    }
     std::filesystem::path fb("/data/local/tmp");
     if (is_dir_writable(fb)) return fb.string();
     return ".";
@@ -503,6 +567,13 @@ STORM_SPECTRUM_API void storm_spectrum_reset(StormSpectrumContext* ctx, int hard
     ctx->audio_dsp.reset();
     ctx->video_pp.reset();
     if (ctx->ra_state) storm_spectrum_ra_reset(ctx);
+}
+
+STORM_SPECTRUM_API int storm_spectrum_get_config(const StormSpectrumContext* ctx, StormSpectrumConfig* out_cfg) {
+    if (!ctx || !out_cfg) return 0;
+    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    *out_cfg = ctx->cfg;
+    return 1;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_set_config(StormSpectrumContext* ctx, const StormSpectrumConfig* cfg) {
@@ -677,61 +748,149 @@ STORM_SPECTRUM_API int storm_spectrum_tape_get_status(const StormSpectrumContext
     return 1;
 }
 
-STORM_SPECTRUM_API void storm_spectrum_set_joystick(StormSpectrumContext* ctx, int port, uint32_t mask) {
+static void apply_input_cmd_locked(StormSpectrumContext* ctx, const InputCmd& cmd) {
     if (!ctx || !ctx->engine) return;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    ctx->engine->set_joystick(port, mask, ctx->cfg.joystick_type);
+    switch (cmd.type) {
+        case InputCmd::Joy:
+            if (cmd.a == 0) ctx->netplay_local_mask = cmd.mask;
+            else if (cmd.a == 1) ctx->netplay_p2_local_mask = cmd.mask;
+            ctx->engine->set_joystick(cmd.a, cmd.mask, ctx->cfg.joystick_type);
+            break;
+        case InputCmd::Key: {
+            int vkey = cmd.a;
+            int pressed = cmd.b;
+            if (vkey >= 0 && vkey < 256) {
+                if (pressed != 0) {
+                    ctx->key_phys_down[vkey] = true;
+                    ctx->key_hold_frames[vkey] = 4;
+                    ctx->engine->set_key(vkey, true);
+                } else {
+                    ctx->key_phys_down[vkey] = false;
+                    if (ctx->key_hold_frames[vkey] <= 0) {
+                        ctx->engine->set_key(vkey, false);
+                    }
+                }
+            } else {
+                ctx->engine->set_key(vkey, pressed != 0);
+            }
+            break;
+        }
+        case InputCmd::ReleaseAll:
+            std::memset(ctx->key_phys_down, 0, sizeof(ctx->key_phys_down));
+            std::memset(ctx->key_hold_frames, 0, sizeof(ctx->key_hold_frames));
+            ctx->engine->release_all_keys();
+            break;
+        case InputCmd::Mouse:
+            ctx->engine->set_mouse_delta(cmd.a, cmd.b, cmd.mask);
+            break;
+    }
+}
+
+static void drain_input_queue_locked(StormSpectrumContext* ctx) {
+    InputCmd cmd{};
+    while (ctx->input_queue.pop(cmd)) {
+        apply_input_cmd_locked(ctx, cmd);
+    }
+}
+
+STORM_SPECTRUM_API void storm_spectrum_set_joystick(StormSpectrumContext* ctx, int port, uint32_t mask) {
+    if (!ctx) return;
+    // Lock-free enqueue (SPEC-008): never blocks UI thread or races run_frame()
+    InputCmd cmd{};
+    cmd.type = InputCmd::Joy;
+    cmd.a = port;
+    cmd.mask = mask;
+    ctx->input_queue.push(cmd);
+}
+
+STORM_SPECTRUM_API void storm_spectrum_set_player_keys(StormSpectrumContext* ctx, int player, uint32_t mask) {
+    if (!ctx) return;
+    storm_spectrum_set_joystick(ctx, player, mask);
 }
 
 STORM_SPECTRUM_API void storm_spectrum_set_key(StormSpectrumContext* ctx, int vkey, int pressed) {
-    if (!ctx || !ctx->engine) return;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    if (vkey >= 0 && vkey < 256) {
-        if (pressed != 0) {
-            ctx->key_phys_down[vkey] = true;
-            ctx->key_hold_frames[vkey] = 4;
-            ctx->engine->set_key(vkey, true);
-        } else {
-            ctx->key_phys_down[vkey] = false;
-            if (ctx->key_hold_frames[vkey] <= 0) {
-                ctx->engine->set_key(vkey, false);
-            }
-        }
-        return;
-    }
-    ctx->engine->set_key(vkey, pressed != 0);
+    if (!ctx) return;
+    // Lock-free enqueue (SPEC-008): safe from any thread without ctx->mutex contention
+    InputCmd cmd{};
+    cmd.type = InputCmd::Key;
+    cmd.a = vkey;
+    cmd.b = pressed ? 1 : 0;
+    ctx->input_queue.push(cmd);
+}
+
+STORM_SPECTRUM_API void storm_spectrum_set_mouse(StormSpectrumContext* ctx, int dx, int dy, uint32_t buttons) {
+    if (!ctx) return;
+    InputCmd cmd{};
+    cmd.type = InputCmd::Mouse;
+    cmd.a = dx;
+    cmd.b = dy;
+    cmd.mask = buttons;
+    ctx->input_queue.push(cmd);
 }
 
 STORM_SPECTRUM_API void storm_spectrum_release_all_keys(StormSpectrumContext* ctx) {
-    if (!ctx || !ctx->engine) return;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    std::memset(ctx->key_phys_down, 0, sizeof(ctx->key_phys_down));
-    std::memset(ctx->key_hold_frames, 0, sizeof(ctx->key_hold_frames));
-    ctx->engine->release_all_keys();
+    if (!ctx) return;
+    InputCmd cmd{};
+    cmd.type = InputCmd::ReleaseAll;
+    ctx->input_queue.push(cmd);
 }
 
 STORM_SPECTRUM_API void storm_spectrum_type_text(StormSpectrumContext* ctx, const char* ascii_text) {
     if (!ctx || !ascii_text) return;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    const bool is_zx_matrix = (ctx->active_system == STORM_SYS_ZX_SPECTRUM ||
+                               ctx->active_system == STORM_SYS_ZX_SPECTRUM_NEXT ||
+                               ctx->active_system == STORM_SYS_PENTAGON ||
+                               ctx->active_system == STORM_SYS_SCORPION ||
+                               ctx->active_system == STORM_SYS_ATM_TURBO);
     for (const char* p = ascii_text; *p; ++p) {
         char c = *p;
-        int vk = STORM_VKEY_NONE;
-        if (c >= '0' && c <= '9') vk = STORM_VKEY_0 + (c - '0');
-        else if (c >= 'A' && c <= 'Z') vk = STORM_VKEY_A + (c - 'A');
-        else if (c >= 'a' && c <= 'z') vk = STORM_VKEY_A + (c - 'a');
-        else if (c == ' ') vk = STORM_VKEY_SPACE;
-        else if (c == '\n' || c == '\r') vk = STORM_VKEY_ENTER;
-        else if (c == ',') vk = STORM_VKEY_COMMA;
-        else if (c == '.') vk = STORM_VKEY_PERIOD;
-        else if (c == '/') vk = STORM_VKEY_SLASH;
-        else if (c == ';' || c == ':') vk = STORM_VKEY_SEMICOLON;
-        else if (c == '"' || c == '\'') vk = STORM_VKEY_QUOTE;
-        else if (c == '-' || c == '_') vk = STORM_VKEY_MINUS;
-        else if (c == '=' || c == '+') vk = STORM_VKEY_EQUAL;
-        else if (c == '[' || c == '(') vk = STORM_VKEY_LBRACKET;
-        else if (c == ']' || c == ')') vk = STORM_VKEY_RBRACKET;
-        else if (c == '\\') vk = STORM_VKEY_BACKSLASH;
-        if (vk != STORM_VKEY_NONE) ctx->typing_queue.push_back(vk);
+        TypingStep step{};
+        if (c >= '0' && c <= '9') { step.vkey = STORM_VKEY_0 + (c - '0'); }
+        else if (c >= 'A' && c <= 'Z') {
+            step.vkey = STORM_VKEY_A + (c - 'A');
+            if (ctx->active_system == STORM_SYS_JUPITER_ACE || ctx->active_system == STORM_SYS_SINCLAIR_QL) {
+                step.mod_vkey = STORM_VKEY_CAPS_SHIFT;
+            }
+        } else if (c >= 'a' && c <= 'z') {
+            step.vkey = STORM_VKEY_A + (c - 'a');
+        } else if (c == ' ') { step.vkey = STORM_VKEY_SPACE; }
+        else if (c == '\n' || c == '\r') { step.vkey = STORM_VKEY_ENTER; }
+        else if (is_zx_matrix) {
+            // Exact ZX Spectrum SYMBOL SHIFT + base key pairs (SPEC-046)
+            switch (c) {
+                case '"':  step = { STORM_VKEY_P, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '\'': step = { STORM_VKEY_7, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case ':':  step = { STORM_VKEY_Z, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case ';':  step = { STORM_VKEY_O, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '+':  step = { STORM_VKEY_K, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '-':  step = { STORM_VKEY_J, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '=':  step = { STORM_VKEY_L, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '(':  step = { STORM_VKEY_8, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case ')':  step = { STORM_VKEY_9, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case ',':  step = { STORM_VKEY_N, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '.':  step = { STORM_VKEY_M, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '/':  step = { STORM_VKEY_V, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '*':  step = { STORM_VKEY_B, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '_':  step = { STORM_VKEY_0, STORM_VKEY_SYMBOL_SHIFT }; break;
+                case '[':  step = { STORM_VKEY_LBRACKET, STORM_VKEY_NONE }; break;
+                case ']':  step = { STORM_VKEY_RBRACKET, STORM_VKEY_NONE }; break;
+                case '\\': step = { STORM_VKEY_BACKSLASH, STORM_VKEY_NONE }; break;
+                default: break;
+            }
+        } else {
+            if (c == ',') step.vkey = STORM_VKEY_COMMA;
+            else if (c == '.') step.vkey = STORM_VKEY_PERIOD;
+            else if (c == '/') step.vkey = STORM_VKEY_SLASH;
+            else if (c == ';' || c == ':') step.vkey = STORM_VKEY_SEMICOLON;
+            else if (c == '"' || c == '\'') step.vkey = STORM_VKEY_QUOTE;
+            else if (c == '-' || c == '_') step.vkey = STORM_VKEY_MINUS;
+            else if (c == '=' || c == '+') step.vkey = STORM_VKEY_EQUAL;
+            else if (c == '[' || c == '(') step.vkey = STORM_VKEY_LBRACKET;
+            else if (c == ']' || c == ')') step.vkey = STORM_VKEY_RBRACKET;
+            else if (c == '\\') step.vkey = STORM_VKEY_BACKSLASH;
+        }
+        if (step.vkey != STORM_VKEY_NONE) ctx->typing_queue.push_back(step);
     }
 }
 
@@ -739,14 +898,38 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
     if (!ctx || !ctx->engine) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     ctx->audio_dsp.set_rewind_active(false);
+    drain_input_queue_locked(ctx);
+
+    {
+        const storm::StormMpStatus nst = ctx->netplay.get_status();
+        if (nst.active && nst.mode != storm::STORM_MP_NONE && nst.mode != storm::STORM_MP_LOCAL) {
+            const uint8_t local_slot = (nst.player_slot == 1) ? 1u : 0u;
+            const uint8_t remote_slot = static_cast<uint8_t>(1u - local_slot);
+            ctx->netplay.send_input_state(ctx->netplay_frame++, local_slot, ctx->netplay_local_mask);
+            uint32_t rf = 0;
+            uint8_t rslot = 0;
+            uint32_t rmask = 0;
+            while (ctx->netplay.poll_remote_input(rf, rslot, rmask)) {
+                if (rslot != local_slot) {
+                    ctx->netplay_remote_mask = rmask;
+                }
+            }
+            ctx->engine->set_joystick(local_slot, ctx->netplay_local_mask, ctx->cfg.joystick_type);
+            ctx->engine->set_joystick(remote_slot, ctx->netplay_remote_mask, ctx->cfg.joystick_type);
+        }
+    }
 
     if (!ctx->typing_queue.empty()) {
-        int vk = ctx->typing_queue.front();
-        if (ctx->typing_phase < 2) {
-            ctx->engine->set_key(vk, true);
+        const TypingStep step = ctx->typing_queue.front();
+        if (ctx->typing_phase == 0) {
+            if (step.mod_vkey != STORM_VKEY_NONE) ctx->engine->set_key(step.mod_vkey, true);
+            ctx->engine->set_key(step.vkey, true);
+            ++ctx->typing_phase;
+        } else if (ctx->typing_phase < 3) {
             ++ctx->typing_phase;
         } else {
-            ctx->engine->set_key(vk, false);
+            ctx->engine->set_key(step.vkey, false);
+            if (step.mod_vkey != STORM_VKEY_NONE) ctx->engine->set_key(step.mod_vkey, false);
             ctx->typing_queue.pop_front();
             ctx->typing_phase = 0;
         }
@@ -758,12 +941,14 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
         }
     }
 
-    bool skip_rewind = ctx->hardcore_mode || ctx->fast_forward > 1.0f;
-    if (!skip_rewind && ctx->cfg.tape_fast_load != 0) {
+    bool tape_playing_fast = false;
+    if (ctx->cfg.tape_fast_load != 0) {
         StormTapeStatus tst{};
         ctx->engine->tape_get_status(tst);
-        if (tst.playing != 0) skip_rewind = true;
+        if (tst.playing != 0) tape_playing_fast = true;
     }
+
+    bool skip_rewind = ctx->hardcore_mode || ctx->fast_forward > 1.0f || tape_playing_fast;
     if (!skip_rewind && ctx->rewind.should_capture_frame()) {
         if (ctx->engine->save_state(ctx->scratch_state)) {
             ctx->rewind.push_state(ctx->scratch_state.data(), ctx->scratch_state.size());
@@ -774,6 +959,27 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
     int src_rate = 44100;
     if (!ctx->engine->run_frame(ctx->raw_frame_rgba, ctx->raw_w, ctx->raw_h, ctx->fps, ctx->raw_audio_scratch, src_rate)) {
         return 0;
+    }
+
+    // Real Run-Ahead (SPEC-015): 1..2 frames latency reduction via save -> step -> restore
+    const int ra_frames = std::clamp(ctx->cfg.run_ahead_frames, 0, 2);
+    if (ra_frames > 0 && !ctx->hardcore_mode && ctx->fast_forward <= 1.0f && !tape_playing_fast) {
+        if (ctx->engine->save_state(ctx->run_ahead_state) && !ctx->run_ahead_state.empty()) {
+            std::vector<int16_t> silent_audio;
+            int dummy_rate = src_rate;
+            for (int r = 0; r < ra_frames; ++r) {
+                ctx->engine->run_frame(ctx->raw_frame_rgba, ctx->raw_w, ctx->raw_h, ctx->fps, silent_audio, dummy_rate);
+            }
+            ctx->engine->load_state(ctx->run_ahead_state.data(), ctx->run_ahead_state.size());
+        }
+    }
+
+    // Publish stable front framebuffer snapshot for lock-free/safe renderer reads (SPEC-008)
+    {
+        std::lock_guard<std::mutex> flk(ctx->frame_front_mutex);
+        ctx->front_frame_rgba = ctx->raw_frame_rgba;
+        ctx->front_w = ctx->raw_w;
+        ctx->front_h = ctx->raw_h;
     }
 
     for (int k = 0; k < 256; ++k) {
@@ -825,11 +1031,12 @@ STORM_SPECTRUM_API int storm_spectrum_copy_frame(StormSpectrumContext* ctx, uint
 }
 
 STORM_SPECTRUM_API int storm_spectrum_get_raw_frame_rgba(const StormSpectrumContext* ctx, const uint32_t** out_ptr, int* out_w, int* out_h) {
-    if (!ctx || !out_ptr || ctx->raw_frame_rgba.empty()) return 0;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
-    *out_ptr = ctx->raw_frame_rgba.data();
-    if (out_w) *out_w = ctx->raw_w;
-    if (out_h) *out_h = ctx->raw_h;
+    if (!ctx || !out_ptr) return 0;
+    std::lock_guard<std::mutex> flk(ctx->frame_front_mutex);
+    if (ctx->front_frame_rgba.empty()) return 0;
+    *out_ptr = ctx->front_frame_rgba.data();
+    if (out_w) *out_w = ctx->front_w;
+    if (out_h) *out_h = ctx->front_h;
     return 1;
 }
 
@@ -872,27 +1079,30 @@ STORM_SPECTRUM_API int storm_spectrum_copy_upscaled_frame(StormSpectrumContext* 
 
 STORM_SPECTRUM_API int storm_spectrum_read_audio(StormSpectrumContext* ctx, int16_t* dst_interleaved, int max_frames) {
     if (!ctx) return 0;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    // Strictly lock-free SPSC read (SPEC-004): zero mutex lock inside Oboe real-time audio callback!
     return ctx->audio_dsp.read_frames(dst_interleaved, max_frames);
+}
+
+STORM_SPECTRUM_API float storm_spectrum_get_audio_buffer_level(const StormSpectrumContext* ctx) {
+    if (!ctx) return 0.5f;
+    return ctx->audio_dsp.get_buffer_fill_ratio();
 }
 
 STORM_SPECTRUM_API void storm_spectrum_set_audio_buffer_level(StormSpectrumContext* ctx, float fill_ratio) {
     if (!ctx) return;
-    ctx->audio_dsp.buffer_fill_ratio = std::clamp(fill_ratio, 0.0f, 1.0f);
+    ctx->audio_dsp.set_buffer_fill_ratio(fill_ratio);
 }
 
 STORM_SPECTRUM_API void storm_spectrum_set_rewind_active(StormSpectrumContext* ctx, int active) {
     if (!ctx) return;
     ctx->audio_dsp.set_rewind_active(active != 0);
     if (active != 0) {
-        std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
         ctx->audio_dsp.flush_rewind_audio();
     }
 }
 
 STORM_SPECTRUM_API void storm_spectrum_flush_rewind_audio(StormSpectrumContext* ctx) {
     if (!ctx) return;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     ctx->audio_dsp.flush_rewind_audio();
 }
 
@@ -901,11 +1111,31 @@ STORM_SPECTRUM_API int storm_spectrum_save_state_file(StormSpectrumContext* ctx,
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     if (!ctx->engine->save_state(ctx->scratch_state) || ctx->scratch_state.empty()) return 0;
     build_state_envelope(ctx->scratch_state, ctx->scratch_envelope);
-    FILE* f = storm_fopen_utf8(path, "wb");
+    // Atomic savestate write via .tmp + rename (SPEC-016 / E181)
+    std::string tmp_path = std::string(path) + ".tmp";
+    FILE* f = storm_fopen_utf8(tmp_path.c_str(), "wb");
     if (!f) return 0;
     size_t wrote = std::fwrite(ctx->scratch_envelope.data(), 1, ctx->scratch_envelope.size(), f);
+    std::fflush(f);
     std::fclose(f);
-    return wrote == ctx->scratch_envelope.size() ? 1 : 0;
+    if (wrote != ctx->scratch_envelope.size()) {
+        std::error_code ec;
+        std::filesystem::remove(std::filesystem::u8path(tmp_path), ec);
+        return 0;
+    }
+    std::error_code ec;
+    std::filesystem::rename(std::filesystem::u8path(tmp_path), std::filesystem::u8path(path), ec);
+    if (ec) {
+        // Windows fallback when destination already exists
+        std::filesystem::remove(std::filesystem::u8path(path), ec);
+        ec.clear();
+        std::filesystem::rename(std::filesystem::u8path(tmp_path), std::filesystem::u8path(path), ec);
+        if (ec) {
+            std::filesystem::remove(std::filesystem::u8path(tmp_path), ec);
+            return 0;
+        }
+    }
+    return 1;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_load_state_file(StormSpectrumContext* ctx, const char* path) {
@@ -1002,7 +1232,31 @@ STORM_SPECTRUM_API int storm_spectrum_get_compiler_stats(const StormSpectrumCont
 
 STORM_SPECTRUM_API void storm_spectrum_set_optimization_profile(StormSpectrumContext* ctx, int profile) {
     if (!ctx) return;
+    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     ctx->opt_profile = std::clamp<int>(profile, STORM_OPT_LITE, STORM_OPT_HIGH_ACCURACY);
+    // Apply optimization profile meaningfully (SPEC-015)
+    switch (ctx->opt_profile) {
+        case STORM_OPT_LITE:
+            ctx->cfg.audio_interp_mode = STORM_AUDIO_INTERP_LINEAR;
+            break;
+        case STORM_OPT_HIGH_ACCURACY:
+            ctx->cfg.audio_interp_mode = STORM_AUDIO_INTERP_HERMITE;
+            if (ctx->cfg.jit_mode == STORM_JIT_AUTO) {
+                ctx->cfg.jit_mode = STORM_JIT_INTERPRETER;
+            }
+            break;
+        case STORM_OPT_PERFORMANCE:
+            ctx->cfg.audio_interp_mode = STORM_AUDIO_INTERP_LINEAR;
+            if (ctx->cfg.jit_mode == STORM_JIT_AUTO) {
+                ctx->cfg.jit_mode = STORM_JIT_ULTRA;
+            }
+            break;
+        case STORM_OPT_BALANCED:
+        default:
+            ctx->cfg.audio_interp_mode = STORM_AUDIO_INTERP_HERMITE;
+            break;
+    }
+    if (ctx->engine) ctx->engine->apply_config(ctx->cfg);
 }
 
 STORM_SPECTRUM_API int storm_spectrum_apply_patch_file(StormSpectrumContext* ctx, const char* patch_path) {
@@ -1199,6 +1453,24 @@ STORM_SPECTRUM_API int storm_spectrum_netplay_push_relay_packet(StormSpectrumCon
     return 0;
 }
 
+STORM_SPECTRUM_API int storm_spectrum_netplay_pop_relay_packet(StormSpectrumContext* ctx, uint32_t* out_frame, uint16_t* out_channel,
+                                          uint8_t* out_player_slot, uint8_t* out_flags,
+                                          uint8_t* out_payload, uint16_t max_payload_len, uint16_t* out_payload_len) {
+    if (!ctx) return 0;
+    storm::StormMpPacket pkt{};
+    if (!ctx->netplay.pop_relay_packet(pkt)) return 0;
+    if (out_frame) *out_frame = pkt.frame;
+    if (out_channel) *out_channel = pkt.channel;
+    if (out_player_slot) *out_player_slot = pkt.player_slot;
+    if (out_flags) *out_flags = pkt.flags;
+    const uint16_t copy_len = static_cast<uint16_t>(std::min<size_t>(pkt.payload.size(), max_payload_len));
+    if (out_payload && copy_len > 0) {
+        std::memcpy(out_payload, pkt.payload.data(), copy_len);
+    }
+    if (out_payload_len) *out_payload_len = copy_len;
+    return 1;
+}
+
 STORM_SPECTRUM_API int storm_spectrum_netplay_get_status(const StormSpectrumContext* ctx, StormNetplayStatus* out_status) {
     if (!ctx || !out_status) return -1;
     storm::StormMpStatus st = ctx->netplay.get_status();
@@ -1219,6 +1491,8 @@ STORM_SPECTRUM_API int storm_spectrum_netplay_get_status(const StormSpectrumCont
 STORM_SPECTRUM_API void storm_spectrum_netplay_stop(StormSpectrumContext* ctx) {
     if (!ctx) return;
     ctx->netplay.stop();
+    ctx->netplay_frame = 0;
+    ctx->netplay_remote_mask = 0;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_netplay_send_input(StormSpectrumContext* ctx, uint32_t frame, uint8_t player_slot, uint32_t pad_mask) {

@@ -129,7 +129,9 @@ public class CommandPaletteModal : AuroraGlassCard
             AuroraThemeManager.ThemeCyberpunk,
             AuroraThemeManager.ThemeWarhammer40K,
             AuroraThemeManager.ThemeElemental,
-            AuroraThemeManager.ThemeStorm
+            AuroraThemeManager.ThemeMatrix,
+            AuroraThemeManager.ThemeGothic,
+            AuroraThemeManager.ThemeFlagship
         ];
         int idx = Array.IndexOf(themes, AuroraThemeManager.Instance.CurrentTheme.Id);
         string next = themes[(idx + 1 + themes.Length) % themes.Length];

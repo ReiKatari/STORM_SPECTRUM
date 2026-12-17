@@ -147,7 +147,7 @@ keysyms_map_t keysyms_map[] = {
     { RETROK_LEFT,      INPUT_KEY_Left        },
     { 0, static_cast<input_key>(0) }
 };
-const char* fuse_gitstamp = "STORM CORE 1.6.0";
+const char* fuse_gitstamp = "STORM CORE 1.11.0";
 
 static const char* s_target_machine_id = "48";
 static int s_border_mode = 1;
@@ -171,10 +171,11 @@ int update_variables(int force) {
     settings_current.accelerate_loader = s_fast_load ? 1 : 0;
     settings_current.tape_traps = s_fast_load ? 1 : 0;
     settings_current.sound = 1;
-    settings_current.sound_freq = 44100;
+    settings_current.sound_freq = 48000;
     settings_set_string(&settings_current.stereo_ay, s_ay_stereo == 1 ? "ACB" : s_ay_stereo == 2 ? "None" : "ABC");
     settings_current.joy_kempston = 1;
     settings_current.joystick_1_output = 2; // Kempston default
+    settings_current.joystick_2_output = 4; // Sinclair 2 default for P2
     settings_current.emulation_speed = 100;
     return 0;
 }
@@ -372,6 +373,8 @@ input_key map_vkey_to_fuse(int vkey) {
         case STORM_VKEY_SPACE: return INPUT_KEY_space;
         case STORM_VKEY_CAPS_SHIFT: return INPUT_KEY_Shift_L;
         case STORM_VKEY_SYMBOL_SHIFT: return INPUT_KEY_Control_R;
+        case STORM_VKEY_CTRL: return INPUT_KEY_Control_L;
+        case STORM_VKEY_ALT: return INPUT_KEY_Alt_L;
         case STORM_VKEY_BACKSPACE: return INPUT_KEY_BackSpace;
         case STORM_VKEY_UP: return INPUT_KEY_Up;
         case STORM_VKEY_DOWN: return INPUT_KEY_Down;
@@ -388,7 +391,7 @@ input_key map_vkey_to_fuse(int vkey) {
         case STORM_VKEY_PERIOD: return INPUT_KEY_period;
         case STORM_VKEY_SLASH: return INPUT_KEY_slash;
         case STORM_VKEY_SEMICOLON: return INPUT_KEY_semicolon;
-        case STORM_VKEY_QUOTE: return INPUT_KEY_apostrophe;
+        case STORM_VKEY_QUOTE: return INPUT_KEY_quotedbl;
         case STORM_VKEY_MINUS: return INPUT_KEY_minus;
         case STORM_VKEY_EQUAL: return INPUT_KEY_equal;
         default: return INPUT_KEY_NONE;
@@ -524,6 +527,16 @@ public:
         fuse_emulation_pause();
         int autoload = 1;
         int rc = utils_open_file(tape_wildcard, autoload, &type);
+        if (rc != 0) {
+            fuse_emulation_unpause();
+            if (tape_data) {
+                std::free(tape_data);
+                tape_data = nullptr;
+                tape_size = 0;
+                tape_wildcard[0] = 0;
+            }
+            return false;
+        }
         settings_current.joy_kempston = (cfg_.joystick_type == STORM_JOY_TYPE_KEMPSTON || cfg_.joystick_type == STORM_JOY_TYPE_MD_3BTN) ? 1 : 0;
         settings_current.fuller = (cfg_.joystick_type == STORM_JOY_TYPE_FULLER) ? 1 : 0;
         settings_current.auto_load = 1;
@@ -557,7 +570,6 @@ public:
         if (cfg_.tape_fast_load != 0 && (is_tape || is_trdos || is_dsk)) {
             fastload_bootstrap(is_tape ? 1800 : 110);
         }
-        (void)rc;
         return true;
     }
 
@@ -595,32 +607,36 @@ public:
     }
 
     void set_joystick(int port, uint32_t mask, int joy_type) override {
-        if (!initialized_ || port != 0) return;
-        joy_mask_ = mask;
+        if (!initialized_ || port < 0 || port > 1) return;
+        joy_mask_[port] = mask;
         int out_map = 2; // Kempston
         switch (joy_type) {
             case STORM_JOY_TYPE_CURSOR:     out_map = 1; break;
-            case STORM_JOY_TYPE_SINCLAIR_1: out_map = 3; break;
-            case STORM_JOY_TYPE_SINCLAIR_2: out_map = 4; break;
+            case STORM_JOY_TYPE_SINCLAIR_1: out_map = (port == 0) ? 3 : 4; break;
+            case STORM_JOY_TYPE_SINCLAIR_2: out_map = (port == 0) ? 4 : 3; break;
             case STORM_JOY_TYPE_FULLER:     out_map = 7; break;
-            default:                        out_map = 2; break;
+            default:                        out_map = (port == 0) ? 2 : 4; break;
         }
-        if (joy_type != last_joy_type_) {
-            last_joy_type_ = joy_type;
-            settings_current.joy_kempston = (joy_type == STORM_JOY_TYPE_KEMPSTON || joy_type == STORM_JOY_TYPE_MD_3BTN) ? 1 : 0;
-            settings_current.fuller = (joy_type == STORM_JOY_TYPE_FULLER) ? 1 : 0;
-            settings_current.joystick_1_output = out_map;
-            periph_update();
+        if (port == 0) {
+            if (joy_type != last_joy_type_) {
+                last_joy_type_ = joy_type;
+                settings_current.joy_kempston = (joy_type == STORM_JOY_TYPE_KEMPSTON || joy_type == STORM_JOY_TYPE_MD_3BTN) ? 1 : 0;
+                settings_current.fuller = (joy_type == STORM_JOY_TYPE_FULLER) ? 1 : 0;
+                settings_current.joystick_1_output = out_map;
+                periph_update();
+            } else {
+                settings_current.joystick_1_output = out_map;
+            }
         } else {
-            settings_current.joystick_1_output = out_map;
+            settings_current.joystick_2_output = out_map;
         }
         auto send_joy = [&](input_key btn, uint32_t bit) {
             bool down = (mask & bit) != 0;
-            if (down != prev_joy_[bit]) {
-                prev_joy_[bit] = down;
+            if (down != prev_joy_[port][bit]) {
+                prev_joy_[port][bit] = down;
                 input_event_t ev{};
                 ev.type = down ? INPUT_EVENT_JOYSTICK_PRESS : INPUT_EVENT_JOYSTICK_RELEASE;
-                ev.types.joystick.which = 0;
+                ev.types.joystick.which = port;
                 ev.types.joystick.button = btn;
                 input_event(&ev);
             }
@@ -673,6 +689,10 @@ public:
                 send_fuse_key(INPUT_KEY_Control_R, pressed);
                 send_fuse_key(INPUT_KEY_u, pressed);
                 return;
+        case STORM_VKEY_QUOTE:
+                send_fuse_key(INPUT_KEY_Control_R, pressed);
+                send_fuse_key(INPUT_KEY_p, pressed);
+                return;
             case STORM_VKEY_BACKSLASH:
                 send_fuse_key(INPUT_KEY_Control_R, pressed);
                 send_fuse_key(INPUT_KEY_d, pressed);
@@ -696,9 +716,9 @@ public:
                    std::vector<int16_t>& out_audio_interleaved, int& out_audio_sample_rate) override {
         if (!initialized_) return false;
         out_audio_interleaved.clear();
-        out_audio_sample_rate = 44100;
+        out_audio_sample_rate = 48000;
 
-        bool input_active = (joy_mask_ != 0);
+        bool input_active = (joy_mask_[0] != 0 || joy_mask_[1] != 0);
         if (!input_active) {
             for (int vk = 0; vk < 256; ++vk) {
                 if (key_held_[vk]) { input_active = true; break; }
@@ -818,16 +838,38 @@ public:
         out.present = tape_present();
         out.playing = tape_is_playing();
         out.recording = tape_recording;
+        if (out.present) {
+            int cur = tape_get_current_block();
+            out.current_block = (cur >= 0) ? cur : 0;
+            struct TapeIterCtx {
+                int target;
+                int total;
+                char* dst;
+                size_t dst_sz;
+            } ictx{ out.current_block, 0, out.current_block_name, sizeof(out.current_block_name) };
+            tape_foreach([](libspectrum_tape_block* blk, void* ud) {
+                auto* c = static_cast<TapeIterCtx*>(ud);
+                if (c->total == c->target && blk) {
+                    tape_block_details(c->dst, c->dst_sz, blk);
+                }
+                ++c->total;
+            }, &ictx);
+            out.total_blocks = ictx.total;
+        }
     }
 
     void get_compiler_stats(StormCompilerStats& out) const override {
         out = {};
-        const int eff = storm_spectrum_resolve_jit_mode(cfg_.jit_mode);
-        out.mode = cfg_.jit_mode;
-        out.native_jit_active = (eff >= STORM_JIT_ULTRA) ? 1 : 0;
-        out.compiled_blocks = blocks_exec_;
-        out.cache_hits = blocks_exec_ > 1 ? blocks_exec_ - 1 : 0;
-        out.estimated_mhz = eff >= STORM_JIT_ULTRA ? 14.0f : (eff == STORM_JIT_PERFORMANCE ? 7.0f : 3.5f);
+        // Honest telemetry (SPEC-017): Fuse uses cycle-exact native Z80 interpreter (no STORM JIT)
+        out.mode = STORM_JIT_INTERPRETER;
+        out.native_jit_active = 0;
+        out.jit_supported_by_engine = 0;
+        out.compiled_blocks = 0;
+        out.native_jit_blocks = 0;
+        out.cache_hits = 0;
+        out.estimated_mhz = (machine_current && machine_current->timings.processor_speed > 0)
+            ? static_cast<float>(machine_current->timings.processor_speed) / 1000000.0f
+            : 3.5f;
     }
 
     int detected_control_scheme() const override {
@@ -927,9 +969,9 @@ private:
     int submodel_ = STORM_MODEL_AUTO;
     StormSpectrumConfig cfg_{};
     bool initialized_ = false;
-    bool prev_joy_[128]{};
+    bool prev_joy_[2][128]{};
     bool key_held_[256]{};
-    uint32_t joy_mask_ = 0;
+    uint32_t joy_mask_[2]{};
     int last_joy_type_ = -1;
     uint64_t blocks_exec_ = 0;
     InputPortSchemeDetector ctrl_detector_;

@@ -53,6 +53,7 @@ public sealed class StormSpectrumUiState
         new Dictionary<string, SgwGameUpdateInfo>(StringComparer.OrdinalIgnoreCase);
 
     public NavSectionKind ActiveNavSection { get; private set; } = NavSectionKind.Library;
+    public SpectrumScopeFilter ActiveScopeFilter { get; private set; } = SpectrumScopeFilter.AllGames;
     public SpectrumPlatformFilter ActiveFilter { get; private set; } = SpectrumPlatformFilter.All;
     public string? ActiveModFilter { get; private set; }
     public SpectrumSortMode ActiveSort { get; private set; } = SpectrumSortMode.Title;
@@ -95,6 +96,7 @@ public sealed class StormSpectrumUiState
     public event Action? EmulationStopped;
     public event Action<NavSectionKind>? NavSectionChanged;
     public event Action? FilterChanged;
+    public event Action? OpenSettingsWindowRequested;
     public event Action? SkinOrOverlayChanged;
     public event Action? UiScaleChanged;
     public event Action? FullscreenToggled;
@@ -102,6 +104,8 @@ public sealed class StormSpectrumUiState
     public event Action<bool>? UpdateCheckRequested;
     public event Action<SpectrumRomRecord, int>? RomModalRequested;
     public event Action<SpectrumRomRecord>? CoverViewerRequested;
+    public event Action<SpectrumRomRecord>? DeleteRomRequested;
+    public event Action<SpectrumRomRecord>? CloudStreamLaunchRequested;
     public event Action<bool>? HiddenToTrayChanged;
     public event Action? SettingsSaved;
     public event Action? SettingsChanged;
@@ -300,30 +304,148 @@ public sealed class StormSpectrumUiState
         else Avalonia.Threading.Dispatcher.UIThread.Post(() => RomSelected?.Invoke(rom));
         if (rom != null && (Settings.ShowLibretroCovers || Settings.ShowRaCovers) && string.IsNullOrWhiteSpace(rom.CoverLocalPath))
         {
-            _ = Library.EnsureCoverArtAsync(rom);
+            if (rom.IsCloudSgw)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        string? cover = await CatalogService.GetOrDownloadCoverPathAsync(SgwDirectPlayService.ToCatalogGame(rom)).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(cover))
+                        {
+                            rom.CoverLocalPath = cover;
+                            Library.NotifyCoverArtUpdated(rom);
+                        }
+                    }
+                    catch { }
+                });
+            }
+            else
+            {
+                _ = Library.EnsureCoverArtAsync(rom);
+            }
         }
+    }
+
+    public void RequestDeleteRom(SpectrumRomRecord rom)
+    {
+        if (rom == null || rom.IsCloudSgw) return;
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) DeleteRomRequested?.Invoke(rom);
+        else Avalonia.Threading.Dispatcher.UIThread.Post(() => DeleteRomRequested?.Invoke(rom));
+    }
+
+    public bool DeleteRomFromDisk(SpectrumRomRecord rom)
+    {
+        if (rom == null || rom.IsCloudSgw) return false;
+        if (IsEmulationActive && ActiveEmulationRom != null &&
+            string.Equals(ActiveEmulationRom.FilePath, rom.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            StopEmulation();
+        }
+
+        var (ok, err) = Library.DeleteRomFromDisk(rom, Settings);
+        if (!ok)
+        {
+            NotifyStatus(SpectrumLoc.Format("DeleteGameFailedFmt", rom.GetDisplayTitle(), err ?? "Error"));
+            return false;
+        }
+
+        SpectrumSettingsStore.Save(Settings);
+        if (SelectedRom != null && string.Equals(SelectedRom.FilePath, rom.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            SelectRom(GetEffectiveLibraryRoms().FirstOrDefault());
+        }
+        RecomputeLibraryUpdates();
+        NotifyStatus(SpectrumLoc.Format("DeleteGameSuccessFmt", rom.GetDisplayTitle()));
+        FilterChanged?.Invoke();
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public void SetSgwDirectPlayEnabled(bool enabled)
+    {
+        if (Settings.SgwDirectPlayEnabled == enabled) return;
+        Settings.SgwDirectPlayEnabled = enabled;
+        SpectrumSettingsStore.Save(Settings);
+        SettingsSaved?.Invoke();
+        SettingsChanged?.Invoke();
+        FilterChanged?.Invoke();
+        StateChanged?.Invoke();
+        if (enabled && CatalogGames.Count == 0)
+        {
+            _ = RefreshCatalogAndUpdatesAsync(forceRefresh: false);
+        }
+    }
+
+    public IReadOnlyList<SpectrumRomRecord> GetEffectiveLibraryRoms()
+    {
+        var local = Library.AllRoms;
+        if (!Settings.SgwDirectPlayEnabled || CatalogGames.Count == 0)
+        {
+            return local;
+        }
+        return SgwDirectPlayService.MergeCloudCatalogIntoLibrary(local, CatalogGames, CatalogService, Settings);
     }
 
     public void RequestSettingsTab(int tabIndex)
     {
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) SettingsTabRequested?.Invoke(tabIndex);
-        else Avalonia.Threading.Dispatcher.UIThread.Post(() => SettingsTabRequested?.Invoke(tabIndex));
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            SettingsTabRequested?.Invoke(tabIndex);
+            OpenSettingsWindowRequested?.Invoke();
+        }
+        else
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                SettingsTabRequested?.Invoke(tabIndex);
+                OpenSettingsWindowRequested?.Invoke();
+            });
+        }
+    }
+
+    public void RequestOpenSettingsWindow(int? tabIndex = null)
+    {
+        if (tabIndex.HasValue)
+        {
+            RequestSettingsTab(tabIndex.Value);
+            return;
+        }
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) OpenSettingsWindowRequested?.Invoke();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenSettingsWindowRequested?.Invoke());
     }
 
     public void SetNavSection(NavSectionKind section)
     {
+        if (section == NavSectionKind.Settings)
+        {
+            RequestOpenSettingsWindow();
+            return;
+        }
         ActiveNavSection = section;
         if (section == NavSectionKind.Favorites)
         {
-            ActiveFilter = SpectrumPlatformFilter.Favorites;
+            ActiveScopeFilter = SpectrumScopeFilter.Favorites;
             FilterChanged?.Invoke();
         }
-        else if (section == NavSectionKind.Library && ActiveFilter == SpectrumPlatformFilter.Favorites)
+        else if (section == NavSectionKind.Recent)
         {
-            ActiveFilter = SpectrumPlatformFilter.All;
+            ActiveScopeFilter = SpectrumScopeFilter.RecentlyPlayed;
+            FilterChanged?.Invoke();
+        }
+        else if (section == NavSectionKind.Library && ActiveScopeFilter is SpectrumScopeFilter.Favorites or SpectrumScopeFilter.RecentlyPlayed)
+        {
+            ActiveScopeFilter = SpectrumScopeFilter.AllGames;
             FilterChanged?.Invoke();
         }
         NavSectionChanged?.Invoke(section);
+        StateChanged?.Invoke();
+    }
+
+    public void SetScopeFilter(SpectrumScopeFilter scope)
+    {
+        ActiveScopeFilter = scope;
+        FilterChanged?.Invoke();
         StateChanged?.Invoke();
     }
 
@@ -372,18 +494,27 @@ public sealed class StormSpectrumUiState
     }
 
     public (int TotalModCount, List<(string Tag, int Count)> Options) GetAvailableModOptions()
-        => RomModTagExtractor.CollectAvailableModOptions(Library.AllRoms);
+        => RomModTagExtractor.CollectAvailableModOptions(GetEffectiveLibraryRoms());
 
     public IReadOnlyList<SpectrumRomRecord> GetFilteredRoms()
     {
-        var list = Library.QueryRoms(ActiveFilter, ActiveSort, SearchQuery, ActiveModFilter);
+        var list = RomLibraryService.FilterAndSort(
+            GetEffectiveLibraryRoms(),
+            ActiveFilter,
+            ActiveSort,
+            SearchQuery,
+            ActiveModFilter,
+            ActiveScopeFilter,
+            r => (r.IsCloudSgw && r.SgwHasTranslation) ||
+                 SgwCatalogService.HasRussianTranslationMarker(r) ||
+                 CatalogService.IsInstalledAsTranslated(r.FilePath, r.Md5));
         if (ActiveNavSection == NavSectionKind.Favorites)
         {
             return list.Where(r => r.IsFavorite).ToList();
         }
         if (ActiveNavSection == NavSectionKind.Recent)
         {
-            return list.Where(r => r.PlayCount > 0).OrderByDescending(r => r.LastPlayedUtc).ToList();
+            return list.Where(r => r.PlayCount > 0 || r.LastPlayedUtc.HasValue).OrderByDescending(r => r.LastPlayedUtc).ToList();
         }
         return list;
     }
@@ -397,6 +528,28 @@ public sealed class StormSpectrumUiState
             return false;
         }
         SelectRom(target);
+
+        if (target.IsCloudSgw)
+        {
+            string? cached = !string.IsNullOrWhiteSpace(target.StreamedLocalPath) && File.Exists(target.StreamedLocalPath)
+                ? target.StreamedLocalPath
+                : SgwDirectPlayService.FindCachedStreamedPath(target);
+            if (!string.IsNullOrWhiteSpace(cached) && File.Exists(cached))
+            {
+                target.StreamedLocalPath = cached;
+            }
+            else
+            {
+                if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) CloudStreamLaunchRequested?.Invoke(target);
+                else Avalonia.Threading.Dispatcher.UIThread.Post(() => CloudStreamLaunchRequested?.Invoke(target));
+                return true;
+            }
+        }
+        else if (!File.Exists(target.FilePath))
+        {
+            NotifyStatus($"File not found: {target.FileName}");
+            return false;
+        }
 
         if (!Emulator.LoadAndStartMedia(target, Settings, Cheats, RetroAchievements))
         {
@@ -526,7 +679,7 @@ public sealed class StormSpectrumUiState
 
     public SgwGameUpdateInfo? GetUpdateForRom(SpectrumRomRecord? rom)
     {
-        if (rom == null || string.IsNullOrWhiteSpace(rom.FilePath)) return null;
+        if (rom == null || rom.IsCloudSgw || string.IsNullOrWhiteSpace(rom.FilePath)) return null;
         return AvailableRomUpdates.TryGetValue(rom.FilePath, out var info) ? info : null;
     }
 
@@ -550,6 +703,7 @@ public sealed class StormSpectrumUiState
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
             RomUpdatesChanged?.Invoke();
+            if (Settings.SgwDirectPlayEnabled) FilterChanged?.Invoke();
             StateChanged?.Invoke();
         });
     }

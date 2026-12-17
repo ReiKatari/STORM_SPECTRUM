@@ -49,14 +49,14 @@ inline uint32_t atm_pal_to_rgba(uint8_t p) {
 struct AyChip {
     uint8_t regs[16]{};
     uint8_t sel = 0;
-    uint32_t tone_cnt[3]{};
+    uint32_t tone_cnt[3]{}; // 16.16 fixed-point AY clock accumulator
     uint8_t tone_out[3]{};
-    uint32_t noise_cnt = 0;
+    uint32_t noise_cnt = 0; // 16.16 fixed-point
     uint32_t noise_lfsr = 1;
-    uint32_t env_cnt = 0;
-    uint8_t env_step = 0;
-    uint8_t env_hold = 0;
-    uint8_t env_dir = 0;
+    uint32_t env_cnt = 0;   // 16.16 fixed-point
+    uint8_t env_vol = 0;
+    uint8_t env_holding = 0;
+    uint8_t env_attack = 0;
 
     void reset() {
         std::memset(regs, 0, sizeof(regs));
@@ -66,18 +66,19 @@ struct AyChip {
         noise_cnt = 0;
         noise_lfsr = 1;
         env_cnt = 0;
-        env_step = 0;
-        env_hold = 0;
-        env_dir = 0;
+        env_vol = 0;
+        env_holding = 0;
+        env_attack = 0;
     }
 
     void write_reg(uint8_t val) {
         if (sel < 16) {
             regs[sel] = val;
             if (sel == 13) {
-                env_step = 0;
-                env_hold = 0;
-                env_dir = (val & 0x04u) ? 1u : 0u;
+                env_cnt = 0;
+                env_holding = 0;
+                env_attack = (val & 0x04u) ? 1u : 0u;
+                env_vol = env_attack ? 0u : 15u;
             }
         }
     }
@@ -87,34 +88,82 @@ struct AyChip {
             0.0f, 0.0137f, 0.0205f, 0.0291f, 0.0423f, 0.0618f, 0.0847f, 0.1369f,
             0.1691f, 0.2647f, 0.3527f, 0.4499f, 0.5704f, 0.6873f, 0.8482f, 1.0f
         };
-        // Step ~3.67 AY clock ticks per 48kHz sample (1.7734MHz / 16 / 48000)
+        // Exact AY-3-8912 / YM2149 step at 1.75MHz / 16 / 48000Hz = 2.2786458 ticks/sample (16.16 fixed = 149333)
+        static constexpr uint32_t kStepFp = 149333u;
         for (int ch = 0; ch < 3; ++ch) {
             uint32_t per = static_cast<uint32_t>(regs[ch * 2] | ((regs[ch * 2 + 1] & 0x0Fu) << 8));
             if (per == 0) per = 1;
-            tone_cnt[ch] += 2;
-            if (tone_cnt[ch] >= per) {
-                tone_cnt[ch] -= per;
+            uint32_t per_fp = per << 16;
+            tone_cnt[ch] += kStepFp;
+            while (tone_cnt[ch] >= per_fp) {
+                tone_cnt[ch] -= per_fp;
                 tone_out[ch] ^= 1u;
             }
         }
         uint32_t nper = regs[6] & 0x1Fu;
         if (nper == 0) nper = 1;
-        noise_cnt += 2;
-        if (noise_cnt >= nper) {
-            noise_cnt -= nper;
+        uint32_t nper_fp = nper << 17; // Noise clock runs at half tone divider rate
+        noise_cnt += kStepFp;
+        while (noise_cnt >= nper_fp) {
+            noise_cnt -= nper_fp;
             uint32_t bit = ((noise_lfsr ^ (noise_lfsr >> 3)) & 1u);
             noise_lfsr = (noise_lfsr >> 1) | (bit << 16);
         }
         uint8_t nbit = static_cast<uint8_t>(noise_lfsr & 1u);
+
+        // Hardware 16-step envelope generator (regs[11..13])
+        uint32_t eper = static_cast<uint32_t>(regs[11] | (static_cast<uint32_t>(regs[12]) << 8));
+        if (eper == 0) eper = 1;
+        uint32_t eper_fp = eper << 16;
+        env_cnt += kStepFp;
+        while (env_cnt >= eper_fp) {
+            env_cnt -= eper_fp;
+            if (!env_holding) {
+                uint8_t shape = regs[13] & 0x0Fu;
+                bool cont = (shape & 0x08u) != 0;
+                bool alt  = (shape & 0x02u) != 0;
+                bool hold = (shape & 0x01u) != 0;
+                if (env_attack) {
+                    if (env_vol < 15u) {
+                        ++env_vol;
+                    } else if (!cont) {
+                        env_vol = 0;
+                        env_holding = 1;
+                    } else if (hold) {
+                        env_vol = alt ? 0u : 15u;
+                        env_holding = 1;
+                    } else if (alt) {
+                        env_attack = 0;
+                        env_vol = 15u;
+                    } else {
+                        env_vol = 0u;
+                    }
+                } else {
+                    if (env_vol > 0u) {
+                        --env_vol;
+                    } else if (!cont) {
+                        env_vol = 0;
+                        env_holding = 1;
+                    } else if (hold) {
+                        env_vol = alt ? 15u : 0u;
+                        env_holding = 1;
+                    } else if (alt) {
+                        env_attack = 1;
+                        env_vol = 0u;
+                    } else {
+                        env_vol = 15u;
+                    }
+                }
+            }
+        }
 
         float ch_val[3]{};
         for (int ch = 0; ch < 3; ++ch) {
             uint8_t t_dis = (regs[7] >> ch) & 1u;
             uint8_t n_dis = (regs[7] >> (ch + 3)) & 1u;
             uint8_t gate = (t_dis | tone_out[ch]) & (n_dis | nbit);
-            uint8_t vol = regs[8 + ch] & 0x0Fu;
-            if (regs[8 + ch] & 0x10u) vol = 12;
-            ch_val[ch] = gate ? kVolTable[vol] : 0.0f;
+            uint8_t vol = (regs[8 + ch] & 0x10u) ? env_vol : (regs[8 + ch] & 0x0Fu);
+            ch_val[ch] = gate ? kVolTable[vol & 0x0Fu] : 0.0f;
         }
         if (stereo_mode == STORM_AY_STEREO_MONO) {
             float m = (ch_val[0] + ch_val[1] + ch_val[2]) * 0.45f;
@@ -168,7 +217,10 @@ public:
             std::memset(sprite_attr_, 0, sizeof(sprite_attr_));
             for (int bank = 0; bank < 8; ++bank) {
                 for (int i = 0; i < 256; ++i) {
-                    next_pal_[bank][i] = rgb332_to_rgba(static_cast<uint8_t>(i));
+                    uint8_t c = static_cast<uint8_t>(i);
+                    uint8_t b0 = ((c & 1u) | ((c >> 1) & 1u)) & 1u;
+                    next_pal_raw_[bank][i] = static_cast<uint16_t>((static_cast<uint16_t>(c) << 1) | b0);
+                    next_pal_[bank][i] = rgb332_to_rgba(c);
                 }
             }
             for (int bank = 0; bank < 2; ++bank) {
@@ -191,9 +243,18 @@ public:
             next_regs_[0x4C] = 0x0Fu;
             next_regs_[0x6E] = 0x2Cu;
             next_regs_[0x6F] = 0x0Cu;
-            std::memset(clip_l2_, 0, sizeof(clip_l2_));
-            clip_l2_[1] = 255; clip_l2_[3] = 191;
+            clip_l2_[0] = 0; clip_l2_[1] = 255; clip_l2_[2] = 0; clip_l2_[3] = 191;
+            clip_spr_[0] = 0; clip_spr_[1] = 255; clip_spr_[2] = 0; clip_spr_[3] = 191;
+            clip_ula_[0] = 0; clip_ula_[1] = 255; clip_ula_[2] = 0; clip_ula_[3] = 191;
+            clip_tm_[0] = 0; clip_tm_[1] = 159; clip_tm_[2] = 0; clip_tm_[3] = 255;
+            clip_l2_written_ = clip_spr_written_ = clip_ula_written_ = clip_tm_written_ = false;
             clip_idx_l2_ = clip_idx_spr_ = clip_idx_ula_ = clip_idx_tm_ = 0;
+            std::memset(copper_ram_, 0, sizeof(copper_ram_));
+            copper_write_addr_ = 0;
+            copper_pc_ = 0;
+            copper_ctrl_ = 0;
+            copper_16_latch_ = 0;
+            sprite_status_ = 0;
         }
         std::memset(&cpu_, 0, sizeof(cpu_));
         cpu_.IsZ80N = (system_ == STORM_SYS_ZX_SPECTRUM_NEXT) ? 1 : 0;
@@ -307,7 +368,12 @@ public:
     }
 
     void set_joystick(int port, uint32_t mask, int joy_type) override {
-        if (port != 0) return;
+        if (port < 0 || port > 1) return;
+        if (port == 1) {
+            joy2_mask_ = mask;
+            rebuild_key_matrix();
+            return;
+        }
         joy_type_ = joy_type;
         uint8_t k = 0;
         if (mask & STORM_JOY_RIGHT) k |= 0x01;
@@ -362,6 +428,9 @@ public:
 
         for (int sl = 0; sl < kScanlines; ++sl) {
             raster_line_ = static_cast<uint16_t>(sl);
+            if (system_ == STORM_SYS_ZX_SPECTRUM_NEXT && copper_ctrl_ != 0) {
+                step_copper_scanline(sl);
+            }
             if (line_irq_en && !line_irq_fired && raster_line_ == line_irq_target) {
                 line_irq_fired = true;
                 compiler_.trigger_irq(cpu_, 0xFFu);
@@ -435,6 +504,42 @@ public:
         out_state.insert(out_state.end(), atm_mmu_, atm_mmu_ + 8);
         out_state.insert(out_state.end(), ram_.begin(), ram_.end());
         push_pod(cpu_.TStates);
+
+        // Extended Next/ATM hardware state block ('NXEX', backward-compatible suffix)
+        const uint32_t ext_magic = 0x5845584Eu; // 'NXEX'
+        const uint32_t ext_ver = 1u;
+        push_pod(ext_magic);
+        push_pod(ext_ver);
+        out_state.insert(out_state.end(), next_regs_, next_regs_ + sizeof(next_regs_));
+        const uint8_t* pal_p = reinterpret_cast<const uint8_t*>(next_pal_);
+        out_state.insert(out_state.end(), pal_p, pal_p + sizeof(next_pal_));
+        const uint8_t* palr_p = reinterpret_cast<const uint8_t*>(next_pal_raw_);
+        out_state.insert(out_state.end(), palr_p, palr_p + sizeof(next_pal_raw_));
+        const uint8_t* atm_p = reinterpret_cast<const uint8_t*>(atm_palette_);
+        out_state.insert(out_state.end(), atm_p, atm_p + sizeof(atm_palette_));
+        out_state.insert(out_state.end(), sprite_mem_, sprite_mem_ + sizeof(sprite_mem_));
+        out_state.insert(out_state.end(), sprite_attr_, sprite_attr_ + sizeof(sprite_attr_));
+        out_state.insert(out_state.end(), copper_ram_, copper_ram_ + sizeof(copper_ram_));
+        push_pod(layer2_shadow_bank_); push_pod(layer2_bank_offset_);
+        push_pod(next_reg_sel_); push_pod(next_speed_);
+        push_pod(ulaplus_ctrl_); push_pod(ulaplus_reg_);
+        push_pod(pal_sel_); push_pod(pal_idx_); push_pod(pal_byte_phase_); push_pod(pal_first_byte_);
+        push_pod(sprite_slot_); push_pod(sprite_attr_byte_); push_pod(sprite_pat_ptr_); push_pod(sprite_status_);
+        push_pod(raster_line_);
+        out_state.insert(out_state.end(), clip_l2_, clip_l2_ + 4);
+        out_state.insert(out_state.end(), clip_spr_, clip_spr_ + 4);
+        out_state.insert(out_state.end(), clip_ula_, clip_ula_ + 4);
+        out_state.insert(out_state.end(), clip_tm_, clip_tm_ + 4);
+        push_pod(clip_l2_written_); push_pod(clip_spr_written_); push_pod(clip_ula_written_); push_pod(clip_tm_written_);
+        push_pod(clip_idx_l2_); push_pod(clip_idx_spr_); push_pod(clip_idx_ula_); push_pod(clip_idx_tm_);
+        push_pod(copper_write_addr_); push_pod(copper_pc_); push_pod(copper_ctrl_); push_pod(copper_16_latch_);
+        push_pod(ay_[0]); push_pod(ay_[1]); push_pod(ay_[2]); push_pod(active_ay_);
+        push_pod(beeper_bit_); push_pod(covox_val_); push_pod(frame_counter_);
+        push_pod(dma_state_.wr0); push_pod(dma_state_.wr1); push_pod(dma_state_.wr2);
+        push_pod(dma_state_.wr4); push_pod(dma_state_.wr5); push_pod(dma_state_.a_to_b);
+        push_pod(dma_state_.port_a_addr); push_pod(dma_state_.port_b_addr);
+        push_pod(dma_state_.cur_a); push_pod(dma_state_.cur_b);
+        push_pod(dma_state_.block_len); push_pod(dma_state_.prescaler);
         return true;
     }
 
@@ -465,6 +570,46 @@ public:
         pos += kRamSize;
         if (pos + sizeof(cpu_.TStates) <= size) {
             std::memcpy(&cpu_.TStates, data + pos, sizeof(cpu_.TStates));
+            pos += sizeof(cpu_.TStates);
+        }
+        uint32_t ext_magic = 0, ext_ver = 0;
+        if (pos + 8 <= size && pop_pod(ext_magic) && ext_magic == 0x5845584Eu && pop_pod(ext_ver) && ext_ver == 1u) {
+            auto pop_bytes = [&](void* dst, size_t n) -> bool {
+                if (pos + n > size) return false;
+                std::memcpy(dst, data + pos, n);
+                pos += n;
+                return true;
+            };
+            if (pop_bytes(next_regs_, sizeof(next_regs_)) &&
+                pop_bytes(next_pal_, sizeof(next_pal_)) &&
+                pop_bytes(next_pal_raw_, sizeof(next_pal_raw_)) &&
+                pop_bytes(atm_palette_, sizeof(atm_palette_)) &&
+                pop_bytes(sprite_mem_, sizeof(sprite_mem_)) &&
+                pop_bytes(sprite_attr_, sizeof(sprite_attr_)) &&
+                pop_bytes(copper_ram_, sizeof(copper_ram_))) {
+                std::memcpy(next_palette_, next_pal_[2], sizeof(next_palette_));
+                pop_pod(layer2_shadow_bank_); pop_pod(layer2_bank_offset_);
+                pop_pod(next_reg_sel_); pop_pod(next_speed_);
+                pop_pod(ulaplus_ctrl_); pop_pod(ulaplus_reg_);
+                pop_pod(pal_sel_); pop_pod(pal_idx_); pop_pod(pal_byte_phase_); pop_pod(pal_first_byte_);
+                pop_pod(sprite_slot_); pop_pod(sprite_attr_byte_); pop_pod(sprite_pat_ptr_); pop_pod(sprite_status_);
+                pop_pod(raster_line_);
+                pop_bytes(clip_l2_, 4);
+                pop_bytes(clip_spr_, 4);
+                pop_bytes(clip_ula_, 4);
+                pop_bytes(clip_tm_, 4);
+                pop_pod(clip_l2_written_); pop_pod(clip_spr_written_); pop_pod(clip_ula_written_); pop_pod(clip_tm_written_);
+                pop_pod(clip_idx_l2_); pop_pod(clip_idx_spr_); pop_pod(clip_idx_ula_); pop_pod(clip_idx_tm_);
+                pop_pod(copper_write_addr_); pop_pod(copper_pc_); pop_pod(copper_ctrl_); pop_pod(copper_16_latch_);
+                pop_pod(ay_[0]); pop_pod(ay_[1]); pop_pod(ay_[2]); pop_pod(active_ay_);
+                pop_pod(beeper_bit_); pop_pod(covox_val_); pop_pod(frame_counter_);
+                dma_state_.queue.clear();
+                pop_pod(dma_state_.wr0); pop_pod(dma_state_.wr1); pop_pod(dma_state_.wr2);
+                pop_pod(dma_state_.wr4); pop_pod(dma_state_.wr5); pop_pod(dma_state_.a_to_b);
+                pop_pod(dma_state_.port_a_addr); pop_pod(dma_state_.port_b_addr);
+                pop_pod(dma_state_.cur_a); pop_pod(dma_state_.cur_b);
+                pop_pod(dma_state_.block_len); pop_pod(dma_state_.prescaler);
+            }
         }
         update_memory_map();
         compiler_.invalidate_all();
@@ -685,11 +830,28 @@ private:
 
     uint8_t read_nextreg(uint8_t reg) const {
         if (reg >= 0x50u && reg <= 0x57u) return next_mmu_[reg - 0x50u];
-        if (reg == 0x07u) return next_speed_;
+        if (reg == 0x07u) return static_cast<uint8_t>((next_speed_ & 3u) | ((next_speed_ & 3u) << 4));
         if (reg == 0x12u) return layer2_bank_;
         if (reg == 0x13u) return layer2_shadow_bank_;
+        if (reg == 0x18u) return clip_l2_[clip_idx_l2_ & 3u];
+        if (reg == 0x19u) return clip_spr_[clip_idx_spr_ & 3u];
+        if (reg == 0x1Au) return clip_ula_[clip_idx_ula_ & 3u];
+        if (reg == 0x1Bu) return clip_tm_[clip_idx_tm_ & 3u];
+        if (reg == 0x1Cu) {
+            return static_cast<uint8_t>(((clip_idx_tm_ & 3u) << 6) | ((clip_idx_ula_ & 3u) << 4) |
+                                        ((clip_idx_spr_ & 3u) << 2) | (clip_idx_l2_ & 3u));
+        }
         if (reg == 0x1Eu) return static_cast<uint8_t>((raster_line_ >> 8) & 1u);
         if (reg == 0x1Fu) return static_cast<uint8_t>(raster_line_ & 0xFFu);
+        if (reg == 0x40u) return pal_idx_;
+        if (reg == 0x41u) {
+            int bank = resolve_active_pal_bank();
+            return static_cast<uint8_t>(next_pal_raw_[bank][pal_idx_] >> 1);
+        }
+        if (reg == 0x44u) {
+            int bank = resolve_active_pal_bank();
+            return static_cast<uint8_t>(next_pal_raw_[bank][pal_idx_] & 1u);
+        }
         if (reg == 0x00u) return 0x0Au;
         if (reg == 0x01u) return 0x32u;
         return next_regs_[reg];
@@ -731,7 +893,11 @@ private:
         if (port == 0xFFFDu) return ay_[active_ay_].regs[ay_[active_ay_].sel & 0x0Fu];
         if (port == 0x253Bu) return read_nextreg(next_reg_sel_);
         if (port == 0x123Bu) return layer2_port_;
-        if (port == 0x303Bu) return 0x00u;
+        if (port == 0x303Bu) {
+            uint8_t st = sprite_status_;
+            sprite_status_ = 0;
+            return st;
+        }
         if (lo == 0x6Bu || lo == 0x0Bu) return 0x1Au;
         return 0xFFu;
     }
@@ -759,7 +925,8 @@ private:
         if (port == 0x303Bu) {
             sprite_slot_ = val & 0x7Fu;
             sprite_attr_byte_ = 0;
-            sprite_pat_ptr_ = ((static_cast<uint16_t>(val & 0x3Fu) << 8) | ((val & 0x40u) ? 128u : 0u)) & 0x3FFFu;
+            // TBBlue hardware: bits 5..0 = 256B pattern index (0..63), bit 7 = 4-bit half-pattern N6 (+128B)
+            sprite_pat_ptr_ = ((static_cast<uint16_t>(val & 0x3Fu) << 8) | ((val & 0x80u) ? 128u : 0u)) & 0x3FFFu;
             return;
         }
         if (lo == 0x57u) {
@@ -767,7 +934,12 @@ private:
             if (idx < sizeof(sprite_attr_)) {
                 sprite_attr_[idx] = val;
             }
-            uint8_t max_b = (sprite_attr_byte_ == 3 && (val & 0x40u) == 0) ? 4 : 5;
+            const bool is_4byte = (sprite_attr_byte_ == 3 && (val & 0x40u) == 0);
+            if (is_4byte) {
+                // Must clear byte 4 on 4-byte writes so stale Y8/scale/relative/4-bit flags never bleed
+                sprite_attr_[static_cast<uint16_t>(sprite_slot_) * 5u + 4u] = 0;
+            }
+            uint8_t max_b = is_4byte ? 4 : 5;
             ++sprite_attr_byte_;
             if (sprite_attr_byte_ >= max_b) {
                 sprite_attr_byte_ = 0;
@@ -812,21 +984,45 @@ private:
         }
     }
 
-    int resolve_active_pal_bank(bool for_write) const {
+    int resolve_active_pal_bank() const {
         uint8_t ctrl = next_regs_[0x43];
-        if (for_write) {
-            switch ((ctrl >> 4) & 7u) {
-                case 0: return 0; // ULA 0
-                case 4: return 1; // ULA 1
-                case 1: return 2; // Layer 2 0
-                case 5: return 3; // Layer 2 1
-                case 2: return 4; // Sprites 0
-                case 6: return 5; // Sprites 1
-                case 3: return 6; // Tilemap 0
-                case 7: return 7; // Tilemap 1
+        switch ((ctrl >> 4) & 7u) {
+            case 0: return 0; // ULA 0
+            case 4: return 1; // ULA 1
+            case 1: return 2; // Layer 2 0
+            case 5: return 3; // Layer 2 1
+            case 2: return 4; // Sprites 0
+            case 6: return 5; // Sprites 1
+            case 3: return 6; // Tilemap 0
+            case 7: return 7; // Tilemap 1
+            default: return 0;
+        }
+    }
+
+    void step_copper_scanline(int sl) {
+        if (sl == 0 && copper_ctrl_ == 3u) {
+            copper_pc_ = 0;
+        }
+        for (int steps = 0; steps < 256; ++steps) {
+            uint16_t addr = static_cast<uint16_t>((copper_pc_ & 1023u) * 2u);
+            uint8_t hi = copper_ram_[addr];
+            uint8_t lo = copper_ram_[addr + 1u];
+            if (hi & 0x80u) {
+                // WAIT vpos (bits 8..0), hpos (bits 14..9)
+                uint16_t wait_v = static_cast<uint16_t>(((hi & 1u) << 8) | lo);
+                if (wait_v >= 312u || sl < static_cast<int>(wait_v)) {
+                    break; // Wait until target scanline (511 = HALT until frame wrap)
+                }
+                copper_pc_ = static_cast<uint16_t>((copper_pc_ + 1u) & 1023u);
+            } else {
+                // MOVE reg, val (reg == 0 is NOP)
+                uint8_t reg = hi & 0x7Fu;
+                copper_pc_ = static_cast<uint16_t>((copper_pc_ + 1u) & 1023u);
+                if (reg != 0) {
+                    write_nextreg(reg, lo);
+                }
             }
         }
-        return 0;
     }
 
     void write_nextreg(uint8_t reg, uint8_t val) {
@@ -848,19 +1044,38 @@ private:
             clip_l2_[clip_idx_l2_ & 3u] = val;
             clip_idx_l2_ = (clip_idx_l2_ + 1u) & 3u;
             clip_l2_written_ = true;
+        } else if (reg == 0x19u) {
+            clip_spr_[clip_idx_spr_ & 3u] = val;
+            clip_idx_spr_ = (clip_idx_spr_ + 1u) & 3u;
+            clip_spr_written_ = true;
+        } else if (reg == 0x1Au) {
+            clip_ula_[clip_idx_ula_ & 3u] = val;
+            clip_idx_ula_ = (clip_idx_ula_ + 1u) & 3u;
+            clip_ula_written_ = true;
+        } else if (reg == 0x1Bu) {
+            clip_tm_[clip_idx_tm_ & 3u] = val;
+            clip_idx_tm_ = (clip_idx_tm_ + 1u) & 3u;
+            clip_tm_written_ = true;
         } else if (reg == 0x34u) {
             sprite_slot_ = val & 0x7Fu;
             sprite_attr_byte_ = 0;
         } else if (reg >= 0x35u && reg <= 0x39u) {
-            uint16_t idx = static_cast<uint16_t>(sprite_slot_) * 5u + (reg - 0x35u);
+            uint8_t byte_idx = reg - 0x35u;
+            uint16_t idx = static_cast<uint16_t>(sprite_slot_) * 5u + byte_idx;
             if (idx < sizeof(sprite_attr_)) {
                 sprite_attr_[idx] = val;
+            }
+            if (byte_idx == 3 && (val & 0x40u) == 0) {
+                sprite_attr_[static_cast<uint16_t>(sprite_slot_) * 5u + 4u] = 0;
             }
         } else if (reg >= 0x75u && reg <= 0x79u) {
             uint8_t byte_idx = reg - 0x75u;
             uint16_t idx = static_cast<uint16_t>(sprite_slot_) * 5u + byte_idx;
             if (idx < sizeof(sprite_attr_)) {
                 sprite_attr_[idx] = val;
+            }
+            if (byte_idx == 3 && (val & 0x40u) == 0) {
+                sprite_attr_[static_cast<uint16_t>(sprite_slot_) * 5u + 4u] = 0;
             }
             if (byte_idx == 4 || (byte_idx == 3 && (val & 0x40u) == 0)) {
                 sprite_slot_ = static_cast<uint8_t>((sprite_slot_ + 1u) & 0x7Fu);
@@ -870,11 +1085,12 @@ private:
             pal_idx_ = val;
             pal_byte_phase_ = false;
         } else if (reg == 0x43u) {
-            pal_sel_ = static_cast<uint8_t>(resolve_active_pal_bank(true));
+            pal_sel_ = static_cast<uint8_t>(resolve_active_pal_bank());
             pal_byte_phase_ = false;
         } else if (reg == 0x41u) {
             uint8_t b0 = static_cast<uint8_t>(((val & 2u) >> 1) | (val & 1u));
             uint32_t rgba = rgb333_to_rgba(val, b0);
+            next_pal_raw_[pal_sel_ & 7u][pal_idx_] = static_cast<uint16_t>((static_cast<uint16_t>(val) << 1) | (b0 & 1u));
             next_pal_[pal_sel_ & 7u][pal_idx_] = rgba;
             if (pal_sel_ == 2 || pal_sel_ == 3) next_palette_[pal_idx_] = rgba;
             if ((next_regs_[0x43] & 0x80u) == 0) {
@@ -887,6 +1103,7 @@ private:
                 pal_byte_phase_ = true;
             } else {
                 uint32_t rgba = rgb333_to_rgba(pal_first_byte_, val & 1u);
+                next_pal_raw_[pal_sel_ & 7u][pal_idx_] = static_cast<uint16_t>((static_cast<uint16_t>(pal_first_byte_) << 1) | (val & 1u));
                 next_pal_[pal_sel_ & 7u][pal_idx_] = rgba;
                 if (pal_sel_ == 2 || pal_sel_ == 3) next_palette_[pal_idx_] = rgba;
                 if ((next_regs_[0x43] & 0x80u) == 0) {
@@ -897,6 +1114,28 @@ private:
         } else if (reg >= 0x50u && reg <= 0x57u) {
             next_mmu_[reg - 0x50u] = val;
             update_memory_map();
+        } else if (reg == 0x60u) {
+            copper_ram_[copper_write_addr_ & 0x7FFu] = val;
+            copper_write_addr_ = static_cast<uint16_t>((copper_write_addr_ + 1u) & 0x7FFu);
+        } else if (reg == 0x61u) {
+            copper_write_addr_ = static_cast<uint16_t>((copper_write_addr_ & 0x700u) | val);
+        } else if (reg == 0x62u) {
+            copper_write_addr_ = static_cast<uint16_t>((copper_write_addr_ & 0x0FFu) | ((static_cast<uint16_t>(val & 7u)) << 8));
+            uint8_t mode = (val >> 6) & 3u;
+            copper_ctrl_ = mode;
+            if (mode == 1u || mode == 3u) {
+                copper_pc_ = 0;
+            }
+        } else if (reg == 0x63u) {
+            if ((copper_write_addr_ & 1u) == 0u) {
+                copper_16_latch_ = val;
+                copper_write_addr_ = static_cast<uint16_t>((copper_write_addr_ + 1u) & 0x7FFu);
+            } else {
+                uint16_t base = static_cast<uint16_t>(copper_write_addr_ & 0x7FEu);
+                copper_ram_[base] = copper_16_latch_;
+                copper_ram_[base + 1u] = val;
+                copper_write_addr_ = static_cast<uint16_t>((copper_write_addr_ + 1u) & 0x7FFu);
+            }
         } else if (reg == 0x69u) {
             if (val & 0x80u) layer2_port_ |= 0x02u;
             else             layer2_port_ &= 0xFDu;
@@ -1286,12 +1525,33 @@ private:
                 b.data.assign(data + pos, data + pos + blen);
                 tap_blocks_.push_back(std::move(b));
                 pos += blen;
-            } else if (id == 0x14 && pos + 10 <= size) {
+            } else if (id == 0x12 && pos + 4 <= size) { pos += 4; }
+            else if (id == 0x13 && pos < size) { uint8_t n = data[pos++]; pos += static_cast<size_t>(n) * 2u; }
+            else if (id == 0x14 && pos + 10 <= size) {
                 uint32_t blen = static_cast<uint32_t>(data[pos + 7] | (data[pos + 8] << 8) | (data[pos + 9] << 16));
                 pos += 10 + blen;
+            } else if (id == 0x15 && pos + 8 <= size) {
+                uint32_t blen = static_cast<uint32_t>(data[pos + 5] | (data[pos + 6] << 8) | (data[pos + 7] << 16));
+                pos += 8 + blen;
+            } else if ((id == 0x18 || id == 0x19) && pos + 4 <= size) {
+                uint32_t blen = static_cast<uint32_t>(data[pos] | (data[pos + 1] << 8) | (data[pos + 2] << 16) | (data[pos + 3] << 24));
+                pos += 4 + blen;
             } else if (id == 0x20 && pos + 2 <= size) { pos += 2; }
-            else if (id == 0x30 && pos < size) { uint8_t l = data[pos++]; pos += 1 + l; }
+            else if (id == 0x21 && pos < size) { uint8_t l = data[pos++]; pos += l; }
+            else if (id == 0x22 || id == 0x25 || id == 0x27) { /* 0-byte blocks */ }
+            else if ((id == 0x23 || id == 0x24) && pos + 2 <= size) { pos += 2; }
+            else if (id == 0x26 && pos + 2 <= size) { uint16_t n = static_cast<uint16_t>(data[pos] | (data[pos + 1] << 8)); pos += 2 + static_cast<size_t>(n) * 2u; }
+            else if (id == 0x28 && pos + 2 <= size) { uint16_t l = static_cast<uint16_t>(data[pos] | (data[pos + 1] << 8)); pos += 2 + l; }
+            else if (id == 0x2A && pos + 4 <= size) { pos += 4; }
+            else if (id == 0x2B && pos + 5 <= size) { pos += 5; }
+            else if (id == 0x30 && pos < size) { uint8_t l = data[pos++]; pos += l; }
+            else if (id == 0x31 && pos + 2 <= size) { uint8_t l = data[pos + 1]; pos += 2 + l; }
             else if (id == 0x32 && pos + 2 <= size) { uint16_t l = static_cast<uint16_t>(data[pos] | (data[pos + 1] << 8)); pos += 2 + l; }
+            else if (id == 0x33 && pos < size) { uint8_t n = data[pos++]; pos += static_cast<size_t>(n) * 3u; }
+            else if (id == 0x35 && pos + 20 <= size) {
+                uint32_t l = static_cast<uint32_t>(data[pos + 16] | (data[pos + 17] << 8) | (data[pos + 18] << 16) | (data[pos + 19] << 24));
+                pos += 20 + l;
+            } else if (id == 0x5A && pos + 9 <= size) { pos += 9; }
             else break;
         }
         tap_cursor_ = 0;
@@ -1557,10 +1817,27 @@ private:
             if (joy_mask_ & STORM_JOY_RIGHT) set_bit(4, 2);
             if (joy_mask_ & (STORM_JOY_FIRE1 | STORM_JOY_FIRE2)) set_bit(4, 0);
         }
+        if (joy2_mask_ != 0) {
+            if (joy_type_ == STORM_JOY_TYPE_SINCLAIR_2) {
+                // P2 falls back to Sinclair 1 (6-0) when P1 uses Sinclair 2
+                if (joy2_mask_ & STORM_JOY_LEFT)  set_bit(4, 4);
+                if (joy2_mask_ & STORM_JOY_RIGHT) set_bit(4, 3);
+                if (joy2_mask_ & STORM_JOY_DOWN)  set_bit(4, 2);
+                if (joy2_mask_ & STORM_JOY_UP)    set_bit(4, 1);
+                if (joy2_mask_ & (STORM_JOY_FIRE1 | STORM_JOY_FIRE2)) set_bit(4, 0);
+            } else {
+                // P2 drives Sinclair Port 2 (1-5: 1=Left, 2=Right, 3=Down, 4=Up, 5=Fire)
+                if (joy2_mask_ & STORM_JOY_LEFT)  set_bit(3, 0);
+                if (joy2_mask_ & STORM_JOY_RIGHT) set_bit(3, 1);
+                if (joy2_mask_ & STORM_JOY_DOWN)  set_bit(3, 2);
+                if (joy2_mask_ & STORM_JOY_UP)    set_bit(3, 3);
+                if (joy2_mask_ & (STORM_JOY_FIRE1 | STORM_JOY_FIRE2)) set_bit(3, 4);
+            }
+        }
     }
 
     void render_video(std::vector<uint32_t>& out_rgba, int& out_w, int& out_h) {
-        // ATM Turbo EGA 320x200 or Text 640x200 modes
+        // ATM Turbo EGA 320x200 (mode 0), Hi-Res 640x200 (mode 2), and Text 80x25 (mode 6)
         uint8_t atm_mode = (system_ == STORM_SYS_ATM_TURBO) ? (port_77_ & 7u) : 3u;
         if (system_ == STORM_SYS_ATM_TURBO && atm_mode == 0) { // EGA 320x200
             out_w = 320; out_h = 200;
@@ -1578,17 +1855,77 @@ private:
             }
             return;
         }
+        if (system_ == STORM_SYS_ATM_TURBO && atm_mode == 2) { // ATM Hi-Res 640x200 1bpp
+            out_w = 640; out_h = 200;
+            out_rgba.resize(640u * 200u);
+            const uint8_t* v0 = ram_.data() + 5u * 16384u;
+            const uint8_t* v1 = ram_.data() + 7u * 16384u;
+            for (int y = 0; y < 200; ++y) {
+                uint32_t* dst = out_rgba.data() + static_cast<size_t>(y) * 640u;
+                for (int col = 0; col < 80; ++col) {
+                    const uint8_t* plane = (col & 1) ? v1 : v0;
+                    size_t off = static_cast<size_t>(y) * 40u + static_cast<size_t>(col >> 1);
+                    uint8_t pix = plane[off % 8192u];
+                    uint8_t attr = plane[(0x2000u + off) % 16384u];
+                    uint32_t ink = atm_palette_[attr & 0x0Fu];
+                    uint32_t pap = atm_palette_[(attr >> 4) & 0x0Fu];
+                    for (int bit = 0; bit < 8; ++bit) {
+                        dst[col * 8 + bit] = ((pix >> (7 - bit)) & 1u) ? ink : pap;
+                    }
+                }
+            }
+            return;
+        }
+        if (system_ == STORM_SYS_ATM_TURBO && atm_mode == 6) { // ATM Text 80x25 (640x200)
+            out_w = 640; out_h = 200;
+            out_rgba.resize(640u * 200u);
+            const uint8_t* v0 = ram_.data() + 5u * 16384u;
+            const uint8_t* v1 = ram_.data() + 7u * 16384u;
+            for (int row = 0; row < 25; ++row) {
+                for (int col = 0; col < 80; ++col) {
+                    size_t off = static_cast<size_t>(row) * 64u + static_cast<size_t>(col >> 1);
+                    uint8_t ch = ((col & 1) ? v1 : v0)[(0x1C00u + off) % 16384u];
+                    uint8_t attr = ((col & 1) ? v1 : v0)[(0x2000u + off) % 16384u];
+                    uint32_t ink = atm_palette_[attr & 0x0Fu];
+                    uint32_t pap = atm_palette_[(attr >> 4) & 0x0Fu];
+                    for (int py = 0; py < 8; ++py) {
+                        uint8_t glyph = sgen_font_[(static_cast<size_t>(ch) * 8u + static_cast<size_t>(py)) % sgen_font_.size()];
+                        uint32_t* dst = out_rgba.data() + static_cast<size_t>(row * 8 + py) * 640u + col * 8;
+                        for (int bit = 0; bit < 8; ++bit) {
+                            dst[bit] = ((glyph >> (7 - bit)) & 1u) ? ink : pap;
+                        }
+                    }
+                }
+            }
+            return;
+        }
 
         // Standard Spectrum / Next layered compositor
         const bool is_next = (system_ == STORM_SYS_ZX_SPECTRUM_NEXT);
         const bool l2_on = is_next && ((layer2_port_ & 0x02u) != 0 || (next_regs_[0x69] & 0x80u) != 0);
         const uint8_t l2_mode_top = (next_regs_[0x70] >> 4) & 3u;
-        const bool l2_wide = l2_on && (l2_mode_top == 1u || l2_mode_top == 2u);
+        const bool tm_on = is_next && (next_regs_[0x6B] & 0x80u) != 0;
+        const bool tm_80 = tm_on && ((next_regs_[0x6B] & 0x40u) != 0);
+        const bool hi_width = (l2_on && l2_mode_top == 2u) || tm_80;
+        const bool l2_wide = (l2_on && (l2_mode_top == 1u || l2_mode_top == 2u)) || tm_on;
         const int bx = l2_wide ? 32 : ((cfg_.border_mode == 0) ? 0 : (cfg_.border_mode == 2 ? 48 : 32));
         const int by = l2_wide ? 32 : ((cfg_.border_mode == 0) ? 0 : (cfg_.border_mode == 2 ? 48 : 24));
-        out_w = l2_wide ? 320 : (256 + bx * 2);
+        const int base_w = l2_wide ? 320 : (256 + bx * 2);
+        const int xscale_out = hi_width ? 2 : 1;
+        out_w = base_w * xscale_out;
         out_h = l2_wide ? 256 : (192 + by * 2);
-        out_rgba.assign(static_cast<size_t>(out_w) * static_cast<size_t>(out_h), kZxPalette[border_ & 7u]);
+        auto put_px_scaled = [&](int dy, int dx_base, uint32_t col) {
+            if (dy < 0 || dy >= out_h || dx_base < 0 || dx_base >= base_w) return;
+            uint32_t* row = out_rgba.data() + static_cast<size_t>(dy) * static_cast<size_t>(out_w);
+            if (xscale_out == 1) {
+                row[dx_base] = col;
+            } else {
+                row[dx_base * 2] = col;
+                row[dx_base * 2 + 1] = col;
+            }
+        };
+        const uint32_t border_rgba = is_next ? next_pal_[(next_regs_[0x43] & 0x01u) ? 1u : 0u][128u + (border_ & 7u)] : kZxPalette[border_ & 7u];
+        out_rgba.assign(static_cast<size_t>(out_w) * static_cast<size_t>(out_h), border_rgba);
 
         const uint8_t screen_bank = (port_7ffd_ & 0x08u) ? 7u : 5u;
         const uint8_t* vram = ram_.data() + static_cast<size_t>(screen_bank) * 16384u;
@@ -1599,17 +1936,22 @@ private:
         const uint8_t tm_pal_bank  = (next_regs_[0x43] & 0x08u) ? 7u : 6u;
         const uint8_t l2_transp = next_regs_[0x14];
         const bool spr_on = is_next && (next_regs_[0x15] & 0x01u) != 0;
-        const bool tm_on = is_next && (next_regs_[0x6B] & 0x80u) != 0;
         const bool ula_disabled = is_next && (next_regs_[0x68] & 0x80u) != 0;
         const uint8_t prio = (next_regs_[0x15] >> 2) & 7u; // 0:SLU 1:LSU 2:SUL 3:LUS 4:USL 5:ULS
 
-        // Track ULA foreground opaque buffer (all pixels drawn for ULA unless paper==transp or ULA disabled)
-        auto draw_ula = [&]() {
+        auto draw_ula_only = [&]() {
             if (ula_disabled) return;
+            const int ucx0 = (is_next && clip_ula_written_) ? static_cast<int>(clip_ula_[0]) : 0;
+            const int ucx1 = (is_next && clip_ula_written_) ? static_cast<int>(clip_ula_[1]) : 255;
+            const int ucy0 = (is_next && clip_ula_written_) ? static_cast<int>(clip_ula_[2]) : 0;
+            const int ucy1 = (is_next && clip_ula_written_) ? static_cast<int>(clip_ula_[3]) : 191;
+            auto rgba_to_332 = [](uint32_t c) -> uint8_t {
+                return static_cast<uint8_t>((((c & 0xFFu) >> 5) << 5) | ((((c >> 8) & 0xFFu) >> 5) << 2) | (((c >> 16) & 0xFFu) >> 6));
+            };
             for (int y = 0; y < 192; ++y) {
+                if (y < ucy0 || y > ucy1) continue;
                 uint32_t pix_off = static_cast<uint32_t>(((y & 0xC0) << 5) | ((y & 0x07) << 8) | ((y & 0x38) << 2));
                 uint32_t attr_off = static_cast<uint32_t>(6144 + (y >> 3) * 32);
-                uint32_t* dst = out_rgba.data() + static_cast<size_t>(y + by) * static_cast<size_t>(out_w) + bx;
                 for (int col = 0; col < 32; ++col) {
                     uint8_t bmp = vram[pix_off + col];
                     uint8_t attr = vram[attr_off + col];
@@ -1619,42 +1961,98 @@ private:
                     if ((attr & 0x80u) && flash_inv) std::swap(ink, paper);
                     uint32_t c_ink = is_next ? next_pal_[ula_pal_bank][ink] : kZxPalette[ink];
                     uint32_t c_pap = is_next ? next_pal_[ula_pal_bank][128 + paper] : kZxPalette[paper];
-                    auto rgba_to_332 = [](uint32_t c) -> uint8_t {
-                        return static_cast<uint8_t>((((c & 0xFFu) >> 5) << 5) | ((((c >> 8) & 0xFFu) >> 5) << 2) | (((c >> 16) & 0xFFu) >> 6));
-                    };
                     for (int bit = 0; bit < 8; ++bit) {
+                        int ux = col * 8 + bit;
+                        if (ux < ucx0 || ux > ucx1) continue;
                         const bool is_ink = ((bmp >> (7 - bit)) & 1u) != 0;
                         uint32_t px_col = is_ink ? c_ink : c_pap;
-                        if (is_next && l2_on && rgba_to_332(px_col) == l2_transp) {
+                        if (is_next && (l2_on || tm_on) && rgba_to_332(px_col) == l2_transp) {
                             continue;
                         }
-                        dst[col * 8 + bit] = px_col;
+                        put_px_scaled(y + by, bx + ux, px_col);
                     }
                 }
             }
-            if (tm_on) {
-                const uint8_t* bank5 = ram_.data() + 5u * 16384u;
-                size_t tm_off = (static_cast<size_t>(next_regs_[0x6E] & 0x3Fu) * 256u) & 0x3FFFu;
-                size_t td_off = (static_cast<size_t>(next_regs_[0x6F] & 0x3Fu) * 256u) & 0x3FFFu;
-                uint8_t transp_idx = next_regs_[0x4C] & 0x0Fu;
-                for (int ty = 0; ty < 24; ++ty) {
-                    for (int tx = 0; tx < 32; ++tx) {
-                        size_t map_i = (tm_off + static_cast<size_t>(ty * 40 + tx) * 2u) & 0x3FFFu;
-                        uint8_t tile = bank5[map_i];
-                        uint8_t attr = bank5[(map_i + 1u) & 0x3FFFu];
-                        uint8_t pal_off = (attr & 0xF0u);
-                        for (int py = 0; py < 8; ++py) {
-                            uint32_t* dst = out_rgba.data() + static_cast<size_t>(ty * 8 + py + by) * static_cast<size_t>(out_w) + bx + tx * 8;
-                            for (int px = 0; px < 8; px += 2) {
-                                uint8_t b = bank5[(td_off + static_cast<size_t>(tile) * 32u + static_cast<size_t>(py) * 4u + (px >> 1)) & 0x3FFFu];
-                                uint8_t p0 = (b >> 4) & 0x0Fu;
-                                uint8_t p1 = b & 0x0Fu;
-                                if (p0 != transp_idx) dst[px] = next_pal_[tm_pal_bank][pal_off | p0];
-                                if (p1 != transp_idx) dst[px + 1] = next_pal_[tm_pal_bank][pal_off | p1];
-                            }
+        };
+
+        auto draw_tilemap_only = [&]() {
+            if (!tm_on) return;
+            const uint8_t tm_ctrl = next_regs_[0x6B];
+            const bool is_80 = (tm_ctrl & 0x40u) != 0;
+            const bool no_attr = (tm_ctrl & 0x20u) != 0;
+            const bool text_mode = (tm_ctrl & 0x08u) != 0;
+            const bool tiles_512 = (tm_ctrl & 0x02u) != 0;
+            const uint8_t tm_bank_idx = (next_regs_[0x6E] & 0x80u) ? 7u : 5u;
+            const uint8_t td_bank_idx = (next_regs_[0x6F] & 0x80u) ? 7u : 5u;
+            const uint8_t* tm_ram = ram_.data() + static_cast<size_t>(tm_bank_idx) * 16384u;
+            const uint8_t* td_ram = ram_.data() + static_cast<size_t>(td_bank_idx) * 16384u;
+            const size_t tm_base = (static_cast<size_t>(next_regs_[0x6E] & 0x3Fu) * 256u) & 0x3FFFu;
+            const size_t td_base = (static_cast<size_t>(next_regs_[0x6F] & 0x3Fu) * 256u) & 0x3FFFu;
+            const uint8_t def_attr = next_regs_[0x6C];
+            const uint8_t transp_idx = next_regs_[0x4C] & 0x0Fu;
+            const int tm_cols = is_80 ? 80 : 40;
+            const int tm_w = is_80 ? 640 : 320;
+            const int scroll_x = (static_cast<int>(next_regs_[0x2F] & 3u) << 8) | static_cast<int>(next_regs_[0x30]);
+            const int scroll_y = static_cast<int>(next_regs_[0x31]);
+            const int tcx0 = clip_tm_written_ ? (static_cast<int>(clip_tm_[0]) * (is_80 ? 4 : 2)) : 0;
+            const int tcx1 = clip_tm_written_ ? (static_cast<int>(clip_tm_[1]) * (is_80 ? 4 : 2) + (is_80 ? 3 : 1)) : (tm_w - 1);
+            const int tcy0 = clip_tm_written_ ? static_cast<int>(clip_tm_[2]) : 0;
+            const int tcy1 = clip_tm_written_ ? static_cast<int>(clip_tm_[3]) : 255;
+
+            for (int y = 0; y < 256; ++y) {
+                if (y < tcy0 || y > tcy1) continue;
+                int sy = (y + scroll_y) & 255;
+                int ty = sy >> 3;
+                int py_in = sy & 7;
+                uint32_t* dst_row = out_rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(out_w);
+                for (int x = 0; x < tm_w; ++x) {
+                    if (x < tcx0 || x > tcx1) continue;
+                    int sx = (x + scroll_x) % tm_w;
+                    int tx = sx >> 3;
+                    int px_in = sx & 7;
+                    size_t entry_stride = no_attr ? 1u : 2u;
+                    size_t map_off = (tm_base + static_cast<size_t>(ty * tm_cols + tx) * entry_stride) & 0x3FFFu;
+                    uint16_t tile = tm_ram[map_off];
+                    uint8_t attr = no_attr ? def_attr : tm_ram[(map_off + 1u) & 0x3FFFu];
+                    if (tiles_512) {
+                        tile |= static_cast<uint16_t>((attr & 1u) << 8);
+                    }
+                    if (text_mode) {
+                        uint8_t pal_off = static_cast<uint8_t>((attr & 0xFEu) << 1);
+                        uint8_t glyph = td_ram[(td_base + static_cast<size_t>(tile) * 8u + static_cast<size_t>(py_in)) & 0x3FFFu];
+                        if (((glyph >> (7 - px_in)) & 1u) != 0) {
+                            uint32_t c = next_pal_[tm_pal_bank][pal_off & 0xFFu];
+                            if (is_80) dst_row[x] = c;
+                            else put_px_scaled(y, x, c);
                         }
+                    } else {
+                        bool xmir = (attr & 0x08u) != 0;
+                        bool ymir = (attr & 0x04u) != 0;
+                        bool rot  = (attr & 0x02u) != 0;
+                        int tx_p = xmir ? (7 - px_in) : px_in;
+                        int ty_p = ymir ? (7 - py_in) : py_in;
+                        int u = rot ? ty_p : tx_p;
+                        int v = rot ? (7 - tx_p) : ty_p;
+                        uint8_t b = td_ram[(td_base + static_cast<size_t>(tile) * 32u + static_cast<size_t>(v) * 4u + static_cast<size_t>(u >> 1)) & 0x3FFFu];
+                        uint8_t idx4 = (u & 1) ? (b & 0x0Fu) : ((b >> 4) & 0x0Fu);
+                        if (idx4 == transp_idx) continue;
+                        uint8_t pal_off = attr & 0xF0u;
+                        uint32_t c = next_pal_[tm_pal_bank][pal_off | idx4];
+                        if (is_80) dst_row[x] = c;
+                        else put_px_scaled(y, x, c);
                     }
                 }
+            }
+        };
+
+        auto draw_ula = [&]() {
+            const bool tm_over_ula = (next_regs_[0x6B] & 0x01u) != 0;
+            if (tm_over_ula) {
+                draw_ula_only();
+                draw_tilemap_only();
+            } else {
+                draw_tilemap_only();
+                draw_ula_only();
             }
         };
 
@@ -1665,45 +2063,60 @@ private:
             const uint8_t* l2 = ram_.data() + (static_cast<size_t>(layer2_bank_) * 16384u) % kRamSize;
             int sx = static_cast<int>(next_regs_[0x16]) | ((next_regs_[0x71] & 1u) << 8);
             int sy = static_cast<int>(next_regs_[0x17]);
-            const int cx0 = clip_l2_written_ ? (l2_wide ? static_cast<int>(clip_l2_[0]) * 2 : static_cast<int>(clip_l2_[0])) : 0;
-            const int cx1 = clip_l2_written_ ? (l2_wide ? static_cast<int>(clip_l2_[1]) * 2 + 1 : static_cast<int>(clip_l2_[1])) : (l2_wide ? 319 : 255);
-            const int cy0 = clip_l2_written_ ? static_cast<int>(clip_l2_[2]) : 0;
-            const int cy1 = clip_l2_written_ ? static_cast<int>(clip_l2_[3]) : (l2_wide ? 255 : 191);
-            if (l2_mode == 1u || l2_mode == 2u) {
+            if (l2_mode == 2u) { // 640x256 4bpp (both nibbles rendered)
+                const int cx0 = clip_l2_written_ ? static_cast<int>(clip_l2_[0]) * 4 : 0;
+                const int cx1 = clip_l2_written_ ? (static_cast<int>(clip_l2_[1]) * 4 + 3) : 639;
+                const int cy0 = clip_l2_written_ ? static_cast<int>(clip_l2_[2]) : 0;
+                const int cy1 = clip_l2_written_ ? static_cast<int>(clip_l2_[3]) : 255;
                 for (int y = 0; y < 256; ++y) {
                     if (y < cy0 || y > cy1) continue;
                     int sr_y = (y + sy) & 255;
                     uint32_t* dst = out_rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(out_w);
-                    for (int x = 0; x < 320; ++x) {
+                    for (int x = 0; x < 640; ++x) {
                         if (x < cx0 || x > cx1) continue;
-                        int src_x = (x + sx) % 320;
-                        uint8_t c;
-                        if (l2_mode == 1u) {
-                            c = l2[(static_cast<size_t>(src_x) * 256u + static_cast<size_t>(sr_y)) % (80u * 1024u)];
-                            if (c != l2_transp) {
-                                dst[x] = next_pal_[l2_pal_bank][(c + l2_pal_off) & 0xFFu];
-                            }
-                        } else {
-                            uint8_t packed = l2[(static_cast<size_t>(src_x) * 256u + static_cast<size_t>(sr_y)) % (80u * 1024u)];
-                            c = static_cast<uint8_t>((packed >> 4) & 0x0Fu);
-                            if (c != (l2_transp & 0x0Fu)) {
-                                dst[x] = next_pal_[l2_pal_bank][((c + l2_pal_off) & 0xFFu)];
-                            }
+                        int src_x = (x + sx * 2) % 640;
+                        uint8_t packed = l2[(static_cast<size_t>(src_x >> 1) * 256u + static_cast<size_t>(sr_y)) % (80u * 1024u)];
+                        uint8_t c = (src_x & 1) ? (packed & 0x0Fu) : ((packed >> 4) & 0x0Fu);
+                        if (c != (l2_transp & 0x0Fu)) {
+                            dst[x] = next_pal_[l2_pal_bank][(c + l2_pal_off) & 0xFFu];
                         }
                     }
                 }
                 return;
             }
+            if (l2_mode == 1u) { // 320x256 8bpp
+                const int cx0 = clip_l2_written_ ? static_cast<int>(clip_l2_[0]) * 2 : 0;
+                const int cx1 = clip_l2_written_ ? (static_cast<int>(clip_l2_[1]) * 2 + 1) : 319;
+                const int cy0 = clip_l2_written_ ? static_cast<int>(clip_l2_[2]) : 0;
+                const int cy1 = clip_l2_written_ ? static_cast<int>(clip_l2_[3]) : 255;
+                for (int y = 0; y < 256; ++y) {
+                    if (y < cy0 || y > cy1) continue;
+                    int sr_y = (y + sy) & 255;
+                    for (int x = 0; x < 320; ++x) {
+                        if (x < cx0 || x > cx1) continue;
+                        int src_x = (x + sx) % 320;
+                        uint8_t c = l2[(static_cast<size_t>(src_x) * 256u + static_cast<size_t>(sr_y)) % (80u * 1024u)];
+                        if (c != l2_transp) {
+                            put_px_scaled(y, x, next_pal_[l2_pal_bank][(c + l2_pal_off) & 0xFFu]);
+                        }
+                    }
+                }
+                return;
+            }
+            // 256x192 8bpp
+            const int cx0 = clip_l2_written_ ? static_cast<int>(clip_l2_[0]) : 0;
+            const int cx1 = clip_l2_written_ ? static_cast<int>(clip_l2_[1]) : 255;
+            const int cy0 = clip_l2_written_ ? static_cast<int>(clip_l2_[2]) : 0;
+            const int cy1 = clip_l2_written_ ? static_cast<int>(clip_l2_[3]) : 191;
             for (int y = 0; y < 192; ++y) {
                 if (y < cy0 || y > cy1) continue;
                 int src_y = (y + sy) % 192;
-                uint32_t* dst = out_rgba.data() + static_cast<size_t>(y + by) * static_cast<size_t>(out_w) + bx;
                 for (int x = 0; x < 256; ++x) {
                     if (x < cx0 || x > cx1) continue;
                     int src_x = (x + sx) & 255;
                     uint8_t c = l2[src_y * 256 + src_x];
                     if (c != l2_transp) {
-                        dst[x] = next_pal_[l2_pal_bank][(c + l2_pal_off) & 0xFFu];
+                        put_px_scaled(y + by, bx + x, next_pal_[l2_pal_bank][(c + l2_pal_off) & 0xFFu]);
                     }
                 }
             }
@@ -1711,9 +2124,41 @@ private:
 
         auto draw_sprites = [&]() {
             if (!spr_on) return;
-            uint8_t spr_tr = next_regs_[0x4B];
-            bool over_border = (next_regs_[0x15] & 0x02u) != 0;
-            // Full ZX Spectrum Next Anchor + Relative (Composite & Unified) sprite state
+            const uint8_t spr_tr = next_regs_[0x4B];
+            const bool over_border = (next_regs_[0x15] & 0x02u) != 0;
+            const bool clip_over_border = (next_regs_[0x15] & 0x20u) != 0;
+            const bool rev_prio = (next_regs_[0x15] & 0x40u) != 0; // 0: sprite 0 on top; 1: sprite 127 on top
+
+            // Sprite clip window in 320x256 Next coordinate space (ULA active region is [32..287, 32..223])
+            int clip_x0 = over_border ? 0 : 32;
+            int clip_x1 = over_border ? 319 : 287;
+            int clip_y0 = over_border ? 0 : 32;
+            int clip_y1 = over_border ? 255 : 223;
+            if (!over_border) {
+                if (clip_spr_written_) {
+                    clip_x0 = std::max(32, 32 + static_cast<int>(clip_spr_[0]));
+                    clip_x1 = std::min(287, 32 + static_cast<int>(clip_spr_[1]));
+                    clip_y0 = std::max(32, 32 + static_cast<int>(clip_spr_[2]));
+                    clip_y1 = std::min(223, 32 + static_cast<int>(clip_spr_[3]));
+                }
+            } else if (clip_over_border) {
+                clip_x0 = std::clamp(static_cast<int>(clip_spr_[0]) * 2, 0, 319);
+                clip_x1 = std::clamp(static_cast<int>(clip_spr_[1]) * 2 + 1, 0, 319);
+                clip_y0 = std::clamp(static_cast<int>(clip_spr_[2]), 0, 255);
+                clip_y1 = std::clamp(static_cast<int>(clip_spr_[3]), 0, 255);
+            }
+
+            struct ResolvedSprite {
+                bool vis = false;
+                int x = 0; // 9-bit modular 0..511
+                int y = 0; // 9-bit modular 0..511
+                bool xmir = false, ymir = false, rot = false, h4 = false;
+                uint8_t pal_off = 0, pat = 0, n6 = 0;
+                int xscale = 1, yscale = 1;
+            };
+            ResolvedSprite resolved[128]{};
+
+            // Pass 1: resolve anchors and relative children strictly in ascending index order 0..127
             int anchor_x = 0, anchor_y = 0;
             bool anchor_vis = false, anchor_unified = false, anchor_h4 = false;
             bool anchor_xmir = false, anchor_ymir = false, anchor_rot = false;
@@ -1722,111 +2167,135 @@ private:
 
             for (int s = 0; s < 128; ++s) {
                 const uint8_t* a = &sprite_attr_[s * 5];
-                uint8_t a3 = a[3];
-                bool has_ext = (a3 & 0x40u) != 0;
-                uint8_t a2 = a[2];
-                uint8_t a4 = has_ext ? a[4] : 0u;
-                bool is_rel = has_ext && ((a4 & 0xC0u) == 0x40u);
+                const uint8_t a2 = a[2];
+                const uint8_t a3 = a[3];
+                const bool has_ext = (a3 & 0x40u) != 0;
+                const uint8_t a4 = has_ext ? a[4] : 0u;
+                const bool is_rel = has_ext && ((a4 & 0xC0u) == 0x40u);
 
-                int x = 0, y = 0;
-                bool vis = (a3 & 0x80u) != 0;
-                bool xmir = (a2 & 0x08u) != 0;
-                bool ymir = (a2 & 0x04u) != 0;
-                bool rot = (a2 & 0x02u) != 0;
-                uint8_t pal_off = (a2 & 0xF0u);
-                bool h4 = false;
-                uint8_t n6 = 0;
-                uint8_t pat = a3 & 0x3Fu;
-                int xscale = 1 << ((a4 >> 3) & 3u);
-                int yscale = 1 << ((a4 >> 1) & 3u);
+                ResolvedSprite rs{};
+                rs.vis = (a3 & 0x80u) != 0;
+                rs.xmir = (a2 & 0x08u) != 0;
+                rs.ymir = (a2 & 0x04u) != 0;
+                rs.rot = (a2 & 0x02u) != 0;
+                rs.pal_off = (a2 & 0xF0u);
+                rs.pat = a3 & 0x3Fu;
+                rs.xscale = 1 << ((a4 >> 3) & 3u);
+                rs.yscale = 1 << ((a4 >> 1) & 3u);
 
                 if (!is_rel) {
-                    x = static_cast<int>(a[0]) | ((a2 & 1u) << 8);
-                    y = static_cast<int>(a[1]) | ((a4 & 1u) << 8);
-                    if (x >= 320) x -= 512;
-                    if (y >= 256) y -= 512;
-                    h4 = has_ext && ((a4 & 0x80u) != 0);
-                    n6 = (has_ext && h4) ? ((a4 >> 6) & 1u) : 0u;
-                    anchor_x = x;
-                    anchor_y = y;
-                    anchor_vis = vis;
+                    rs.x = (static_cast<int>(a[0]) | ((a2 & 1u) << 8)) & 511;
+                    rs.y = (static_cast<int>(a[1]) | ((a4 & 1u) << 8)) & 511;
+                    rs.h4 = has_ext && ((a4 & 0x80u) != 0);
+                    rs.n6 = (has_ext && rs.h4) ? ((a4 >> 6) & 1u) : 0u;
+                    anchor_x = rs.x;
+                    anchor_y = rs.y;
+                    anchor_vis = rs.vis;
                     anchor_unified = has_ext && ((a4 & 0x20u) != 0);
-                    anchor_h4 = h4;
-                    anchor_xmir = xmir;
-                    anchor_ymir = ymir;
-                    anchor_rot = rot;
-                    anchor_pal_off = pal_off;
-                    anchor_pat = pat;
-                    anchor_n6 = n6;
-                    anchor_xscale = xscale;
-                    anchor_yscale = yscale;
+                    anchor_h4 = rs.h4;
+                    anchor_xmir = rs.xmir;
+                    anchor_ymir = rs.ymir;
+                    anchor_rot = rs.rot;
+                    anchor_pal_off = rs.pal_off;
+                    anchor_pat = rs.pat;
+                    anchor_n6 = rs.n6;
+                    anchor_xscale = rs.xscale;
+                    anchor_yscale = rs.yscale;
                 } else {
-                    if (!anchor_vis || !vis) continue;
+                    if (!anchor_vis || !rs.vis) {
+                        rs.vis = false;
+                        resolved[s] = rs;
+                        continue;
+                    }
                     int dx_rel = static_cast<int>(static_cast<int8_t>(a[0]));
                     int dy_rel = static_cast<int>(static_cast<int8_t>(a[1]));
-                    h4 = anchor_h4;
-                    if (a2 & 0x01u) pal_off = static_cast<uint8_t>((anchor_pal_off + pal_off) & 0xF0u);
-                    if (a4 & 0x01u) {
-                        uint16_t psum = static_cast<uint16_t>(anchor_pat) * 2u + anchor_n6 + static_cast<uint16_t>(pat) * 2u + ((a4 >> 5) & 1u);
-                        pat = static_cast<uint8_t>((psum >> 1) & 0x3Fu);
-                        n6 = static_cast<uint8_t>(psum & 1u);
+                    rs.h4 = anchor_h4;
+                    if (a2 & 0x01u) rs.pal_off = static_cast<uint8_t>((anchor_pal_off + rs.pal_off) & 0xF0u);
+                    if (rs.h4) {
+                        uint8_t rel_n6 = (a4 >> 5) & 1u;
+                        if (a4 & 0x01u) {
+                            uint16_t psum = static_cast<uint16_t>(anchor_pat) * 2u + anchor_n6 +
+                                            static_cast<uint16_t>(rs.pat) * 2u + rel_n6;
+                            rs.pat = static_cast<uint8_t>((psum >> 1) & 0x3Fu);
+                            rs.n6 = static_cast<uint8_t>(psum & 1u);
+                        } else {
+                            rs.n6 = rel_n6;
+                        }
                     } else {
-                        n6 = (a4 >> 5) & 1u;
+                        if (a4 & 0x01u) {
+                            rs.pat = static_cast<uint8_t>((anchor_pat + rs.pat) & 0x3Fu);
+                        }
+                        rs.n6 = 0;
                     }
                     if (anchor_unified) {
-                        xscale = anchor_xscale;
-                        yscale = anchor_yscale;
+                        rs.xscale = anchor_xscale;
+                        rs.yscale = anchor_yscale;
                         int tx_r = dx_rel, ty_r = dy_rel;
                         if (anchor_rot) { int tmp = tx_r; tx_r = -ty_r; ty_r = tmp; }
                         if (anchor_xmir) tx_r = -tx_r;
                         if (anchor_ymir) ty_r = -ty_r;
-                        x = anchor_x + tx_r * xscale;
-                        y = anchor_y + ty_r * yscale;
-                        xmir = xmir ^ anchor_xmir;
-                        ymir = ymir ^ anchor_ymir;
-                        rot = rot ^ anchor_rot;
+                        rs.x = (anchor_x + tx_r * rs.xscale) & 511;
+                        rs.y = (anchor_y + ty_r * rs.yscale) & 511;
+                        rs.xmir = rs.xmir ^ anchor_xmir;
+                        rs.ymir = rs.ymir ^ anchor_ymir;
+                        rs.rot = rs.rot ^ anchor_rot;
                     } else {
-                        x = anchor_x + dx_rel;
-                        y = anchor_y + dy_rel;
+                        rs.x = (anchor_x + dx_rel) & 511;
+                        rs.y = (anchor_y + dy_rel) & 511;
                     }
                 }
-                if (!vis) continue;
+                resolved[s] = rs;
+            }
 
-                // Map 320x256 Next sprite coordinates (where (32,32) is ULA origin) to framebuffer space
-                int fb_x = x - 32 + bx;
-                int fb_y = y - 32 + by;
-                int sw = 16 * xscale;
-                int sh = 16 * yscale;
-                int min_y = over_border ? 0 : by;
-                int max_y = over_border ? out_h : (by + 192);
-                int min_x = over_border ? 0 : bx;
-                int max_x = over_border ? out_w : (bx + 256);
+            // Pass 2: render back-to-front per NextReg 0x15 bit 6, tracking collision & max-sprites-per-line
+            spr_occ_buf_.assign(320u * 256u, 0u);
+            uint8_t line_spr_cnt[256]{};
+            for (int step = 0; step < 128; ++step) {
+                int s = rev_prio ? step : (127 - step);
+                const ResolvedSprite& rs = resolved[s];
+                if (!rs.vis) continue;
+
+                const int sw = 16 * rs.xscale;
+                const int sh = 16 * rs.yscale;
                 for (int py = 0; py < sh; ++py) {
-                    int dy = fb_y + py;
-                    if (dy < min_y || dy >= max_y) continue;
-                    int ty = (py / yscale);
-                    if (ymir) ty = 15 - ty;
-                    uint32_t* dst = out_rgba.data() + static_cast<size_t>(dy) * static_cast<size_t>(out_w);
+                    const int sy_next = (rs.y + py) & 511;
+                    if (sy_next < clip_y0 || sy_next > clip_y1) continue;
+                    if (py % rs.yscale == 0 && ++line_spr_cnt[sy_next] > 100u) {
+                        sprite_status_ |= 0x02u;
+                    }
+                    const int dy = sy_next - 32 + by;
+                    if (dy < 0 || dy >= out_h) continue;
+                    int ty = py / rs.yscale;
+                    if (rs.ymir) ty = 15 - ty;
                     for (int px = 0; px < sw; ++px) {
-                        int dx = fb_x + px;
-                        if (dx < min_x || dx >= max_x) continue;
-                        int tx = (px / xscale);
-                        if (xmir) tx = 15 - tx;
-                        int u = rot ? ty : tx;
-                        int v = rot ? tx : ty;
-                        uint8_t col;
-                        if (h4) {
-                            size_t p_off = (static_cast<size_t>(pat) * 256u + n6 * 128u + static_cast<size_t>(v) * 8u + (u >> 1)) & 0x3FFFu;
+                        const int sx_next = (rs.x + px) & 511;
+                        if (sx_next < clip_x0 || sx_next > clip_x1) continue;
+                        const int dx_base = sx_next - 32 + bx;
+                        if (dx_base < 0 || dx_base >= base_w) continue;
+                        int tx = px / rs.xscale;
+                        if (rs.xmir) tx = 15 - tx;
+                        // Next hardware 90-degree CW rotation after mirror: u = ty, v = 15 - tx
+                        const int u = rs.rot ? ty : tx;
+                        const int v = rs.rot ? (15 - tx) : ty;
+                        uint32_t out_col = 0;
+                        if (rs.h4) {
+                            size_t p_off = (static_cast<size_t>(rs.pat) * 256u + rs.n6 * 128u +
+                                            static_cast<size_t>(v) * 8u + static_cast<size_t>(u >> 1)) & 0x3FFFu;
                             uint8_t byte = sprite_mem_[p_off];
-                            col = (u & 1) ? (byte & 0x0Fu) : (byte >> 4);
+                            uint8_t col = (u & 1) ? (byte & 0x0Fu) : (byte >> 4);
                             if (col == (spr_tr & 0x0Fu)) continue;
-                            dst[dx] = next_pal_[spr_pal_bank][(pal_off + col) & 0xFFu];
+                            out_col = next_pal_[spr_pal_bank][(rs.pal_off + col) & 0xFFu];
                         } else {
-                            size_t p_off = (static_cast<size_t>(pat) * 256u + static_cast<size_t>(v) * 16u + u) & 0x3FFFu;
-                            col = sprite_mem_[p_off];
+                            size_t p_off = (static_cast<size_t>(rs.pat) * 256u +
+                                            static_cast<size_t>(v) * 16u + static_cast<size_t>(u)) & 0x3FFFu;
+                            uint8_t col = sprite_mem_[p_off];
                             if (col == spr_tr) continue;
-                            dst[dx] = next_pal_[spr_pal_bank][((pal_off + col) & 0xFFu)];
+                            out_col = next_pal_[spr_pal_bank][(rs.pal_off + col) & 0xFFu];
                         }
+                        uint8_t& occ = spr_occ_buf_[static_cast<size_t>(sy_next) * 320u + static_cast<size_t>(sx_next)];
+                        if (occ) sprite_status_ |= 0x01u;
+                        occ = 1u;
+                        put_px_scaled(dy, dx_base, out_col);
                     }
                 }
             }
@@ -1861,9 +2330,12 @@ private:
     uint8_t atm_mmu_[8]{};
     uint32_t next_palette_[256]{};
     uint32_t next_pal_[8][256]{};
+    uint16_t next_pal_raw_[8][256]{};
     uint32_t atm_palette_[16]{};
     uint8_t sprite_mem_[16384]{};
     uint8_t sprite_attr_[128 * 5]{};
+    uint8_t copper_ram_[2048]{};
+    std::vector<uint8_t> spr_occ_buf_;
 
     uint8_t port_7ffd_ = 0;
     uint8_t port_1ffd_ = 0;
@@ -1887,13 +2359,24 @@ private:
     uint8_t sprite_slot_ = 0;
     uint8_t sprite_attr_byte_ = 0;
     uint16_t sprite_pat_ptr_ = 0;
+    uint8_t sprite_status_ = 0;
     uint16_t raster_line_ = 0;
     uint8_t clip_l2_[4]{};
+    uint8_t clip_spr_[4]{};
+    uint8_t clip_ula_[4]{};
+    uint8_t clip_tm_[4]{};
     bool clip_l2_written_ = false;
+    bool clip_spr_written_ = false;
+    bool clip_ula_written_ = false;
+    bool clip_tm_written_ = false;
     uint8_t clip_idx_l2_ = 0;
     uint8_t clip_idx_spr_ = 0;
     uint8_t clip_idx_ula_ = 0;
     uint8_t clip_idx_tm_ = 0;
+    uint16_t copper_write_addr_ = 0;
+    uint16_t copper_pc_ = 0;
+    uint8_t copper_ctrl_ = 0;
+    uint8_t copper_16_latch_ = 0;
 
     struct ZxnDmaState {
         uint8_t wr0 = 0, wr1 = 0, wr2 = 0, wr4 = 0, wr5 = 0;
@@ -1914,6 +2397,7 @@ private:
     uint8_t key_rows_[8]{};
     uint8_t joy_kempston_ = 0;
     uint32_t joy_mask_ = 0;
+    uint32_t joy2_mask_ = 0;
     int joy_type_ = STORM_JOY_TYPE_KEMPSTON;
 
     struct NextBootKey {

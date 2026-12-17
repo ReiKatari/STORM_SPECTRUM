@@ -11,26 +11,76 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Storm.AuroraFluid.Kit.Icons;
 using Storm.AuroraFluid.Kit.Services;
+using Storm.AuroraFluid.Kit.Themes;
 using StormSpectrum.Core.Library;
 using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Models;
-using StormSpectrum.Core.Native;
 using StormSpectrum.Core.Systems;
 using StormSpectrum.UI.Common;
 
 namespace StormSpectrum.UI.Views.Bento;
 
+/// <summary>
+/// Library workspace with unified single-row 2-Dropdown Filter Bar (Scope + Platform),
+/// Sort dropdown, Grid/List view toggle, Add Folder action, Hero & Hardware cards,
+/// and configurable 152..256px Cover Grid or Collector List Table.
+/// </summary>
 public class BentoWorkspaceView : Grid
 {
-    private readonly WrapPanel _chipsPanel;
-    private readonly WrapPanel _sortChipsPanel;
-    private readonly WrapPanel _modChipsPanel;
+    private sealed record ScopeOption(SpectrumScopeFilter Scope, string LocKey);
+    private sealed record PlatformOption(SpectrumPlatformFilter Filter, string? LocKey, string? FixedName);
+    private sealed record SortOption(SpectrumSortMode Sort, string LocKey);
+
+    private static readonly ScopeOption[] ScopeOptions =
+    [
+        new(SpectrumScopeFilter.AllGames, "FilterScopeAll"),
+        new(SpectrumScopeFilter.Favorites, "FilterScopeFavorites"),
+        new(SpectrumScopeFilter.RecentlyPlayed, "FilterScopeRecent"),
+        new(SpectrumScopeFilter.NeverPlayed, "FilterScopeNeverPlayed"),
+        new(SpectrumScopeFilter.WithSaves, "FilterScopeWithSaves"),
+        new(SpectrumScopeFilter.Translations, "FilterScopeTranslations"),
+        new(SpectrumScopeFilter.RetroAchievements, "FilterScopeRetroAchievements"),
+    ];
+
+    private static readonly PlatformOption[] PlatformOptions =
+    [
+        new(SpectrumPlatformFilter.All, "PlatformFilterAll", null),
+        new(SpectrumPlatformFilter.ZxSpectrum, null, "Sinclair ZX Spectrum"),
+        new(SpectrumPlatformFilter.ZxSpectrumNext, null, "Sinclair ZX Spectrum Next"),
+        new(SpectrumPlatformFilter.Zx80, null, "Sinclair ZX80"),
+        new(SpectrumPlatformFilter.Zx81, null, "Sinclair ZX81"),
+        new(SpectrumPlatformFilter.SinclairQl, null, "Sinclair QL"),
+        new(SpectrumPlatformFilter.JupiterAce, null, "Jupiter Ace"),
+        new(SpectrumPlatformFilter.SamCoupe, null, "MGT SAM Coupe"),
+        new(SpectrumPlatformFilter.TimexSinclair2068, "PlatformTimex2068", null),
+        new(SpectrumPlatformFilter.Pentagon, "PlatformPentagon", null),
+        new(SpectrumPlatformFilter.Scorpion, "PlatformScorpion", null),
+        new(SpectrumPlatformFilter.AtmTurbo, "PlatformAtmTurbo", null),
+    ];
+
+    private static readonly SortOption[] SortOptions =
+    [
+        new(SpectrumSortMode.Title, "SortTitle"),
+        new(SpectrumSortMode.RecentlyPlayed, "SortRecent"),
+        new(SpectrumSortMode.MostPlayed, "SortMostPlayed"),
+        new(SpectrumSortMode.FileSize, "SortSize"),
+        new(SpectrumSortMode.System, "SortSystem"),
+    ];
+    private static readonly string[] ScopeIconFiles = ["ic_cat_all_games.png", "ic_cat_favorites.png", "ic_cat_recent.png", "ic_cat_unplayed.png", "ic_cat_saves.png", "ic_cat_translations.png", "ic_cat_achievements.png"];
+    private static readonly string[] PlatformIconFiles = ["ic_plat_all.png", "ic_plat_zx_spectrum.png", "ic_plat_zx_spectrum_next.png", "ic_plat_zx80.png", "ic_plat_zx81.png", "ic_plat_sinclair_ql.png", "ic_plat_jupiter_ace.png", "ic_plat_sam_coupe.png", "ic_plat_zx_spectrum.png", "ic_plat_pentagon.png", "ic_plat_scorpion.png", "ic_plat_atm_turbo.png"];
+
+
+    private readonly Border _filterBarCard;
+    private readonly ComboBox _scopeDropdown;
+    private readonly ComboBox _platformDropdown;
+    private readonly ComboBox _sortDropdown;
     private readonly WrapPanel _romsWrapPanel;
     private readonly ScrollViewer _cardsScrollViewer;
     private readonly CollectorTableView _collectorTable;
     private readonly BentoHeroCard _heroCard;
     private readonly BentoHardwareCard _hwCard;
     private readonly Border _viewToggleBtn;
+    private readonly AuroraVectorIcon _viewToggleIcon;
     private readonly TextBlock _viewToggleLabel;
     private readonly Border _scanBtn;
     private readonly TextBlock _scanLabel;
@@ -42,11 +92,8 @@ public class BentoWorkspaceView : Grid
     private readonly Border _quickJumpBubble;
     private readonly TextBlock _quickJumpBubbleText;
     private readonly List<(string Bucket, BentoRomCard FirstCard, Border ItemBorder, TextBlock ItemLabel)> _quickJumpItems = [];
-    private readonly List<(SpectrumPlatformFilter Filter, StormSpectrumSystem? Sys, Color Accent, Border Chip, TextBlock Label)> _chips = [];
-    private readonly List<(SpectrumSortMode Sort, string LocKey, string Fallback, Border Chip, TextBlock Label)> _sortChips = [];
-    private readonly List<(string ModFilter, Border Chip, TextBlock Label)> _modChips = [];
-    private SpectrumPlatformFilter _activeWorkspaceFilter = SpectrumPlatformFilter.All;
-    private string _lastModChipsKey = string.Empty;
+
+    private bool _suppressDropdownEvents;
     private DispatcherTimer? _smoothScrollTimer;
     private double _scrollStartY;
     private double _scrollTargetY;
@@ -57,64 +104,109 @@ public class BentoWorkspaceView : Grid
     public BentoWorkspaceView()
     {
         Margin = new Thickness(16, 0, 16, 0);
-        RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,*");
+        RowDefinitions = new RowDefinitions("Auto,Auto,*");
 
-        var controlsBar = new Grid
+        // Single-row Unified 2-Dropdown Filter Bar (Scope Dropdown + Platform Dropdown + Sort + View + Add Folder)
+        var filterGrid = new Grid
         {
-            Margin = new Thickness(0, 8, 0, 4),
-            ColumnDefinitions = new ColumnDefinitions("*,Auto")
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"),
+            ColumnSpacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
         };
 
-        _chipsPanel = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        AddChip(SpectrumPlatformFilter.All, null, "🎮", SpectrumLoc.T("FilterAll"), Color.Parse("#38BDF8"));
-        foreach (var meta in SpectrumSystems.All)
+        var scopeGroup = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        scopeGroup.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.FilterFunnel, Size = 14, VerticalAlignment = VerticalAlignment.Center });
+        _scopeDropdown = new ComboBox
         {
-            var pf = MapSystemToFilter(meta.System);
-            AddChip(pf, meta.System, GetSystemEmoji(meta.System), GetSystemChipName(meta), Color.Parse(meta.DefaultPaletteHex));
-        }
-        AddChip(SpectrumPlatformFilter.Favorites, null, "⭐", SpectrumLoc.T("FilterFavorites"), Color.Parse("#EF4444"));
-        controlsBar.Children.Add(_chipsPanel);
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            MinWidth = 148,
+            MaxWidth = 182,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _scopeDropdown.SelectionChanged += (_, _) =>
+        {
+            if (_suppressDropdownEvents || _scopeDropdown.SelectedIndex < 0) return;
+            int idx = Math.Clamp(_scopeDropdown.SelectedIndex, 0, ScopeOptions.Length - 1);
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            StormSpectrumUiState.Instance.SetScopeFilter(ScopeOptions[idx].Scope);
+        };
+        scopeGroup.Children.Add(_scopeDropdown);
+        filterGrid.Children.Add(scopeGroup);
 
-        var rightStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        (_viewToggleBtn, _viewToggleLabel) = CreateActionButton(AuroraIconKind.LibraryGrid, SpectrumLoc.T("ViewToggleLabel"), () =>
+        var platGroup = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        platGroup.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.PlatformChip, Size = 14, VerticalAlignment = VerticalAlignment.Center });
+        _platformDropdown = new ComboBox
+        {
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            MinWidth = 192,
+            MaxWidth = 232,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _platformDropdown.SelectionChanged += (_, _) =>
+        {
+            if (_suppressDropdownEvents || _platformDropdown.SelectedIndex < 0) return;
+            int idx = Math.Clamp(_platformDropdown.SelectedIndex, 0, PlatformOptions.Length - 1);
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            StormSpectrumUiState.Instance.SetFilter(PlatformOptions[idx].Filter);
+        };
+        platGroup.Children.Add(_platformDropdown);
+        filterGrid.Children.Add(platGroup);
+        Grid.SetColumn(platGroup, 1);
+
+        var rightStack = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var sortGroup = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        sortGroup.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.SortOrder, Size = 14, VerticalAlignment = VerticalAlignment.Center });
+        _sortDropdown = new ComboBox
+        {
+            MinWidth = 128,
+            MaxWidth = 148,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _sortDropdown.SelectionChanged += (_, _) =>
+        {
+            if (_suppressDropdownEvents || _sortDropdown.SelectedIndex < 0) return;
+            int idx = Math.Clamp(_sortDropdown.SelectedIndex, 0, SortOptions.Length - 1);
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            StormSpectrumUiState.Instance.SetSort(SortOptions[idx].Sort);
+        };
+        sortGroup.Children.Add(_sortDropdown);
+        rightStack.Children.Add(sortGroup);
+
+        (_viewToggleBtn, _viewToggleIcon, _viewToggleLabel) = CreateActionButton(AuroraIconKind.LibraryGrid, SpectrumLoc.T("ViewModeGrid"), () =>
         {
             var next = StormSpectrumUiState.Instance.ActiveViewMode == SpectrumViewMode.BentoCards
                 ? SpectrumViewMode.CollectorTable
                 : SpectrumViewMode.BentoCards;
             StormSpectrumUiState.Instance.SetViewMode(next);
         });
-        (_scanBtn, _scanLabel) = CreateActionButton(AuroraIconKind.FolderVault, SpectrumLoc.T("BtnAddFolder"), async () => await PickAndScanFolderAsync());
+        (_scanBtn, _, _scanLabel) = CreateActionButton(AuroraIconKind.FolderVault, SpectrumLoc.T("BtnAddFolder"), async () => await PickAndScanFolderAsync());
         rightStack.Children.Add(_viewToggleBtn);
         rightStack.Children.Add(_scanBtn);
-        controlsBar.Children.Add(rightStack);
-        Grid.SetColumn(rightStack, 1);
+        filterGrid.Children.Add(rightStack);
+        Grid.SetColumn(rightStack, 3);
 
-        Children.Add(controlsBar);
-        Grid.SetRow(controlsBar, 0);
-
-        _sortChipsPanel = new WrapPanel
+        _filterBarCard = new Border
         {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 4)
+            Margin = new Thickness(0, 6, 0, 8),
+            Padding = new Thickness(10, 6),
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
+            Child = filterGrid
         };
-        AddSortChip(SpectrumSortMode.Title, "🔤", "SortTitle", "Title");
-        AddSortChip(SpectrumSortMode.RecentlyPlayed, "🕒", "SortRecent", "Recent");
-        AddSortChip(SpectrumSortMode.MostPlayed, "🔥", "SortMostPlayed", "Most Played");
-        AddSortChip(SpectrumSortMode.FileSize, "💾", "SortSize", "Size");
-        AddSortChip(SpectrumSortMode.System, "🖥️", "SortSystem", "System");
-        Children.Add(_sortChipsPanel);
-        Grid.SetRow(_sortChipsPanel, 1);
-
-        _modChipsPanel = new WrapPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 4),
-            IsVisible = false
-        };
-        Children.Add(_modChipsPanel);
-        Grid.SetRow(_modChipsPanel, 2);
+        Children.Add(_filterBarCard);
+        Grid.SetRow(_filterBarCard, 0);
 
         var topBentoGrid = new Grid
         {
@@ -188,7 +280,7 @@ public class BentoWorkspaceView : Grid
         pinnedTopStack.Children.Add(_sgwUpdatesBanner);
         pinnedTopStack.Children.Add(topBentoGrid);
         Children.Add(pinnedTopStack);
-        Grid.SetRow(pinnedTopStack, 3);
+        Grid.SetRow(pinnedTopStack, 1);
 
         _romsWrapPanel = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         _cardsScrollViewer = new ScrollViewer
@@ -262,7 +354,7 @@ public class BentoWorkspaceView : Grid
         Grid.SetColumn(_quickJumpRail, 1);
 
         Children.Add(workspaceBodyGrid);
-        Grid.SetRow(workspaceBodyGrid, 4);
+        Grid.SetRow(workspaceBodyGrid, 2);
 
         PropertyChanged += (_, ch) =>
         {
@@ -289,89 +381,70 @@ public class BentoWorkspaceView : Grid
             }
         };
 
-        StormSpectrumUiState.Instance.NavSectionChanged += sec =>
-        {
-            if (sec == NavSectionKind.Favorites) _activeWorkspaceFilter = SpectrumPlatformFilter.Favorites;
-            else if (_activeWorkspaceFilter == SpectrumPlatformFilter.Favorites && sec is NavSectionKind.Library or NavSectionKind.Recent)
-                _activeWorkspaceFilter = SpectrumPlatformFilter.All;
-        };
+        StormSpectrumUiState.Instance.NavSectionChanged += _ => Dispatcher.UIThread.Post(SyncDropdownSelections);
         StormSpectrumUiState.Instance.Library.LibraryChanged += () => Dispatcher.UIThread.Post(RefreshGrid);
-        StormSpectrumUiState.Instance.FilterChanged += RefreshGrid;
-        StormSpectrumUiState.Instance.SettingsSaved += RefreshGrid;
-        StormSpectrumUiState.Instance.EmulationStopped += RefreshGrid;
-        StormSpectrumUiState.Instance.StateChanged += RefreshGrid;
+        StormSpectrumUiState.Instance.FilterChanged += () => Dispatcher.UIThread.Post(() => { SyncDropdownSelections(); RefreshGrid(); });
+        StormSpectrumUiState.Instance.SettingsSaved += () => Dispatcher.UIThread.Post(RefreshGrid);
+        StormSpectrumUiState.Instance.EmulationStopped += () => Dispatcher.UIThread.Post(RefreshGrid);
+        StormSpectrumUiState.Instance.StateChanged += () => Dispatcher.UIThread.Post(RefreshGrid);
         StormSpectrumUiState.Instance.RomUpdatesChanged += () => Dispatcher.UIThread.Post(RefreshUpdateBanner);
         StormSpectrumUiState.Instance.RomSelected += UpdateSelectionVisual;
         SpectrumLoc.LanguageChanged += _ => Dispatcher.UIThread.Post(ApplyLocalization);
         StormThemeBrushes.BindTheme(this, () =>
         {
-            UpdateChipStyles();
             UpdateActionButtonBrushes();
             RefreshUpdateBanner();
             RefreshGrid();
         });
 
-        UpdateChipStyles();
+        PopulateDropdowns();
         UpdateActionButtonBrushes();
         RefreshUpdateBanner();
         RefreshGrid();
     }
 
-    private static SpectrumPlatformFilter MapSystemToFilter(StormSpectrumSystem sys) => sys switch
+    private void PopulateDropdowns()
     {
-        StormSpectrumSystem.ZxSpectrum => SpectrumPlatformFilter.ZxSpectrum,
-        StormSpectrumSystem.ZxSpectrumNext => SpectrumPlatformFilter.ZxSpectrumNext,
-        StormSpectrumSystem.Pentagon => SpectrumPlatformFilter.Pentagon,
-        StormSpectrumSystem.Scorpion => SpectrumPlatformFilter.Scorpion,
-        StormSpectrumSystem.AtmTurbo => SpectrumPlatformFilter.AtmTurbo,
-        StormSpectrumSystem.Zx80 => SpectrumPlatformFilter.Zx80,
-        StormSpectrumSystem.Zx81 => SpectrumPlatformFilter.Zx81,
-        StormSpectrumSystem.SinclairQl => SpectrumPlatformFilter.SinclairQl,
-        StormSpectrumSystem.SamCoupe => SpectrumPlatformFilter.SamCoupe,
-        StormSpectrumSystem.JupiterAce => SpectrumPlatformFilter.JupiterAce,
-        _ => SpectrumPlatformFilter.All
-    };
-
-    private static string LocOrFallback(string key, string fallback)
-    {
-        string t = SpectrumLoc.T(key);
-        return string.Equals(t, key, StringComparison.Ordinal) ? fallback : t;
+        _suppressDropdownEvents = true;
+        try
+        {
+            _scopeDropdown.ItemsSource = ScopeOptions.Select((o, i) => new DropdownOptionItem(SpectrumLoc.T(o.LocKey), ScopeIconFiles[Math.Min(i, ScopeIconFiles.Length - 1)])).ToArray();
+            _platformDropdown.ItemsSource = PlatformOptions.Select((o, i) => new DropdownOptionItem(o.FixedName ?? SpectrumLoc.T(o.LocKey!), PlatformIconFiles[Math.Min(i, PlatformIconFiles.Length - 1)])).ToArray();
+            _sortDropdown.ItemsSource = SortOptions.Select(o => SpectrumLoc.T(o.LocKey)).ToArray();
+            SyncDropdownSelections();
+        }
+        finally
+        {
+            _suppressDropdownEvents = false;
+        }
     }
 
-    private static string GetSystemEmoji(StormSpectrumSystem sys) => sys switch
+    private void SyncDropdownSelections()
     {
-        StormSpectrumSystem.ZxSpectrum => "🌈",
-        StormSpectrumSystem.ZxSpectrumNext => "⚡",
-        StormSpectrumSystem.Pentagon => "🛡️",
-        StormSpectrumSystem.Scorpion => "🦂",
-        StormSpectrumSystem.AtmTurbo => "🚀",
-        StormSpectrumSystem.Zx80 => "⬜",
-        StormSpectrumSystem.Zx81 => "⬛",
-        StormSpectrumSystem.SinclairQl => "💼",
-        StormSpectrumSystem.SamCoupe => "🎨",
-        StormSpectrumSystem.JupiterAce => "🪐",
-        _ => "🕹️"
-    };
+        _suppressDropdownEvents = true;
+        try
+        {
+            var ui = StormSpectrumUiState.Instance;
+            int sIdx = Array.FindIndex(ScopeOptions, o => o.Scope == ui.ActiveScopeFilter);
+            _scopeDropdown.SelectedIndex = sIdx >= 0 ? sIdx : 0;
 
-    private static string GetSystemChipName(SpectrumSystemMetadata meta) => meta.DisplayName;
+            int pIdx = Array.FindIndex(PlatformOptions, o => o.Filter == ui.ActiveFilter);
+            _platformDropdown.SelectedIndex = pIdx >= 0 ? pIdx : 0;
+
+            int sortIdx = Array.FindIndex(SortOptions, o => o.Sort == ui.ActiveSort);
+            _sortDropdown.SelectedIndex = sortIdx >= 0 ? sortIdx : 0;
+        }
+        finally
+        {
+            _suppressDropdownEvents = false;
+        }
+    }
 
     private void ApplyLocalization()
     {
-        foreach (var item in _chips)
-        {
-            item.Label.Text = item.Filter switch
-            {
-                SpectrumPlatformFilter.All => SpectrumLoc.T("FilterAll"),
-                SpectrumPlatformFilter.Favorites => SpectrumLoc.T("FilterFavorites"),
-                _ => item.Label.Text
-            };
-        }
-        foreach (var item in _sortChips)
-        {
-            item.Label.Text = LocOrFallback(item.LocKey, item.Fallback);
-        }
+        PopulateDropdowns();
         _scanLabel.Text = SpectrumLoc.T("BtnAddFolder");
-        _viewToggleLabel.Text = SpectrumLoc.T("ViewToggleLabel");
+        UpdateViewToggleLabel();
         RefreshUpdateBanner();
         _heroCard.ApplyLocalization();
         _hwCard.ApplyLocalization();
@@ -379,185 +452,19 @@ public class BentoWorkspaceView : Grid
         RefreshGrid();
     }
 
-    private void AddChip(SpectrumPlatformFilter filter, StormSpectrumSystem? sys, string emoji, string label, Color accent)
+    private void UpdateViewToggleLabel()
     {
-        var chip = new Border
-        {
-            Height = 32,
-            Padding = new Thickness(10, 4),
-            Margin = new Thickness(0, 0, 8, 6),
-            CornerRadius = new CornerRadius(16),
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new TextBlock { Text = emoji, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
-        var tb = new TextBlock { Text = label, FontSize = 11.5, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(tb);
-        chip.Child = stack;
-
-        chip.PointerPressed += (_, _) =>
-        {
-            AuroraTactileFeedbackService.Instance.PlayClick();
-            _activeWorkspaceFilter = filter;
-            StormSpectrumUiState.Instance.SetFilter(filter);
-            UpdateChipStyles();
-        };
-
-        _chipsPanel.Children.Add(chip);
-        _chips.Add((filter, sys, accent, chip, tb));
+        bool isTable = StormSpectrumUiState.Instance.ActiveViewMode == SpectrumViewMode.CollectorTable;
+        _viewToggleIcon.Kind = isTable ? AuroraIconKind.ListViewRows : AuroraIconKind.LibraryGrid;
+        _viewToggleLabel.Text = SpectrumLoc.T(isTable ? "ViewModeList" : "ViewModeGrid");
     }
 
-    private void AddSortChip(SpectrumSortMode sortMode, string emoji, string locKey, string fallback)
-    {
-        var chip = new Border
-        {
-            Height = 28,
-            Padding = new Thickness(10, 3),
-            Margin = new Thickness(0, 0, 8, 4),
-            CornerRadius = new CornerRadius(14),
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new TextBlock { Text = emoji, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-        var tb = new TextBlock
-        {
-            Text = LocOrFallback(locKey, fallback),
-            FontSize = 11,
-            FontWeight = FontWeight.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        stack.Children.Add(tb);
-        chip.Child = stack;
-
-        chip.PointerPressed += (_, _) =>
-        {
-            AuroraTactileFeedbackService.Instance.PlayClick();
-            StormSpectrumUiState.Instance.SetSort(sortMode);
-            UpdateChipStyles();
-        };
-
-        _sortChipsPanel.Children.Add(chip);
-        _sortChips.Add((sortMode, locKey, fallback, chip, tb));
-    }
-
-    private void UpdateChipStyles()
-    {
-        string? activeMod = StormSpectrumUiState.Instance.ActiveModFilter;
-        if (StormSpectrumUiState.Instance.ActiveFilter == SpectrumPlatformFilter.Favorites && _activeWorkspaceFilter != SpectrumPlatformFilter.Favorites)
-        {
-            _activeWorkspaceFilter = SpectrumPlatformFilter.Favorites;
-        }
-        bool isDark = StormThemeBrushes.IsDark;
-        var allRoms = StormSpectrumUiState.Instance.Library.AllRoms;
-        var activeSort = StormSpectrumUiState.Instance.ActiveSort;
-        var themeAccent = StormThemeBrushes.AccentPrimaryColor;
-
-        foreach (var item in _chips)
-        {
-            if (item.Sys.HasValue)
-            {
-                item.Chip.IsVisible = true;
-            }
-            bool sel = item.Filter == _activeWorkspaceFilter && (item.Filter != SpectrumPlatformFilter.All || string.IsNullOrEmpty(activeMod));
-            item.Chip.Background = sel
-                ? new SolidColorBrush(Color.FromArgb(isDark ? (byte)80 : (byte)42, item.Accent.R, item.Accent.G, item.Accent.B))
-                : StormThemeBrushes.CardSurface;
-            item.Chip.BorderBrush = sel ? new SolidColorBrush(item.Accent) : StormThemeBrushes.SubtleBorder;
-            item.Label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
-        }
-
-        foreach (var item in _sortChips)
-        {
-            bool sel = item.Sort == activeSort;
-            item.Chip.Background = sel
-                ? new SolidColorBrush(Color.FromArgb(isDark ? (byte)75 : (byte)38, themeAccent.R, themeAccent.G, themeAccent.B))
-                : StormThemeBrushes.CardSurface;
-            item.Chip.BorderBrush = sel ? new SolidColorBrush(themeAccent) : StormThemeBrushes.SubtleBorder;
-            item.Label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.SecondaryText;
-        }
-
-        foreach (var item in _modChips)
-        {
-            bool sel = string.Equals(item.ModFilter, activeMod, StringComparison.OrdinalIgnoreCase);
-            bool isRus = item.ModFilter == RomModTagExtractor.AnyModSentinel || RomModTagExtractor.IsRussianModTag(item.ModFilter);
-            Color modAccent = isRus ? Color.Parse("#10B981") : Color.Parse("#F59E0B");
-            item.Label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
-            item.Chip.Background = sel
-                ? new SolidColorBrush(Color.FromArgb(isDark ? (byte)80 : (byte)42, modAccent.R, modAccent.G, modAccent.B))
-                : StormThemeBrushes.CardSurface;
-            item.Chip.BorderBrush = sel
-                ? new SolidColorBrush(modAccent)
-                : new SolidColorBrush(Color.FromArgb(100, modAccent.R, modAccent.G, modAccent.B));
-        }
-    }
-
-    private void RebuildModChipsIfNeeded()
-    {
-        var (totalModCount, options) = StormSpectrumUiState.Instance.GetAvailableModOptions();
-        string key = $"{SpectrumLoc.CurrentLanguage}|{totalModCount}|{string.Join(",", options.Select(o => $"{o.Tag}:{o.Count}"))}";
-        if (key == _lastModChipsKey) return;
-        _lastModChipsKey = key;
-
-        _modChipsPanel.Children.Clear();
-        _modChips.Clear();
-
-        if (options.Count == 0)
-        {
-            _modChipsPanel.IsVisible = false;
-            return;
-        }
-
-        _modChipsPanel.IsVisible = true;
-        AddModChip(RomModTagExtractor.AnyModSentinel, $"🧩 {SpectrumLoc.T("ModFilterAll")} ({totalModCount})");
-        foreach (var (tag, count) in options)
-        {
-            string emoji = RomModTagExtractor.IsRussianModTag(tag) ? "🇷🇺" : "🛠️";
-            AddModChip(tag, $"{emoji} {tag} ({count})");
-        }
-    }
-
-    private void AddModChip(string modFilter, string label)
-    {
-        var chip = new Border
-        {
-            Height = 28,
-            Padding = new Thickness(10, 3),
-            Margin = new Thickness(0, 0, 8, 4),
-            CornerRadius = new CornerRadius(14),
-            Background = StormThemeBrushes.RowSurface,
-            BorderBrush = StormThemeBrushes.SubtleBorder,
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        var tb = new TextBlock
-        {
-            Text = label,
-            FontSize = 11,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = StormThemeBrushes.BodyText,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        chip.Child = tb;
-
-        chip.PointerPressed += (_, _) =>
-        {
-            AuroraTactileFeedbackService.Instance.PlayClick();
-            StormSpectrumUiState.Instance.SetModFilter(modFilter);
-            UpdateChipStyles();
-        };
-
-        _modChipsPanel.Children.Add(chip);
-        _modChips.Add((modFilter, chip, tb));
-    }
-
-    private static (Border Button, TextBlock Label) CreateActionButton(AuroraIconKind icon, string label, Action onClick)
+    private static (Border Button, AuroraVectorIcon Icon, TextBlock Label) CreateActionButton(AuroraIconKind icon, string label, Action onClick)
     {
         var btn = new Border
         {
             Height = 32,
-            Padding = new Thickness(10, 4),
+            Padding = new Thickness(9, 4),
             CornerRadius = new CornerRadius(8),
             Background = StormThemeBrushes.RowSurface,
             BorderBrush = StormThemeBrushes.SubtleBorder,
@@ -565,7 +472,8 @@ public class BentoWorkspaceView : Grid
             Cursor = new Cursor(StandardCursorType.Hand)
         };
         var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new AuroraVectorIcon { Kind = icon, Size = 14, VerticalAlignment = VerticalAlignment.Center });
+        var ico = new AuroraVectorIcon { Kind = icon, Size = 14, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(ico);
         var tb = new TextBlock { Text = label, FontSize = 11.5, FontWeight = FontWeight.Medium, Foreground = StormThemeBrushes.PrimaryText, VerticalAlignment = VerticalAlignment.Center };
         stack.Children.Add(tb);
         btn.Child = stack;
@@ -574,7 +482,7 @@ public class BentoWorkspaceView : Grid
             AuroraTactileFeedbackService.Instance.PlayClick();
             onClick();
         };
-        return (btn, tb);
+        return (btn, ico, tb);
     }
 
     private void RefreshUpdateBanner()
@@ -594,6 +502,10 @@ public class BentoWorkspaceView : Grid
 
     private void UpdateActionButtonBrushes()
     {
+        var theme = AuroraThemeManager.Instance.CurrentTheme;
+        _filterBarCard.Background = new SolidColorBrush(Color.FromArgb(theme.IsDark ? (byte)205 : (byte)235, theme.CardColor.R, theme.CardColor.G, theme.CardColor.B));
+        _filterBarCard.BorderBrush = theme.BorderBrush;
+
         _viewToggleBtn.Background = StormThemeBrushes.CardSurface;
         _viewToggleBtn.BorderBrush = StormThemeBrushes.StrongBorder;
         _viewToggleLabel.Foreground = StormThemeBrushes.PrimaryText;
@@ -664,10 +576,8 @@ public class BentoWorkspaceView : Grid
             Dispatcher.UIThread.Post(RefreshGrid);
             return;
         }
-        RebuildModChipsIfNeeded();
-        UpdateChipStyles();
+        UpdateViewToggleLabel();
         bool isTable = StormSpectrumUiState.Instance.ActiveViewMode == SpectrumViewMode.CollectorTable;
-        _viewToggleLabel.Text = SpectrumLoc.T("ViewToggleLabel");
         _cardsScrollViewer.IsVisible = !isTable;
         _romsWrapPanel.IsVisible = !isTable;
         _collectorTable.IsVisible = isTable;
@@ -676,9 +586,10 @@ public class BentoWorkspaceView : Grid
         {
             _romsWrapPanel.Children.Clear();
             var cards = new List<BentoRomCard>();
+            int coverSize = Math.Clamp(StormSpectrumUiState.Instance.Settings.CoverCardSize, 152, 256);
             foreach (var rom in StormSpectrumUiState.Instance.GetFilteredRoms())
             {
-                var card = new BentoRomCard(rom);
+                var card = new BentoRomCard(rom, coverSize);
                 cards.Add(card);
                 _romsWrapPanel.Children.Add(card);
             }
@@ -694,7 +605,6 @@ public class BentoWorkspaceView : Grid
                     BorderThickness = new Thickness(1)
                 };
                 var es = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center };
-                var (_, _) = (0, 0);
                 var addBtn = CreateActionButton(AuroraIconKind.FolderVault, SpectrumLoc.T("BtnAddFolder"), async () => await PickAndScanFolderAsync());
                 es.Children.Add(addBtn.Button);
                 var drvWrap = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };

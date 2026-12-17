@@ -35,12 +35,13 @@ public class SkinsGalleryView : Grid
         CustomBezel = 3,
     }
 
-    private readonly WrapPanel _tabsRow;
+    private readonly ComboBox _platformCombo;
     private readonly StackPanel _bodyStack;
     private readonly TextBlock _titleText;
     private readonly TextBlock _subtitleText;
     private StormSpectrumSystem _selectedSystem = StormSpectrumSystem.ZxSpectrum;
     private SkinCategoryFilter _categoryFilter = SkinCategoryFilter.All;
+    private bool _suppressPlatformEvent;
 
     public SkinsGalleryView()
     {
@@ -54,8 +55,24 @@ public class SkinsGalleryView : Grid
         hStack.Children.Add(_titleText);
         hStack.Children.Add(_subtitleText);
 
-        _tabsRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        hStack.Children.Add(_tabsRow);
+        _platformCombo = new ComboBox
+        {
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            MinWidth = 240,
+            MaxWidth = 340,
+            Height = 34,
+            CornerRadius = new CornerRadius(8),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        _platformCombo.SelectionChanged += (_, _) =>
+        {
+            if (_suppressPlatformEvent || _platformCombo.SelectedIndex < 0) return;
+            var all = SpectrumSystems.All;
+            _selectedSystem = all[Math.Clamp(_platformCombo.SelectedIndex, 0, all.Count - 1)].System;
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            RefreshBody();
+        };
+        hStack.Children.Add(_platformCombo);
         headerCard.Content = hStack;
         Children.Add(headerCard);
 
@@ -80,29 +97,24 @@ public class SkinsGalleryView : Grid
         _titleText.Foreground = StormThemeBrushes.Accent;
         _subtitleText.Foreground = StormThemeBrushes.SecondaryText;
 
-        _tabsRow.Children.Clear();
-        foreach (var meta in SpectrumSystems.All)
+        _suppressPlatformEvent = true;
+        try
         {
-            bool sel = meta.System == _selectedSystem;
-            Color c = Color.Parse(meta.DefaultPaletteHex);
-            var b = new Border
+            var platItems = new List<DropdownOptionItem>(SpectrumSystems.All.Count);
+            int selPlatIdx = 0;
+            for (int i = 0; i < SpectrumSystems.All.Count; i++)
             {
-                Margin = new Thickness(0, 0, 6, 4),
-                Padding = new Thickness(10, 5),
-                CornerRadius = new CornerRadius(8),
-                Background = sel ? new SolidColorBrush(Color.FromArgb(200, c.R, c.G, c.B)) : StormThemeBrushes.RowSurface,
-                BorderBrush = new SolidColorBrush(sel ? c : Color.FromArgb(80, c.R, c.G, c.B)),
-                BorderThickness = new Thickness(1),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Child = new TextBlock { Text = meta.DisplayName, FontSize = 11, FontWeight = FontWeight.Bold, Foreground = sel ? Brushes.White : StormThemeBrushes.PrimaryText }
-            };
-            b.PointerPressed += (_, _) =>
-            {
-                AuroraTactileFeedbackService.Instance.PlayClick();
-                _selectedSystem = meta.System;
-                RefreshBody();
-            };
-            _tabsRow.Children.Add(b);
+                var meta = SpectrumSystems.All[i];
+                int count = SpectrumConsoleSkinRenderer.GetPalettesForSystem(meta.System).Count;
+                platItems.Add(new DropdownOptionItem($"{meta.DisplayName} ({count})", StormDropdownIcons.GetPlatformIconFile(meta.System)));
+                if (meta.System == _selectedSystem) selPlatIdx = i;
+            }
+            _platformCombo.ItemsSource = platItems.ToArray();
+            _platformCombo.SelectedIndex = selPlatIdx;
+        }
+        finally
+        {
+            _suppressPlatformEvent = false;
         }
 
         _bodyStack.Children.Clear();

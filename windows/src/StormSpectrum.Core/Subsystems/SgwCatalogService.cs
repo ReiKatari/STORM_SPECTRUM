@@ -187,7 +187,7 @@ public sealed partial class SgwCatalogService
     public const string SgwHostname = "stormgamesworld.ru";
     public const string SgwAltHostname = "storm-games.world";
     public const string SgwFallbackIp = "87.255.6.63";
-    public const string UserAgentHeader = "STORM-SPECTRUM/1.10.0 (Windows)";
+    public const string UserAgentHeader = "STORM-SPECTRUM/1.11.3 (Windows)";
 
     // Exact 10 LIVE MySQL SGW platform IDs
     public static readonly IReadOnlyDictionary<StormSpectrumSystem, (int PlatformId, string Name)> LivePlatformMap =
@@ -307,6 +307,7 @@ public sealed partial class SgwCatalogService
     private Dictionary<string, SgwInstalledMeta>? _installedCache;
 
     public string? LastCatalogError { get; private set; }
+    internal HttpClient DownloadHttpClient => _dlHttp;
 
     public static string CatalogCachePath => Path.Combine(StormSpectrumPaths.CacheDirectory, "sgw_catalog.json");
     public static string InstalledMetaPath => Path.Combine(StormSpectrumPaths.RootDirectory, "sgw_installed_meta.json");
@@ -875,7 +876,7 @@ public sealed partial class SgwCatalogService
 
         foreach (var rom in library)
         {
-            if (string.IsNullOrWhiteSpace(rom.FilePath)) continue;
+            if (rom.IsCloudSgw || string.IsNullOrWhiteSpace(rom.FilePath)) continue;
 
             var meta = ResolveInstalledMeta(rom, metaMap);
             var localRegions = ExtractLocalRegions(rom, meta);
@@ -1041,6 +1042,12 @@ public sealed partial class SgwCatalogService
         }
 
         return SgwEntryStatus.NotInstalled;
+    }
+
+    public bool IsCatalogGameInstalled(SgwCatalogGame game, IReadOnlyList<SpectrumRomRecord> library)
+    {
+        if (library.Count == 0) return false;
+        return EvaluateGameStatus(game, library, Array.Empty<SgwGameUpdateInfo>()) != SgwEntryStatus.NotInstalled;
     }
 
     public bool IsInstalledAsTranslated(string filePath, string? md5 = null)
@@ -1270,7 +1277,7 @@ public sealed partial class SgwCatalogService
         catch { }
     }
 
-    private async Task PingTranslationDownloadCountAsync(string host, int releaseId)
+    internal async Task PingTranslationDownloadCountAsync(string host, int releaseId)
     {
         try
         {
@@ -1642,6 +1649,7 @@ public sealed partial class SgwCatalogService
             "DE" => "GER",
             "IT" => "ITA",
             "KR" => "KOR",
+            "BR" => "BRA",
             "CN" => "CHN",
             "TW" => "TWN",
             _ => string.IsNullOrWhiteSpace(region) ? "WW" : region.Trim().ToUpperInvariant()
@@ -2062,6 +2070,7 @@ public sealed partial class SgwCatalogService
             "GERMANY" or "DE" or "GER" => "DE",
             "ITALY" or "IT" or "ITA" => "IT",
             "KOREA" or "KR" or "KOR" => "KR",
+            "BRAZIL" or "BR" or "BRA" => "BR",
             "CHINA" or "CN" or "CHN" => "CN",
             "TAIWAN" or "TW" or "TWN" => "TW",
             var other => other

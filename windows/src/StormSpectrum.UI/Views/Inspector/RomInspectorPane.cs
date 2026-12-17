@@ -349,8 +349,8 @@ public class RomInspectorPane : Border
         var sysMeta = SpectrumSystems.Get(sys);
 
         string rawCore = rom?.EngineName ?? sysMeta.EngineName;
-        _coreVal.Text = string.IsNullOrWhiteSpace(rawCore) || !rawCore.Contains("STORM", StringComparison.OrdinalIgnoreCase)
-            ? "STORM CORE"
+        _coreVal.Text = string.IsNullOrWhiteSpace(rawCore)
+            ? sysMeta.EngineName
             : rawCore.Trim();
         var skin = s.GetSkinForSystem(sys);
         _skinVal.Text = SpectrumConsoleSkinRenderer.GetPalette(skin)?.DisplayName ?? SpectrumLoc.T("SkinNoneLabel");
@@ -393,6 +393,8 @@ public class RomInspectorPane : Border
             _sgwUpdateHint.IsVisible = false;
         }
 
+        if (rom.IsCloudSgw)
+            _badgesRow.Children.Add(BentoRomCard.CreateTagBadge("SGW", Color.Parse("#10B981"), true));
         if (s.ShowPlatformBadge)
             _badgesRow.Children.Add(BentoRomCard.CreateTagBadge(rom.SystemShortName, BentoRomCard.GetPlatformBadgeColor(rom.System), true));
         if (s.ShowRegionBadge)
@@ -403,7 +405,9 @@ public class RomInspectorPane : Border
 
         _titleText.Text = rom.GetDisplayTitle();
         string fmt = string.IsNullOrWhiteSpace(rom.Format) ? "-" : rom.Format;
-        _metaText.Text = $"{fmt} | {BentoRomCard.FormatRomSize(rom.FileSizeBytes)} | CRC32: {rom.CrcHex}";
+        _metaText.Text = rom.IsCloudSgw && rom.Crc32 == 0
+            ? $"{fmt} | {BentoRomCard.FormatRomSize(rom.FileSizeBytes)} | STORM GAMES WORLD"
+            : $"{fmt} | {BentoRomCard.FormatRomSize(rom.FileSizeBytes)} | CRC32: {rom.CrcHex}";
         _coverImage.Source = showCover ? BitmapHelper.LoadBitmapCached(rom.CoverLocalPath) : null;
         _coverFrame.IsVisible = showCover;
     }
@@ -414,7 +418,9 @@ public class RomInspectorPane : Border
         bool hasFile = false;
         if (_currentRom != null)
         {
-            string key = !string.IsNullOrWhiteSpace(_currentRom.FilePath) ? _currentRom.FilePath : _currentRom.FileName;
+            string key = _currentRom.IsCloudSgw
+                ? _currentRom.FileName
+                : (!string.IsNullOrWhiteSpace(_currentRom.FilePath) ? _currentRom.FilePath : _currentRom.FileName);
             string path = StormSpectrumPaths.GetSaveStateFilePath(key, slotIdx);
             if (File.Exists(path))
             {

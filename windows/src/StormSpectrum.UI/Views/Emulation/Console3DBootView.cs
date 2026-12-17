@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Storm.AuroraFluid.Kit.Icons;
+using StormSpectrum.Core.Localization;
 using StormSpectrum.Core.Native;
 using StormSpectrum.Core.Systems;
 using StormSpectrum.UI.Common;
@@ -89,7 +90,7 @@ public class Console3DBootView : Border
 
         _subText = new TextBlock
         {
-            Text = "STORM COMPILER x64 JIT Ready - Click to skip",
+            Text = SpectrumLoc.T("BootSplashReadyDefault"),
             FontSize = 11.5,
             Foreground = new SolidColorBrush(Color.Parse("#94A3B8")),
             HorizontalAlignment = HorizontalAlignment.Center
@@ -109,10 +110,10 @@ public class Console3DBootView : Border
         _glowCard.BoxShadow = new BoxShadows(new BoxShadow { OffsetX = 0, OffsetY = 0, Blur = 36, Color = Color.FromArgb(140, c.R, c.G, c.B) });
         _platformText.Foreground = new SolidColorBrush(c);
         _platformText.Text = SpectrumSystems.GetDisplayName(system).ToUpperInvariant();
-        string displayEngine = string.IsNullOrWhiteSpace(engineName) || !engineName.Contains("STORM", StringComparison.OrdinalIgnoreCase)
-            ? "STORM CORE"
+        string displayEngine = string.IsNullOrWhiteSpace(engineName)
+            ? SpectrumSystems.Get(system).EngineName
             : engineName.Trim();
-        _subText.Text = $"{displayEngine} | STORM COMPILER Ready (Click to skip)";
+        _subText.Text = SpectrumLoc.Format("BootSplashReadyFmt", displayEngine);
         _bar.Foreground = new SolidColorBrush(c);
 
         _progress = 0;

@@ -175,6 +175,11 @@ public:
         eo_init(&cfg81_);
         boot_macro_.clear();
         boot_ticks_ = 0;
+        zx81_load_macro_armed_ = false;
+        zx81_post_load_run_pending_ = false;
+        zx81_post_load_idle_frames_ = 0;
+        ace_post_load_exec_pending_ = false;
+        ace_post_load_idle_frames_ = 0;
     }
 
     void apply_config(const StormSpectrumConfig& cfg) override {
@@ -187,16 +192,24 @@ public:
 
     bool load_media(const uint8_t* data, size_t size, const std::string& /*filename*/, const std::string& ext) override {
         if (!initialized_ || !data || size == 0) return false;
+        // Auto-upgrade 1K ZX80/ZX81 RAM pack to 16K when media exceeds 1K so 16K games never crash on 1K submodel
+        if ((system_ == STORM_SYS_ZX81 || system_ == STORM_SYS_ZX80) && cfg81_.RamPack == RAMPACKNONE && size > 1024u) {
+            cfg81_.RamPack = RAMPACK16;
+        }
         eo_init(&cfg81_);
         boot_macro_.clear();
         boot_ticks_ = 0;
+        zx81_load_macro_armed_ = false;
         zx81_post_load_run_pending_ = false;
         zx81_post_load_idle_frames_ = 0;
+        ace_post_load_exec_pending_ = false;
+        ace_post_load_idle_frames_ = 0;
         TZXFile.FlashLoad = (cfg_.tape_fast_load != 0);
 
         if (ext == "o" || ext == "80") {
             // ZX80 raw memory image starts at 0x4000 (snapshot at end of ROM LOAD: JP 0x0283)
-            size_t cpy = std::min<size_t>(size, 16384);
+            std::memset(memory + 0x4000, 0, 65536u - 0x4000u);
+            size_t cpy = std::min<size_t>(size, 16384u);
             std::memcpy(memory + 0x4000, data, cpy);
             z80.pc.w = 0x0283;
             z80.sp.w = 0x7FFC;
@@ -205,6 +218,7 @@ public:
             z80.im = 1;
             z80.iff1 = 0;
             z80.iff2 = 0;
+            z80.halted = 0;
             zx81.TZXin = 0;
             schedule_zx80_run_macro();
             if (cfg_.tape_fast_load != 0) {
@@ -216,40 +230,24 @@ public:
             zx81.TZXin = 0;
             eo_loadp(data, size);
             if (cfg_.tape_fast_load != 0) {
-                fast_step_eo(20);
+                fast_step_eo(24);
             }
             return true;
         }
         if (ext == "ace") {
             if (size >= 7 && std::memcmp(data, "ZXTape!", 7) == 0 && TZXFile.LoadFile(data, size, false)) {
                 zx81.TZXin = 1;
-                schedule_ace_load_macro();
+                schedule_ace_load_macro(extract_ace_tape_word());
+                ace_post_load_exec_pending_ = true;
                 if (cfg_.tape_fast_load != 0) {
-                    fast_step_eo(180);
+                    fast_step_eo(400);
                 }
                 return true;
             }
             // Genuine EightyOne RLE-compressed .ace snapshot (matches snap.c load_snap_ace)
             if (load_ace_snapshot_mem(data, size)) {
                 zx81.TZXin = 0;
-                // Check Jupiter Ace bottom input row (row 23 at 0x2400 + 23*32):
-                // Snapshots like Casse Briques ("3 jeu") and Champs de Mines ("9 jeu") have
-                // their launch command pre-typed on row 23 awaiting RETURN.
-                std::string row23;
-                for (int col = 0; col < 32; ++col) {
-                    char ch = static_cast<char>(memory[0x2400 + 23 * 32 + col] & 0x7Fu);
-                    if (ch >= 0x20 && ch <= 0x7E) row23.push_back(ch);
-                }
-                bool has_cmd = false;
-                for (char ch : row23) {
-                    if (ch != ' ') { has_cmd = true; break; }
-                }
-                if (has_cmd) {
-                    enqueue_key(6, 5, VK_RETURN);
-                    fast_step_eo(32);
-                } else {
-                    fast_step_eo(4);
-                }
+                launch_ace_snapshot_game();
                 return true;
             }
             return false;
@@ -257,17 +255,31 @@ public:
         // .tzx / .t81 / .tap
         zx81.TZXin = 1;
         if (TZXFile.LoadFile(data, size, false)) {
-            if (system_ == STORM_SYS_ZX80) {
+            if (system_ == STORM_SYS_JUPITER_ACE) {
+                // NEVER route Jupiter Ace tapes to ZX81 J"" macro!
+                schedule_ace_load_macro(extract_ace_tape_word());
+                ace_post_load_exec_pending_ = true;
+                if (cfg_.tape_fast_load != 0) {
+                    fast_step_eo(450);
+                }
+            } else if (system_ == STORM_SYS_ZX80) {
                 schedule_zx80_load_macro();
+                if (cfg_.tape_fast_load != 0) {
+                    fast_step_eo(450);
+                }
             } else {
-                schedule_zx81_load_macro();
+                // Arm ROM-PC-readiness ZX81 LOAD "" macro instead of blind frame counter
+                zx81_load_macro_armed_ = true;
                 zx81_post_load_run_pending_ = true;
                 zx81_post_load_idle_frames_ = 0;
-            }
-            if (cfg_.tape_fast_load != 0) {
-                fast_step_eo(650);
+                if (cfg_.tape_fast_load != 0) {
+                    fast_step_eo(700);
+                }
             }
             return true;
+        }
+        if (system_ == STORM_SYS_JUPITER_ACE) {
+            return false;
         }
         zx81.TZXin = 0;
         eo_loadp(data, size);
@@ -277,35 +289,47 @@ public:
     bool insert_disk(int, const uint8_t*, size_t, const std::string&) override { return false; }
     void eject_disk(int) override {}
 
-    void set_joystick(int port, uint32_t mask, int /*joy_type*/) override {
-        if (!initialized_ || port != 0) return;
-        // Map cursor keys 5/6/7/8 + 0 for ZX80/ZX81/Ace
+    void set_joystick(int port, uint32_t mask, int joy_type) override {
+        if (!initialized_ || (port != 0 && port != 1)) return;
+        auto& prev = prev_joy_p_[port];
         auto sync_key = [&](uint32_t bit, WORD key) {
             bool down = (mask & bit) != 0;
-            if (down != prev_joy_[bit]) {
-                prev_joy_[bit] = down;
+            if (down != prev[bit]) {
+                prev[bit] = down;
                 if (down) PCKeyDown(key);
                 else      PCKeyUp(key);
             }
         };
-        if (system_ == STORM_SYS_JUPITER_ACE) {
-            // Jupiter Ace games use 5/6/7/8 + 0 as well as Z/X/Q/A/O/P/Space/Return
-            sync_key(STORM_JOY_LEFT, '5');
-            sync_key(STORM_JOY_DOWN, '6');
-            sync_key(STORM_JOY_UP, '7');
-            sync_key(STORM_JOY_RIGHT, '8');
-            sync_key(STORM_JOY_FIRE1, VK_SPACE);
+        if (port == 1) {
+            sync_key(STORM_JOY_LEFT, '1');
+            sync_key(STORM_JOY_RIGHT, '2');
+            sync_key(STORM_JOY_DOWN, '3');
+            sync_key(STORM_JOY_UP, '4');
+            sync_key(STORM_JOY_FIRE1, '5');
             sync_key(STORM_JOY_FIRE2, '0');
-            sync_key(STORM_JOY_FIRE3, VK_RETURN);
-        } else {
-            sync_key(STORM_JOY_LEFT, '5');
-            sync_key(STORM_JOY_DOWN, '6');
-            sync_key(STORM_JOY_UP, '7');
-            sync_key(STORM_JOY_RIGHT, '8');
-            sync_key(STORM_JOY_FIRE1, '0');
-            sync_key(STORM_JOY_FIRE2, VK_SPACE);
-            sync_key(STORM_JOY_FIRE3, VK_RETURN);
+            return;
         }
+        WORD k_left = '5', k_down = '6', k_up = '7', k_right = '8';
+        WORD k_f1 = '0', k_f2 = 'M', k_f3 = VK_RETURN;
+        if (system_ == STORM_SYS_JUPITER_ACE) {
+            k_f1 = VK_SPACE;
+            k_f2 = '0';
+        }
+        if (joy_type == STORM_JOY_TYPE_SINCLAIR_1) {
+            k_left = '6'; k_right = '7'; k_down = '8'; k_up = '9'; k_f1 = '0';
+        } else if (joy_type == STORM_JOY_TYPE_SINCLAIR_2) {
+            k_left = '1'; k_right = '2'; k_down = '3'; k_up = '4'; k_f1 = '5';
+        } else if (joy_type == STORM_JOY_TYPE_FULLER) {
+            k_left = 'O'; k_right = 'P'; k_up = 'Q'; k_down = 'A';
+        }
+        // Note: NEVER bind FIRE2 to VK_SPACE on ZX81 (SPACE = BREAK, causing D/xxxx crash!)
+        sync_key(STORM_JOY_LEFT, k_left);
+        sync_key(STORM_JOY_DOWN, k_down);
+        sync_key(STORM_JOY_UP, k_up);
+        sync_key(STORM_JOY_RIGHT, k_right);
+        sync_key(STORM_JOY_FIRE1, k_f1);
+        sync_key(STORM_JOY_FIRE2, k_f2);
+        sync_key(STORM_JOY_FIRE3, k_f3);
     }
 
     void set_key(int vkey, bool pressed) override {
@@ -395,18 +419,31 @@ public:
 
     bool tape_play() override { if (!initialized_) return false; zx81.TZXin = 1; TZXFile.Start(); return true; }
     bool tape_stop() override { if (!initialized_) return false; TZXFile.Stop(false); return true; }
-    bool tape_rewind() override { if (!initialized_) return false; TZXFile.Start(); return true; }
+    bool tape_rewind() override { if (!initialized_) return false; TZXFile.CurBlock = 0; TZXFile.Start(); return true; }
+    bool tape_select_block(int idx) override {
+        if (!initialized_ || !zx81.TZXin || idx < 0 || idx >= TZXFile.Blocks) return false;
+        TZXFile.CurBlock = idx;
+        return true;
+    }
     void tape_get_status(StormTapeStatus& out) const override {
         out = {};
         out.present = zx81.TZXin ? 1 : 0;
         out.playing = (zx81.TZXin && TZXFile.Playing) ? 1 : 0;
+        out.current_block = TZXFile.CurBlock;
+        out.total_blocks = TZXFile.Blocks;
+        if (zx81.TZXin && TZXFile.CurBlock >= 0 && TZXFile.CurBlock < TZXFile.Blocks) {
+            AnsiString nm = TZXFile.GetBlockName(TZXFile.CurBlock);
+            std::snprintf(out.current_block_name, sizeof(out.current_block_name), "%s", nm.c_str());
+        }
     }
 
     void get_compiler_stats(StormCompilerStats& out) const override {
         out = {};
-        out.mode = cfg_.jit_mode;
-        out.compiled_blocks = frames_exec_ * 64u;
-        out.cache_hits = frames_exec_ * 63u;
+        out.mode = STORM_JIT_INTERPRETER;
+        out.native_jit_active = 0;
+        out.jit_supported_by_engine = 0;
+        out.compiled_blocks = 0;
+        out.cache_hits = 0;
         out.estimated_mhz = 3.25f;
     }
 
@@ -435,7 +472,8 @@ private:
             step_boot_macro();
             eo_tick();
             ++frames_exec_;
-            if (i > 20 && boot_macro_.empty() && !(zx81.TZXin && TZXFile.Playing) && !zx81_post_load_run_pending_) {
+            if (i > 20 && boot_macro_.empty() && !(zx81.TZXin && TZXFile.Playing) &&
+                !zx81_load_macro_armed_ && !zx81_post_load_run_pending_ && !ace_post_load_exec_pending_) {
                 break;
             }
         }
@@ -443,6 +481,9 @@ private:
 
     bool load_ace_snapshot_mem(const uint8_t* data, size_t size) {
         if (!data || size < 16) return false;
+        // CRITICAL: ace_initialise() fills memory[] with myrandom(255). Zero 0x2000..0xFFFF first
+        // so stack space above the RLE stream end (e.g. SP=0xBFFE when stream ends at 0x8000) is clean!
+        std::memset(memory + 0x2000, 0, 65536u - 0x2000u);
         size_t pos = 0;
         int memptr = 0x2000;
         while (pos < size && memptr < 65536) {
@@ -461,7 +502,7 @@ private:
             }
         }
         zx81.RAMTOP = (static_cast<int>(memory[0x2081]) * 256) - 1;
-        if (zx81.RAMTOP == -1) zx81.RAMTOP = 65535;
+        if (zx81.RAMTOP <= 0) zx81.RAMTOP = 65535;
         int rp = 0x2100;
         z80.af.b.l  = memory[rp]; z80.af.b.h  = memory[rp + 1]; rp += 4;
         z80.bc.b.l  = memory[rp]; z80.bc.b.h  = memory[rp + 1]; rp += 4;
@@ -475,15 +516,184 @@ private:
         z80.bc_.b.l = memory[rp]; z80.bc_.b.h = memory[rp + 1]; rp += 4;
         z80.de_.b.l = memory[rp]; z80.de_.b.h = memory[rp + 1]; rp += 4;
         z80.hl_.b.l = memory[rp]; z80.hl_.b.h = memory[rp + 1]; rp += 4;
-        z80.im   = memory[rp]; rp += 4;
-        z80.iff1 = memory[rp]; rp += 4;
-        z80.iff2 = memory[rp]; rp += 4;
+        z80.im   = memory[rp] & 3u; rp += 4;
+        z80.iff1 = memory[rp] & 1u; rp += 4;
+        z80.iff2 = memory[rp] & 1u; rp += 4;
         z80.i    = memory[rp]; rp += 4;
         z80.r    = memory[rp];
         z80.r7   = static_cast<uint8_t>(z80.r & 0x80u);
+        z80.halted = 0;
+        if (static_cast<int>(z80.sp.w) > zx81.RAMTOP) {
+            zx81.RAMTOP = static_cast<int>(z80.sp.w | 0x0FFFu);
+        }
+        // Many .ace snapshots (e.g. Casse Briques, Champs de Mines) have RAMTOP=0xC000, SP=0xBFFE,
+        // PC=0x059B (Forth input prompt), yet their RLE stream ends at 0x8000 leaving [SP]=0x0000.
+        // On a real Jupiter Ace at PC=0x059B, [SP] holds 0x04F7 (Forth QUIT loop return frame).
+        if (memptr <= static_cast<int>(z80.sp.w) &&
+            z80.sp.w >= 0x3C00u && z80.sp.w <= 0xFFFEu &&
+            memory[z80.sp.w] == 0x00u && memory[z80.sp.w + 1u] == 0x00u &&
+            z80.pc.w >= 0x0590u && z80.pc.w <= 0x05A5u) {
+            memory[z80.sp.w] = 0xF7u;
+            memory[z80.sp.w + 1u] = 0x04u;
+        }
         acelatch = 7;
         std::memset(acecolour, 7, sizeof(acecolour));
         return true;
+    }
+
+    static std::string to_upper_ascii(const std::string& s) {
+        std::string r = s;
+        for (char& c : r) {
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        }
+        return r;
+    }
+
+    std::vector<std::string> collect_ace_user_words() const {
+        std::vector<std::string> words;
+        uint16_t lfa = static_cast<uint16_t>(memory[0x3C4C] | (memory[0x3C4D] << 8));
+        for (int guard = 0; guard < 128 && lfa >= 0x3C50u && lfa < 0xF000u; ++guard) {
+            uint8_t nl = memory[lfa] & 0x3Fu;
+            if (nl == 0 || nl > 24 || lfa < static_cast<uint16_t>(4u + nl)) break;
+            std::string w;
+            bool ok = true;
+            for (int k = 0; k < nl; ++k) {
+                uint8_t ch = memory[lfa - 4u - nl + k] & 0x7Fu;
+                if (ch < 0x21 || ch > 0x7E) { ok = false; break; }
+                w.push_back(static_cast<char>(ch));
+            }
+            if (ok && !w.empty() && w != "FORTH") {
+                words.push_back(w);
+            }
+            uint16_t next_lfa = static_cast<uint16_t>(memory[lfa - 2u] | (memory[lfa - 1u] << 8));
+            if (next_lfa == 0 || next_lfa >= lfa) break;
+            lfa = next_lfa;
+        }
+        return words;
+    }
+
+    std::string pick_ace_entry_word(const std::vector<std::string>& words) const {
+        if (words.empty()) return {};
+        static const char* kPreferred[] = { "JEU", "PLAY", "RUN", "START", "GAME", "GO", "MAIN", "BEGIN" };
+        for (const char* pref : kPreferred) {
+            for (const auto& w : words) {
+                if (to_upper_ascii(w) == pref) return w;
+            }
+        }
+        // Standard Forth convention: top (most recently defined) multi-char word is the entry point
+        for (const auto& w : words) {
+            if (w.size() >= 2) return w;
+        }
+        return words.front();
+    }
+
+    std::string extract_ace_tape_word() const {
+        if (TZXFile.Blocks <= 0) return {};
+        const unsigned char* blk = TZXFile.GetBlockData(0);
+        if (!blk) return {};
+        // Jupiter Ace tape header block: byte 0 = 0x00 (dict), bytes 1..10 = space-padded word/filename
+        if (blk[0] == 0x00u) {
+            std::string name;
+            for (int i = 1; i <= 10; ++i) {
+                char c = static_cast<char>(blk[i] & 0x7Fu);
+                if (c >= 0x21 && c <= 0x7E) name.push_back(c);
+                else if (c == ' ' && !name.empty()) break;
+            }
+            return name;
+        }
+        return {};
+    }
+
+    void enqueue_ace_string(uint64_t& f, const std::string& text) {
+        // Jupiter Ace: unshifted letters are lowercase, VK_SHIFT + letter is uppercase (unless CAPS LOCK).
+        // Check Jupiter Ace FLAGS at 0x3C28 bit 3 (0x08 = CAPS LOCK).
+        const bool caps_on = (memory[0x3C28] & 0x08u) != 0;
+        for (char c : text) {
+            if (c == ' ') {
+                enqueue_key(f, 3, VK_SPACE);
+                f += 6;
+            } else if (c == '\n' || c == '\r') {
+                enqueue_key(f, 4, VK_RETURN);
+                f += 8;
+            } else if (c >= '0' && c <= '9') {
+                enqueue_key(f, 3, static_cast<WORD>(c));
+                f += 6;
+            } else if (c >= 'A' && c <= 'Z') {
+                if (caps_on) {
+                    enqueue_key(f, 3, static_cast<WORD>(c));
+                    f += 6;
+                } else {
+                    enqueue_shifted_key(f, 4, static_cast<WORD>(c));
+                    f += 8;
+                }
+            } else if (c >= 'a' && c <= 'z') {
+                WORD up = static_cast<WORD>(c - 'a' + 'A');
+                if (caps_on) {
+                    enqueue_shifted_key(f, 4, up);
+                    f += 8;
+                } else {
+                    enqueue_key(f, 3, up);
+                    f += 6;
+                }
+            }
+        }
+    }
+
+    void launch_ace_snapshot_game() {
+        auto dict_words = collect_ace_user_words();
+        // Inspect Jupiter Ace bottom input line (row 23 at 0x26E0..0x26FF).
+        // Many French/EU .ace snapshots (e.g. Casse Briques "3 jeu", Champs de Mines "9 jeu")
+        // have a pre-typed launch command on row 23 with mismatched letter case ("jeu" vs "JEU")!
+        int col = 1;
+        bool has_cmd = false;
+        while (col < 31) {
+            uint8_t raw = memory[0x26E0 + col];
+            if (raw == 0x97u || raw == 0x00u) break; // cursor marker
+            char ch = static_cast<char>(raw & 0x7Fu);
+            if (ch == ' ') { ++col; continue; }
+            has_cmd = true;
+            int start = col;
+            std::string tok;
+            while (col < 31) {
+                uint8_t r2 = memory[0x26E0 + col];
+                if (r2 == 0x97u || r2 == 0x00u) break;
+                char c2 = static_cast<char>(r2 & 0x7Fu);
+                if (c2 == ' ') break;
+                tok.push_back(c2);
+                ++col;
+            }
+            if (!tok.empty() && !dict_words.empty()) {
+                bool exact = false;
+                std::string matched;
+                std::string tok_up = to_upper_ascii(tok);
+                for (const auto& dw : dict_words) {
+                    if (dw == tok) { exact = true; break; }
+                    if (matched.empty() && to_upper_ascii(dw) == tok_up) matched = dw;
+                }
+                if (!exact && !matched.empty() && matched.size() == tok.size()) {
+                    for (size_t k = 0; k < matched.size(); ++k) {
+                        memory[0x26E0 + start + static_cast<int>(k)] = static_cast<uint8_t>(matched[k]);
+                    }
+                }
+            }
+        }
+
+        if (has_cmd) {
+            enqueue_key(4, 4, VK_RETURN);
+            fast_step_eo(45);
+        } else if (z80.pc.w >= 0x0590u && z80.pc.w <= 0x05A5u && !dict_words.empty()) {
+            // Snapshot sits idle at the Forth keyboard prompt: launch its main dictionary word automatically!
+            std::string entry = pick_ace_entry_word(dict_words);
+            if (!entry.empty()) {
+                uint64_t f = 6;
+                enqueue_ace_string(f, entry + "\n");
+                fast_step_eo(static_cast<int>(f + 35));
+                return;
+            }
+            fast_step_eo(8);
+        } else {
+            fast_step_eo(8);
+        }
     }
 
     void schedule_zx80_run_macro() {
@@ -498,38 +708,77 @@ private:
         enqueue_key(38, 4, VK_RETURN);
     }
 
-    void schedule_zx81_load_macro() {
-        // ZX81 16K RAM clear finishes around frame 135 before showing [K] prompt
-        enqueue_key(150, 6, 'J');
-        enqueue_shifted_key(164, 6, 'P');
-        enqueue_shifted_key(178, 6, 'P');
-        enqueue_key(192, 6, VK_RETURN);
+    void schedule_zx81_load_macro_now() {
+        uint64_t base = boot_ticks_ + 2;
+        enqueue_key(base, 6, 'J');
+        enqueue_shifted_key(base + 14, 6, 'P');
+        enqueue_shifted_key(base + 28, 6, 'P');
+        enqueue_key(base + 42, 6, VK_RETURN);
     }
 
-    void schedule_ace_load_macro() {
-        // Jupiter Ace FORTH: LOAD <space> RETURN
-        uint64_t f = 25;
-        const WORD seq[] = { 'L', 'O', 'A', 'D', VK_SPACE, VK_RETURN };
-        for (WORD k : seq) {
-            enqueue_key(f, 3, k);
-            f += 6;
+    void schedule_ace_load_macro(const std::string& tape_word) {
+        // Jupiter Ace FORTH: LOAD <name> RETURN (after boot prompt is ready around frame 30)
+        // Ace ROM boots with CAPS LOCK off -> send shifted uppercase LOAD
+        uint64_t f = 32;
+        std::string cmd = "LOAD ";
+        if (!tape_word.empty()) cmd += tape_word;
+        cmd += "\n";
+        for (char c : cmd) {
+            if (c == ' ') {
+                enqueue_key(f, 3, VK_SPACE);
+                f += 6;
+            } else if (c == '\n') {
+                enqueue_key(f, 4, VK_RETURN);
+                f += 8;
+            } else if (c >= 'A' && c <= 'Z') {
+                enqueue_shifted_key(f, 4, static_cast<WORD>(c));
+                f += 8;
+            } else if (c >= 'a' && c <= 'z') {
+                enqueue_key(f, 3, static_cast<WORD>(c - 'a' + 'A'));
+                f += 6;
+            } else if (c >= '0' && c <= '9') {
+                enqueue_key(f, 3, static_cast<WORD>(c));
+                f += 6;
+            }
         }
     }
 
     void step_boot_macro() {
+        // ROM PC readiness detection for ZX81 BASIC [K] prompt (replaces blind frame-150 delay)
+        if (zx81_load_macro_armed_ && boot_ticks_ >= 20) {
+            const uint16_t d_file = static_cast<uint16_t>(memory[0x400C] | (memory[0x400D] << 8));
+            const bool rom_ready = (z80.pc.w == 0x02BBu || z80.pc.w == 0x0F4Bu ||
+                                    (z80.pc.w >= 0x0207u && z80.pc.w <= 0x02DEu &&
+                                     memory[0x4000] == 0xFFu && d_file >= 0x407Du && d_file < 0x8000u));
+            if (rom_ready || boot_ticks_ >= 165) {
+                zx81_load_macro_armed_ = false;
+                schedule_zx81_load_macro_now();
+            }
+        }
         while (!boot_macro_.empty() && boot_macro_.front().frame <= boot_ticks_) {
             const auto& ev = boot_macro_.front();
             if (ev.down) PCKeyDown(ev.key);
             else         PCKeyUp(ev.key);
             boot_macro_.pop_front();
         }
-        if (zx81_post_load_run_pending_ && boot_macro_.empty() && !(zx81.TZXin && TZXFile.Playing)) {
+        if (zx81_post_load_run_pending_ && !zx81_load_macro_armed_ && boot_macro_.empty() && !(zx81.TZXin && TZXFile.Playing)) {
             if (++zx81_post_load_idle_frames_ >= 35) {
                 zx81_post_load_run_pending_ = false;
                 // ZX81 system variable PPC (0x4007..0x4008): high byte bit 7 set (>= 0x8000) indicates immediate command mode (0/0 prompt)
                 if ((memory[0x4008] & 0x80u) != 0) {
                     enqueue_key(boot_ticks_ + 2, 5, 'R');
                     enqueue_key(boot_ticks_ + 14, 5, VK_RETURN);
+                }
+            }
+        }
+        if (ace_post_load_exec_pending_ && boot_macro_.empty() && !(zx81.TZXin && TZXFile.Playing)) {
+            if (++ace_post_load_idle_frames_ >= 30) {
+                ace_post_load_exec_pending_ = false;
+                auto words = collect_ace_user_words();
+                std::string entry = pick_ace_entry_word(words);
+                if (!entry.empty()) {
+                    uint64_t f = boot_ticks_ + 4;
+                    enqueue_ace_string(f, entry + "\n");
                 }
             }
         }
@@ -541,12 +790,15 @@ private:
     StormSpectrumConfig cfg_{};
     CONFIG cfg81_{};
     bool initialized_ = false;
-    bool prev_joy_[128]{};
+    bool prev_joy_p_[2][128]{};
     uint64_t frames_exec_ = 0;
     std::deque<EoKeyEvent> boot_macro_;
     uint64_t boot_ticks_ = 0;
+    bool zx81_load_macro_armed_ = false;
     bool zx81_post_load_run_pending_ = false;
     int zx81_post_load_idle_frames_ = 0;
+    bool ace_post_load_exec_pending_ = false;
+    int ace_post_load_idle_frames_ = 0;
 };
 
 } // namespace

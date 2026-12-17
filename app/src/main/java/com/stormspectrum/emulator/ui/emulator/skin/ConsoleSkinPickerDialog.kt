@@ -8,15 +8,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,9 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
@@ -36,6 +37,7 @@ import androidx.compose.material.SliderDefaults
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Devices
@@ -65,8 +67,11 @@ import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.BezelRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.SpectrumSystem
+import com.stormspectrum.emulator.ui.common.StormDropdownOption
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormDsSwitch
+import com.stormspectrum.emulator.ui.common.StormPlatformDropdown
+import com.stormspectrum.emulator.ui.common.StormSystemDropdown
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
@@ -161,303 +166,274 @@ fun ConsoleSkinPickerDialog(
         title = stringResource(R.string.skin_title),
         subtitle = stringResource(R.string.skin_subtitle),
         icon = Icons.Filled.Devices,
-        maxWidth = 760.dp,
-        maxHeightFraction = 0.85f,
+        fullScreen = true,
     ) {
-        Column(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .weight(1f),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Spacer(Modifier.height(10.dp))
-
-            // Master Console Shell / Bezel toggle
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 10.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (coreCfg.showConsoleSkin) colors.green.copy(alpha = 0.12f) else colors.surface2)
-                    .border(
-                        width = 1.dp,
-                        color = if (coreCfg.showConsoleSkin) colors.green.copy(alpha = 0.6f) else colors.line,
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    .clickable {
-                        val next = !coreCfg.showConsoleSkin
-                        SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = next) }
-                    }
-                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-            ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 0.dp, end = 10.dp, top = 0.dp, bottom = 0.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.opt_show_console_skin),
-                        color = colors.text,
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.opt_show_console_skin_desc),
-                        color = colors.text2,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                    )
-                }
-                StormDsSwitch(
-                    checked = coreCfg.showConsoleSkin,
-                    onCheckedChange = { enabled ->
-                        SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = enabled) }
-                    },
-                )
-            }
-
-            // All 10 Spectrum System Tabs
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 8.dp),
-            ) {
-                SpectrumSystem.entries.forEach { sys ->
-                    val selected = sys == activeTab
-                    Box(
+                    // Master Console Shell / Bezel toggle
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) colors.green else colors.surface2)
-                            .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))
-                            .clickable { activeTab = sys }
-                            .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = sys.label,
-                            color = if (selected) Color(0xFF05060A) else colors.text,
-                            fontFamily = WatermelonMono,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-
-            // Category Filter Tabs
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 6.dp),
-            ) {
-                SkinFilterCategory.entries.forEach { cat ->
-                    val selected = cat == activeCategory
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) colors.green.copy(alpha = 0.22f) else colors.surface2)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (coreCfg.showConsoleSkin) colors.green.copy(alpha = 0.12f) else colors.surface2)
                             .border(
                                 width = 1.dp,
-                                color = if (selected) colors.green else colors.line,
-                                shape = RoundedCornerShape(8.dp),
+                                color = if (coreCfg.showConsoleSkin) colors.green.copy(alpha = 0.6f) else colors.line,
+                                shape = RoundedCornerShape(12.dp),
                             )
-                            .clickable { activeCategory = cat }
-                            .padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
-                        contentAlignment = Alignment.Center,
+                            .clickable {
+                                val next = !coreCfg.showConsoleSkin
+                                SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = next) }
+                            }
+                            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                     ) {
-                        Text(
-                            text = stringResource(cat.labelRes),
-                            color = if (selected) colors.green else colors.text2,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.opt_show_console_skin),
+                                color = colors.text,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.opt_show_console_skin_desc),
+                                color = colors.text2,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                            )
+                        }
+                        StormDsSwitch(
+                            checked = coreCfg.showConsoleSkin,
+                            onCheckedChange = { enabled ->
+                                SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = enabled) }
+                            },
+                        )
+                    }
+
+                    // Platform Dropdown (ic_plat_*.png on left) + Category Filter Dropdown
+                    StormSystemDropdown(
+                        selectedSystem = activeTab,
+                        onSelectSystem = { activeTab = it },
+                        highlighted = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    val catOptions = SkinFilterCategory.entries.map { cat ->
+                        val catCount = when (cat) {
+                            SkinFilterCategory.ALL -> allSystemSkins.size
+                            SkinFilterCategory.STUDIO_BEZELS -> allSystemSkins.count { it.isStudioBezel || it == SpectrumSkinId.NONE }
+                            SkinFilterCategory.SHELLS_3D -> allSystemSkins.count { !it.isStudioBezel && it != SpectrumSkinId.CUSTOM_BEZEL }
+                            SkinFilterCategory.CUSTOM_BEZEL -> 2
+                        }
+                        StormDropdownOption(
+                            key = cat,
+                            label = stringResource(cat.labelRes),
+                            vectorIcon = Icons.Filled.Category,
+                            countBadge = catCount,
+                        )
+                    }
+                    StormPlatformDropdown(
+                        options = catOptions,
+                        selectedKey = activeCategory,
+                        onSelect = { activeCategory = it },
+                        highlighted = activeCategory != SkinFilterCategory.ALL,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    // Custom PNG/WebP Bezel Import & Reset Card
+                    if (activeCategory == SkinFilterCategory.CUSTOM_BEZEL ||
+                        selectedKey.equals(BezelRepository.CUSTOM_BEZEL_KEY, ignoreCase = true)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surface2)
+                                .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CustomBezelActionButton(
+                                    label = stringResource(R.string.bezel_import_landscape),
+                                    active = hasLandscapeCustom,
+                                    accentColor = colors.green,
+                                    borderColor = colors.line,
+                                    bgColor = colors.surface3,
+                                    textColor = colors.text,
+                                    onClick = {
+                                        importLandscapeLauncher.launch(arrayOf("image/png", "image/webp", "image/*"))
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                                CustomBezelActionButton(
+                                    label = stringResource(R.string.bezel_import_portrait),
+                                    active = hasPortraitCustom,
+                                    accentColor = colors.green,
+                                    borderColor = colors.line,
+                                    bgColor = colors.surface3,
+                                    textColor = colors.text,
+                                    onClick = {
+                                        importPortraitLauncher.launch(arrayOf("image/png", "image/webp", "image/*"))
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                            if (hasLandscapeCustom || hasPortraitCustom) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(colors.surface3)
+                                        .border(1.dp, colors.line, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            BezelRepository.clearAllCustomBezels(context, activeTab)
+                                            bezelRefreshTick++
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.bezel_reset_done),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                        .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.bezel_reset_custom),
+                                        color = Color(0xFFEF4444),
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Brightness slider
+                    Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(stringResource(R.string.skin_brightness_fmt, activeTab.label), color = colors.text2, fontSize = 12.sp)
+                            Text("$dimming%", color = colors.green, fontFamily = WatermelonMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = dimming.toFloat(),
+                            onValueChange = { SpectrumPrefs.setSkinDimming(activeTab, it.toInt()) },
+                            valueRange = 30f..100f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.green,
+                                activeTrackColor = colors.green,
+                                inactiveTrackColor = colors.surface3,
+                            ),
                         )
                     }
                 }
             }
 
-            // Custom PNG/WebP Bezel Import & Reset Card (shown in Custom Bezel tab or when Custom Bezel is selected)
-            if (activeCategory == SkinFilterCategory.CUSTOM_BEZEL ||
-                selectedKey.equals(BezelRepository.CUSTOM_BEZEL_KEY, ignoreCase = true)
-            ) {
+            items(filteredSkins, key = { "${activeTab.name}_${it.key}" }) { skin ->
+                val isSelected = skin.key.equals(selectedKey, ignoreCase = true)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surface2)
-                        .border(1.dp, colors.line, RoundedCornerShape(12.dp))
-                        .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CustomBezelActionButton(
-                            label = stringResource(R.string.bezel_import_landscape),
-                            active = hasLandscapeCustom,
-                            accentColor = colors.green,
-                            borderColor = colors.line,
-                            bgColor = colors.surface3,
-                            textColor = colors.text,
-                            onClick = {
-                                importLandscapeLauncher.launch(arrayOf("image/png", "image/webp", "image/*"))
-                            },
-                            modifier = Modifier.weight(1f),
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSelected) colors.green.copy(alpha = 0.14f) else colors.surface2)
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) colors.green else colors.line,
+                            shape = RoundedCornerShape(14.dp),
                         )
-                        CustomBezelActionButton(
-                            label = stringResource(R.string.bezel_import_portrait),
-                            active = hasPortraitCustom,
-                            accentColor = colors.green,
-                            borderColor = colors.line,
-                            bgColor = colors.surface3,
-                            textColor = colors.text,
-                            onClick = {
-                                importPortraitLauncher.launch(arrayOf("image/png", "image/webp", "image/*"))
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (hasLandscapeCustom || hasPortraitCustom) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.surface3)
-                                .border(1.dp, colors.line, RoundedCornerShape(8.dp))
-                                .clickable {
-                                    BezelRepository.clearAllCustomBezels(context, activeTab)
-                                    bezelRefreshTick++
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.bezel_reset_done),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                                .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = null,
-                                tint = Color(0xFFEF4444),
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.bezel_reset_custom),
-                                color = Color(0xFFEF4444),
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                        .clickable {
+                            SpectrumPrefs.setSkinKey(activeTab, skin.key)
+                            SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = skin != SpectrumSkinId.NONE) }
                         }
-                    }
-                }
-            }
-
-            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(stringResource(R.string.skin_brightness_fmt, activeTab.label), color = colors.text2, fontSize = 12.sp)
-                    Text("$dimming%", color = colors.green, fontFamily = WatermelonMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                Slider(
-                    value = dimming.toFloat(),
-                    onValueChange = { SpectrumPrefs.setSkinDimming(activeTab, it.toInt()) },
-                    valueRange = 30f..100f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = colors.green,
-                        activeTrackColor = colors.green,
-                        inactiveTrackColor = colors.surface3,
-                    ),
-                )
-            }
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 420.dp),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(filteredSkins, key = { "${activeTab.name}_${it.key}" }) { skin ->
-                    val isSelected = skin.key.equals(selectedKey, ignoreCase = true)
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) colors.green.copy(alpha = 0.14f) else colors.surface2)
-                            .border(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) colors.green else colors.line,
-                                shape = RoundedCornerShape(14.dp),
-                            )
-                            .clickable {
-                                SpectrumPrefs.setSkinKey(activeTab, skin.key)
-                                SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = skin != SpectrumSkinId.NONE) }
-                            }
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .aspectRatio(0.85f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0A0E17))
+                            .border(0.8.dp, colors.line, RoundedCornerShape(10.dp)),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(0.85f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF0A0E17))
-                                .border(0.8.dp, colors.line, RoundedCornerShape(10.dp)),
-                        ) {
-                            SkinMiniPreview(
-                                system = activeTab,
-                                skinId = skin,
-                                dimming = dimming,
-                                refreshKey = bezelRefreshTick,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(6.dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.green),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
-                                }
+                        SkinMiniPreview(
+                            system = activeTab,
+                            skinId = skin,
+                            dimming = dimming,
+                            refreshKey = bezelRefreshTick,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.green),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = skin.localizedLabel(context),
-                            color = if (isSelected) colors.green else colors.text,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            minLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 14.sp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = skin.localizedLabel(context),
+                        color = if (isSelected) colors.green else colors.text,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 4,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = true,
+                        lineHeight = 14.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                    )
                 }
             }
         }
@@ -497,9 +473,11 @@ private fun CustomBezelActionButton(
             color = if (active) accentColor else textColor,
             fontFamily = SpaceGrotesk,
             fontSize = 11.sp,
+            lineHeight = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = true,
         )
     }
 }

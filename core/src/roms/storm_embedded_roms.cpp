@@ -55170,6 +55170,9 @@ const uint8_t* storm_find_embedded_rom(const char* name, size_t* out_size) {
             return e.data;
         }
     }
+    // Alias Timex TS2068 ROMs to embedded TC2068 ROMs when no user override is supplied
+    if (ieq(leaf, "ts2068-0.rom")) return storm_find_embedded_rom("tc2068-0.rom", out_size);
+    if (ieq(leaf, "ts2068-1.rom")) return storm_find_embedded_rom("tc2068-1.rom", out_size);
     return nullptr;
 }
 

@@ -1887,6 +1887,7 @@ void StormZ80Compiler::get_stats(StormCompilerStats& out, float clock_mhz) const
     out.code_cache_used_bytes = jit_.used_bytes();
     out.code_cache_capacity_bytes = jit_.capacity_bytes();
     out.estimated_mhz = clock_mhz;
+    out.jit_supported_by_engine = 1;
 }
 
 } // namespace storm::compiler

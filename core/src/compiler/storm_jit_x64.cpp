@@ -278,6 +278,10 @@ NativeJitFn NativeJitEmitter::compile_block(const DecodedOp* ops, size_t count, 
                 r_inc += 1u;
                 break;
             case IrKind::AluA_N:
+                if (!op.skip_flags) return nullptr;
+                if (op.op0 != 0 && op.op0 != 2 && op.op0 != 4 && op.op0 != 5 && op.op0 != 6 && op.op0 != 7) return nullptr;
+                r_inc += 1u;
+                break;
             case IrKind::JpNN:
             case IrKind::JrE:
                 if (i + 1 != count) return nullptr;

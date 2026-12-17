@@ -3,6 +3,7 @@ package com.stormspectrum.emulator.ui
 import androidx.compose.ui.unit.dp
 import com.stormspectrum.emulator.ui.common.StormBackButtonBottomPadding
 import com.stormspectrum.emulator.ui.common.StormBackButtonIconSize
+import com.stormspectrum.emulator.ui.common.StormBackButtonLandscapeSize
 import com.stormspectrum.emulator.ui.common.StormBackButtonSize
 import com.stormspectrum.emulator.ui.common.StormBackButtonTopPadding
 import com.stormspectrum.emulator.ui.common.StormModalBackBarReservedHeight
@@ -38,11 +39,28 @@ class ImmersiveUiAndBackBarInvariantTest {
 
     @Test
     fun canonicalBackButtonMetricsMatchStormDs() {
-        assertEquals(44.dp, StormBackButtonSize)
+        assertEquals(42.dp, StormBackButtonSize)
+        assertEquals(38.dp, StormBackButtonLandscapeSize)
         assertEquals(20.dp, StormBackButtonIconSize)
-        assertEquals(12.dp, StormBackButtonTopPadding)
-        assertEquals(16.dp, StormBackButtonBottomPadding)
-        assertEquals(76.dp, StormModalBackBarReservedHeight)
+        assertEquals(4.dp, StormBackButtonTopPadding)
+        assertEquals(6.dp, StormBackButtonBottomPadding)
+        assertEquals(56.dp, StormModalBackBarReservedHeight)
+    }
+
+    @Test
+    fun landscapeMenusSpanFullHeightAndTouchOverlayIsSinglePlayerOnly() {
+        val root = resolveJavaSourceRoot()
+        val pauseOverlay = File(root, "ui/emulator/PauseMenuOverlay.kt").readText(Charsets.UTF_8)
+        assertTrue(pauseOverlay.contains("fillMaxHeight()"))
+        assertTrue(pauseOverlay.contains("UnifiedBackButton("))
+        val dialogScaffold = File(root, "ui/common/WatermelonPreferenceCards.kt").readText(Charsets.UTF_8)
+        assertTrue(dialogScaffold.contains("isLandscape"))
+        assertTrue(dialogScaffold.contains("fillMaxHeight()"))
+        val pauseControls = File(root, "ui/emulator/PauseMenuControls.kt").readText(Charsets.UTF_8)
+        assertFalse(
+            "Touch overlay must be single-player only (no active virtual touch port toggle in Pause Menu)",
+            pauseControls.contains("gamepad_active_virtual_port"),
+        )
     }
 
     @Test

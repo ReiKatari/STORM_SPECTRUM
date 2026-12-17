@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.stringResource
 import com.stormspectrum.emulator.R
 
 enum class MagicIconCategory(@StringRes val labelRes: Int) {
@@ -109,7 +110,11 @@ data class MagicIconDef(
     val label: String,
     val vector: ImageVector? = null,
     val customGlyph: MagicCustomGlyph? = null,
-)
+    @StringRes val labelRes: Int = 0,
+) {
+    @Composable
+    fun localizedLabel(): String = if (labelRes != 0) stringResource(labelRes) else label
+}
 
 // 72 distinct named icons across 6 categories (12 per category)
 val ALL_MAGIC_ICONS: List<MagicIconDef> = listOf(
@@ -173,12 +178,12 @@ val ALL_MAGIC_ICONS: List<MagicIconDef> = listOf(
     MagicIconDef("pause", MagicIconCategory.SYSTEM, "Pause", vector = Icons.Filled.Pause),
     MagicIconDef("play", MagicIconCategory.SYSTEM, "Play", vector = Icons.Filled.PlayArrow),
     MagicIconDef("stop", MagicIconCategory.SYSTEM, "Stop", vector = Icons.Filled.Stop),
-    MagicIconDef("save", MagicIconCategory.SYSTEM, "Save", vector = Icons.Filled.Save),
-    MagicIconDef("load", MagicIconCategory.SYSTEM, "Load", vector = Icons.Filled.FileOpen),
-    MagicIconDef("rewind", MagicIconCategory.SYSTEM, "Rewind", vector = Icons.Filled.FastRewind),
-    MagicIconDef("fast_forward", MagicIconCategory.SYSTEM, "FF", vector = Icons.Filled.FastForward),
-    MagicIconDef("screenshot", MagicIconCategory.SYSTEM, "Snap", vector = Icons.Filled.CameraAlt),
-    MagicIconDef("reset", MagicIconCategory.SYSTEM, "Reset", vector = Icons.Filled.RestartAlt),
+    MagicIconDef("save", MagicIconCategory.SYSTEM, "Save", vector = Icons.Filled.Save, labelRes = R.string.hotkey_save_short),
+    MagicIconDef("load", MagicIconCategory.SYSTEM, "Load", vector = Icons.Filled.FileOpen, labelRes = R.string.hotkey_load_short),
+    MagicIconDef("rewind", MagicIconCategory.SYSTEM, "", vector = Icons.Filled.FastRewind, labelRes = R.string.hotkey_rewind),
+    MagicIconDef("fast_forward", MagicIconCategory.SYSTEM, "FF", vector = Icons.Filled.FastForward, labelRes = R.string.hotkey_ff_short),
+    MagicIconDef("screenshot", MagicIconCategory.SYSTEM, "Snap", vector = Icons.Filled.CameraAlt, labelRes = R.string.hotkey_snap_short),
+    MagicIconDef("reset", MagicIconCategory.SYSTEM, "Reset", vector = Icons.Filled.RestartAlt, labelRes = R.string.hotkey_reset),
     MagicIconDef("zoom_in", MagicIconCategory.SYSTEM, "Zoom", vector = Icons.Filled.ZoomIn),
     MagicIconDef("lock", MagicIconCategory.SYSTEM, "Lock", vector = Icons.Filled.Lock),
     MagicIconDef("unlock", MagicIconCategory.SYSTEM, "Unlock", vector = Icons.Filled.LockOpen),
@@ -215,7 +220,7 @@ fun MagicButtonIcon(
     if (vec != null) {
         Icon(
             imageVector = vec,
-            contentDescription = def.label,
+            contentDescription = def.localizedLabel(),
             tint = tint,
             modifier = modifier.size(size),
         )

@@ -234,7 +234,8 @@ class OverlayGeometryAndSkinsParityTest {
         files.forEach { file ->
             assertTrue("Missing file ${file.path}", file.isFile)
             val txt = file.readText(Charsets.UTF_8)
-            assertFalse("Upstream core name leaked in ${file.name}", upstreamRegex.containsMatchIn(txt))
+            val nonCreditTxt = txt.lines().filterNot { it.contains("\"AboutCreditsBody\"") }.joinToString("\n")
+            assertFalse("Upstream core name leaked in ${file.name}", upstreamRegex.containsMatchIn(nonCreditTxt))
             forbiddenDashes.forEach { ch ->
                 assertFalse("Forbidden dash U+${ch.code.toString(16)} in ${file.name}", txt.contains(ch))
             }

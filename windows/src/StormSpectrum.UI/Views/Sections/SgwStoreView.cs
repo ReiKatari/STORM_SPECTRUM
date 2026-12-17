@@ -38,6 +38,7 @@ public sealed class SgwStoreView : Grid
         StormTeam = 1,
         Translations = 2,
         Installed = 3,
+        Team = 4,
     }
 
     private enum SgwRegionFilter
@@ -46,8 +47,10 @@ public sealed class SgwStoreView : Grid
         Usa = 1,
         Eur = 2,
         Jpn = 3,
-        Rus = 4,
-        Ww = 5,
+        Ww = 4,
+        Bra = 5,
+        Kor = 6,
+        Rus = 7,
     }
 
     private enum SgwSortMode
@@ -71,9 +74,10 @@ public sealed class SgwStoreView : Grid
     private readonly Border _folderBtn;
     private readonly TextBlock _folderLabel;
 
-    private readonly WrapPanel _tabsRow;
-    private readonly WrapPanel _platformChipsRow;
-    private readonly WrapPanel _filterChipsRow;
+    private readonly ComboBox _tabCombo;
+    private readonly ComboBox _platformCombo;
+    private readonly ComboBox _statusCombo;
+    private readonly ComboBox _regionCombo;
     private readonly Border _downloadBanner;
     private readonly TextBlock _dlTitleText;
     private readonly ProgressBar _dlProgressBar;
@@ -93,22 +97,20 @@ public sealed class SgwStoreView : Grid
     private readonly Border _backBtn;
     private readonly TextBlock _backLabel;
 
-    private readonly List<(SgwPrimaryTab Tab, Color Accent, Border Chip, TextBlock Label)> _tabChips = [];
-    private readonly List<(StormSpectrumSystem? Sys, Color Accent, Border Chip, TextBlock Label)> _platformChips = [];
-    private readonly List<(SgwStatusFilter Filter, Color Accent, Border Chip, TextBlock Label)> _statusChips = [];
-    private readonly List<(SgwRegionFilter Region, Border Chip, TextBlock Label)> _regionChips = [];
-
     private readonly SemaphoreSlim _coverSemaphore = new(4, 4);
     private CancellationTokenSource? _coverCts;
     private SgwPrimaryTab _activeTab = SgwPrimaryTab.Catalog;
     private StormSpectrumSystem? _activeSystem;
     private SgwStatusFilter _statusFilter = SgwStatusFilter.All;
+    private string? _selectedTranslatorTeam;
+    private readonly List<(SgwStatusFilter Filter, string? TeamName)> _statusChoices = [];
     private SgwRegionFilter _regionFilter = SgwRegionFilter.All;
     private SgwSortMode _sortMode = SgwSortMode.Rating;
     private string _searchQuery = string.Empty;
     private bool _isLoading;
     private bool _isDownloading;
     private bool _suppressSortEvent;
+    private bool _suppressFilterEvents;
     private CancellationTokenSource? _downloadCts;
 
     public SgwStoreView()
@@ -220,44 +222,95 @@ public sealed class SgwStoreView : Grid
 
         Children.Add(topBar);
 
-        // Row 1: Primary 3 DS-aligned tabs (Catalog / Translations / Updates) + Platform filter strip
-        var filterContainer = new StackPanel { Spacing = 6, Margin = new Thickness(0, 2, 0, 6) };
-        _tabsRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        AddTabChip(SgwPrimaryTab.Catalog, AuroraIconKind.WifiGlobe, SpectrumLoc.T("CatalogTabCatalog"), Color.Parse("#38BDF8"));
-        AddTabChip(SgwPrimaryTab.Translations, AuroraIconKind.AiTranslatorSpark, SpectrumLoc.T("CatalogFilterTranslations"), Color.Parse("#EC4899"));
-        AddTabChip(SgwPrimaryTab.Updates, AuroraIconKind.UpdateRocket, string.Format(CultureInfo.InvariantCulture, SpectrumLoc.T("CatalogFilterUpdatesFmt"), 0), Color.Parse("#10B981"));
-        filterContainer.Children.Add(_tabsRow);
-
-        _platformChipsRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        AddPlatformChip(null, AuroraIconKind.FilterFunnel, SpectrumLoc.T("CatalogFilterAll"), Color.Parse("#6366F1"));
-        foreach (var meta in SpectrumSystems.All)
+        // Row 1: Unified Dropdown Filter Bar (Tab + Platform with ic_plat_*.png icons + Status + Region)
+        var filterContainer = new Grid
         {
-            AddPlatformChip(meta.System, AuroraIconKind.RomCartridge, meta.DisplayName, Color.Parse(meta.DefaultPaletteHex));
-        }
-        filterContainer.Children.Add(_platformChipsRow);
-
-        _filterChipsRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        AddStatusChip(SgwStatusFilter.All, SpectrumLoc.T("CatalogFilterAll"), Color.Parse("#38BDF8"));
-        AddStatusChip(SgwStatusFilter.StormTeam, SpectrumLoc.T("CatalogFilterStormTeam"), Color.Parse("#10B981"));
-        AddStatusChip(SgwStatusFilter.Translations, SpectrumLoc.T("CatalogFilterTranslations"), Color.Parse("#EC4899"));
-        AddStatusChip(SgwStatusFilter.Installed, SpectrumLoc.T("CatalogFilterInstalled"), Color.Parse("#22C55E"));
-
-        _filterChipsRow.Children.Add(new Border
-        {
-            Width = 1,
-            Height = 20,
-            Margin = new Thickness(4, 0, 10, 6),
-            Background = StormThemeBrushes.SubtleBorder,
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,*"),
+            ColumnSpacing = 8,
+            Margin = new Thickness(0, 2, 0, 8),
             VerticalAlignment = VerticalAlignment.Center
-        });
+        };
 
-        AddRegionChip(SgwRegionFilter.All, SpectrumLoc.T("CatalogRegionAll"));
-        AddRegionChip(SgwRegionFilter.Usa, "USA");
-        AddRegionChip(SgwRegionFilter.Eur, "EUR");
-        AddRegionChip(SgwRegionFilter.Jpn, "JPN");
-        AddRegionChip(SgwRegionFilter.Rus, "RUS");
-        AddRegionChip(SgwRegionFilter.Ww, "WW");
-        filterContainer.Children.Add(_filterChipsRow);
+        _tabCombo = new ComboBox
+        {
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            MinWidth = 165,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _tabCombo.SelectionChanged += (_, _) =>
+        {
+            if (_suppressFilterEvents || _tabCombo.SelectedIndex < 0) return;
+            _activeTab = (SgwPrimaryTab)Math.Clamp(_tabCombo.SelectedIndex, 0, 2);
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            UpdateChipLabelsAndStyles();
+            RebuildCards();
+        };
+        filterContainer.Children.Add(_tabCombo);
+
+        var platGroup = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        platGroup.Children.Add(new AuroraVectorIcon { Kind = AuroraIconKind.PlatformChip, Size = 14, VerticalAlignment = VerticalAlignment.Center });
+        _platformCombo = new ComboBox
+        {
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            MinWidth = 225,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _platformCombo.SelectionChanged += (_, _) =>
+        {
+            if (_suppressFilterEvents || _platformCombo.SelectedIndex < 0) return;
+            int idx = _platformCombo.SelectedIndex;
+            _activeSystem = idx == 0 ? null : SpectrumSystems.All[Math.Clamp(idx - 1, 0, SpectrumSystems.All.Count - 1)].System;
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            UpdateChipLabelsAndStyles();
+            RebuildCards();
+        };
+        platGroup.Children.Add(_platformCombo);
+        filterContainer.Children.Add(platGroup);
+        Grid.SetColumn(platGroup, 1);
+
+        _statusCombo = new ComboBox
+        {
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            MinWidth = 165,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _statusCombo.SelectionChanged += (_, _) =>
+        {
+            if (_suppressFilterEvents || _statusCombo.SelectedIndex < 0 || _statusCombo.SelectedIndex >= _statusChoices.Count) return;
+            var choice = _statusChoices[_statusCombo.SelectedIndex];
+            _statusFilter = choice.Filter;
+            _selectedTranslatorTeam = choice.TeamName;
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            UpdateChipLabelsAndStyles();
+            RebuildCards();
+        };
+        filterContainer.Children.Add(_statusCombo);
+        Grid.SetColumn(_statusCombo, 2);
+
+        _regionCombo = new ComboBox
+        {
+            ItemTemplate = StormDropdownIcons.ItemTemplate,
+            MinWidth = 140,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _regionCombo.SelectionChanged += (_, _) =>
+        {
+            if (_suppressFilterEvents || _regionCombo.SelectedIndex < 0) return;
+            _regionFilter = (SgwRegionFilter)Math.Clamp(_regionCombo.SelectedIndex, 0, 7);
+            AuroraTactileFeedbackService.Instance.PlayClick();
+            UpdateChipLabelsAndStyles();
+            RebuildCards();
+        };
+        filterContainer.Children.Add(_regionCombo);
+        Grid.SetColumn(_regionCombo, 3);
 
         Children.Add(filterContainer);
         Grid.SetRow(filterContainer, 1);
@@ -464,6 +517,7 @@ public sealed class SgwStoreView : Grid
         _activeTab = SgwPrimaryTab.Catalog;
         _activeSystem = null;
         _statusFilter = SgwStatusFilter.All;
+        _selectedTranslatorTeam = null;
         _regionFilter = SgwRegionFilter.All;
         _sortMode = SgwSortMode.Rating;
         _searchQuery = string.Empty;
@@ -551,86 +605,7 @@ public sealed class SgwStoreView : Grid
         }
     }
 
-    private void AddTabChip(SgwPrimaryTab tab, AuroraIconKind icon, string text, Color accent)
-    {
-        var (chip, tb) = BuildChipControl(icon, text, () =>
-        {
-            _activeTab = tab;
-            UpdateChipLabelsAndStyles();
-            RebuildCards();
-        });
-        _tabsRow.Children.Add(chip);
-        _tabChips.Add((tab, accent, chip, tb));
-    }
-
-    private void AddPlatformChip(StormSpectrumSystem? sys, AuroraIconKind icon, string text, Color accent)
-    {
-        var (chip, tb) = BuildChipControl(icon, text, () =>
-        {
-            _activeSystem = sys;
-            UpdateChipLabelsAndStyles();
-            RebuildCards();
-        }, height: 28);
-        _platformChipsRow.Children.Add(chip);
-        _platformChips.Add((sys, accent, chip, tb));
-    }
-
-    private void AddStatusChip(SgwStatusFilter filter, string text, Color accent)
-    {
-        var (chip, tb) = BuildChipControl(null, text, () =>
-        {
-            _statusFilter = filter;
-            UpdateChipLabelsAndStyles();
-            RebuildCards();
-        }, height: 26);
-        _filterChipsRow.Children.Add(chip);
-        _statusChips.Add((filter, accent, chip, tb));
-    }
-
-    private void AddRegionChip(SgwRegionFilter region, string text)
-    {
-        var (chip, tb) = BuildChipControl(null, text, () =>
-        {
-            _regionFilter = region;
-            UpdateChipLabelsAndStyles();
-            RebuildCards();
-        }, height: 26);
-        _filterChipsRow.Children.Add(chip);
-        _regionChips.Add((region, chip, tb));
-    }
-
-    private static (Border Chip, TextBlock Label) BuildChipControl(AuroraIconKind? icon, string text, Action onClick, double height = 32)
-    {
-        var chip = new Border
-        {
-            Height = height,
-            Padding = new Thickness(11, 3),
-            Margin = new Thickness(0, 0, 7, 6),
-            CornerRadius = new CornerRadius(height / 2.0),
-            BorderThickness = new Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        if (icon.HasValue)
-            row.Children.Add(new AuroraVectorIcon { Kind = icon.Value, Size = 13, VerticalAlignment = VerticalAlignment.Center });
-        var tb = new TextBlock
-        {
-            Text = text,
-            FontSize = 11.5,
-            FontWeight = FontWeight.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.None,
-            TextWrapping = TextWrapping.NoWrap
-        };
-        row.Children.Add(tb);
-        chip.Child = row;
-        chip.PointerPressed += (_, _) =>
-        {
-            AuroraTactileFeedbackService.Instance.PlayClick();
-            onClick();
-        };
-        return (chip, tb);
-    }
+    private static string GetPlatformIconFile(StormSpectrumSystem? sys) => StormDropdownIcons.GetPlatformIconFile(sys);
 
     private void UpdateChipLabelsAndStyles()
     {
@@ -644,20 +619,6 @@ public sealed class SgwStoreView : Grid
             ? $"{SpectrumLoc.T("CatalogTabCatalog")}: {allGames.Count}  |  {SpectrumLoc.T("CatalogFilterTranslations")}: {transCount}"
             : SpectrumLoc.T("CatalogSubtitle");
 
-        foreach (var (tab, accent, chip, label) in _tabChips)
-        {
-            label.Text = tab switch
-            {
-                SgwPrimaryTab.Catalog => $"{SpectrumLoc.T("CatalogTabCatalog")} ({allGames.Count})",
-                SgwPrimaryTab.Translations => $"{SpectrumLoc.T("CatalogFilterTranslations")} ({transCount})",
-                _ => string.Format(CultureInfo.InvariantCulture, SpectrumLoc.T("CatalogFilterUpdatesFmt"), updateCount)
-            };
-            bool sel = tab == _activeTab;
-            chip.Background = sel ? new SolidColorBrush(Color.FromArgb(80, accent.R, accent.G, accent.B)) : StormThemeBrushes.RowSurface;
-            chip.BorderBrush = sel ? new SolidColorBrush(accent) : StormThemeBrushes.SubtleBorder;
-            label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
-        }
-
         var tabGames = _activeTab switch
         {
             SgwPrimaryTab.Translations => allGames.Where(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation).ToList(),
@@ -665,65 +626,92 @@ public sealed class SgwStoreView : Grid
             _ => allGames.ToList()
         };
 
-        // Guarantee "Все (N)" / "All (N)" is ALWAYS the very first visible chip in _platformChipsRow
-        if (_platformChips.Count > 0 && _platformChipsRow.Children.Count > 0 && _platformChips[0].Sys != null)
+        _suppressFilterEvents = true;
+        try
         {
-            int allIdx = _platformChips.FindIndex(x => x.Sys == null);
-            if (allIdx > 0)
+            _tabCombo.ItemsSource = new DropdownOptionItem[]
             {
-                var allEntry = _platformChips[allIdx];
-                _platformChips.RemoveAt(allIdx);
-                _platformChips.Insert(0, allEntry);
-                _platformChipsRow.Children.Remove(allEntry.Chip);
-                _platformChipsRow.Children.Insert(0, allEntry.Chip);
-            }
-        }
-
-        foreach (var (sys, accent, chip, label) in _platformChips)
-        {
-            chip.IsVisible = true;
-            label.TextTrimming = TextTrimming.None;
-            label.TextWrapping = TextWrapping.NoWrap;
-            if (sys == null)
-            {
-                label.Text = $"{SpectrumLoc.T("CatalogFilterAll")} ({tabGames.Count})";
-            }
-            else
-            {
-                string fullName = SpectrumSystems.GetDisplayName(sys.Value);
-                int sysCount = tabGames.Count(g => SpectrumSystems.MatchesLinkedGroup(g.System, sys.Value));
-                label.Text = $"{fullName} ({sysCount})";
-            }
-            bool sel = sys == _activeSystem;
-            chip.Background = sel ? new SolidColorBrush(Color.FromArgb(80, accent.R, accent.G, accent.B)) : StormThemeBrushes.RowSurface;
-            chip.BorderBrush = sel ? new SolidColorBrush(accent) : StormThemeBrushes.SubtleBorder;
-            label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
-        }
-
-        foreach (var (flt, accent, chip, label) in _statusChips)
-        {
-            label.Text = flt switch
-            {
-                SgwStatusFilter.All => SpectrumLoc.T("CatalogFilterAll"),
-                SgwStatusFilter.StormTeam => SpectrumLoc.T("CatalogFilterStormTeam"),
-                SgwStatusFilter.Translations => SpectrumLoc.T("CatalogFilterTranslations"),
-                _ => SpectrumLoc.T("CatalogFilterInstalled")
+                new($"{SpectrumLoc.T("CatalogTabCatalog")} ({allGames.Count})", "ic_cat_all_games.png"),
+                new($"{SpectrumLoc.T("CatalogFilterTranslations")} ({transCount})", "ic_cat_translations.png"),
+                new(string.Format(CultureInfo.InvariantCulture, SpectrumLoc.T("CatalogFilterUpdatesFmt"), updateCount), "ic_cat_recent.png"),
             };
-            bool sel = flt == _statusFilter;
-            chip.Background = sel ? new SolidColorBrush(Color.FromArgb(72, accent.R, accent.G, accent.B)) : StormThemeBrushes.RowSurface;
-            chip.BorderBrush = sel ? new SolidColorBrush(accent) : StormThemeBrushes.SubtleBorder;
-            label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
-        }
+            _tabCombo.SelectedIndex = Math.Clamp((int)_activeTab, 0, 2);
 
-        Color regAccent = Color.Parse("#38BDF8");
-        foreach (var (reg, chip, label) in _regionChips)
+            var platItems = new List<DropdownOptionItem>(1 + SpectrumSystems.All.Count)
+            {
+                new($"{SpectrumLoc.T("CatalogFilterAll")} ({tabGames.Count})", StormDropdownIcons.GetPlatformIconFile(null))
+            };
+            int platSelIdx = 0;
+            for (int i = 0; i < SpectrumSystems.All.Count; i++)
+            {
+                var meta = SpectrumSystems.All[i];
+                int sysCount = tabGames.Count(g => SpectrumSystems.MatchesLinkedGroup(g.System, meta.System));
+                platItems.Add(new DropdownOptionItem($"{meta.DisplayName} ({sysCount})", StormDropdownIcons.GetPlatformIconFile(meta.System)));
+                if (_activeSystem == meta.System) platSelIdx = i + 1;
+            }
+            _platformCombo.ItemsSource = platItems.ToArray();
+            _platformCombo.SelectedIndex = platSelIdx;
+
+            _statusChoices.Clear();
+            var statusItems = new List<DropdownOptionItem>();
+            _statusChoices.Add((SgwStatusFilter.All, null));
+            statusItems.Add(new DropdownOptionItem(SpectrumLoc.T("CatalogFilterAll"), StormDropdownIcons.GetSourceIconFile("ALL")));
+            _statusChoices.Add((SgwStatusFilter.StormTeam, null));
+            statusItems.Add(new DropdownOptionItem(SpectrumLoc.T("CatalogFilterStormTeam"), StormDropdownIcons.GetSourceIconFile("STORM_TEAM")));
+            _statusChoices.Add((SgwStatusFilter.Translations, null));
+            statusItems.Add(new DropdownOptionItem(SpectrumLoc.T("CatalogFilterTranslations"), StormDropdownIcons.GetSourceIconFile("TRANSLATIONS")));
+            _statusChoices.Add((SgwStatusFilter.Installed, null));
+            statusItems.Add(new DropdownOptionItem(SpectrumLoc.T("CatalogFilterInstalled"), StormDropdownIcons.GetSourceIconFile("INSTALLED")));
+
+            var otherTeams = tabGames
+                .Where(g => !g.IsStormTeam && !string.IsNullOrWhiteSpace(g.EffectiveTranslator))
+                .Select(g => g.EffectiveTranslator.Trim())
+                .Where(t => !t.Equals("STORM TEAM", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            int statusSelIdx = _statusFilter switch
+            {
+                SgwStatusFilter.StormTeam => 1,
+                SgwStatusFilter.Translations => 2,
+                SgwStatusFilter.Installed => 3,
+                _ => 0,
+            };
+            foreach (string team in otherTeams)
+            {
+                int idx = _statusChoices.Count;
+                _statusChoices.Add((SgwStatusFilter.Team, team));
+                statusItems.Add(new DropdownOptionItem(team, StormDropdownIcons.GetSourceIconFile("OTHER_TEAM", team)));
+                if (_statusFilter == SgwStatusFilter.Team &&
+                    string.Equals(_selectedTranslatorTeam, team, StringComparison.OrdinalIgnoreCase))
+                {
+                    statusSelIdx = idx;
+                }
+            }
+            if (_statusFilter == SgwStatusFilter.Team && statusSelIdx == 0)
+            {
+                _statusFilter = SgwStatusFilter.All;
+                _selectedTranslatorTeam = null;
+            }
+            _statusCombo.ItemsSource = statusItems.ToArray();
+            _statusCombo.SelectedIndex = statusSelIdx;
+
+            _regionCombo.ItemsSource = new DropdownOptionItem[]
+            {
+                new(SpectrumLoc.T("CatalogRegionAll"), StormDropdownIcons.GetRegionIconFile("ALL")),
+                new("USA", StormDropdownIcons.GetRegionIconFile("USA")),
+                new("EUR", StormDropdownIcons.GetRegionIconFile("EUR")),
+                new("JPN", StormDropdownIcons.GetRegionIconFile("JPN")),
+                new("WW", StormDropdownIcons.GetRegionIconFile("WW")),
+                new("BRA", StormDropdownIcons.GetRegionIconFile("BRA")),
+                new("KOR", StormDropdownIcons.GetRegionIconFile("KOR")),
+                new("RUS", StormDropdownIcons.GetRegionIconFile("RUS")),
+            };
+            _regionCombo.SelectedIndex = Math.Clamp((int)_regionFilter, 0, 7);
+        }
+        finally
         {
-            if (reg == SgwRegionFilter.All)
-                label.Text = SpectrumLoc.T("CatalogRegionAll");
-            bool sel = reg == _regionFilter;
-            chip.Background = sel ? new SolidColorBrush(Color.FromArgb(72, regAccent.R, regAccent.G, regAccent.B)) : StormThemeBrushes.RowSurface;
-            chip.BorderBrush = sel ? new SolidColorBrush(regAccent) : StormThemeBrushes.SubtleBorder;
-            label.Foreground = sel ? StormThemeBrushes.PrimaryText : StormThemeBrushes.BodyText;
+            _suppressFilterEvents = false;
         }
     }
 
@@ -762,6 +750,7 @@ public sealed class SgwStoreView : Grid
             SgwStatusFilter.StormTeam => filtered.Where(g => g.IsStormTeam),
             SgwStatusFilter.Translations => filtered.Where(g => g.IsTranslationRelease || g.HasTranslation || g.IsRussianTranslation),
             SgwStatusFilter.Installed => filtered.Where(g => state.CatalogService.EvaluateGameStatus(g, library, updatesList) != SgwEntryStatus.NotInstalled),
+            SgwStatusFilter.Team => filtered.Where(g => !g.IsStormTeam && string.Equals(g.EffectiveTranslator?.Trim(), _selectedTranslatorTeam, StringComparison.OrdinalIgnoreCase)),
             _ => filtered
         };
 
@@ -772,6 +761,8 @@ public sealed class SgwStoreView : Grid
                 SgwRegionFilter.Usa => "USA",
                 SgwRegionFilter.Eur => "EUR",
                 SgwRegionFilter.Jpn => "JPN",
+                SgwRegionFilter.Bra => "BRA",
+                SgwRegionFilter.Kor => "KOR",
                 SgwRegionFilter.Rus => "RUS",
                 _ => "WW"
             };
