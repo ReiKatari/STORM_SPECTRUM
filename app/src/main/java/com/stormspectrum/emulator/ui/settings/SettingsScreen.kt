@@ -36,6 +36,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -112,6 +117,22 @@ internal fun SettingsScreen(
     val currentPage = runCatching { SettingsPage.valueOf(currentPageName) }.getOrDefault(SettingsPage.HOME)
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    val pageContentFocus = remember { FocusRequester() }
+    val pageScrollState = rememberScrollState()
+    val settingsView = LocalView.current
+    val settingsIsTv = remember(context) { (((context.getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager)?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) || context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) }
+    LaunchedEffect(currentPageName, searchOpen, settingsIsTv) {
+        if (searchOpen) return@LaunchedEffect
+        runCatching { pageScrollState.scrollTo(0) }
+        val wantFocus = settingsIsTv || !settingsView.isInTouchMode || android.view.InputDevice.getDeviceIds().any { id -> val d = android.view.InputDevice.getDevice(id); d != null && !d.isVirtual && ((d.sources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD || (d.sources and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) }
+        if (!wantFocus) return@LaunchedEffect
+        for (attempt in 0 until 6) {
+            withFrameNanos { }
+            val ok = runCatching { pageContentFocus.requestFocus(); true }.getOrDefault(false)
+            if (ok) break
+            kotlinx.coroutines.delay(30L)
+        }
+    }
 
     var shaderTabSystem by remember { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
     var selectedControlSystem by rememberSaveable { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
@@ -450,7 +471,7 @@ internal fun SettingsScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .stormHorizontalSafePadding()
-                .verticalScroll(rememberScrollState())
+                .focusRequester(pageContentFocus).focusGroup().verticalScroll(pageScrollState)
                 .padding(bottom = 16.dp),
         ) {
             when (currentPage) {

@@ -79,6 +79,14 @@ private:
             res = builder.openStream(stream_);
             if (res != oboe::Result::OK || !stream_) return false;
         }
+        {
+            const int32_t burst = stream_->getFramesPerBurst();
+            const int32_t cap = stream_->getBufferCapacityInFrames();
+            if (burst > 0 && cap > 0) {
+                const int32_t target = std::clamp(std::max(burst * 4, 1024), std::min(burst * 2, cap), cap);
+                stream_->setBufferSizeInFrames(target);
+            }
+        }
         res = stream_->requestStart();
         if (res != oboe::Result::OK) {
             stream_->close();

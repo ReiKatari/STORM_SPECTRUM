@@ -69,8 +69,8 @@ android {
         applicationId = "com.stormspectrum.emulator"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11105
-        versionName = "1.11.5"
+        versionCode = 11106
+        versionName = "1.11.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -201,7 +201,7 @@ dependencies {
     testImplementation(libs.junit)
 }
 
-val namedApkVersion = android.defaultConfig.versionName ?: "1.11.5"
+val namedApkVersion = android.defaultConfig.versionName ?: "1.11.6"
 val releaseApkDirProvider = layout.buildDirectory.dir("outputs/apk/release")
 val persistentReleasesDir = rootDir.resolve("releases")
 

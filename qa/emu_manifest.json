@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.5",
-  "version_code": 11105,
-  "artifact_path": "releases/STORM_SPECTRUM_1.11.5.apk",
-  "artifact_sha256": "c56133fe5c255d5587beb12383f8067da300d47ea31499bb850d519bf1e807f5",
+  "version": "1.11.6",
+  "version_code": 11106,
+  "artifact_path": "releases/STORM_SPECTRUM_1.11.6.apk",
+  "artifact_sha256": "b4676b0af11d77583a227f89ab422320b779ffc0393e3e77c3dc52b3fcf543c9",
   "release_artifacts": {
     "android_apk": {
-      "path": "releases/STORM_SPECTRUM_1.11.5.apk",
-      "sha256": "c56133fe5c255d5587beb12383f8067da300d47ea31499bb850d519bf1e807f5",
-      "size_bytes": 36069899
+      "path": "releases/STORM_SPECTRUM_1.11.6.apk",
+      "sha256": "b4676b0af11d77583a227f89ab422320b779ffc0393e3e77c3dc52b3fcf543c9",
+      "size_bytes": 36070043
     },
     "windows_setup": {
-      "path": "releases/STORM_SPECTRUM_1.11.5_Setup.exe",
-      "sha256": "3b8aea26075623dad49be1eaebf7ed2a34f3f733523defb242ff551e882d5dea",
+      "path": "releases/STORM_SPECTRUM_1.11.6_Setup.exe",
+      "sha256": "ccc5db6c729baaf63a08aaba09e8b681da3389e9695dba02d8f8d58f8b9435e6",
       "size_bytes": 129169840
     },
     "windows_zip": {
-      "path": "releases/STORM_SPECTRUM_1.11.5_Windows.zip",
-      "sha256": "fb0072d1cfea61d449ca762e36a3a4f6fd122793038fbb974c9c71101881ccb4",
-      "size_bytes": 77103373
+      "path": "releases/STORM_SPECTRUM_1.11.6_Windows.zip",
+      "sha256": "03b02edf9891b5e83476f98d232adb04f962b065ce4558e840821a30daac555b",
+      "size_bytes": 77103384
     }
   },
   "device": {
@@ -83,6 +83,6 @@
     "ATM Turbo": 50.04
   },
   "notes": "Verified on physical Samsung Galaxy S25 Ultra (SM_S938B, Android 17 SDK 37, Adreno 830 Vulkan 1.3.284). All 10 Sinclair/Spectrum platforms verified booting real ROMs at full PAL speed with 0 crashes. ZX Spectrum Next sprites/clip windows/tilemap fixed (nemesisNext-1.3.0.nex), ZX81 loader fixed (3Dmonstermaze.tzx), Sinclair QL fixed (Linegame/QL Cavern), Jupiter Ace fixed (Casse Briques.ace playable Breakout). TAPE decoupled from Pause Menu, Reset moved into Pause Menu before Exit, radial FF wheel (>2x WSOLA 0 crashes), flush rectangular Portrait DockBar, 2-Dropdown Filter Bar, 12 locales 1604/1604 keys, Android 44/44 unit tests PASS, Win64 core_smoke_test PASS, Windows STORM SWITCH UI Gold Parity verified (Grid/List/1180x760 Settings), apksigner v2+v3 PASS, Setup.exe Authenticode Valid.",
-  "verified_at_utc": "2026-12-17T11:57:23Z",
-  "previous_version": "1.11.4"
+  "verified_at_utc": "2026-12-17T22:07:34Z",
+  "previous_version": "1.11.5"
 }
