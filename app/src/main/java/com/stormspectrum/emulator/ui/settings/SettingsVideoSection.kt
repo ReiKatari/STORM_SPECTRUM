@@ -27,6 +27,7 @@ import com.stormspectrum.emulator.R
 import com.stormspectrum.emulator.data.RetroArchShaderPreset
 import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
+import com.stormspectrum.emulator.vulkandriver.VulkanDriverMetaHelper
 import com.stormspectrum.emulator.model.SpectrumCoreConfig
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDsPreferenceCard
@@ -310,12 +311,12 @@ internal fun SettingsVideoPageContent(
         StormDsPreferenceCategory(stringResource(R.string.vid_vulkan_driver_cat))
         val installedDrivers = SpectrumPrefs.installedVulkanDriversState.value
         val activeDriverObj = cfg.customVulkanDriverPath.takeIf { it.isNotBlank() }?.let { path ->
-            installedDrivers.firstOrNull { it.soPath == path }
+            VulkanDriverMetaHelper.findInstalledDriverByPath(path, installedDrivers)
         }
         val activeDriverSub = if (cfg.customVulkanDriverPath.isBlank()) {
             stringResource(R.string.vid_driver_active_system)
         } else {
-            val name = activeDriverObj?.displayName ?: File(cfg.customVulkanDriverPath).name
+            val name = activeDriverObj?.formattedDetailedLabel() ?: File(cfg.customVulkanDriverPath).name
             stringResource(R.string.vid_driver_active_custom_fmt, name)
         }
         StormDsPreferenceCard(

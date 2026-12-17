@@ -117,7 +117,7 @@ class Rules25To27ContractTest {
     @Test
     fun rule27_speedHotkeyGestureControllerTapHoldAndDoubleTap() {
         assertEquals(260L, SPEED_HOTKEY_HOLD_THRESHOLD_MS)
-        assertEquals(280L, SPEED_HOTKEY_DOUBLE_TAP_WINDOW_MS)
+        assertEquals(450L, SPEED_HOTKEY_DOUBLE_TAP_WINDOW_MS)
 
         val ctrl = SpeedHotkeyGestureController()
 
@@ -145,12 +145,12 @@ class Rules25To27ContractTest {
         assertFalse(ctrl.openedRadialOnThisGesture)
         assertEquals(SpeedHotkeyUpAction.END_MOMENTARY_OFF, ctrl.onPointerUp(nowMs = 3450L))
 
-        // 5. Slow second tap (> 280ms) is treated as a normal toggle, not double-tap
+        // 5. Slow second tap (> 450ms) is treated as a normal toggle, not double-tap
         ctrl.reset()
         assertEquals(SpeedHotkeyDownAction.NONE, ctrl.onPointerDown(nowMs = 4000L, currentlyActive = false))
         assertEquals(SpeedHotkeyUpAction.TOGGLE, ctrl.onPointerUp(nowMs = 4080L))
-        assertEquals(SpeedHotkeyDownAction.NONE, ctrl.onPointerDown(nowMs = 4400L, currentlyActive = true))
-        assertEquals(SpeedHotkeyUpAction.TOGGLE, ctrl.onPointerUp(nowMs = 4470L))
+        assertEquals(SpeedHotkeyDownAction.NONE, ctrl.onPointerDown(nowMs = 4600L, currentlyActive = true))
+        assertEquals(SpeedHotkeyUpAction.TOGGLE, ctrl.onPointerUp(nowMs = 4670L))
 
         // 6. Cancel during momentary hold ends momentary cleanly
         ctrl.reset()

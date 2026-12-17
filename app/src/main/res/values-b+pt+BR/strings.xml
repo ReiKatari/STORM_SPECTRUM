@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">Portas Jogador 1 e Jogador 2 trocadas</string>
     <string name="gamepad_deadzone">Zona morta do analogico</string>
     <string name="gamepad_deadzone_sub">Inclinacao minima do analogico para registrar direcao</string>
+    <string name="input_assigned_controller">Controle atribuído</string>
 </resources>

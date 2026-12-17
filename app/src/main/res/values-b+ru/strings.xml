@@ -998,7 +998,7 @@
     <string name="sgw_sort_title_desc">Название (Я-А)</string>
     <string name="sgw_sort_installed_first">Сначала установленные</string>
     <string name="opt_lite_desc">Минимум ОЗУ и расхода батареи: буфер 4 МБ, Nearest-звук и легкие шейдеры для слабых устройств</string>
-    <string name="opt_balanced_desc">Рекомендуемый баланс скорости, качества картинки и точности для большинства устройств</string>
+    <string name="opt_balanced_desc">Оптимальный баланс скорости 60 FPS, перемотки (16 МБ) и чёткой графики</string>
     <string name="opt_performance_desc">Максимум FPS: облегченные фильтры, быстрые кадры и минимальная фоновая нагрузка</string>
     <string name="opt_accuracy_desc">Максимальная точность железа: буфер 32 МБ, Hermite-звук и точные тайминги</string>
     <string name="jit_interpreter_desc">Потактовый интерпретатор Z80/Z80N для максимальной совместимости со сложными демо</string>
@@ -1391,16 +1391,16 @@
     <string name="qbtn_kbd">КЛАВИШИ</string>
     <string name="qbtn_space">ПРОБЕЛ</string>
     <string name="qbtn_enter">ВВОД</string>
-    <string name="compiler_profile_auto">Авто</string>
-    <string name="compiler_profile_auto_desc">Автоматически настраивает Z80/Z80N JIT, ускорение ленты, кэш и SIMD под устройство</string>
-    <string name="compiler_profile_compatibility">Совместимость</string>
-    <string name="compiler_profile_compatibility_desc">Потактовый интерпретатор Z80 и стандартный тайминг ленты для 100% совместимости</string>
+    <string name="compiler_profile_auto">Авто (Адаптивный)</string>
+    <string name="compiler_profile_auto_desc">Автоматически выбирает оптимальный профиль STORM COMPILER под устройство и игру</string>
+    <string name="compiler_profile_compatibility">Совместимость (Точный)</string>
+    <string name="compiler_profile_compatibility_desc">Безопасное скалярное выполнение со строгой точностью без агрессивных пропусков простоев</string>
     <string name="compiler_profile_balanced">Сбалансированный</string>
-    <string name="compiler_profile_balanced_desc">Кэшируемый интерпретатор базовых блоков с кэшем 4K и SIMD-ускорением</string>
-    <string name="compiler_profile_performance">Производительность</string>
-    <string name="compiler_profile_performance_desc">Потоковые суперинструкции, быстрая лента, кэш 8K и SIMD</string>
-    <string name="compiler_profile_ultra">Ультра</string>
-    <string name="compiler_profile_ultra_desc">Полная нативная ARM64/x64 JIT-компиляция Z80, быстрая лента и полный кэш</string>
+    <string name="compiler_profile_balanced_desc">SIMD-пайплайн графики (NEON/SSE2) и безопасное обнаружение циклов простоя</string>
+    <string name="compiler_profile_performance">Производительность (Турбо)</string>
+    <string name="compiler_profile_performance_desc">Кэш сегментов FastMem, агрессивный пропуск простоев и быстрый диспетчер</string>
+    <string name="compiler_profile_ultra">Ультра (Максимум)</string>
+    <string name="compiler_profile_ultra_desc">Максимальный конвейер STORM COMPILER: FastMem + SIMD NEON/SSE2 + дельта-строки и оптимизация простоев</string>
     <string name="layout_opacity">Прозрачность</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO (Полупрозрачный)</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next Issue 1 (Белый)</string>
@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">Порты Игрока 1 и Игрока 2 поменяны местами</string>
     <string name="gamepad_deadzone">Мёртвая зона стика</string>
     <string name="gamepad_deadzone_sub">Минимальный наклон стика для срабатывания направления</string>
+    <string name="input_assigned_controller">Назначенный контроллер</string>
 </resources>

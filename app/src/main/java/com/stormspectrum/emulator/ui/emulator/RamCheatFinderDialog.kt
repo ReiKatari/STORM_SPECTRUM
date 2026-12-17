@@ -36,7 +36,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.FocusRequester
 import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.ui.common.StormRequestInitialFocus
+import com.stormspectrum.emulator.ui.common.stormGamepadTextField
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
@@ -133,13 +136,15 @@ fun RamCheatFinderDialog(
                 }
 
                 // Search & POKE inputs
+                val valFocus = remember { FocusRequester() }; val pokeFocus = remember { FocusRequester() }
+                StormRequestInitialFocus(valFocus)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = valueInput,
                         onValueChange = { valueInput = it },
                         label = { Text(stringResource(R.string.ram_target_value), fontSize = 11.sp) },
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).stormGamepadTextField(valFocus, singleLine = true),
                         colors = TextFieldDefaults.outlinedTextFieldColors(
                             textColor = colors.text,
                             focusedBorderColor = colors.green,
@@ -153,7 +158,7 @@ fun RamCheatFinderDialog(
                         onValueChange = { pokeValueInput = it },
                         label = { Text(stringResource(R.string.ram_poke_value), fontSize = 11.sp) },
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).stormGamepadTextField(pokeFocus, singleLine = true),
                         colors = TextFieldDefaults.outlinedTextFieldColors(
                             textColor = colors.text,
                             focusedBorderColor = colors.green,

@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import com.stormspectrum.emulator.ui.common.StormRequestInitialFocus
+import com.stormspectrum.emulator.ui.common.stormGamepadTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -108,6 +111,8 @@ internal fun CheatsDialog(
                         .border(1.dp, colors.line, RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 10.dp),
                 ) {
+                    val nameFocus = remember { FocusRequester() }
+                    StormRequestInitialFocus(nameFocus)
                     if (name.isEmpty()) {
                         Text(stringResource(R.string.rom_cheats_name_label), color = colors.text3, fontSize = 12.sp)
                     }
@@ -117,7 +122,7 @@ internal fun CheatsDialog(
                         singleLine = true,
                         textStyle = TextStyle(color = colors.text, fontSize = 12.5.sp),
                         cursorBrush = SolidColor(colors.green),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().stormGamepadTextField(nameFocus, singleLine = true),
                     )
                 }
                 Box(
@@ -131,13 +136,14 @@ internal fun CheatsDialog(
                     if (code.isEmpty()) {
                         Text(stringResource(R.string.cheat_code_hint), color = colors.text3, fontFamily = WatermelonMono, fontSize = 11.5.sp)
                     }
+                    val codeFocus = remember { FocusRequester() }
                     BasicTextField(
                         value = code,
                         onValueChange = { code = it },
                         singleLine = true,
                         textStyle = TextStyle(color = Color(0xFF4ADE80), fontFamily = WatermelonMono, fontSize = 12.sp),
                         cursorBrush = SolidColor(Color(0xFFFF0055)),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().stormGamepadTextField(codeFocus, singleLine = true),
                     )
                 }
                 Box(

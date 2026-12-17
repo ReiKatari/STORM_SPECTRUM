@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">खिलाड़ी 1 और खिलाड़ी 2 पोर्ट बदले गए</string>
     <string name="gamepad_deadzone">एनालॉग स्टिक डेडज़ोन</string>
     <string name="gamepad_deadzone_sub">दिशा इनपुट दर्ज होने से पहले न्यूनतम स्टिक झुकाव</string>
+    <string name="input_assigned_controller">नियत नियंत्रक</string>
 </resources>

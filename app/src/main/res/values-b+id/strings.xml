@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">Port Pemain 1 dan Pemain 2 ditukar</string>
     <string name="gamepad_deadzone">Zona mati stik analog</string>
     <string name="gamepad_deadzone_sub">Kemiringan minimum stik sebelum arah terbaca</string>
+    <string name="input_assigned_controller">Pengontrol yang ditetapkan</string>
 </resources>

@@ -41,6 +41,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
     private uint _overlayJoyMask;
     private float _fastForwardMult = 1.0f;
     private float _rewindSpeedMult = 1.0f;
+    private volatile int _rewindInterval = 1;
     private float _rewindStepAccum;
     private bool _fastForwardActive;
     private volatile bool _keyboardRewindHold;
@@ -170,6 +171,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
         cfg.rewind_enabled = (settings.RewindEnabled && !effHardcore) ? 1 : 0;
         cfg.rewind_buffer_mb = Math.Clamp(settings.RewindBufferMb, 4, 128);
         cfg.rewind_interval = Math.Clamp(settings.RewindInterval, 1, 10);
+        _rewindInterval = Math.Clamp(settings.RewindInterval <= 0 ? 1 : settings.RewindInterval, 1, 8);
 
         string effectiveBiosDir = !string.IsNullOrWhiteSpace(settings.BiosDir)
             ? settings.BiosDir
@@ -847,7 +849,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
                     _hcRewindNotified = false;
                     if (_fastForwardActive) SetFastForward(false, _fastForwardMult);
                     float rwMult = Math.Clamp(_rewindSpeedMult, 0.5f, 4.0f);
-                    _rewindStepAccum += rwMult;
+                    _rewindStepAccum += rwMult / Math.Max(1, _rewindInterval);
                     int rwSteps = 0;
                     bool anyStepped = false;
                     bool exhausted = false;

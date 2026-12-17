@@ -74,13 +74,17 @@ internal fun EmulatorActivity.loadActiveMedia() {
             it.copy(lastPlayedEpochMs = sessionStartMs)
         }
         if (RetroAchievementsClient.isLoggedIn() && romEntry.md5.isNotBlank()) {
-            val sess = RetroAchievementsClient.lookupGameSession(romEntry.md5)
-            if (sess != null) {
-                RetroAchievementsClient.startSession(sess.gameId, romEntry.md5, SpectrumPrefs.isRaHardcore())
-                raSessionState.value = sess
-                showStartupRaBannerState.value = true
-                delay(3500L)
-                showStartupRaBannerState.value = false
+            runCatching {
+                val sess = RetroAchievementsClient.lookupGameSession(romEntry.md5)
+                if (sess != null) {
+                    RetroAchievementsClient.startSession(sess.gameId, romEntry.md5, SpectrumPrefs.isRaHardcore())
+                    withContext(Dispatchers.Main) {
+                        raSessionState.value = sess
+                        showStartupRaBannerState.value = true
+                    }
+                    delay(3500L)
+                    withContext(Dispatchers.Main) { showStartupRaBannerState.value = false }
+                }
             }
         }
     }
@@ -335,8 +339,9 @@ internal fun EmulatorActivity.captureScreenshot() {
 
 internal fun EmulatorActivity.stepEmulationFrame() {
     if (rewindActiveFlag.get()) {
-        val rwSpeed = SpectrumPrefs.coreConfigState.value.rewindSpeedMultiplier.coerceIn(0.5f, 4.0f)
-        val rwSteps = rewindSpeedStepper.computeSteps(rwSpeed)
+        val rwCfg = SpectrumPrefs.coreConfigState.value
+        val rwSpeed = rwCfg.rewindSpeedMultiplier.coerceIn(0.5f, 4.0f)
+        val rwSteps = rewindSpeedStepper.computeSteps(rwSpeed, rwCfg.rewindInterval)
         var anyStepped = false
         var exhausted = false
         for (i in 0 until rwSteps) {
@@ -473,11 +478,12 @@ internal fun EmulatorActivity.createGlSurfaceView(): GLSurfaceView = GLSurfaceVi
                     NativeCore.glesRender(corePtr, vp[0], vp[1], vp[2], vp[3], linear, mode)
                 }
             }
-            frameTimeMsState.floatValue = ((System.nanoTime() - t0) / 1_000_000f).coerceIn(0.1f, 99.9f)
+            val lastFrameMs = ((System.nanoTime() - t0) / 1_000_000f).coerceIn(0.1f, 99.9f)
             framesCount++
             val nowMs = System.currentTimeMillis()
             if (nowMs - lastFpsMs >= 1000L) {
-                fpsState.intValue = framesCount
+                val snapFps = framesCount
+                runOnUiThread { fpsState.intValue = snapFps; frameTimeMsState.floatValue = lastFrameMs }
                 framesCount = 0
                 lastFpsMs = nowMs
             }
@@ -555,18 +561,19 @@ internal fun EmulatorActivity.startVulkanRenderLoop(surface: Surface) {
             }
             if (!rendered) {
                 consecutiveVkFailures++
-                if (consecutiveVkFailures >= 20) {
+                if (consecutiveVkFailures >= 45) {
                     fallbackVulkanToGles()
                     break
                 }
             } else {
                 consecutiveVkFailures = 0
             }
-            frameTimeMsState.floatValue = ((System.nanoTime() - t0) / 1_000_000f).coerceIn(0.1f, 99.9f)
+            val lastVkMs = ((System.nanoTime() - t0) / 1_000_000f).coerceIn(0.1f, 99.9f)
             framesCount++
             val nowMs = System.currentTimeMillis()
             if (nowMs - lastFpsMs >= 1000L) {
-                fpsState.intValue = framesCount
+                val snapFps = framesCount
+                runOnUiThread { fpsState.intValue = snapFps; frameTimeMsState.floatValue = lastVkMs }
                 framesCount = 0
                 lastFpsMs = nowMs
             }

@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">已交换玩家 1 和玩家 2 端口</string>
     <string name="gamepad_deadzone">摇杆死区</string>
     <string name="gamepad_deadzone_sub">摇杆触发方向输入所需的最小倾斜角度</string>
+    <string name="input_assigned_controller">已分配手柄</string>
 </resources>

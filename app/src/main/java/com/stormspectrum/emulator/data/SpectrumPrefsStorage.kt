@@ -546,7 +546,7 @@ abstract class SpectrumPrefsStorageBase {
 
     fun saveInstalledVulkanDrivers(drivers: List<InstalledVulkanDriver>) {
         installedVulkanDriversState.value = drivers
-        prefs.edit().putString("installed_vulkan_drivers", json.encodeToString(drivers)).apply()
+        prefs.edit().putString("installed_vulkan_drivers", json.encodeToString(drivers)).commit()
     }
 
     fun exportAllPrefsJson(): String = buildString {

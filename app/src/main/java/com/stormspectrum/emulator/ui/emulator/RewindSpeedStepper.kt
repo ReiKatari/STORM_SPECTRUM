@@ -13,8 +13,8 @@ class RewindSpeedStepper {
         accum = 0f
     }
 
-    fun computeSteps(speedMultiplier: Float): Int {
-        val clamped = if (speedMultiplier.isNaN()) 1.0f else speedMultiplier.coerceIn(0.5f, 4.0f)
+    fun computeSteps(speedMultiplier: Float, rewindInterval: Int = 1): Int {
+        val clamped = (if (speedMultiplier.isNaN()) 1.0f else speedMultiplier.coerceIn(0.5f, 4.0f)) / rewindInterval.coerceIn(1, 8).toFloat()
         accum += clamped
         var steps = 0
         while (accum >= 1.0f) {

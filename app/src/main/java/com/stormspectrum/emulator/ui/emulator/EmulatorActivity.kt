@@ -46,6 +46,7 @@ import com.stormspectrum.emulator.ui.ra.RaMeasuredProgress
 import com.stormspectrum.emulator.ui.ra.RaUnlockToastData
 import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,8 +90,9 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     internal val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    internal val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val safeExHandler = CoroutineExceptionHandler { _, _ -> }
+    internal val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + safeExHandler)
+    internal val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + safeExHandler)
     internal val framePacer = EmulatorFramePacer()
     internal val rewindSpeedStepper = RewindSpeedStepper()
     internal val playerPortRouter = PlayerPortRouter()
@@ -476,7 +478,7 @@ class EmulatorActivity : AppCompatActivity() {
         framePacer.resetClock()
         refreshPhysicalBindingsCache()
         AppThemeManager.applyImmersiveFullscreen(this)
-        glView?.onResume()
+        glView?.let { gl -> gl.post { runCatching { gl.onResume() } } }
         // SPEC-007: Restart Vulkan render thread cleanly when returning from background
         if (useVulkanState.value && !vulkanReady.get()) {
             vkSurfaceRef?.takeIf { it.isValid }?.let { startVulkanRenderLoop(it) }

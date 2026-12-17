@@ -1,7 +1,7 @@
 package com.stormspectrum.emulator.ui.emulator.overlay
 
 const val SPEED_HOTKEY_HOLD_THRESHOLD_MS = 260L
-const val SPEED_HOTKEY_DOUBLE_TAP_WINDOW_MS = 280L
+const val SPEED_HOTKEY_DOUBLE_TAP_WINDOW_MS = 450L
 
 enum class SpeedHotkeyDownAction {
     NONE,

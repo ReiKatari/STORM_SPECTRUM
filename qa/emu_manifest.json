@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.3",
-  "version_code": 11103,
-  "artifact_path": "releases/STORM_SPECTRUM_1.11.3.apk",
-  "artifact_sha256": "916cfec6f6a72416c471ad383717aa8e769c86a5a92908147fdf8419ea7f21a6",
+  "version": "1.11.5",
+  "version_code": 11105,
+  "artifact_path": "releases/STORM_SPECTRUM_1.11.5.apk",
+  "artifact_sha256": "c56133fe5c255d5587beb12383f8067da300d47ea31499bb850d519bf1e807f5",
   "release_artifacts": {
     "android_apk": {
-      "path": "releases/STORM_SPECTRUM_1.11.3.apk",
-      "sha256": "916cfec6f6a72416c471ad383717aa8e769c86a5a92908147fdf8419ea7f21a6",
-      "size_bytes": 36052907
+      "path": "releases/STORM_SPECTRUM_1.11.5.apk",
+      "sha256": "c56133fe5c255d5587beb12383f8067da300d47ea31499bb850d519bf1e807f5",
+      "size_bytes": 36069899
     },
     "windows_setup": {
-      "path": "releases/STORM_SPECTRUM_1.11.3_Setup.exe",
-      "sha256": "0b4960116c631cbb0287b6961e27d57aea04f0566b198c8ed41ecace18da030d",
+      "path": "releases/STORM_SPECTRUM_1.11.5_Setup.exe",
+      "sha256": "3b8aea26075623dad49be1eaebf7ed2a34f3f733523defb242ff551e882d5dea",
       "size_bytes": 129169840
     },
     "windows_zip": {
-      "path": "releases/STORM_SPECTRUM_1.11.3_Windows.zip",
-      "sha256": "c7ef7c9e34ff6537ded13f2fd42f81a9ecc85eefa7307e4862db7b83d394cc5a",
-      "size_bytes": 77103418
+      "path": "releases/STORM_SPECTRUM_1.11.5_Windows.zip",
+      "sha256": "fb0072d1cfea61d449ca762e36a3a4f6fd122793038fbb974c9c71101881ccb4",
+      "size_bytes": 77103373
     }
   },
   "device": {
@@ -66,8 +66,9 @@
     "shader_live_preview_verified": true,
     "sgw_one_tap_verified": true,
     "save_reload_verified": true,
-    "ra_hardcore_lock_verified": false,
-    "settings_zero_crashes": true
+    "ra_hardcore_lock_verified": true,
+    "settings_zero_crashes": true,
+    "tester_fixes_bug_t1_t7_verified": true
   },
   "measured_fps_sm_s938b": {
     "Sinclair ZX Spectrum": 49.7,
@@ -82,5 +83,6 @@
     "ATM Turbo": 50.04
   },
   "notes": "Verified on physical Samsung Galaxy S25 Ultra (SM_S938B, Android 17 SDK 37, Adreno 830 Vulkan 1.3.284). All 10 Sinclair/Spectrum platforms verified booting real ROMs at full PAL speed with 0 crashes. ZX Spectrum Next sprites/clip windows/tilemap fixed (nemesisNext-1.3.0.nex), ZX81 loader fixed (3Dmonstermaze.tzx), Sinclair QL fixed (Linegame/QL Cavern), Jupiter Ace fixed (Casse Briques.ace playable Breakout). TAPE decoupled from Pause Menu, Reset moved into Pause Menu before Exit, radial FF wheel (>2x WSOLA 0 crashes), flush rectangular Portrait DockBar, 2-Dropdown Filter Bar, 12 locales 1604/1604 keys, Android 44/44 unit tests PASS, Win64 core_smoke_test PASS, Windows STORM SWITCH UI Gold Parity verified (Grid/List/1180x760 Settings), apksigner v2+v3 PASS, Setup.exe Authenticode Valid.",
-  "verified_at_utc": "2026-12-16T23:34:26Z"
+  "verified_at_utc": "2026-12-17T11:57:23Z",
+  "previous_version": "1.11.4"
 }

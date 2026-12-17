@@ -209,6 +209,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
         }
 
         romFoldersState.value = loadRomFolders()
+        installedVulkanDriversState.value = loadInstalledVulkanDrivers()
         raHardcoreState.value = prefs.getBoolean("ra_hardcore", false)
         activeQuickSlotState.intValue = prefs.getInt("active_quick_slot", 1).coerceIn(1, 10)
 

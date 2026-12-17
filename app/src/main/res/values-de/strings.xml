@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">Spieler 1 und Spieler 2 getauscht</string>
     <string name="gamepad_deadzone">Analogstick-Totzone</string>
     <string name="gamepad_deadzone_sub">Minimale Stick-Neigung bis zur Richtungserkennung</string>
+    <string name="input_assigned_controller">Zugewiesener Controller</string>
 </resources>

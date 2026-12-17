@@ -18,6 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import com.stormspectrum.emulator.ui.common.StormRequestInitialFocus
+import com.stormspectrum.emulator.ui.common.stormGamepadTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.CircularProgressIndicator
@@ -226,6 +229,8 @@ fun RetroAchievementsLoginModal(
     var username by rememberSaveable { mutableStateOf(existingUsername.orEmpty()) }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    val userFocus = remember { FocusRequester() }; val passFocus = remember { FocusRequester() }
+    StormRequestInitialFocus(userFocus)
     var busy by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -294,7 +299,7 @@ fun RetroAchievementsLoginModal(
                             ),
                             cursorBrush = SolidColor(colors.green),
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().stormGamepadTextField(userFocus, singleLine = true),
                         )
                     }
                 }
@@ -357,7 +362,7 @@ fun RetroAchievementsLoginModal(
                                 autoCorrectEnabled = false,
                                 keyboardType = KeyboardType.Password,
                             ),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().stormGamepadTextField(passFocus, singleLine = true),
                         )
                     }
                     Spacer(Modifier.width(8.dp))

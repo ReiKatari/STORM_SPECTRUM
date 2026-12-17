@@ -998,7 +998,7 @@
     <string name="sgw_sort_title_desc">Name (Z-A)</string>
     <string name="sgw_sort_installed_first">Installed first</string>
     <string name="opt_lite_desc">Minimal RAM &amp; battery usage: 4 MB rewind, Nearest audio, lowest shader overhead for older devices</string>
-    <string name="opt_balanced_desc">Recommended balance of speed, visual quality and cycle accuracy for most devices</string>
+    <string name="opt_balanced_desc">Optimal balance of 60 FPS speed, rewind buffer (16 MB), and crisp graphics</string>
     <string name="opt_performance_desc">Maximum FPS priority: lightweight filters, fast frames and reduced background load</string>
     <string name="opt_accuracy_desc">Maximum hardware accuracy: 32 MB rewind, Cubic Hermite audio and full timing precision</string>
     <string name="jit_interpreter_desc">Cycle-exact step-by-step Z80/Z80N decoding for maximum compatibility with tricky demos</string>
@@ -1391,16 +1391,16 @@
     <string name="qbtn_kbd">KBD</string>
     <string name="qbtn_space">SPACE</string>
     <string name="qbtn_enter">ENTER</string>
-    <string name="compiler_profile_auto">Auto</string>
-    <string name="compiler_profile_auto_desc">Automatically tunes Z80/Z80N JIT, fast-tape, block cache and SIMD to device hardware</string>
-    <string name="compiler_profile_compatibility">Compatibility</string>
-    <string name="compiler_profile_compatibility_desc">Cycle-exact Z80 interpreter and standard tape timing for maximum compatibility</string>
+    <string name="compiler_profile_auto">Auto (Adaptive)</string>
+    <string name="compiler_profile_auto_desc">Automatically selects the optimal STORM COMPILER profile for your device and game</string>
+    <string name="compiler_profile_compatibility">Compatibility (Accurate)</string>
+    <string name="compiler_profile_compatibility_desc">Safe scalar execution with strict timing and no aggressive idle skipping</string>
     <string name="compiler_profile_balanced">Balanced</string>
-    <string name="compiler_profile_balanced_desc">Cached basic-block interpreter with 4K block cache and SIMD acceleration</string>
-    <string name="compiler_profile_performance">Performance</string>
-    <string name="compiler_profile_performance_desc">Threaded superinstructions, fast-tape boost, 8K block cache and SIMD</string>
-    <string name="compiler_profile_ultra">Ultra</string>
-    <string name="compiler_profile_ultra_desc">Full native ARM64/x64 Z80 JIT, fast-tape, aggressive superblocks and full cache</string>
+    <string name="compiler_profile_balanced_desc">SIMD graphics pipeline (NEON/SSE2) with safe idle-loop detection</string>
+    <string name="compiler_profile_performance">Performance (Turbo)</string>
+    <string name="compiler_profile_performance_desc">FastMem segment cache with aggressive idle-loop skipping and fast dispatch</string>
+    <string name="compiler_profile_ultra">Ultra (Maximum)</string>
+    <string name="compiler_profile_ultra_desc">Full STORM COMPILER pipeline: FastMem + SIMD NEON/SSE2 + delta lines and idle optimization</string>
     <string name="layout_opacity">Opacity</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO Translucent</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next Issue 1 White</string>
@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">Swapped Player 1 and Player 2 ports</string>
     <string name="gamepad_deadzone">Analog Stick Deadzone</string>
     <string name="gamepad_deadzone_sub">Minimum thumbstick tilt before directional input registers</string>
+    <string name="input_assigned_controller">Assigned controller</string>
 </resources>

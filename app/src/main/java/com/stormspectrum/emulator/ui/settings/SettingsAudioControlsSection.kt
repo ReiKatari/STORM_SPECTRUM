@@ -147,7 +147,7 @@ internal fun SettingsControlsPageContent(
     dlg: SettingsDialogFlags,
     selectedControlSystem: SpectrumSystem,
     onSelectControlSystem: (SpectrumSystem) -> Unit,
-    onOpenGamepadPage: () -> Unit,
+    onOpenGamepadPage: (Int) -> Unit,
     onOpenSkinDialog: (SpectrumSystem) -> Unit,
     onOpenOverlayDialog: (SpectrumSystem) -> Unit,
     onOpenMagicStudioDialog: (SpectrumSystem) -> Unit,
@@ -155,9 +155,14 @@ internal fun SettingsControlsPageContent(
 ) {
     StormDsPreferenceCategory(stringResource(R.string.ctrl_gamepad))
     StormDsPreferenceCard(
-        title = stringResource(R.string.ctrl_gamepad),
+        title = "${stringResource(R.string.ctrl_gamepad)} - ${stringResource(R.string.player_1)}",
         summary = stringResource(R.string.ctrl_gamepad_sub),
-        onClick = { onOpenGamepadPage() },
+        onClick = { onOpenGamepadPage(0) },
+    )
+    StormDsPreferenceCard(
+        title = "${stringResource(R.string.ctrl_gamepad)} - ${stringResource(R.string.player_2)}",
+        summary = stringResource(R.string.ctrl_gamepad_sub),
+        onClick = { onOpenGamepadPage(1) },
     )
     val joyNames = listOf(
         stringResource(R.string.joy_kempston),

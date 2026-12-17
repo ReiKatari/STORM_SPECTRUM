@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">Porte Giocatore 1 e Giocatore 2 scambiate</string>
     <string name="gamepad_deadzone">Zona morta dello stick</string>
     <string name="gamepad_deadzone_sub">Inclinazione minima dello stick prima del rilevamento</string>
+    <string name="input_assigned_controller">Controller assegnato</string>
 </resources>

@@ -1655,4 +1655,5 @@
     <string name="toast_players_swapped">プレイヤー1と2のポートを入れ替えました</string>
     <string name="gamepad_deadzone">アナログスティックのデッドゾーン</string>
     <string name="gamepad_deadzone_sub">方向入力が反応するまでの最小傾き</string>
+    <string name="input_assigned_controller">割り当てコントローラー</string>
 </resources>

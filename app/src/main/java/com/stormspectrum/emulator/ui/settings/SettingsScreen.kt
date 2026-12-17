@@ -115,6 +115,7 @@ internal fun SettingsScreen(
 
     var shaderTabSystem by remember { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
     var selectedControlSystem by rememberSaveable { mutableStateOf(SpectrumSystem.fromSysId(cfg.activeSystem)) }
+    var selectedGamepadPlayerPort by remember { mutableIntStateOf(0) }
     var skinDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
     var overlayDialogSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
     var magicStudioSystem by remember { mutableStateOf<SpectrumSystem?>(null) }
@@ -509,7 +510,7 @@ internal fun SettingsScreen(
                     dlg = dlg,
                     selectedControlSystem = selectedControlSystem,
                     onSelectControlSystem = { selectedControlSystem = it },
-                    onOpenGamepadPage = { currentPageName = SettingsPage.GAMEPAD.name },
+                    onOpenGamepadPage = { slot -> selectedGamepadPlayerPort = slot; currentPageName = SettingsPage.GAMEPAD.name },
                     onOpenSkinDialog = { skinDialogSystem = it },
                     onOpenOverlayDialog = { overlayDialogSystem = it },
                     onOpenMagicStudioDialog = { magicStudioSystem = it },
@@ -519,6 +520,7 @@ internal fun SettingsScreen(
                 SettingsPage.GAMEPAD -> PhysicalInputSetupContent(
                     awaitingAction = awaitingAction,
                     awaitingPlayerPort = awaitingPlayerPort,
+                    initialPlayerPort = selectedGamepadPlayerPort,
                     onStartBind = onStartBindKey,
                     onCancelBind = onCancelBindKey,
                 )

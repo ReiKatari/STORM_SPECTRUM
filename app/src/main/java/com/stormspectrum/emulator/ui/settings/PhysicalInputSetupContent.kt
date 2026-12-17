@@ -100,6 +100,7 @@ private fun scanConnectedGamepads(): List<ConnectedGamepadInfo> =
 fun PhysicalInputSetupContent(
     awaitingAction: PhysicalAction?,
     awaitingPlayerPort: Int = 0,
+    initialPlayerPort: Int = 0,
     onStartBind: (Int, PhysicalAction) -> Unit,
     onCancelBind: () -> Unit,
 ) {
@@ -107,7 +108,7 @@ fun PhysicalInputSetupContent(
     val context = LocalContext.current
     val coreCfg by SpectrumPrefs.coreConfigState
     var refreshTick by remember { mutableIntStateOf(0) }
-    var selectedPlayerPort by remember { mutableIntStateOf(0) }
+    var selectedPlayerPort by remember(initialPlayerPort) { mutableIntStateOf(initialPlayerPort.coerceIn(0, 1)) }
     var connectedDevices by remember { mutableStateOf(scanConnectedGamepads()) }
 
     DisposableEffect(context) {
