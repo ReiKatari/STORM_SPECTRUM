@@ -581,7 +581,7 @@
     <string name="sec_library_cards">ライブラリカードとバッジ</string>
     <string name="sec_ra">RetroAchievements</string>
     <string name="sec_storage">BIOS・保存先</string>
-    <string name="sec_system">システム・JIT</string>
+    <string name="sec_system">システム・STORM COMPILER</string>
     <string name="sec_video">映像・Vulkan</string>
     <string name="set_about_title">アプリ情報とクレジット</string>
     <string name="set_audio_title">音声</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">インタプリタ</string>
     <string name="jit_mode_cached_short">キャッシュ</string>
     <string name="jit_mode_threaded_short">スーパーブロック</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">ブロック</string>
     <string name="jit_hits_short">ヒット</string>
     <string name="manage_rom_directories">ROMディレクトリの管理</string>
@@ -1392,7 +1392,7 @@
     <string name="qbtn_space">スペース</string>
     <string name="qbtn_enter">エンター</string>
     <string name="compiler_profile_auto">自動</string>
-    <string name="compiler_profile_auto_desc">Z80/Z80N JIT、高速テープ、キャッシュ、SIMDを端末に自動最適化</string>
+    <string name="compiler_profile_auto_desc">Z80/Z80N STORM COMPILER、高速テープ、キャッシュ、SIMDを端末に自動最適化</string>
     <string name="compiler_profile_compatibility">互換性</string>
     <string name="compiler_profile_compatibility_desc">最大互換性のためのサイクル正確なZ80インタプリタと標準テープタイミング</string>
     <string name="compiler_profile_balanced">バランス</string>
@@ -1400,7 +1400,7 @@
     <string name="compiler_profile_performance">パフォーマンス</string>
     <string name="compiler_profile_performance_desc">スレッド化スーパー命令、高速テープ、8Kキャッシュ、SIMD</string>
     <string name="compiler_profile_ultra">ウルトラ</string>
-    <string name="compiler_profile_ultra_desc">完全ネイティブARM64/x64 Z80 JIT、高速テープ、スーパーブロック、フルキャッシュ</string>
+    <string name="compiler_profile_ultra_desc">完全ネイティブARM64/x64 Z80 STORM COMPILER、高速テープ、スーパーブロック、フルキャッシュ</string>
     <string name="layout_opacity">不透明度</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO 半透明</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next 第1版 ホワイト</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">アナログスティックのデッドゾーン</string>
     <string name="gamepad_deadzone_sub">方向入力が反応するまでの最小傾き</string>
     <string name="input_assigned_controller">割り当てコントローラー</string>
+    <string name="library_sort_label">並び替え</string>
+    <string name="library_sort_platform_chip">プラットフォーム別</string>
 </resources>

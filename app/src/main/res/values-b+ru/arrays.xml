@@ -8,10 +8,10 @@
         <item>Ультра</item>
     </string-array>
     <string-array name="storm_compiler_profile_descriptions">
-        <item>Автоматически настраивает Z80/Z80N JIT, ускорение ленты, кэш и SIMD под устройство</item>
+        <item>Автоматически настраивает Z80/Z80N STORM COMPILER, ускорение ленты, кэш и SIMD под устройство</item>
         <item>Потактовый интерпретатор Z80 и стандартный тайминг ленты для 100% совместимости</item>
         <item>Кэшируемый интерпретатор базовых блоков с кэшем 4K и SIMD-ускорением</item>
         <item>Потоковые суперинструкции, быстрая лента, кэш 8K и SIMD</item>
-        <item>Полная нативная ARM64/x64 JIT-компиляция Z80, быстрая лента и полный кэш</item>
+        <item>Полная нативная ARM64/x64 компиляция STORM COMPILER Z80, быстрая лента и полный кэш</item>
     </string-array>
 </resources>

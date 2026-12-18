@@ -223,12 +223,14 @@ internal fun buildPauseTileEntries(
 
 @Composable
 internal fun PauseOptionTile(
+    tileKey: String,
     label: String,
     icon: ImageVector,
     badge: String? = null,
     isLandscape: Boolean = false,
     compactHeight: Boolean = false,
     destructive: Boolean = false,
+    lockedInHardcore: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
     focusRequester: FocusRequester? = null,
@@ -275,11 +277,13 @@ internal fun PauseOptionTile(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconColor,
-                modifier = Modifier.size(if (compactHeight) 20.dp else 22.dp),
+            StormPauseTileIcon(
+                tileKey = tileKey,
+                fallback = icon,
+                destructive = destructive,
+                locked = lockedInHardcore || !enabled,
+                badgeSize = if (compactHeight) 28.dp else 32.dp,
+                iconSize = if (compactHeight) 16.dp else 18.dp,
             )
             Spacer(Modifier.height(4.dp))
             Text(

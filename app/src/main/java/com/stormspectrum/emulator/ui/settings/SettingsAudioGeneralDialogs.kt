@@ -375,7 +375,7 @@ internal fun SettingsAudioGeneralDialogs(
                             .background(colors.red)
                             .clickable {
                                 SpectrumPrefs.resetAllSettings(context)
-                                AppThemeManager.updateTheme(context, Theme.MIDNIGHT)
+                                AppThemeManager.updateTheme(context, Theme.STORM_NIGHT)
                                 AppThemeManager.updateAccent(context, AppThemeManager.DEFAULT_ACCENT_KEY)
                                 AppThemeManager.updateCardStyle(context, "3d_boxart")
                                 dlg.showResetAllConfirm = false

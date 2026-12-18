@@ -531,7 +531,7 @@ public class SingleScreenSessionView : Grid
         _statsText.Text = summary;
         if (_fpsOverlayPill.IsVisible)
         {
-            _fpsOverlayText.Text = $"{metrics.MeasuredFps:F1} FPS | JIT {metrics.Compiler.Mode}";
+            _fpsOverlayText.Text = $"{metrics.MeasuredFps:F1} FPS | STORM COMPILER {metrics.Compiler.Mode}";
         }
 
         if (_tapeDeckOverlay.IsVisible)

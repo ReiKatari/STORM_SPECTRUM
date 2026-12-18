@@ -36,7 +36,7 @@ internal fun StormPauseTileIcon(
             Triple(Color(0xFFEF4444), Color(0xFFB91C1C), Color(0xFFFCA5A5))
         tileKey == "reset" || tileKey == "restart" ->
             Triple(Color(0xFFF97316), Color(0xFFC2410C), Color(0xFFFDBA74))
-        tileKey in setOf("save_state", "save", "quick_save", "saves") ->
+        tileKey in setOf("save_state", "save", "quick_save", "saves", "slots") ->
             Triple(Color(0xFF10B981), Color(0xFF047857), Color(0xFF6EE7B7))
         tileKey in setOf("load_state", "load", "quick_load") ->
             Triple(Color(0xFF0EA5E9), Color(0xFF0369A1), Color(0xFF7DD3FC))
@@ -54,7 +54,7 @@ internal fun StormPauseTileIcon(
             Triple(Color(0xFF14B8A6), Color(0xFF0F766E), Color(0xFF5EEAD4))
         tileKey in setOf("overlay", "controls", "touch") ->
             Triple(Color(0xFF3B82F6), Color(0xFF1D4ED8), Color(0xFF93C5FD))
-        tileKey in setOf("screen", "layout", "display") ->
+        tileKey in setOf("screen", "layout", "layout_editor", "display") ->
             Triple(Color(0xFFF97316), Color(0xFFEA580C), Color(0xFFFED7AA))
         tileKey in setOf("video", "graphics", "shaders") ->
             Triple(Color(0xFFA855F7), Color(0xFF7E22CE), Color(0xFFD8B4FE))

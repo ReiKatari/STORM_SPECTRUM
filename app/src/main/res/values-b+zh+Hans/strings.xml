@@ -581,7 +581,7 @@
     <string name="sec_library_cards">游戏库卡片与徽章</string>
     <string name="sec_ra">RetroAchievements</string>
     <string name="sec_storage">BIOS 与存储</string>
-    <string name="sec_system">系统与 JIT</string>
+    <string name="sec_system">系统与 STORM COMPILER</string>
     <string name="sec_video">视频与 Vulkan</string>
     <string name="set_about_title">关于与致谢</string>
     <string name="set_audio_title">音频</string>
@@ -1004,7 +1004,7 @@
     <string name="jit_interpreter_desc">逐周期精确 Z80/Z80N 解释执行，实现最高兼容性</string>
     <string name="jit_bytecode_desc">将基本块缓存为高速 IR 字节码，实现流畅 50 Hz 运行</string>
     <string name="jit_storm_turbo_desc">带循环融合与低延迟的多线程超级块执行</string>
-    <string name="jit_storm_compiler_desc">通过 STORM CORE 进行原生 ARM64/x64 JIT 重编译，实现峰值性能</string>
+    <string name="jit_storm_compiler_desc">通过 STORM CORE 进行原生 ARM64/x64 STORM COMPILER 重编译，实现峰值性能</string>
     <string name="cpu_turbo_native_desc">原版 3.5 MHz Z80 硬件时钟与真实时序</string>
     <string name="cpu_turbo_7_desc">2 倍频 (7 MHz)：消除大型 3D 与等距视角游戏卡顿</string>
     <string name="cpu_turbo_14_desc">4 倍频 (14 MHz)：快速加载与丝滑卷轴</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">解释器</string>
     <string name="jit_mode_cached_short">块缓存</string>
     <string name="jit_mode_threaded_short">超级块</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">代码块</string>
     <string name="jit_hits_short">命中</string>
     <string name="manage_rom_directories">管理 ROM 目录</string>
@@ -1392,7 +1392,7 @@
     <string name="qbtn_space">空格</string>
     <string name="qbtn_enter">回车</string>
     <string name="compiler_profile_auto">自动</string>
-    <string name="compiler_profile_auto_desc">根据设备硬件自动调整 Z80/Z80N JIT、快速磁带、缓存与 SIMD</string>
+    <string name="compiler_profile_auto_desc">根据设备硬件自动调整 Z80/Z80N STORM COMPILER、快速磁带、缓存与 SIMD</string>
     <string name="compiler_profile_compatibility">兼容性</string>
     <string name="compiler_profile_compatibility_desc">周期精确 Z80 解释器与标准磁带时序，提供最高兼容性</string>
     <string name="compiler_profile_balanced">平衡</string>
@@ -1400,7 +1400,7 @@
     <string name="compiler_profile_performance">性能</string>
     <string name="compiler_profile_performance_desc">线程化超级指令、快速磁带加速、8K 缓存与 SIMD</string>
     <string name="compiler_profile_ultra">极致</string>
-    <string name="compiler_profile_ultra_desc">完整原生 ARM64/x64 Z80 JIT、快速磁带、激进超级块与全缓存</string>
+    <string name="compiler_profile_ultra_desc">完整原生 ARM64/x64 Z80 STORM COMPILER、快速磁带、激进超级块与全缓存</string>
     <string name="layout_opacity">不透明度</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO 半透明</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next 第1版 白色</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">摇杆死区</string>
     <string name="gamepad_deadzone_sub">摇杆触发方向输入所需的最小倾斜角度</string>
     <string name="input_assigned_controller">已分配手柄</string>
+    <string name="library_sort_label">排序</string>
+    <string name="library_sort_platform_chip">按平台</string>
 </resources>

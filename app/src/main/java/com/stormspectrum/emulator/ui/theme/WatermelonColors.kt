@@ -237,7 +237,7 @@ data class AccentPreset(
 }
 
 val ACCENT_PRESETS: List<AccentPreset> = listOf(
-    AccentPreset("theme_default", R.string.accent_default, Color(0xFFA855F7)),
+    AccentPreset("theme_default", R.string.accent_default, Color(0xFF00E5FF)),
     AccentPreset("electric_cyan", R.string.accent_cyan, Color(0xFF00E5FF)),
     AccentPreset("matrix_emerald", R.string.accent_green, Color(0xFF00E676)),
     AccentPreset("amber_gold", R.string.accent_amber, Color(0xFFFBBF24)),
@@ -302,4 +302,4 @@ fun getCustomizedAccentColors(base: WatermelonColors, accentKey: String): Waterm
     )
 }
 
-val LocalWatermelonColors = staticCompositionLocalOf { MidnightWatermelonColors }
+val LocalWatermelonColors = staticCompositionLocalOf { DarkWatermelonColors }

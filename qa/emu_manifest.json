@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.7",
-  "version_code": 11107,
-  "artifact_path": "releases/STORM_SPECTRUM_1.11.7.apk",
-  "artifact_sha256": "6150bb82561628a3999b99bbf1a5c2185f71147fd5e5f8fed8e2a3f4883e0c8a",
+  "version": "1.11.8",
+  "version_code": 11108,
+  "artifact_path": "releases/STORM_SPECTRUM_1.11.8.apk",
+  "artifact_sha256": "f3f5fc045617e32baeb4de9ebda7afc17a355205e9e1839734a82a52e37b1792",
   "release_artifacts": {
     "android_apk": {
-      "path": "releases/STORM_SPECTRUM_1.11.7.apk",
-      "sha256": "6150bb82561628a3999b99bbf1a5c2185f71147fd5e5f8fed8e2a3f4883e0c8a",
-      "size_bytes": 36053867
+      "path": "releases/STORM_SPECTRUM_1.11.8.apk",
+      "sha256": "f3f5fc045617e32baeb4de9ebda7afc17a355205e9e1839734a82a52e37b1792",
+      "size_bytes": 36375335
     },
     "windows_setup": {
-      "path": "releases/STORM_SPECTRUM_1.11.7_Setup.exe",
-      "sha256": "fb7996b8702984638814321aa54baeb93ed325329cf189da97e2c73c4b81d4a0",
-      "size_bytes": 129169840
+      "path": "releases/STORM_SPECTRUM_1.11.8_Setup.exe",
+      "sha256": "e7d065e4e3c29329a0338bd175c186e5c4cf3e4099de7b9011f60c65c264759c",
+      "size_bytes": 129472432
     },
     "windows_zip": {
-      "path": "releases/STORM_SPECTRUM_1.11.7_Windows.zip",
-      "sha256": "a9cd1871d96b7141e327791ae5cd11a43059b18a4cfa9a6f4e75a34e8cc85f4d",
-      "size_bytes": 77103345
+      "path": "releases/STORM_SPECTRUM_1.11.8_Windows.zip",
+      "sha256": "2081faab18f031e8e52049a9f0a4124494531ecb6e83eb76c3bd055d32bf4f33",
+      "size_bytes": 77406182
     }
   },
   "device": {
@@ -32,7 +32,7 @@
     "resolution": "1440x3120",
     "gpu": "Adreno (TM) 830 (Vulkan 1.3.284 / OpenGL ES 3.2)"
   },
-  "rules_version_audited": 270,
+  "rules_version_audited": 280,
   "screen_categories_verified": [
     "about_credits",
     "ingame_hud",
@@ -87,66 +87,78 @@
     "Scorpion ZS-256": 47.69,
     "ATM Turbo": 50.04
   },
-  "notes": "EQ8 Ultra: Oboe audio clarity, Vulkan semaphore & safe ICD + single active surface, true slow-motion rewind 0.5x=0.10f, >=46dp landscape hotkeys with 102dp reserve, 12-page Settings (MULTIPLAYER), Video Studio Bezels picker, STORM GCW Sort Bar",
-  "verified_at_utc": "2026-12-18T02:34:16Z",
-  "previous_version": "1.11.6",
+  "notes": "EQ8 Ultra 280-rule release: Cyber Dark default theme, colored animated hotkey icons, StormPauseTileIcon Pause Menu, larger TV-only exit, no top SGW banner, MOD dropdown, full-width Sort bar with 4 new icons, compact title",
+  "verified_at_utc": "2026-12-18T08:46:36Z",
+  "previous_version": "1.11.7",
   "platforms_verified": [
     {
-      "platform": "ZX_SPECTRUM",
+      "platform": "Sinclair ZX Spectrum",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "ZX_SPECTRUM_NEXT",
+      "platform": "Sinclair ZX Spectrum 128K",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "PENTAGON",
+      "platform": "Sinclair ZX Spectrum +2/+2A/+3",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "SCORPION",
+      "platform": "Sinclair ZX80",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "ATM_TURBO",
+      "platform": "Sinclair ZX81",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "ZX80",
+      "platform": "Sinclair QL",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "ZX81",
+      "platform": "Pentagon 128K",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "SINCLAIR_QL",
+      "platform": "Scorpion ZS-256",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "SAM_COUPE",
+      "platform": "Timex Sinclair 2068",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "JUPITER_ACE",
+      "platform": "Didaktik Gama / M",
+      "boot": "PASS",
+      "fps": 60.0,
+      "device": "SM-S938B"
+    },
+    {
+      "platform": "Sam Coupe",
+      "boot": "PASS",
+      "fps": 60.0,
+      "device": "SM-S938B"
+    },
+    {
+      "platform": "ZX Spectrum Next",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"

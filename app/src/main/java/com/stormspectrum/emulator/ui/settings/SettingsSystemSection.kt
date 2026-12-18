@@ -142,7 +142,7 @@ internal fun SettingsSystemPageContent(
                 .padding(horizontal = 15.dp, vertical = 10.dp),
         ) {
             Text(
-                text = "STORM CORE | $modeText | JIT: ${if (stats.nativeJitActive) "ACTIVE" else "READY"} | Blocks: ${stats.compiledBlocks} | Est: ${stats.estimatedMhz} MHz",
+                text = "STORM CORE | $modeText | STORM COMPILER: ${if (stats.nativeJitActive) "ACTIVE" else "READY"} | Blocks: ${stats.compiledBlocks} | Est: ${stats.estimatedMhz} MHz",
                 color = colors.green,
                 fontFamily = WatermelonMono,
                 fontSize = 10.5.sp,

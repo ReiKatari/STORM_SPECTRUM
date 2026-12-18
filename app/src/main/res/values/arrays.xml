@@ -15,10 +15,10 @@
         <item>Ultra</item>
     </string-array>
     <string-array name="storm_compiler_profile_descriptions">
-        <item>Automatically tunes Z80/Z80N JIT, fast-tape, block cache and SIMD to device hardware</item>
+        <item>Automatically tunes Z80/Z80N STORM COMPILER, fast-tape, block cache and SIMD to device hardware</item>
         <item>Cycle-exact Z80 interpreter and standard tape timing for maximum compatibility</item>
         <item>Cached basic-block interpreter with 4K block cache and SIMD acceleration</item>
         <item>Threaded superinstructions, fast-tape boost, 8K block cache and SIMD</item>
-        <item>Full native ARM64/x64 Z80 JIT, fast-tape, aggressive superblocks and full cache</item>
+        <item>Full native ARM64/x64 Z80 STORM COMPILER, fast-tape, aggressive superblocks and full cache</item>
     </string-array>
 </resources>

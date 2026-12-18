@@ -116,14 +116,14 @@ internal fun LibrarySectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title,
+            text = stringResource(R.string.library_sort_label),
             color = colors.text,
             fontFamily = SpaceGrotesk,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 132.dp),
+            modifier = Modifier.widthIn(max = 104.dp),
         )
         Spacer(Modifier.width(8.dp))
         val arrow = if (sortAscending) " \u2191" else " \u2193"
@@ -131,22 +131,22 @@ internal fun LibrarySectionHeader(
             StormDropdownOption(
                 key = RomSortMode.TITLE,
                 label = "A-Z" + if (sortMode == RomSortMode.TITLE) arrow else "",
-                vectorIcon = Icons.Filled.SortByAlpha,
+                iconRes = R.drawable.ic_sort_az,
             ),
             StormDropdownOption(
                 key = RomSortMode.RECENT,
                 label = stringResource(R.string.library_sort_recent_chip) + if (sortMode == RomSortMode.RECENT) arrow else "",
-                vectorIcon = Icons.Filled.Schedule,
+                iconRes = R.drawable.ic_sort_recent,
             ),
             StormDropdownOption(
                 key = RomSortMode.PLAY_TIME,
                 label = stringResource(R.string.library_sort_most_played_chip) + if (sortMode == RomSortMode.PLAY_TIME) arrow else "",
-                vectorIcon = Icons.Filled.BarChart,
+                iconRes = R.drawable.ic_sort_most_played,
             ),
             StormDropdownOption(
                 key = RomSortMode.PLATFORM,
-                label = stringResource(R.string.info_platform) + if (sortMode == RomSortMode.PLATFORM) arrow else "",
-                iconRes = R.drawable.ic_plat_all,
+                label = stringResource(R.string.library_sort_platform_chip) + if (sortMode == RomSortMode.PLATFORM) arrow else "",
+                iconRes = R.drawable.ic_sort_platform,
             ),
         )
         StormIconDropdown(

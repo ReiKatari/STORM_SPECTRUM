@@ -581,7 +581,7 @@
     <string name="sec_library_cards">Kartu Pustaka &amp; Lencana</string>
     <string name="sec_ra">RETROACHIEVEMENTS</string>
     <string name="sec_storage">BIOS &amp; Penyimpanan</string>
-    <string name="sec_system">Sistem &amp; JIT</string>
+    <string name="sec_system">Sistem &amp; STORM COMPILER</string>
     <string name="sec_video">Tampilan Video &amp; Vulkan</string>
     <string name="set_about_title">Tentang &amp; Kredit</string>
     <string name="set_audio_title">Suara</string>
@@ -1004,7 +1004,7 @@
     <string name="jit_interpreter_desc">Dekode Z80/Z80N langkah demi langkah yang presisi siklus untuk kompatibilitas maksimal dengan demo rumit</string>
     <string name="jit_bytecode_desc">Menyimpan blok dasar terdekode ke bytecode IR cepat untuk emulasi 50 Hz yang mulus</string>
     <string name="jit_storm_turbo_desc">Eksekusi superblok multi-utas dengan fusi loop agresif dan latensi rendah</string>
-    <string name="jit_storm_compiler_desc">Rekompilasi JIT ARM64/x64 native penuh melalui STORM CORE untuk kecepatan puncak dan clock turbo</string>
+    <string name="jit_storm_compiler_desc">Rekompilasi STORM COMPILER ARM64/x64 native penuh melalui STORM CORE untuk kecepatan puncak dan clock turbo</string>
     <string name="cpu_turbo_native_desc">Frekuensi perangkat keras Z80 3,5 MHz asli dengan pengaturan waktu autentik</string>
     <string name="cpu_turbo_7_desc">Kecepatan 2x (7 MHz): menghilangkan perlambatan pada game 3D dan isometrik berat</string>
     <string name="cpu_turbo_14_desc">Kecepatan 4x (14 MHz): pemuatan cepat dan pengguliran sangat mulus</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">Penerjemah</string>
     <string name="jit_mode_cached_short">Cache Blok</string>
     <string name="jit_mode_threaded_short">Superblok</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">Blok</string>
     <string name="jit_hits_short">Hit</string>
     <string name="manage_rom_directories">Kelola direktori ROM</string>
@@ -1392,7 +1392,7 @@
     <string name="qbtn_space">SPASI</string>
     <string name="qbtn_enter">MASUK</string>
     <string name="compiler_profile_auto">Otomatis</string>
-    <string name="compiler_profile_auto_desc">Menyesuaikan JIT Z80/Z80N, fast-tape, cache blok, dan SIMD secara otomatis</string>
+    <string name="compiler_profile_auto_desc">Menyesuaikan STORM COMPILER Z80/Z80N, fast-tape, cache blok, dan SIMD secara otomatis</string>
     <string name="compiler_profile_compatibility">Kompatibilitas</string>
     <string name="compiler_profile_compatibility_desc">Interpreter Z80 akurat siklus dan pewaktuan pita standar untuk stabilitas maksimal</string>
     <string name="compiler_profile_balanced">Seimbang</string>
@@ -1400,7 +1400,7 @@
     <string name="compiler_profile_performance">Performa</string>
     <string name="compiler_profile_performance_desc">Superinstruksi berulir, boost pita cepat, cache 8K, dan SIMD</string>
     <string name="compiler_profile_ultra">Mode Ultra</string>
-    <string name="compiler_profile_ultra_desc">JIT Z80 ARM64/x64 asli penuh, pita cepat, superblok, dan cache penuh</string>
+    <string name="compiler_profile_ultra_desc">STORM COMPILER Z80 ARM64/x64 asli penuh, pita cepat, superblok, dan cache penuh</string>
     <string name="layout_opacity">Opasitas</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO Transparan</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next Edisi 1 Putih</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">Zona mati stik analog</string>
     <string name="gamepad_deadzone_sub">Kemiringan minimum stik sebelum arah terbaca</string>
     <string name="input_assigned_controller">Pengontrol yang ditetapkan</string>
+    <string name="library_sort_label">Urutkan</string>
+    <string name="library_sort_platform_chip">Per platform</string>
 </resources>

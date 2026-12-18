@@ -50,9 +50,9 @@ public static unsafe class StormCompilerTelemetry
 
     public static string FormatTelemetryLine(SpectrumCompilerSnapshot s)
     {
-        string jitBadge = s.NativeJitActive ? "x64 JIT" : s.ModeName;
+        string jitBadge = s.NativeJitActive ? "x64 STORM COMPILER" : s.ModeName;
         double usedKb = s.CodeCacheUsedBytes / 1024.0;
         double capKb = Math.Max(1.0, s.CodeCacheCapacityBytes / 1024.0);
-        return $"{jitBadge} | {s.EstimatedMhz:F1} MHz | Blks {s.CompiledBlocks:N0} (JIT {s.NativeJitBlocks:N0}) | Hit {s.HitRatePercent:F1}% | SMC {s.SmcInvalidations:N0} | Cache {usedKb:F0}/{capKb:F0} KB";
+        return $"{jitBadge} | {s.EstimatedMhz:F1} MHz | Blks {s.CompiledBlocks:N0} (Native {s.NativeJitBlocks:N0}) | Hit {s.HitRatePercent:F1}% | SMC {s.SmcInvalidations:N0} | Cache {usedKb:F0}/{capKb:F0} KB";
     }
 }

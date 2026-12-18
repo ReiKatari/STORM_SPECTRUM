@@ -581,7 +581,7 @@
     <string name="sec_library_cards">Карточки игр и бейджи</string>
     <string name="sec_ra">С достижениями</string>
     <string name="sec_storage">BIOS и папки</string>
-    <string name="sec_system">Система и JIT</string>
+    <string name="sec_system">Система и STORM COMPILER</string>
     <string name="sec_video">Видео и Vulkan</string>
     <string name="set_about_title">О программе и благодарности</string>
     <string name="set_audio_title">Звуковые настройки</string>
@@ -1004,7 +1004,7 @@
     <string name="jit_interpreter_desc">Потактовый интерпретатор Z80/Z80N для максимальной совместимости со сложными демо</string>
     <string name="jit_bytecode_desc">Кэширование блоков в быстрый IR-байткод для плавных 50 Гц на любом устройстве</string>
     <string name="jit_storm_turbo_desc">Потоковые суперблоки с оптимизацией циклов и минимальной задержкой</string>
-    <string name="jit_storm_compiler_desc">Полная нативная JIT-компиляция ARM64/x64 через STORM CORE для максимальной скорости</string>
+    <string name="jit_storm_compiler_desc">Полная нативная компиляция ARM64/x64 через STORM COMPILER для максимальной скорости</string>
     <string name="cpu_turbo_native_desc">Оригинальная частота 3.5 МГц Z80 с аутентичными таймингами</string>
     <string name="cpu_turbo_7_desc">2x (7 МГц): убирает просадки FPS в тяжелых 3D и изометрических играх</string>
     <string name="cpu_turbo_14_desc">4x (14 МГц): ускоренная работа и плавная прокрутка</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">Интерпретатор</string>
     <string name="jit_mode_cached_short">Кэш блоков</string>
     <string name="jit_mode_threaded_short">Суперблоки</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">Блоки</string>
     <string name="jit_hits_short">Попадания</string>
     <string name="manage_rom_directories">Управление папками игр</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">Мёртвая зона стика</string>
     <string name="gamepad_deadzone_sub">Минимальный наклон стика для срабатывания направления</string>
     <string name="input_assigned_controller">Назначенный контроллер</string>
+    <string name="library_sort_label">Сортировка</string>
+    <string name="library_sort_platform_chip">По платформе</string>
 </resources>

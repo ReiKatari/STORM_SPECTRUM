@@ -581,7 +581,7 @@
     <string name="sec_library_cards">Library Cards &amp; Badges</string>
     <string name="sec_ra">RetroAchievements</string>
     <string name="sec_storage">BIOS &amp; Storage</string>
-    <string name="sec_system">System &amp; JIT</string>
+    <string name="sec_system">System &amp; STORM COMPILER</string>
     <string name="sec_video">Video &amp; Vulkan</string>
     <string name="set_about_title">About and credits</string>
     <string name="set_audio_title">Audio</string>
@@ -1004,7 +1004,7 @@
     <string name="jit_interpreter_desc">Cycle-exact step-by-step Z80/Z80N decoding for maximum compatibility with tricky demos</string>
     <string name="jit_bytecode_desc">Caches decoded basic blocks into fast IR bytecode for smooth 50 Hz emulation</string>
     <string name="jit_storm_turbo_desc">Threaded superblock execution with aggressive loop fusion and low latency</string>
-    <string name="jit_storm_compiler_desc">Full native ARM64/x64 JIT recompilation via STORM CORE for peak speed and turbo clocks</string>
+    <string name="jit_storm_compiler_desc">Full native ARM64/x64 STORM COMPILER recompilation via STORM CORE for peak speed and turbo clocks</string>
     <string name="cpu_turbo_native_desc">Authentic 3.5 MHz Z80 hardware clock with original timing</string>
     <string name="cpu_turbo_7_desc">2x clock (7 MHz): eliminates slowdowns in heavy 3D and isometric games</string>
     <string name="cpu_turbo_14_desc">4x clock (14 MHz): fast loading and ultra-smooth scrolling</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">Interpreter</string>
     <string name="jit_mode_cached_short">Cached</string>
     <string name="jit_mode_threaded_short">Threaded</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">Blocks</string>
     <string name="jit_hits_short">Hits</string>
     <string name="manage_rom_directories">Manage ROM directories</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">Analog Stick Deadzone</string>
     <string name="gamepad_deadzone_sub">Minimum thumbstick tilt before directional input registers</string>
     <string name="input_assigned_controller">Assigned controller</string>
+    <string name="library_sort_label">Sort</string>
+    <string name="library_sort_platform_chip">By platform</string>
 </resources>

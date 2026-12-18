@@ -581,7 +581,7 @@
     <string name="sec_library_cards">Cartões da biblioteca e emblemas</string>
     <string name="sec_ra">RetroAchievements</string>
     <string name="sec_storage">BIOS e armazenamento</string>
-    <string name="sec_system">Sistema e JIT</string>
+    <string name="sec_system">Sistema e STORM COMPILER</string>
     <string name="sec_video">Vídeo e Vulkan</string>
     <string name="set_about_title">Sobre e créditos</string>
     <string name="set_audio_title">Áudio</string>
@@ -1004,7 +1004,7 @@
     <string name="jit_interpreter_desc">Decodificação Z80/Z80N ciclo a ciclo para máxima compatibilidade</string>
     <string name="jit_bytecode_desc">Cache de blocos em bytecode IR rápido para 50 Hz fluidos</string>
     <string name="jit_storm_turbo_desc">Superblocos em threads com fusão de loops e baixa latência</string>
-    <string name="jit_storm_compiler_desc">Recompilação JIT nativa ARM64/x64 via STORM CORE</string>
+    <string name="jit_storm_compiler_desc">Recompilação STORM COMPILER nativa ARM64/x64 via STORM CORE</string>
     <string name="cpu_turbo_native_desc">Clock Z80 autêntico de 3.5 MHz com temporização original</string>
     <string name="cpu_turbo_7_desc">Clock 2x (7 MHz): elimina quedas em jogos 3D e isométricos pesados</string>
     <string name="cpu_turbo_14_desc">Clock 4x (14 MHz): carregamento rápido e rolagem suave</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">Interpretador</string>
     <string name="jit_mode_cached_short">Blocos</string>
     <string name="jit_mode_threaded_short">Superblocos</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">Blocos</string>
     <string name="jit_hits_short">Acertos</string>
     <string name="manage_rom_directories">Gerenciar diretórios de ROMs</string>
@@ -1392,7 +1392,7 @@
     <string name="qbtn_space">ESPAÇO</string>
     <string name="qbtn_enter">Tecla ENTER</string>
     <string name="compiler_profile_auto">Automático</string>
-    <string name="compiler_profile_auto_desc">Ajusta automaticamente JIT Z80/Z80N, fita rápida, cache e SIMD ao hardware</string>
+    <string name="compiler_profile_auto_desc">Ajusta automaticamente STORM COMPILER Z80/Z80N, fita rápida, cache e SIMD ao hardware</string>
     <string name="compiler_profile_compatibility">Compatibilidade</string>
     <string name="compiler_profile_compatibility_desc">Interpretador Z80 exato por ciclo e tempo padrão de fita para máxima compatibilidade</string>
     <string name="compiler_profile_balanced">Equilibrado</string>
@@ -1400,7 +1400,7 @@
     <string name="compiler_profile_performance">Desempenho</string>
     <string name="compiler_profile_performance_desc">Superinstruções em thread, fita rápida, cache 8K e SIMD</string>
     <string name="compiler_profile_ultra">Modo Ultra</string>
-    <string name="compiler_profile_ultra_desc">JIT nativo ARM64/x64 Z80 completo, fita rápida, superblocos e cache completo</string>
+    <string name="compiler_profile_ultra_desc">STORM COMPILER nativo ARM64/x64 Z80 completo, fita rápida, superblocos e cache completo</string>
     <string name="layout_opacity">Opacidade</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO Translúcido</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next Edição 1 Branco</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">Zona morta do analogico</string>
     <string name="gamepad_deadzone_sub">Inclinacao minima do analogico para registrar direcao</string>
     <string name="input_assigned_controller">Controle atribuído</string>
+    <string name="library_sort_label">Ordenar</string>
+    <string name="library_sort_platform_chip">Por plataforma</string>
 </resources>

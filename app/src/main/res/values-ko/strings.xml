@@ -581,7 +581,7 @@
     <string name="sec_library_cards">라이브러리 카드 및 배지</string>
     <string name="sec_ra">RetroAchievements</string>
     <string name="sec_storage">BIOS 및 저장소</string>
-    <string name="sec_system">시스템 및 JIT</string>
+    <string name="sec_system">시스템 및 STORM COMPILER</string>
     <string name="sec_video">비디오 및 Vulkan</string>
     <string name="set_about_title">정보 및 크레딧</string>
     <string name="set_audio_title">오디오</string>
@@ -1004,7 +1004,7 @@
     <string name="jit_interpreter_desc">최고 호환성을 위한 사이클 단위 Z80/Z80N 인터프리터</string>
     <string name="jit_bytecode_desc">부드러운 50 Hz 구동을 위해 기본 블록을 고속 IR 바이트코드로 캐시</string>
     <string name="jit_storm_turbo_desc">루프 퓨전과 낮은 지연 시간을 갖춘 스레드 슈퍼블록 실행</string>
-    <string name="jit_storm_compiler_desc">STORM CORE 네이티브 ARM64/x64 JIT 재컴파일로 최고 속도 달성</string>
+    <string name="jit_storm_compiler_desc">STORM CORE 네이티브 ARM64/x64 STORM COMPILER 재컴파일로 최고 속도 달성</string>
     <string name="cpu_turbo_native_desc">원본 타이밍의 정통 3.5 MHz Z80 클럭</string>
     <string name="cpu_turbo_7_desc">2x 클럭 (7 MHz): 무거운 3D 및 아이소메트릭 게임의 프레임 저하 해소</string>
     <string name="cpu_turbo_14_desc">4x 클럭 (14 MHz): 빠른 로딩과 부드러운 스크롤</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">인터프리터</string>
     <string name="jit_mode_cached_short">캐시 블록</string>
     <string name="jit_mode_threaded_short">슈퍼블록</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">블록</string>
     <string name="jit_hits_short">적중</string>
     <string name="manage_rom_directories">ROM 디렉터리 관리</string>
@@ -1392,7 +1392,7 @@
     <string name="qbtn_space">스페이스</string>
     <string name="qbtn_enter">엔터</string>
     <string name="compiler_profile_auto">자동</string>
-    <string name="compiler_profile_auto_desc">기기에 맞게 Z80/Z80N JIT, 고속 테이프, 캐시 및 SIMD를 자동 최적화합니다</string>
+    <string name="compiler_profile_auto_desc">기기에 맞게 Z80/Z80N STORM COMPILER, 고속 테이프, 캐시 및 SIMD를 자동 최적화합니다</string>
     <string name="compiler_profile_compatibility">호환성</string>
     <string name="compiler_profile_compatibility_desc">최대 호환성을 위한 사이클 정확 Z80 인터프리터 및 표준 테이프 타이밍</string>
     <string name="compiler_profile_balanced">균형</string>
@@ -1400,7 +1400,7 @@
     <string name="compiler_profile_performance">성능</string>
     <string name="compiler_profile_performance_desc">스레드 슈퍼명령, 고속 테이프, 8K 캐시 및 SIMD</string>
     <string name="compiler_profile_ultra">울트라</string>
-    <string name="compiler_profile_ultra_desc">완전 네이티브 ARM64/x64 Z80 JIT, 고속 테이프, 슈퍼블록 및 전체 캐시</string>
+    <string name="compiler_profile_ultra_desc">완전 네이티브 ARM64/x64 Z80 STORM COMPILER, 고속 테이프, 슈퍼블록 및 전체 캐시</string>
     <string name="layout_opacity">불투명도</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO 반투명</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next 에디션 1 화이트</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">아날로그 스틱 데드존</string>
     <string name="gamepad_deadzone_sub">방향 입력이 인식되기 전 최소 스틱 기울기</string>
     <string name="input_assigned_controller">할당된 컨트롤러</string>
+    <string name="library_sort_label">정렬</string>
+    <string name="library_sort_platform_chip">플랫폼별</string>
 </resources>

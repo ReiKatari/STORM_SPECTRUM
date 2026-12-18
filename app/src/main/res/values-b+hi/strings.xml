@@ -581,7 +581,7 @@
     <string name="sec_library_cards">लाइब्रेरी कार्ड और बैज</string>
     <string name="sec_ra">RetroAchievements</string>
     <string name="sec_storage">BIOS और स्टोरेज</string>
-    <string name="sec_system">सिस्टम और JIT</string>
+    <string name="sec_system">सिस्टम और STORM COMPILER</string>
     <string name="sec_video">वीडियो और Vulkan</string>
     <string name="set_about_title">ऐप परिचय और श्रेय</string>
     <string name="set_audio_title">ऑडियो</string>
@@ -1004,7 +1004,7 @@
     <string name="jit_interpreter_desc">अधिकतम संगतता के लिए साइकिल-सटीक Z80/Z80N इंटरप्रेटर</string>
     <string name="jit_bytecode_desc">सुचारू 50 Hz के लिए ब्लॉक को तेज़ IR बाइटकोड में कैश करता है</string>
     <string name="jit_storm_turbo_desc">लूप फ़्यूज़न और कम विलंबता के साथ थ्रेडेड सुपरब्लॉक निष्पादन</string>
-    <string name="jit_storm_compiler_desc">शीर्ष गति के लिए STORM CORE के माध्यम से पूर्ण नेटिव ARM64/x64 JIT रीकम्पाइलेशन</string>
+    <string name="jit_storm_compiler_desc">शीर्ष गति के लिए STORM CORE के माध्यम से पूर्ण नेटिव ARM64/x64 STORM COMPILER रीकम्पाइलेशन</string>
     <string name="cpu_turbo_native_desc">मूल टाइमिंग के साथ प्रामाणिक 3.5 MHz Z80 क्लॉक</string>
     <string name="cpu_turbo_7_desc">2x क्लॉक (7 MHz): भारी 3D और आइसोमेट्रिक गेम्स में धीमापन हटाता है</string>
     <string name="cpu_turbo_14_desc">4x क्लॉक (14 MHz): तेज़ लोडिंग और स्मूथ स्क्रॉलिंग</string>
@@ -1310,7 +1310,7 @@
     <string name="jit_mode_interp_short">इंटरप्रेटर</string>
     <string name="jit_mode_cached_short">कैश्ड</string>
     <string name="jit_mode_threaded_short">सुपरब्लॉक</string>
-    <string name="jit_active_short">JIT</string>
+    <string name="jit_active_short">STORM COMPILER</string>
     <string name="jit_blocks_short">ब्लॉक</string>
     <string name="jit_hits_short">हिट्स</string>
     <string name="manage_rom_directories">ROM निर्देशिकाएँ प्रबंधित करें</string>
@@ -1392,7 +1392,7 @@
     <string name="qbtn_space">स्पेस</string>
     <string name="qbtn_enter">एंटर</string>
     <string name="compiler_profile_auto">स्वतः</string>
-    <string name="compiler_profile_auto_desc">हार्डवेयर के अनुसार Z80/Z80N JIT, तेज़ टेप, कैश और SIMD को स्वतः अनुकूलित करता है</string>
+    <string name="compiler_profile_auto_desc">हार्डवेयर के अनुसार Z80/Z80N STORM COMPILER, तेज़ टेप, कैश और SIMD को स्वतः अनुकूलित करता है</string>
     <string name="compiler_profile_compatibility">संगतता</string>
     <string name="compiler_profile_compatibility_desc">अधिकतम संगतता के लिए साइकल-सटीक Z80 इंटरप्रेटर और मानक टेप टाइमिंग</string>
     <string name="compiler_profile_balanced">संतुलित</string>
@@ -1400,7 +1400,7 @@
     <string name="compiler_profile_performance">प्रदर्शन</string>
     <string name="compiler_profile_performance_desc">थ्रेडेड सुपरइंस्ट्रक्शन, तेज़ टेप बूस्ट, 8K कैश और SIMD</string>
     <string name="compiler_profile_ultra">अल्ट्रा</string>
-    <string name="compiler_profile_ultra_desc">पूर्ण नेटिव ARM64/x64 Z80 JIT, तेज़ टेप, सुपरब्लॉक और पूर्ण कैश</string>
+    <string name="compiler_profile_ultra_desc">पूर्ण नेटिव ARM64/x64 Z80 STORM COMPILER, तेज़ टेप, सुपरब्लॉक और पूर्ण कैश</string>
     <string name="layout_opacity">अपारदर्शिता</string>
     <string name="skin_next_ngo_purple">ZX Next N-GO पारभासी</string>
     <string name="skin_next_issue1_white">ZX Spectrum Next संस्करण 1 सफेद</string>
@@ -1656,4 +1656,6 @@
     <string name="gamepad_deadzone">एनालॉग स्टिक डेडज़ोन</string>
     <string name="gamepad_deadzone_sub">दिशा इनपुट दर्ज होने से पहले न्यूनतम स्टिक झुकाव</string>
     <string name="input_assigned_controller">नियत नियंत्रक</string>
+    <string name="library_sort_label">क्रमबद्ध</string>
+    <string name="library_sort_platform_chip">प्लेटफॉर्म के अनुसार</string>
 </resources>

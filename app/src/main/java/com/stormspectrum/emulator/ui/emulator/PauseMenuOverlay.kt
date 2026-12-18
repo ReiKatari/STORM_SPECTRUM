@@ -362,12 +362,14 @@ fun PauseMenuOverlay(
             ) {
                 items(displayedTiles, key = { it.def.key }) { tile ->
                     PauseOptionTile(
+                        tileKey = tile.def.key,
                         label = tile.labelOverride ?: stringResource(tile.def.labelRes),
                         icon = tile.def.icon,
                         badge = tile.badge,
                         isLandscape = isLandscape,
                         compactHeight = compactHeight,
                         destructive = tile.destructive,
+                        lockedInHardcore = raHardcore && tile.def.key in setOf("load_state", "rewind", "cheats", "ram_finder"),
                         enabled = tile.enabled,
                         focusRequester = if (tile == displayedTiles.firstOrNull()) resumeFocusRequester else null,
                         onClick = tile.onClick,
