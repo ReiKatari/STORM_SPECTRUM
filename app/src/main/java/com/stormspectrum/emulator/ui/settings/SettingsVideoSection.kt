@@ -165,6 +165,13 @@ internal fun SettingsVideoPageContent(
         onClick = { dlg.showAspectModeChoice = true },
     )
 
+    val autoOrient by SpectrumPrefs.autoSkinBezelState
+    StormDsSwitchPreferenceCard(
+        title = stringResource(R.string.auto_skin_bezel_title),
+        summary = stringResource(R.string.auto_skin_bezel_sub),
+        checked = autoOrient,
+        onCheckedChange = { SpectrumPrefs.setAutoSkinBezelOrientation(it) },
+    )
     var showBezelPicker by remember { mutableStateOf(false) }
     val activeBezelKey = SpectrumPrefs.skinStates[shaderTabSystem] ?: SpectrumPrefs.defaultSkinFor(shaderTabSystem)
     val activeBezelLabel = if (cfg.showConsoleSkin) {
@@ -206,6 +213,7 @@ internal fun SettingsVideoPageContent(
         displayRefreshHz = displayRefreshHz,
         fsrQualityMode = cfg.fsrQualityMode,
         fsrSharpness = cfg.fsrSharpness,
+        autoSkinBezelOrientation = autoOrient,
     )
 
     StormDsPreferenceCategory(stringResource(R.string.vid_fsr_section))

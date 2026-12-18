@@ -48,6 +48,9 @@ abstract class SpectrumPrefsStorageBase {
     val activeQuickSlotState = mutableIntStateOf(1)
     val installedVulkanDriversState = mutableStateOf<List<InstalledVulkanDriver>>(emptyList())
     val coverCacheGenState = mutableStateOf(0)
+    val autoSkinBezelState = mutableStateOf(false)
+    val preferred3dSkinStates = mutableStateMapOf<SpectrumSystem, String>()
+    val preferredBezelStates = mutableStateMapOf<SpectrumSystem, String>()
     val sgwCloudFavoritesState = mutableStateOf<Set<String>>(emptySet())
     internal var romFoldersDirty: Boolean = false
     var isLowEndDevice: Boolean = false

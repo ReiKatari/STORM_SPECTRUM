@@ -183,7 +183,7 @@
     <string name="feature_quick_resume_from_save_ready">Продолжить с быстрого сохранения</string>
     <string name="feature_quick_resume_last_played">Последний запуск · %1$s</string>
     <string name="feature_quick_resume_no_save_hint">Обычный запуск - быстрого сохранения пока нет</string>
-    <string name="filter_all">Все игры</string>
+    <string name="filter_all">Все</string>
     <string name="filter_bilinear">Мягкое сглаживание (Bilinear)</string>
     <string name="filter_crt_scanlines">CRT Строки развертки</string>
     <string name="filter_favorites">Избранные</string>
@@ -1658,4 +1658,11 @@
     <string name="input_assigned_controller">Назначенный контроллер</string>
     <string name="library_sort_label">Сортировка</string>
     <string name="library_sort_platform_chip">По платформе</string>
+    <string name="skin_3d_classic">3D Классический корпус</string>
+    <string name="skin_3d_pearl_white">3D Жемчужно-белый</string>
+    <string name="skin_3d_cobalt_matte">3D Кобальтовый матовый</string>
+    <string name="skin_3d_obsidian">3D Обсидиан Карбон</string>
+    <string name="skin_3d_atomic_smoke">3D Полупрозрачный дымчатый</string>
+    <string name="auto_skin_bezel_title">Авто: 3D-скин (портрет) / Безель (ландшафт)</string>
+    <string name="auto_skin_bezel_sub">Автоматически включает 3D-скин в вертикальном режиме и студийный безель в горизонтальном</string>
 </resources>

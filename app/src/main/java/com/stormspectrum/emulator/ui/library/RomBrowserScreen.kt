@@ -285,17 +285,12 @@ fun RomBrowserScreen(
                             selected = filter,
                             onFilterSelected = onFilterChange,
                             hasActiveModFilter = modFilter != RomModFilter.NONE,
+                            modSelected = modFilter,
+                            totalModCount = totalModRomsCount,
+                            modOptions = availableModOptions,
+                            onModFilterSelected = onModFilterChange,
                             contentPadding = PaddingValues(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                         )
-                        if (availableModOptions.isNotEmpty()) {
-                            ModFilterChipsRow(
-                                selected = modFilter,
-                                totalModCount = totalModRomsCount,
-                                options = availableModOptions,
-                                onModFilterSelected = onModFilterChange,
-                                contentPadding = PaddingValues(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 4.dp),
-                            )
-                        }
                         if (!searchOpen) {
                             LibrarySectionHeader(
                                 title = stringResource(R.string.rom_all_games),
@@ -364,16 +359,11 @@ fun RomBrowserScreen(
                         selected = filter,
                         onFilterSelected = onFilterChange,
                         hasActiveModFilter = modFilter != RomModFilter.NONE,
+                        modSelected = modFilter,
+                        totalModCount = totalModRomsCount,
+                        modOptions = availableModOptions,
+                        onModFilterSelected = onModFilterChange,
                     )
-
-                    if (availableModOptions.isNotEmpty()) {
-                        ModFilterChipsRow(
-                            selected = modFilter,
-                            totalModCount = totalModRomsCount,
-                            options = availableModOptions,
-                            onModFilterSelected = onModFilterChange,
-                        )
-                    }
 
                     if (!searchOpen) {
                         LibrarySectionHeader(

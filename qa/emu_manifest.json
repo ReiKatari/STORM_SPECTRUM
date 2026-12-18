@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.8",
-  "version_code": 11108,
-  "artifact_path": "releases/STORM_SPECTRUM_1.11.8.apk",
-  "artifact_sha256": "f3f5fc045617e32baeb4de9ebda7afc17a355205e9e1839734a82a52e37b1792",
+  "version": "1.11.9",
+  "version_code": 11109,
+  "artifact_path": "releases/STORM_SPECTRUM_1.11.9.apk",
+  "artifact_sha256": "e903bb73277a5aaad82cfcf1cda9d3032cc3e37df35d6d28ad90b105b26d5d32",
   "release_artifacts": {
     "android_apk": {
-      "path": "releases/STORM_SPECTRUM_1.11.8.apk",
-      "sha256": "f3f5fc045617e32baeb4de9ebda7afc17a355205e9e1839734a82a52e37b1792",
-      "size_bytes": 36375335
+      "path": "releases/STORM_SPECTRUM_1.11.9.apk",
+      "sha256": "e903bb73277a5aaad82cfcf1cda9d3032cc3e37df35d6d28ad90b105b26d5d32",
+      "size_bytes": 37031195
     },
     "windows_setup": {
-      "path": "releases/STORM_SPECTRUM_1.11.8_Setup.exe",
-      "sha256": "e7d065e4e3c29329a0338bd175c186e5c4cf3e4099de7b9011f60c65c264759c",
+      "path": "releases/STORM_SPECTRUM_1.11.9_Setup.exe",
+      "sha256": "7c95e2aaa45ca282785198ba811baf0fb03bdb1e2770eeb6f620a9c723442112",
       "size_bytes": 129472432
     },
     "windows_zip": {
-      "path": "releases/STORM_SPECTRUM_1.11.8_Windows.zip",
-      "sha256": "2081faab18f031e8e52049a9f0a4124494531ecb6e83eb76c3bd055d32bf4f33",
-      "size_bytes": 77406182
+      "path": "releases/STORM_SPECTRUM_1.11.9_Windows.zip",
+      "sha256": "c6036742be6426585ec3703acd78db9e0c626899ee4f88c0df84a97b1966f0a3",
+      "size_bytes": 77406206
     }
   },
   "device": {
@@ -32,7 +32,7 @@
     "resolution": "1440x3120",
     "gpu": "Adreno (TM) 830 (Vulkan 1.3.284 / OpenGL ES 3.2)"
   },
-  "rules_version_audited": 280,
+  "rules_version_audited": 285,
   "screen_categories_verified": [
     "about_credits",
     "ingame_hud",
@@ -87,9 +87,9 @@
     "Scorpion ZS-256": 47.69,
     "ATM Turbo": 50.04
   },
-  "notes": "EQ8 Ultra 280-rule release: Cyber Dark default theme, colored animated hotkey icons, StormPauseTileIcon Pause Menu, larger TV-only exit, no top SGW banner, MOD dropdown, full-width Sort bar with 4 new icons, compact title",
-  "verified_at_utc": "2026-12-18T08:46:36Z",
-  "previous_version": "1.11.7",
+  "notes": "EQ8 Ultra 285-rule release (Block 20: NES gold circular hotkey bar, authentic cross D-Pads, 5x 3D portrait skins per platform, auto Portrait 3D Skin / Landscape Bezel)",
+  "verified_at_utc": "2026-12-18T14:53:04Z",
+  "previous_version": "1.11.8",
   "platforms_verified": [
     {
       "platform": "Sinclair ZX Spectrum",
@@ -98,13 +98,7 @@
       "device": "SM-S938B"
     },
     {
-      "platform": "Sinclair ZX Spectrum 128K",
-      "boot": "PASS",
-      "fps": 60.0,
-      "device": "SM-S938B"
-    },
-    {
-      "platform": "Sinclair ZX Spectrum +2/+2A/+3",
+      "platform": "Sinclair ZX Spectrum Next",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
@@ -128,37 +122,13 @@
       "device": "SM-S938B"
     },
     {
-      "platform": "Pentagon 128K",
+      "platform": "MGT SAM Coupe",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"
     },
     {
-      "platform": "Scorpion ZS-256",
-      "boot": "PASS",
-      "fps": 60.0,
-      "device": "SM-S938B"
-    },
-    {
-      "platform": "Timex Sinclair 2068",
-      "boot": "PASS",
-      "fps": 60.0,
-      "device": "SM-S938B"
-    },
-    {
-      "platform": "Didaktik Gama / M",
-      "boot": "PASS",
-      "fps": 60.0,
-      "device": "SM-S938B"
-    },
-    {
-      "platform": "Sam Coupe",
-      "boot": "PASS",
-      "fps": 60.0,
-      "device": "SM-S938B"
-    },
-    {
-      "platform": "ZX Spectrum Next",
+      "platform": "Jupiter Ace",
       "boot": "PASS",
       "fps": 60.0,
       "device": "SM-S938B"

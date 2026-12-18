@@ -210,7 +210,7 @@ class MainActivity : AppCompatActivity() {
         AppThemeManager.applyEdgeToEdgeTheme(this)
         AppThemeManager.applyImmersiveFullscreen(this)
 
-        filterState.value = SpectrumPrefs.getRomFilter()
+        filterState.value = RomFilter.ALL
         modFilterState.value = SpectrumPrefs.getModFilter()
         sortModeState.value = SpectrumPrefs.getRomSortMode()
         sortAscendingState.value = sortModeState.value == RomSortMode.TITLE || sortModeState.value == RomSortMode.PLATFORM

@@ -69,8 +69,16 @@ internal fun EmulatorScreenContent(activity: EmulatorActivity) = with(activity) 
         val coreCfg = SpectrumPrefs.coreConfigState.value
         val skinKey = SpectrumPrefs.skinStates[activeSystem] ?: SpectrumPrefs.defaultSkinFor(activeSystem)
         val skinDim = SpectrumPrefs.skinDimmingStates[activeSystem] ?: 100
+        val autoOrient by SpectrumPrefs.autoSkinBezelState
+        val isLandOrient = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val rawSkinId = remember(skinKey, activeSystem) { SpectrumSkinId.fromKey(skinKey, activeSystem) }
-        val skinId = if (coreCfg.showConsoleSkin) rawSkinId else SpectrumSkinId.NONE
+        val skinId = if (autoOrient) {
+            if (isLandOrient) SpectrumPrefs.resolveLandscapeBezel(activeSystem) else SpectrumPrefs.resolvePortrait3dSkin(activeSystem)
+        } else if (coreCfg.showConsoleSkin) {
+            rawSkinId
+        } else {
+            SpectrumSkinId.NONE
+        }
         val isVulkan by useVulkanState
         val showPauseMenu by showPauseMenuState
         val isFastForward by fastForwardState
@@ -144,6 +152,7 @@ internal fun EmulatorScreenContent(activity: EmulatorActivity) = with(activity) 
                     skinId = skinId,
                     screenRect = vp,
                     dimmingPercent = skinDim,
+                    system = activeSystem,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

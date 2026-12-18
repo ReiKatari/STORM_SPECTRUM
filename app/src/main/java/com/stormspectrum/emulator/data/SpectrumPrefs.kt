@@ -38,6 +38,7 @@ import com.stormspectrum.emulator.model.RomViewMode
 import com.stormspectrum.emulator.model.SpectrumCoreConfig
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.model.SystemOverlayProfile
+import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import com.stormspectrum.emulator.sgw.SgwInstalledMeta
 import com.stormspectrum.emulator.vulkandriver.InstalledVulkanDriver
 import kotlinx.serialization.json.Json
@@ -203,7 +204,14 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
 
         for (sys in SpectrumSystem.entries) {
             val defSkin = defaultSkinFor(sys)
-            skinStates[sys] = prefs.getString("skin_${sys.name.lowercase()}", defSkin) ?: defSkin
+            val savedSkin = prefs.getString("skin_${sys.name.lowercase()}", defSkin) ?: defSkin
+            skinStates[sys] = savedSkin
+            val parsedSkin = SpectrumSkinId.fromKey(savedSkin, sys)
+            val defBezel = SpectrumSkinId.studioHardwareBezelFor(sys).key
+            val saved3d = prefs.getString("skin3d_${sys.name.lowercase()}", null)
+            val savedBezel = prefs.getString("bezel_${sys.name.lowercase()}", null)
+            preferred3dSkinStates[sys] = saved3d ?: if (!parsedSkin.isStudioBezel && parsedSkin != SpectrumSkinId.NONE && parsedSkin != SpectrumSkinId.CUSTOM_BEZEL) savedSkin else defSkin
+            preferredBezelStates[sys] = savedBezel ?: if (parsedSkin.isStudioBezel || parsedSkin == SpectrumSkinId.CUSTOM_BEZEL) savedSkin else defBezel
             skinDimmingStates[sys] = prefs.getInt("skin_dimming_${sys.name.lowercase()}", 100).coerceIn(30, 100)
             overlayStates[sys] = loadOverlayProfile(sys)
         }
@@ -212,6 +220,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
         installedVulkanDriversState.value = loadInstalledVulkanDrivers()
         raHardcoreState.value = prefs.getBoolean("ra_hardcore", false)
         activeQuickSlotState.intValue = prefs.getInt("active_quick_slot", 1).coerceIn(1, 10)
+        autoSkinBezelState.value = prefs.getBoolean("auto_skin_bezel_orientation", false)
 
         // Move heavy BIOS extraction and JSON cache hydration off the main thread (SPEC-001, 002, 011, 012)
         ioWarmupScope.launch {
@@ -399,11 +408,60 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
     fun getSkinKey(system: SpectrumSystem): String =
         skinStates[system] ?: defaultSkinFor(system)
 
+    fun isAutoSkinBezelOrientation(): Boolean = autoSkinBezelState.value
+
+    fun setAutoSkinBezelOrientation(enabled: Boolean) {
+        autoSkinBezelState.value = enabled
+        if (isPrefsReady()) {
+            prefs.edit().putBoolean("auto_skin_bezel_orientation", enabled).apply()
+        }
+        if (enabled) {
+            for (sys in SpectrumSystem.entries) {
+                val cur3d = preferred3dSkinStates[sys]
+                if (cur3d.isNullOrBlank() || cur3d.equals("none", ignoreCase = true)) {
+                    preferred3dSkinStates[sys] = defaultSkinFor(sys)
+                }
+                val curBezel = preferredBezelStates[sys]
+                if (curBezel.isNullOrBlank() || curBezel.equals("none", ignoreCase = true)) {
+                    preferredBezelStates[sys] = SpectrumSkinId.studioHardwareBezelFor(sys).key
+                }
+            }
+            updateCoreConfig { it.copy(showConsoleSkin = true, aspectMode = if (it.aspectMode == 2) 0 else it.aspectMode) }
+        }
+    }
+
+    fun resolvePortrait3dSkin(system: SpectrumSystem): SpectrumSkinId {
+        val key = preferred3dSkinStates[system] ?: defaultSkinFor(system)
+        val parsed = SpectrumSkinId.fromKey(key, system)
+        return if (!parsed.isStudioBezel && parsed != SpectrumSkinId.NONE && parsed != SpectrumSkinId.CUSTOM_BEZEL) {
+            parsed
+        } else {
+            SpectrumSkinId.fromKey(defaultSkinFor(system), system)
+        }
+    }
+
+    fun resolveLandscapeBezel(system: SpectrumSystem): SpectrumSkinId {
+        val key = preferredBezelStates[system] ?: SpectrumSkinId.studioHardwareBezelFor(system).key
+        val parsed = SpectrumSkinId.fromKey(key, system)
+        return if (parsed.isStudioBezel || parsed == SpectrumSkinId.CUSTOM_BEZEL) {
+            parsed
+        } else {
+            SpectrumSkinId.studioHardwareBezelFor(system)
+        }
+    }
+
     fun setSkinKey(system: SpectrumSystem, key: String) {
         skinStates[system] = key
-        if (isPrefsReady()) {
-            prefs.edit().putString("skin_${system.name.lowercase()}", key).apply()
+        val parsed = SpectrumSkinId.fromKey(key, system)
+        val editor = if (isPrefsReady()) prefs.edit().putString("skin_${system.name.lowercase()}", key) else null
+        if (parsed.isStudioBezel || parsed == SpectrumSkinId.CUSTOM_BEZEL) {
+            preferredBezelStates[system] = key
+            editor?.putString("bezel_${system.name.lowercase()}", key)
+        } else if (parsed != SpectrumSkinId.NONE) {
+            preferred3dSkinStates[system] = key
+            editor?.putString("skin3d_${system.name.lowercase()}", key)
         }
+        editor?.apply()
     }
 
     fun getSkinDimming(system: SpectrumSystem): Int =

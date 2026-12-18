@@ -70,6 +70,7 @@ import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDropdownOption
 import com.stormspectrum.emulator.ui.common.StormDsDialogScaffold
 import com.stormspectrum.emulator.ui.common.StormDsSwitch
+import com.stormspectrum.emulator.ui.common.WatermelonSwitch
 import com.stormspectrum.emulator.ui.common.StormPlatformDropdown
 import com.stormspectrum.emulator.ui.common.StormSystemDropdown
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
@@ -110,6 +111,7 @@ fun ConsoleSkinPickerDialog(
     var bezelRefreshTick by remember { mutableIntStateOf(0) }
 
     val coreCfg by SpectrumPrefs.coreConfigState
+    val autoOrient by SpectrumPrefs.autoSkinBezelState
     val selectedKey = SpectrumPrefs.skinStates[activeTab] ?: SpectrumPrefs.defaultSkinFor(activeTab)
     val dimming = SpectrumPrefs.skinDimmingStates[activeTab] ?: 100
     val allSystemSkins = remember(activeTab) { SpectrumSkinId.forSystem(activeTab) }
@@ -239,6 +241,48 @@ fun ConsoleSkinPickerDialog(
                             onCheckedChange = { enabled ->
                                 SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = enabled) }
                             },
+                        )
+                    }
+
+                    // Auto Portrait 3D Skin <-> Landscape Bezel switch
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (autoOrient) colors.green.copy(alpha = 0.12f) else colors.surface2)
+                            .border(
+                                width = 1.dp,
+                                color = if (autoOrient) colors.green.copy(alpha = 0.6f) else colors.line,
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            .clickable { SpectrumPrefs.setAutoSkinBezelOrientation(!autoOrient) }
+                            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.auto_skin_bezel_title),
+                                color = colors.text,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.auto_skin_bezel_sub),
+                                color = colors.text2,
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                            )
+                        }
+                        WatermelonSwitch(
+                            checked = autoOrient,
+                            onCheckedChange = { SpectrumPrefs.setAutoSkinBezelOrientation(it) },
                         )
                     }
 
