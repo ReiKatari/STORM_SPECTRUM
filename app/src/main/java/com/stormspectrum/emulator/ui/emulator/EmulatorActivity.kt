@@ -427,8 +427,12 @@ class EmulatorActivity : AppCompatActivity() {
         })
         NativeCore.setLibrashaderPreset(SpectrumPrefs.getOverlayProfile(activeSystem).retroArchShaderPath)
 
-        glView = createGlSurfaceView()
-        vkView = createVulkanSurfaceView()
+        // Lazy single-surface allocation: never construct both GLES & Vulkan surfaces concurrently
+        if (useVulkanState.value) {
+            vkView = createVulkanSurfaceView()
+        } else {
+            glView = createGlSurfaceView()
+        }
         loadActiveMedia()
 
         setContent {

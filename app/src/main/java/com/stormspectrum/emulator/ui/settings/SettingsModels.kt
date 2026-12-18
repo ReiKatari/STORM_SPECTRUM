@@ -14,6 +14,7 @@ internal enum class SettingsPage {
     GAMEPAD,
     SAVE_FILES,
     RETRO_ACHIEVEMENTS,
+    MULTIPLAYER,
     LIBRARY,
     GENERAL,
     ABOUT,

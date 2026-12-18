@@ -77,7 +77,7 @@ import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
 import kotlinx.coroutines.launch
 
-private enum class SkinFilterCategory(@StringRes val labelRes: Int) {
+enum class SkinFilterCategory(@StringRes val labelRes: Int) {
     ALL(R.string.skin_cat_all),
     STUDIO_BEZELS(R.string.skin_cat_studio_bezels),
     SHELLS_3D(R.string.skin_cat_3d_shells),
@@ -85,15 +85,28 @@ private enum class SkinFilterCategory(@StringRes val labelRes: Int) {
 }
 
 @Composable
+fun BezelPickerDialog(
+    initialSystem: SpectrumSystem,
+    onDismiss: () -> Unit,
+) {
+    ConsoleSkinPickerDialog(
+        initialSystem = initialSystem,
+        onDismiss = onDismiss,
+        initialCategory = SkinFilterCategory.STUDIO_BEZELS,
+    )
+}
+
+@Composable
 fun ConsoleSkinPickerDialog(
     initialSystem: SpectrumSystem,
     onDismiss: () -> Unit,
+    initialCategory: SkinFilterCategory = SkinFilterCategory.ALL,
 ) {
     val colors = watermelon
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(initialSystem) }
-    var activeCategory by remember { mutableStateOf(SkinFilterCategory.ALL) }
+    var activeCategory by remember { mutableStateOf(initialCategory) }
     var bezelRefreshTick by remember { mutableIntStateOf(0) }
 
     val coreCfg by SpectrumPrefs.coreConfigState

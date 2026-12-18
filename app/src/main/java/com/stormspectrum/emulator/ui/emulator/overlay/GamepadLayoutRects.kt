@@ -163,9 +163,9 @@ internal object GamepadLayoutRectsSolver {
             val dpadWing = if (useLeftHanded) playfield.rightWingRect else playfield.leftWingRect
             val fireWing = if (useLeftHanded) playfield.leftWingRect else playfield.rightWingRect
             val wingW = minOf(dpadWing.width, fireWing.width).coerceAtLeast(80f)
-            val topHotkeysReserve = 96f * d
-            val dpadArea = Rect(dpadWing.left, (dpadWing.top + topHotkeysReserve).coerceAtMost(dpadWing.bottom - 100f * d), dpadWing.right, dpadWing.bottom)
-            val fireArea = Rect(fireWing.left, (fireWing.top + topHotkeysReserve).coerceAtMost(fireWing.bottom - 100f * d), fireWing.right, fireWing.bottom)
+            val landscapeHotkeyReservePx = 102f * d
+            val dpadArea = Rect(dpadWing.left, (dpadWing.top + landscapeHotkeyReservePx).coerceAtMost(dpadWing.bottom - 100f * d), dpadWing.right, dpadWing.bottom)
+            val fireArea = Rect(fireWing.left, (fireWing.top + landscapeHotkeyReservePx).coerceAtMost(fireWing.bottom - 100f * d), fireWing.right, fireWing.bottom)
 
             val dpadR = (minOf(wingW * 0.42f, dpadArea.height * 0.30f) * baseScale * dpadScale)
                 .coerceIn(40f * d, minOf(wingW * 0.46f, dpadArea.height * 0.34f))

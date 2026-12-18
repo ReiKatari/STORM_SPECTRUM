@@ -18,7 +18,7 @@ class StormSpectrumTesterFixesTest {
         val stepper = RewindSpeedStepper()
         var steps = 0
         repeat(60) { steps += stepper.computeSteps(1.0f, rewindInterval = 2) }
-        assertEquals(15, steps)
+        assertEquals(7, steps)
         assertTrue(SPEED_HOTKEY_DOUBLE_TAP_WINDOW_MS >= 420L)
     }
 

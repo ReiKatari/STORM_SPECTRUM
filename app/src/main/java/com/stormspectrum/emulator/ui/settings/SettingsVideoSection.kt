@@ -14,7 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.stormspectrum.emulator.ui.emulator.skin.BezelPickerDialog
+import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -159,6 +164,25 @@ internal fun SettingsVideoPageContent(
         summary = aspectLabel,
         onClick = { dlg.showAspectModeChoice = true },
     )
+
+    var showBezelPicker by remember { mutableStateOf(false) }
+    val activeBezelKey = SpectrumPrefs.skinStates[shaderTabSystem] ?: SpectrumPrefs.defaultSkinFor(shaderTabSystem)
+    val activeBezelLabel = if (cfg.showConsoleSkin) {
+        stringResource(SpectrumSkinId.fromKey(activeBezelKey, shaderTabSystem).labelRes)
+    } else {
+        stringResource(R.string.off_label)
+    }
+    StormDsPreferenceCard(
+        title = stringResource(R.string.skin_cat_studio_bezels),
+        summary = activeBezelLabel,
+        onClick = { showBezelPicker = true },
+    )
+    if (showBezelPicker) {
+        BezelPickerDialog(
+            initialSystem = shaderTabSystem,
+            onDismiss = { showBezelPicker = false },
+        )
+    }
 
     // AMD FSR 1/3 & Frame Generation
     val activeTabSlangp = SpectrumPrefs.getOverlayProfile(shaderTabSystem).retroArchShaderPath

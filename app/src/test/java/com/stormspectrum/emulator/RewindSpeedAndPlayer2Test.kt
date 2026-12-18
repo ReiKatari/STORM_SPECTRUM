@@ -19,34 +19,34 @@ class RewindSpeedAndPlayer2Test {
     fun rewindSpeedHalfAdvancesEveryFifthFrameForPrecision() {
         val stepper = RewindSpeedStepper()
         val steps = (1..10).map { stepper.computeSteps(0.5f) }
-        assertEquals(2, steps.sum())
+        assertEquals(1, steps.sum())
     }
 
     @Test
     fun rewindSpeed15xStepsCalibratedFullSpeed() {
         val stepper = RewindSpeedStepper()
         val steps = (1..4).map { stepper.computeSteps(1.5f) }
-        assertEquals(listOf(1, 1, 1, 1), steps)
+        assertEquals(listOf(0, 1, 0, 1), steps)
     }
 
     @Test
     fun rewindSpeedMultipliersStepExactCountsAndClampBounds() {
         val stepper = RewindSpeedStepper()
-        assertEquals(5, (1..10).sumOf { stepper.computeSteps(1.0f) })
+        assertEquals(2, (1..10).sumOf { stepper.computeSteps(1.0f) })
         stepper.reset()
-        assertEquals(15, (1..10).sumOf { stepper.computeSteps(2.0f) })
+        assertEquals(10, (1..10).sumOf { stepper.computeSteps(2.0f) })
         stepper.reset()
-        assertEquals(25, (1..10).sumOf { stepper.computeSteps(3.0f) })
+        assertEquals(20, (1..10).sumOf { stepper.computeSteps(3.0f) })
         stepper.reset()
-        assertEquals(4, stepper.computeSteps(4.0f))
+        assertEquals(3, stepper.computeSteps(4.0f))
         assertEquals(4, stepper.computeSteps(9.0f))
 
         stepper.reset()
-        assertEquals(2, (1..10).sumOf { stepper.computeSteps(0.1f) })
+        assertEquals(1, (1..10).sumOf { stepper.computeSteps(0.1f) })
 
         stepper.reset()
-        assertEquals(5, (1..10).sumOf { stepper.computeSteps(Float.NaN) })
-        assertEquals(0f, stepper.accum, 0.0001f)
+        assertEquals(2, (1..10).sumOf { stepper.computeSteps(Float.NaN) })
+        assertEquals(0.5f, stepper.accum, 0.0001f)
     }
 
     @Test

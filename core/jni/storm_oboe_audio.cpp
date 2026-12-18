@@ -44,8 +44,12 @@ public:
             last_out_l_ = dst[(got - 1) * 2];
             last_out_r_ = dst[(got - 1) * 2 + 1];
         }
-        if (got < numFrames) {
-            emit_fade_tail_and_zero(dst, got, numFrames);
+        if (got == 0) {
+            emit_fade_tail_and_zero(dst, 0, numFrames);
+        } else if (got < numFrames) {
+            // AudioDsp::read_frames already wrote a smooth decay tail and zeroed remainder.
+            last_out_l_ = 0;
+            last_out_r_ = 0;
         }
         return oboe::DataCallbackResult::Continue;
     }

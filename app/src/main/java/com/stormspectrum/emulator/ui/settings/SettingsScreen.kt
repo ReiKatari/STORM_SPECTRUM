@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Groups
+import com.stormspectrum.emulator.netplay.UnifiedNetplay4ModeSection
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
@@ -346,6 +348,7 @@ internal fun SettingsScreen(
         SettingsPage.GAMEPAD -> stringResource(R.string.ctrl_gamepad)
         SettingsPage.SAVE_FILES -> stringResource(R.string.set_save_files)
         SettingsPage.RETRO_ACHIEVEMENTS -> stringResource(R.string.set_ra_title)
+        SettingsPage.MULTIPLAYER -> stringResource(R.string.mp_title)
         SettingsPage.LIBRARY -> stringResource(R.string.set_library_title)
         SettingsPage.GENERAL -> stringResource(R.string.set_general_title)
         SettingsPage.ABOUT -> stringResource(R.string.set_about_title)
@@ -359,6 +362,7 @@ internal fun SettingsScreen(
         SettingsPage.GAMEPAD -> stringResource(R.string.settings_sub_gamepad)
         SettingsPage.SAVE_FILES -> stringResource(R.string.settings_sub_save_files)
         SettingsPage.RETRO_ACHIEVEMENTS -> stringResource(R.string.settings_sub_ra)
+        SettingsPage.MULTIPLAYER -> stringResource(R.string.mp_settings_subtitle)
         SettingsPage.LIBRARY -> stringResource(R.string.settings_sub_library)
         SettingsPage.GENERAL -> stringResource(R.string.settings_sub_general)
         SettingsPage.ABOUT -> stringResource(R.string.settings_sub_about)
@@ -371,6 +375,7 @@ internal fun SettingsScreen(
         SettingsPage.CONTROLS, SettingsPage.GAMEPAD -> Icons.Filled.Gamepad
         SettingsPage.SAVE_FILES -> Icons.Filled.Save
         SettingsPage.RETRO_ACHIEVEMENTS -> Icons.Filled.EmojiEvents
+        SettingsPage.MULTIPLAYER -> Icons.Filled.Groups
         SettingsPage.LIBRARY -> Icons.Filled.Folder
         SettingsPage.GENERAL -> Icons.Filled.Palette
         SettingsPage.ABOUT -> Icons.Filled.Info
@@ -487,7 +492,7 @@ internal fun SettingsScreen(
                     aboutLiveSub = aboutLiveSub,
                     raLiveSub = raLiveSub,
                     onNavigateToPage = { currentPageName = it.name },
-                    onOpenMultiplayer = { showMultiplayerDialog = true },
+                    onOpenMultiplayer = { currentPageName = SettingsPage.MULTIPLAYER.name },
                 )
 
                 SettingsPage.SYSTEM -> SettingsSystemPageContent(
@@ -553,6 +558,12 @@ internal fun SettingsScreen(
                 )
 
                 SettingsPage.RETRO_ACHIEVEMENTS -> RetroAchievementsSettingsContent()
+
+                SettingsPage.MULTIPLAYER -> Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    UnifiedNetplay4ModeSection(nativeHandle = 0L)
+                }
 
                 SettingsPage.LIBRARY -> SettingsLibraryPageContent(
                     cfg = cfg,

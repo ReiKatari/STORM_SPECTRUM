@@ -171,6 +171,7 @@ class SettingsActivity : AppCompatActivity() {
             "GAMEPAD" -> SettingsPage.GAMEPAD
             "SAVE_FILES" -> SettingsPage.SAVE_FILES
             "RETRO_ACHIEVEMENTS", "ACHIEVEMENTS" -> SettingsPage.RETRO_ACHIEVEMENTS
+            "MULTIPLAYER", "NETPLAY" -> SettingsPage.MULTIPLAYER
             "LIBRARY" -> SettingsPage.LIBRARY
             "BIOS_STORAGE" -> SettingsPage.SYSTEM
             "GENERAL", "APPEARANCE" -> SettingsPage.GENERAL

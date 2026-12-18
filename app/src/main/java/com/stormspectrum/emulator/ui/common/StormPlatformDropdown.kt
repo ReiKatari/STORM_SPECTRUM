@@ -117,6 +117,23 @@ fun sgwSourceIconRes(sourceKey: String?, teamName: String? = null): Int = when (
  * of every platform/option label, optional count badge, and selected check mark.
  */
 @Composable
+fun <T> StormIconDropdown(
+    selectedKey: T,
+    options: List<StormDropdownOption<T>>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    accentColor: Color = Color(AppThemeManager.getAccentColor()),
+) = StormPlatformDropdown(
+    options = options,
+    selectedKey = selectedKey,
+    onSelect = onSelect,
+    modifier = modifier,
+    highlighted = highlighted,
+    accentColor = accentColor,
+)
+
+@Composable
 fun <T> StormPlatformDropdown(
     options: List<StormDropdownOption<T>>,
     selectedKey: T,
