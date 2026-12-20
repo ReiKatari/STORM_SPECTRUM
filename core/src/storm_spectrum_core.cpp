@@ -1106,6 +1106,11 @@ STORM_SPECTRUM_API void storm_spectrum_flush_rewind_audio(StormSpectrumContext* 
     ctx->audio_dsp.flush_rewind_audio();
 }
 
+STORM_SPECTRUM_API void storm_spectrum_set_audio_stereo_panorama(StormSpectrumContext* ctx, int level_0_to_12) {
+    if (!ctx) return;
+    ctx->audio_dsp.set_stereo_panorama(level_0_to_12);
+}
+
 STORM_SPECTRUM_API int storm_spectrum_save_state_file(StormSpectrumContext* ctx, const char* path) {
     if (!ctx || !ctx->engine || !path) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);

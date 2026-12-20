@@ -66,17 +66,52 @@ internal fun SettingsAudioGeneralDialogs(
     val context = LocalContext.current
     val colors = watermelon
     if (dlg.showAudioLatencyChoice) {
-        val latencies = listOf(0 to 16, 1 to 32, 2 to 48, 3 to 64)
-        val selIdx = cfg.audioLatency.coerceIn(0, 3)
-        val opts = latencies.map { (_, ms) -> StormChoiceOption(title = stringResource(R.string.aud_latency_ms_fmt, ms)) }
+        val latencies = listOf(6, 12, 16, 32, 48, 64)
+        val selIdx = latencies.indexOf(cfg.audioLatencyMs).let { if (it >= 0) it else 3 }
+        val opts = latencies.map { ms ->
+            val title = when (ms) {
+                6 -> stringResource(R.string.audio_latency_6ms)
+                12 -> stringResource(R.string.audio_latency_12ms)
+                else -> stringResource(R.string.aud_latency_ms_fmt, ms)
+            }
+            StormChoiceOption(title = title)
+        }
         StormSettingsChoiceDialog(
             title = stringResource(R.string.aud_latency_title),
             subtitle = opts[selIdx].title,
             icon = Icons.Filled.GraphicEq,
             options = opts,
             selectedIndex = selIdx,
-            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(audioLatency = idx) } },
+            onSelect = { idx ->
+                val chosenMs = latencies.getOrElse(idx) { 32 }
+                SpectrumPrefs.updateCoreConfig { it.copy(audioLatency = idx, audioLatencyMs = chosenMs) }
+            },
             onDismiss = { dlg.showAudioLatencyChoice = false },
+        )
+    }
+
+    if (dlg.showAudioStereoPanoramaChoice) {
+        val levels = (0..12).toList()
+        val selIdx = cfg.audioStereoPanorama.coerceIn(0, 12)
+        val opts = levels.map { lv ->
+            StormChoiceOption(
+                title = if (lv == 0) {
+                    stringResource(R.string.audio_stereo_panorama_off)
+                } else {
+                    stringResource(R.string.audio_stereo_panorama_level, lv)
+                },
+            )
+        }
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.audio_stereo_panorama_title),
+            subtitle = stringResource(R.string.audio_stereo_panorama_desc),
+            icon = Icons.Filled.GraphicEq,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx ->
+                SpectrumPrefs.updateCoreConfig { it.copy(audioStereoPanorama = idx.coerceIn(0, 12)) }
+            },
+            onDismiss = { dlg.showAudioStereoPanoramaChoice = false },
         )
     }
 

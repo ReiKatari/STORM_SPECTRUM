@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gamepad_block_switch_hint">L1 / R1 或 Tab - 在菜单区块间切换</string>
+</resources>

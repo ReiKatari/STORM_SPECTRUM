@@ -9,7 +9,7 @@ import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
 import com.stormspectrum.emulator.ui.emulator.overlay.MagicControlsStudioDialog
 import com.stormspectrum.emulator.ui.emulator.overlay.OverlayPickerDialog
-import com.stormspectrum.emulator.ui.emulator.skin.ConsoleSkinPickerDialog
+import com.stormspectrum.emulator.ui.emulator.skin.UnifiedSkinBezelDialog
 import com.stormspectrum.emulator.ui.ra.RaSwitchToHardcoreConfirmDialog
 import com.stormspectrum.emulator.ui.ra.RetroAchievementsAccountDialog
 import com.stormspectrum.emulator.ui.settings.SettingsActivity
@@ -158,7 +158,7 @@ internal fun EmulatorDialogsHost(
     }
 
     if (activity.showSkinsDialogState.value) {
-        ConsoleSkinPickerDialog(
+        UnifiedSkinBezelDialog(
             initialSystem = activity.activeSystem,
             onDismiss = { activity.showSkinsDialogState.value = false },
         )

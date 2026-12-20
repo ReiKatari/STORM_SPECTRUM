@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -66,10 +68,16 @@ import com.stormspectrum.emulator.model.RomSortMode
 import com.stormspectrum.emulator.model.RomViewMode
 import com.stormspectrum.emulator.sgw.SgwInstalledMeta
 import com.stormspectrum.emulator.sgw.SgwUpdateCandidate
+import com.stormspectrum.emulator.ui.common.StormRequestInitialFocus
 import com.stormspectrum.emulator.ui.common.stormAllSystemBarsPadding
 import com.stormspectrum.emulator.ui.romdetails.FullScreenCoverDialog
 import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
+import com.stormspectrum.emulator.ui.theme.StormBlockFocusCycle
+import com.stormspectrum.emulator.ui.theme.StormTvCalibrationBackgroundLayer
+import com.stormspectrum.emulator.ui.theme.TvCalibrationMode
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
+import com.stormspectrum.emulator.ui.theme.rememberStormBlockFocusCycle
+import com.stormspectrum.emulator.ui.theme.stormBlockFocusCycle
 import com.stormspectrum.emulator.ui.theme.watermelon
 import kotlinx.coroutines.launch
 
@@ -118,10 +126,13 @@ fun RomBrowserScreen(
     hasCustomCover: (RomEntry) -> Boolean = { false },
     onReportProblem: (() -> Unit)? = null,
     onDeleteRom: (RomEntry) -> Unit = {},
+    onRegisterBlockCycle: (StormBlockFocusCycle) -> Unit = {},
 ) {
     val colors = watermelon
     val context = LocalContext.current
-    val cfg = SpectrumPrefs.coreConfigState.value
+    val cfg by SpectrumPrefs.coreConfigState
+    val tvCalMode = TvCalibrationMode.fromId(cfg.tvCalibrationMode)
+    val tvBgEnabled = cfg.tvCalibrationAsBackground && tvCalMode != TvCalibrationMode.OFF
     val useHeaderTitle = cfg.romDisplayNameMode == 1
     var searchOpen by remember { mutableStateOf(false) }
     var contextRom by remember { mutableStateOf<RomEntry?>(null) }
@@ -156,45 +167,68 @@ fun RomBrowserScreen(
         modFilter == RomModFilter.NONE && continuePlayingRoms.isNotEmpty()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val homeBlockCycle = rememberStormBlockFocusCycle(3)
+    LaunchedEffect(homeBlockCycle) {
+        onRegisterBlockCycle(homeBlockCycle)
+    }
+    StormRequestInitialFocus(focusRequester = homeBlockCycle.blocks[0])
 
-    Surface(color = colors.bg, modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .stormBlockFocusCycle(homeBlockCycle),
+    ) {
+        StormTvCalibrationBackgroundLayer(
+            mode = tvCalMode,
+            enabled = tvBgEnabled,
+            isDarkTheme = colors.isDark,
+        )
+        Surface(color = if (tvBgEnabled) Color.Transparent else colors.bg, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .stormAllSystemBarsPadding(),
         ) {
-            WatermelonLibraryHeader(
-                searchOpen = searchOpen,
-                searchQuery = searchQuery,
-                sgwUpdateCount = gameUpdatesMap.size,
-                onSearchOpenChange = { open ->
-                    searchOpen = open
-                    if (!open) onSearchQueryChange("")
-                },
-                onSearchQueryChange = onSearchQueryChange,
-                onOpenSingleRom = onOpenSingleFile,
-                onAddFolder = onAddFolder,
-                onRefresh = onRefresh,
-                onCheckUpdates = onCheckUpdates,
-                onOpenSettings = onOpenSettings,
-                onOpenMultiplayer = onOpenMultiplayer,
-                onOpenSgwStore = onOpenCatalog,
-                onLaunchRandomRom = {
-                    val pool = if (roms.isNotEmpty()) roms else allRoms
-                    val picked = pool.randomOrNull()
-                    if (picked != null) {
-                        onLaunchRom(picked)
-                    } else {
-                        Toast.makeText(context, context.getString(R.string.no_roms_found), Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onShowPlayerStats = {
-                    context.startActivity(com.stormspectrum.emulator.ui.stats.PlayerStatsActivity.createIntent(context))
-                },
-                onReportProblem = {
-                    if (onReportProblem != null) onReportProblem() else showReportProblemDialog = true
-                },
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(homeBlockCycle.blocks[0])
+                    .focusGroup(),
+            ) {
+                WatermelonLibraryHeader(
+                    searchOpen = searchOpen,
+                    searchQuery = searchQuery,
+                    sgwUpdateCount = gameUpdatesMap.size,
+                    onSearchOpenChange = { open ->
+                        searchOpen = open
+                        if (!open) onSearchQueryChange("")
+                    },
+                    onSearchQueryChange = onSearchQueryChange,
+                    onOpenSingleRom = onOpenSingleFile,
+                    onAddFolder = onAddFolder,
+                    onRefresh = onRefresh,
+                    onCheckUpdates = onCheckUpdates,
+                    onOpenSettings = onOpenSettings,
+                    onOpenMultiplayer = onOpenMultiplayer,
+                    onOpenSgwStore = onOpenCatalog,
+                    onLaunchRandomRom = {
+                        val pool = if (roms.isNotEmpty()) roms else allRoms
+                        val picked = pool.randomOrNull()
+                        if (picked != null) {
+                            onLaunchRom(picked)
+                        } else {
+                            Toast.makeText(context, context.getString(R.string.no_roms_found), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onShowPlayerStats = {
+                        context.startActivity(com.stormspectrum.emulator.ui.stats.PlayerStatsActivity.createIntent(context))
+                    },
+                    onReportProblem = {
+                        if (onReportProblem != null) onReportProblem() else showReportProblemDialog = true
+                    },
+                )
+            }
 
             if (searchQuery.isNotBlank()) {
                 Row(
@@ -243,6 +277,8 @@ fun RomBrowserScreen(
                         modifier = Modifier
                             .fillMaxWidth(0.38f)
                             .fillMaxHeight()
+                            .focusRequester(homeBlockCycle.blocks[1])
+                            .focusGroup()
                             .padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                     ) {
                         ContinuePlayingLandscapeColumn(
@@ -279,6 +315,8 @@ fun RomBrowserScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .focusRequester(homeBlockCycle.blocks[2])
+                            .focusGroup()
                             .padding(start = 10.dp, end = 8.dp),
                     ) {
                         FilterChipsRow(
@@ -340,30 +378,37 @@ fun RomBrowserScreen(
             } else {
                 // Portrait layout
                 Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    AnimatedVisibility(
-                        visible = showContinueShelf,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(homeBlockCycle.blocks[1])
+                            .focusGroup(),
                     ) {
-                        ContinuePlayingShelf(
-                            roms = continuePlayingRoms,
-                            boxArtMap = boxArtMap,
-                            quickResumeHasSave = quickResumeHasSave,
-                            quickResumeSaveTimestampMs = quickResumeSaveTimestampMs,
-                            onRomClicked = onLaunchRom,
-                            onRomLongPressed = { contextRom = it },
+                        AnimatedVisibility(
+                            visible = showContinueShelf,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            ContinuePlayingShelf(
+                                roms = continuePlayingRoms,
+                                boxArtMap = boxArtMap,
+                                quickResumeHasSave = quickResumeHasSave,
+                                quickResumeSaveTimestampMs = quickResumeSaveTimestampMs,
+                                onRomClicked = onLaunchRom,
+                                onRomLongPressed = { contextRom = it },
+                            )
+                        }
+
+                        FilterChipsRow(
+                            selected = filter,
+                            onFilterSelected = onFilterChange,
+                            hasActiveModFilter = modFilter != RomModFilter.NONE,
+                            modSelected = modFilter,
+                            totalModCount = totalModRomsCount,
+                            modOptions = availableModOptions,
+                            onModFilterSelected = onModFilterChange,
                         )
                     }
-
-                    FilterChipsRow(
-                        selected = filter,
-                        onFilterSelected = onFilterChange,
-                        hasActiveModFilter = modFilter != RomModFilter.NONE,
-                        modSelected = modFilter,
-                        totalModCount = totalModRomsCount,
-                        modOptions = availableModOptions,
-                        onModFilterSelected = onModFilterChange,
-                    )
 
                     if (!searchOpen) {
                         LibrarySectionHeader(
@@ -407,10 +452,15 @@ fun RomBrowserScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .focusRequester(homeBlockCycle.blocks[2])
+                            .focusGroup(),
                     )
                 }
             }
+        }
         }
     }
 

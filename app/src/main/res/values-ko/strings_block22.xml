@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gamepad_block_switch_hint">L1 / R1 또는 Tab - 메뉴 블록 간 이동</string>
+</resources>

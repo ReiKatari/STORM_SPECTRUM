@@ -12,6 +12,7 @@
 
 namespace storm {
 bool android_audio_start(StormSpectrumContext* ctx);
+bool android_audio_start_config(StormSpectrumContext* ctx, int sample_rate, int latency_ms);
 void android_audio_stop();
 void android_audio_pause(bool paused);
 
@@ -336,6 +337,18 @@ JNIEXPORT jintArray JNICALL Java_ru_stormgames_spectrum_NativeCore_memSearchResu
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_audioStart(JNIEnv*, jclass, jlong ptr) {
     return storm::android_audio_start(reinterpret_cast<StormSpectrumContext*>(ptr));
+}
+
+JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_audioStartWithConfig(JNIEnv*, jclass, jlong ptr, jint sampleRate, jint latencyMs) {
+    return storm::android_audio_start_config(
+        reinterpret_cast<StormSpectrumContext*>(ptr),
+        static_cast<int>(sampleRate),
+        static_cast<int>(latencyMs)
+    ) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setAudioStereoPanorama(JNIEnv*, jclass, jlong ptr, jint level) {
+    storm_spectrum_set_audio_stereo_panorama(reinterpret_cast<StormSpectrumContext*>(ptr), static_cast<int>(level));
 }
 
 JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_audioStop(JNIEnv*, jclass) {

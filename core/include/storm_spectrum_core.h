@@ -20,7 +20,7 @@ extern "C" {
   #define STORM_SPECTRUM_API __attribute__((visibility("default")))
 #endif
 
-#define STORM_SPECTRUM_VERSION_STRING "1.11.9"
+#define STORM_SPECTRUM_VERSION_STRING "1.11.10"
 
 /* 10 Target Systems (1:1 parity with Kotlin SpectrumSystem & C# SpectrumSystem) */
 enum {
@@ -415,6 +415,7 @@ STORM_SPECTRUM_API float storm_spectrum_get_audio_buffer_level(const StormSpectr
 STORM_SPECTRUM_API void storm_spectrum_set_audio_buffer_level(StormSpectrumContext* ctx, float fill_ratio);
 STORM_SPECTRUM_API void storm_spectrum_set_rewind_active(StormSpectrumContext* ctx, int active);
 STORM_SPECTRUM_API void storm_spectrum_flush_rewind_audio(StormSpectrumContext* ctx);
+STORM_SPECTRUM_API void storm_spectrum_set_audio_stereo_panorama(StormSpectrumContext* ctx, int level_0_to_12);
 
 /* Savestates & Rewind */
 STORM_SPECTRUM_API int storm_spectrum_save_state_file(StormSpectrumContext* ctx, const char* path);

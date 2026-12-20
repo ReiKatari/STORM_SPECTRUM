@@ -373,7 +373,19 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
             depth3dMode = cfg.depth3dMode.coerceIn(0, 3),
             depth3dStrength = validStrength,
             frameskip = cfg.frameskip.coerceIn(0, 4),
-            audioLatency = cfg.audioLatency.coerceIn(0, 3),
+            audioLatency = cfg.audioLatency.coerceIn(0, 5),
+            audioLatencyMs = if (cfg.audioLatencyMs in listOf(6, 12, 16, 32, 48, 64)) {
+                cfg.audioLatencyMs
+            } else {
+                when (cfg.audioLatency.coerceIn(0, 3)) {
+                    0 -> 16
+                    1 -> 32
+                    2 -> 48
+                    else -> 64
+                }
+            },
+            audioStereoPanorama = cfg.audioStereoPanorama.coerceIn(0, 12),
+            tvCalibrationMode = cfg.tvCalibrationMode.ifBlank { "off" },
             autoSaveIntervalSec = cfg.autoSaveIntervalSec.coerceIn(15, 600),
             gamepadDeadzonePercent = cfg.gamepadDeadzonePercent.coerceIn(5, 45),
             appLanguage = normalizeLanguageTag(cfg.appLanguage),
@@ -415,19 +427,34 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
         if (isPrefsReady()) {
             prefs.edit().putBoolean("auto_skin_bezel_orientation", enabled).apply()
         }
-        if (enabled) {
+        if (!enabled) {
+            val skinEnabled = false
+            val bezelEnabled = false
             for (sys in SpectrumSystem.entries) {
-                val cur3d = preferred3dSkinStates[sys]
-                if (cur3d.isNullOrBlank() || cur3d.equals("none", ignoreCase = true)) {
-                    preferred3dSkinStates[sys] = defaultSkinFor(sys)
-                }
-                val curBezel = preferredBezelStates[sys]
-                if (curBezel.isNullOrBlank() || curBezel.equals("none", ignoreCase = true)) {
-                    preferredBezelStates[sys] = SpectrumSkinId.studioHardwareBezelFor(sys).key
+                setSkinKey(sys, SpectrumSkinId.NONE.key)
+                preferred3dSkinStates[sys] = "off"
+                preferredBezelStates[sys] = "off"
+                if (isPrefsReady()) {
+                    prefs.edit()
+                        .putString("skin3d_${sys.name.lowercase()}", "off")
+                        .putString("bezel_${sys.name.lowercase()}", "off")
+                        .apply()
                 }
             }
-            updateCoreConfig { it.copy(showConsoleSkin = true, aspectMode = if (it.aspectMode == 2) 0 else it.aspectMode) }
+            updateCoreConfig { it.copy(showConsoleSkin = skinEnabled || bezelEnabled) }
+            return
         }
+        for (sys in SpectrumSystem.entries) {
+            val cur3d = preferred3dSkinStates[sys]
+            if (cur3d.isNullOrBlank() || cur3d.equals("none", ignoreCase = true) || cur3d.equals("off", ignoreCase = true)) {
+                preferred3dSkinStates[sys] = defaultSkinFor(sys)
+            }
+            val curBezel = preferredBezelStates[sys]
+            if (curBezel.isNullOrBlank() || curBezel.equals("none", ignoreCase = true) || curBezel.equals("off", ignoreCase = true)) {
+                preferredBezelStates[sys] = SpectrumSkinId.studioHardwareBezelFor(sys).key
+            }
+        }
+        updateCoreConfig { it.copy(showConsoleSkin = true, aspectMode = if (it.aspectMode == 2) 0 else it.aspectMode) }
     }
 
     fun resolvePortrait3dSkin(system: SpectrumSystem): SpectrumSkinId {

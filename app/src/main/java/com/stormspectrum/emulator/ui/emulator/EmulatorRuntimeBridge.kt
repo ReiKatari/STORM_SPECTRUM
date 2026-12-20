@@ -55,7 +55,11 @@ internal fun EmulatorActivity.loadActiveMedia() {
                 }
                 val romKey = RomRepository.getRomStorageKey(romEntry)
                 applyCheatsToCore(SpectrumPrefs.getCheatsForRom(romKey))
-                NativeCore.audioStart(corePtr)
+                val latMs = SpectrumPrefs.coreConfigState.value.audioLatencyMs.coerceIn(6, 64)
+                val started = runCatching {
+                    NativeCore.audioStartWithConfig(corePtr, 48000, latMs)
+                }.getOrDefault(false)
+                if (!started) NativeCore.audioStart(corePtr)
                 if (shouldMuteAudio()) NativeCore.audioPause(true)
             }
             res
@@ -152,6 +156,7 @@ internal fun EmulatorActivity.applyNativeConfig() {
             1.0f
         }
         NativeCore.setUpscale(corePtr, cfg.resolutionScale.coerceIn(1, 4), 0)
+        NativeCore.setAudioStereoPanorama(corePtr, cfg.audioStereoPanorama.coerceIn(0, 12))
         lastFastForwardMult = ffMult
         NativeCore.setFastForward(corePtr, ffMult)
     }

@@ -46,6 +46,9 @@ import com.stormspectrum.emulator.ui.common.ProvideStormTvMode
 import com.stormspectrum.emulator.ui.common.StormFolderPickerLogic
 import com.stormspectrum.emulator.ui.common.StormTvInputDispatcher
 import com.stormspectrum.emulator.ui.common.StormTvMode
+import com.stormspectrum.emulator.ui.common.isSoftwareKeyboardVisible
+import com.stormspectrum.emulator.ui.theme.StormBlockFocusCycle
+import com.stormspectrum.emulator.ui.theme.cycleFocusBlock
 import com.stormspectrum.emulator.ui.emulator.EmulatorActivity
 import com.stormspectrum.emulator.ui.romdetails.RomDetailsActivity
 import com.stormspectrum.emulator.ui.settings.SettingsActivity
@@ -94,6 +97,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingCoverRom: RomEntry? = null
     private var pendingImportSaveTargetRom: RomEntry? = null
     private var activeFocusManager: FocusManager? = null
+    private var homeBlockCycleRef: StormBlockFocusCycle? = null
 
     private var scanJob: Job? = null
     private var preloadJob: Job? = null
@@ -108,6 +112,7 @@ class MainActivity : AppCompatActivity() {
 
     private val tvInputDispatcher = StormTvInputDispatcher(
         focusManagerProvider = { activeFocusManager },
+        imeVisibleProvider = { isSoftwareKeyboardVisible(window.decorView) },
         onBack = {
             when {
                 tvPickerModeState.value != MainTvPickerMode.NONE -> {
@@ -136,6 +141,14 @@ class MainActivity : AppCompatActivity() {
         onMenu = {
             startActivity(Intent(this, SettingsActivity::class.java))
             true
+        },
+        onPrevTab = {
+            val cycle = homeBlockCycleRef
+            cycle != null && cycleFocusBlock(cycle, forward = false)
+        },
+        onNextTab = {
+            val cycle = homeBlockCycleRef
+            cycle != null && cycleFocusBlock(cycle, forward = true)
         },
     )
 
@@ -405,6 +418,7 @@ class MainActivity : AppCompatActivity() {
                                 { rem -> lifecycleScope.launch { SgwCatalogRepository.recomputeUpdates(rem) } },
                             )
                         },
+                        onRegisterBlockCycle = { homeBlockCycleRef = it },
                     )
                     TopCenterToastBanner(message = topToastMessageState.value, modifier = Modifier.align(Alignment.TopCenter))
                     }
@@ -490,10 +504,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) return super.dispatchKeyEvent(event)
         return tvInputDispatcher.dispatchKeyEvent(event) { super.dispatchKeyEvent(it) }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) return super.dispatchGenericMotionEvent(event)
         return tvInputDispatcher.dispatchGenericMotionEvent(event) { super.dispatchGenericMotionEvent(it) }
     }
 

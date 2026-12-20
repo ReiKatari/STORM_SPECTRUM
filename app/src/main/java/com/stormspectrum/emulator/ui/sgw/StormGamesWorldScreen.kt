@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.sgw.SgwApiClient
 import com.stormspectrum.emulator.sgw.SgwCatalogSnapshot
@@ -71,6 +72,8 @@ import com.stormspectrum.emulator.ui.common.sgwRegionIconRes
 import com.stormspectrum.emulator.ui.common.sgwSourceIconRes
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.theme.Manrope
+import com.stormspectrum.emulator.ui.theme.StormTvCalibrationBackgroundLayer
+import com.stormspectrum.emulator.ui.theme.TvCalibrationMode
 import com.stormspectrum.emulator.ui.theme.WatermelonMono
 import com.stormspectrum.emulator.ui.theme.watermelon
 import java.io.File
@@ -174,12 +177,25 @@ fun StormGamesWorldScreen(
         regionFilter != SgwRegionFilter.ALL ||
         searchQuery.isNotBlank() ||
         sortMode != SgwSortMode.NAME_ASC
+    val cfg by SpectrumPrefs.coreConfigState
+    val tvCalMode = TvCalibrationMode.fromId(cfg.tvCalibrationMode)
+    val tvBgEnabled = cfg.tvCalibrationAsBackground && tvCalMode != TvCalibrationMode.OFF
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg),
     ) {
+        StormTvCalibrationBackgroundLayer(
+            mode = tvCalMode,
+            enabled = tvBgEnabled,
+            isDarkTheme = colors.isDark,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (tvBgEnabled) Color.Transparent else colors.bg),
+        ) {
         // 1. Top Header Bar (100% STORM DS header style + guaranteed system bar / cutout padding)
         SgwTopHeaderBar(
             snapshot = snapshot,
@@ -444,6 +460,7 @@ fun StormGamesWorldScreen(
             },
             onBack = onBack,
         )
+        }
     }
 
     if (showSortDialog) {

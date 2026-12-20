@@ -40,6 +40,7 @@ import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.model.SpectrumJoystickMode
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.netplay.StormInternetRelayClient
+import com.stormspectrum.emulator.ui.common.isSoftwareKeyboardVisible
 import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import com.stormspectrum.emulator.ui.ra.RaActiveLeaderboardData
 import com.stormspectrum.emulator.ui.ra.RaMeasuredProgress
@@ -466,11 +467,15 @@ class EmulatorActivity : AppCompatActivity() {
         im?.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        if (handlePhysicalKeyEvent(event)) true else super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) return super.dispatchKeyEvent(event)
+        return if (handlePhysicalKeyEvent(event)) true else super.dispatchKeyEvent(event)
+    }
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        if (!isCorePaused() && handleGamepadGenericMotion(event)) true else super.dispatchGenericMotionEvent(event)
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) return super.dispatchGenericMotionEvent(event)
+        return if (!isCorePaused() && handleGamepadGenericMotion(event)) true else super.dispatchGenericMotionEvent(event)
+    }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean =
         if (!isCorePaused() && handleGamepadGenericMotion(event)) true else super.onGenericMotionEvent(event)

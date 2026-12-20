@@ -133,7 +133,7 @@ internal fun buildPauseTileEntries(
         },
     ),
     PauseTileEntry(
-        def = PauseTileDefinition("skins", R.string.pause_skins, Icons.Filled.Devices, isExtended = false),
+        def = PauseTileDefinition("skins", R.string.skin_bezel_unified_title, Icons.Filled.Devices, isExtended = false),
         onClick = onOpenConsoleSkins,
     ),
     PauseTileEntry(

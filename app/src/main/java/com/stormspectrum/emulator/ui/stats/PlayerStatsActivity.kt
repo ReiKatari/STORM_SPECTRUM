@@ -42,6 +42,7 @@ import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.ui.common.ProvideStormTvMode
 import com.stormspectrum.emulator.ui.common.StormBottomBackBar
 import com.stormspectrum.emulator.ui.common.StormTvInputDispatcher
+import com.stormspectrum.emulator.ui.common.isSoftwareKeyboardVisible
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
 import com.stormspectrum.emulator.ui.library.PlayerStatsBodyContent
@@ -58,6 +59,7 @@ class PlayerStatsActivity : AppCompatActivity() {
 
     private val tvInputDispatcher = StormTvInputDispatcher(
         focusManagerProvider = { activeFocusManager },
+        imeVisibleProvider = { isSoftwareKeyboardVisible(window.decorView) },
         onBack = {
             finish()
             true
@@ -161,10 +163,12 @@ class PlayerStatsActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) return super.dispatchKeyEvent(event)
         return tvInputDispatcher.dispatchKeyEvent(event) { super.dispatchKeyEvent(it) }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) return super.dispatchGenericMotionEvent(event)
         return tvInputDispatcher.dispatchGenericMotionEvent(event) { super.dispatchGenericMotionEvent(it) }
     }
 }

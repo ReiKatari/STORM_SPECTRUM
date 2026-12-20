@@ -120,6 +120,14 @@ internal fun EmulatorActivity.handlePhysicalKeyEvent(event: KeyEvent): Boolean {
     val down = event.action == KeyEvent.ACTION_DOWN
     if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
 
+    if (isCorePaused()) {
+        if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_BUTTON_MODE) {
+            if (down && event.repeatCount == 0) togglePauseMenu(!showPauseMenuState.value)
+            return true
+        }
+        return false
+    }
+
     val fromGamepad = isGamepadSource(event.source)
     val devicePort = playerPortRouter.resolvePortForDevice(event.deviceId, isGamepadSource = fromGamepad)
 

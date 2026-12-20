@@ -86,14 +86,25 @@ enum class SkinFilterCategory(@StringRes val labelRes: Int) {
 }
 
 @Composable
-fun BezelPickerDialog(
+fun UnifiedSkinBezelDialog(
     initialSystem: SpectrumSystem,
     onDismiss: () -> Unit,
 ) {
     ConsoleSkinPickerDialog(
         initialSystem = initialSystem,
         onDismiss = onDismiss,
-        initialCategory = SkinFilterCategory.STUDIO_BEZELS,
+        initialCategory = SkinFilterCategory.ALL,
+    )
+}
+
+@Composable
+fun BezelPickerDialog(
+    initialSystem: SpectrumSystem,
+    onDismiss: () -> Unit,
+) {
+    UnifiedSkinBezelDialog(
+        initialSystem = initialSystem,
+        onDismiss = onDismiss,
     )
 }
 
@@ -178,8 +189,8 @@ fun ConsoleSkinPickerDialog(
 
     StormDsDialogScaffold(
         onDismiss = onDismiss,
-        title = stringResource(R.string.skin_title),
-        subtitle = stringResource(R.string.skin_subtitle),
+        title = stringResource(R.string.skin_bezel_unified_title),
+        subtitle = stringResource(R.string.skin_bezel_unified_desc),
         icon = Icons.Filled.Devices,
         fullScreen = true,
     ) {
@@ -278,6 +289,13 @@ fun ConsoleSkinPickerDialog(
                                 color = colors.text2,
                                 fontSize = 10.5.sp,
                                 lineHeight = 14.sp,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.skin_bezel_auto_cascade_hint),
+                                color = colors.text3,
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
                             )
                         }
                         WatermelonSwitch(

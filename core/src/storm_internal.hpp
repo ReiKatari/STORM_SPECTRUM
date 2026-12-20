@@ -2,6 +2,7 @@
 #define STORM_INTERNAL_HPP
 
 #include "storm_spectrum_core.h"
+#include "StormAudioStereoPanorama.hpp"
 #include "storm_netplay_transport.hpp"
 #include <atomic>
 #include <cstddef>
@@ -21,6 +22,7 @@ struct AudioDsp {
     static constexpr int kFadeFrames = 128;
     static constexpr size_t kRingCapacityFrames = 32768; // Power of 2 for lock-free SPSC ring
     static constexpr size_t kRingMask = kRingCapacityFrames - 1u;
+    static constexpr size_t kMaxBufferedFrames = 4608u; // 96 ms high-watermark at 48 kHz
     static constexpr size_t kDrcTargetWindowFrames = 4096; // ~85 ms full window; 0.5 fill = ~42 ms target latency
 
     float hp_prev_in_l = 0.0f;
@@ -39,6 +41,8 @@ struct AudioDsp {
     std::atomic<bool> rewind_active_{false};
     std::atomic<float> fast_forward_mult_{1.0f};
     std::atomic<bool> user_muted_{false};
+    std::atomic<int> stereo_panorama_level_{0};
+    storm::audio::StormStereoPanoramaState panorama_state_;
     float gain_ = 1.0f;
     int16_t last_out_l_ = 0;
     int16_t last_out_r_ = 0;
@@ -66,6 +70,9 @@ struct AudioDsp {
     void reset();
     void clear_ring();
     void flush_rewind_audio();
+    void flush_on_ff_exit();
+    void set_stereo_panorama(int level_0_to_12);
+    size_t trim_ring_buffer(size_t& r, size_t w);
     void set_rewind_active(bool active);
     void set_fast_forward_mult(float mult);
     void set_muted(bool muted);

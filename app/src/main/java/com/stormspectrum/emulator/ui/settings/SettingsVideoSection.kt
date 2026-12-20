@@ -18,12 +18,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.stormspectrum.emulator.ui.emulator.skin.BezelPickerDialog
+import com.stormspectrum.emulator.ui.emulator.skin.UnifiedSkinBezelDialog
 import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
+import com.stormspectrum.emulator.ui.theme.StormTvCalibrationFullscreenDialog
+import com.stormspectrum.emulator.ui.theme.TvCalibrationMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -166,28 +169,75 @@ internal fun SettingsVideoPageContent(
     )
 
     val autoOrient by SpectrumPrefs.autoSkinBezelState
-    StormDsSwitchPreferenceCard(
-        title = stringResource(R.string.auto_skin_bezel_title),
-        summary = stringResource(R.string.auto_skin_bezel_sub),
-        checked = autoOrient,
-        onCheckedChange = { SpectrumPrefs.setAutoSkinBezelOrientation(it) },
-    )
-    var showBezelPicker by remember { mutableStateOf(false) }
     val activeBezelKey = SpectrumPrefs.skinStates[shaderTabSystem] ?: SpectrumPrefs.defaultSkinFor(shaderTabSystem)
-    val activeBezelLabel = if (cfg.showConsoleSkin) {
-        stringResource(SpectrumSkinId.fromKey(activeBezelKey, shaderTabSystem).labelRes)
+    val activeSkinBezelLabel = if (cfg.showConsoleSkin) {
+        val skinTitle = stringResource(SpectrumSkinId.fromKey(activeBezelKey, shaderTabSystem).labelRes)
+        if (autoOrient) "$skinTitle (${stringResource(R.string.auto_skin_bezel_title)})" else skinTitle
     } else {
         stringResource(R.string.off_label)
     }
     StormDsPreferenceCard(
-        title = stringResource(R.string.skin_cat_studio_bezels),
-        summary = activeBezelLabel,
-        onClick = { showBezelPicker = true },
+        title = stringResource(R.string.skin_bezel_unified_title),
+        summary = activeSkinBezelLabel,
+        onClick = { dlg.showUnifiedSkinBezelDialog = true },
     )
-    if (showBezelPicker) {
-        BezelPickerDialog(
+    if (dlg.showUnifiedSkinBezelDialog) {
+        UnifiedSkinBezelDialog(
             initialSystem = shaderTabSystem,
-            onDismiss = { showBezelPicker = false },
+            onDismiss = { dlg.showUnifiedSkinBezelDialog = false },
+        )
+    }
+
+    val tvLabelContext = LocalContext.current
+    val tvMode = TvCalibrationMode.fromId(cfg.tvCalibrationMode)
+    val tvModeLabel = stormTvCalibrationModeLabel(tvMode)
+    StormDsPreferenceCard(
+        title = stringResource(R.string.tv_calibration_title),
+        summary = if (tvMode == TvCalibrationMode.OFF) {
+            stringResource(R.string.tv_calibration_desc)
+        } else {
+            tvModeLabel
+        },
+        onClick = { dlg.showTvCalibrationDialog = true },
+    )
+    StormDsSwitchPreferenceCard(
+        title = stringResource(R.string.tv_calibration_bg_toggle),
+        summary = stringResource(R.string.tv_calibration_bg_desc),
+        checked = cfg.tvCalibrationAsBackground,
+        onCheckedChange = { checked ->
+            SpectrumPrefs.updateCoreConfig {
+                val nextMode = if (checked && TvCalibrationMode.fromId(it.tvCalibrationMode) == TvCalibrationMode.OFF) {
+                    TvCalibrationMode.WHITE_SNOW.id
+                } else {
+                    it.tvCalibrationMode
+                }
+                it.copy(tvCalibrationAsBackground = checked, tvCalibrationMode = nextMode)
+            }
+        },
+    )
+    if (dlg.showTvCalibrationDialog) {
+        StormTvCalibrationFullscreenDialog(
+            initialMode = tvMode,
+            backgroundEnabled = cfg.tvCalibrationAsBackground,
+            onSelectMode = { mode ->
+                SpectrumPrefs.updateCoreConfig { it.copy(tvCalibrationMode = mode.id) }
+            },
+            onToggleBackground = { enabled ->
+                SpectrumPrefs.updateCoreConfig {
+                    val nextMode = if (enabled && TvCalibrationMode.fromId(it.tvCalibrationMode) == TvCalibrationMode.OFF) {
+                        TvCalibrationMode.WHITE_SNOW.id
+                    } else {
+                        it.tvCalibrationMode
+                    }
+                    it.copy(tvCalibrationAsBackground = enabled, tvCalibrationMode = nextMode)
+                }
+            },
+            onDismiss = { dlg.showTvCalibrationDialog = false },
+            modeLabel = { m -> stormTvCalibrationModeLabelText(tvLabelContext, m) },
+            titleText = stringResource(R.string.tv_calibration_title),
+            backgroundToggleLabel = stringResource(R.string.tv_calibration_bg_toggle),
+            hudHintText = stringResource(R.string.tv_calibration_hud_hint),
+            closeLabel = stringResource(R.string.close),
         )
     }
 
@@ -331,12 +381,6 @@ internal fun SettingsVideoPageContent(
         enabled = cfg.depth3dMode != 0,
         onClick = { dlg.showDepth3dStrengthChoice = true },
     )
-    StormDsSwitchPreferenceCard(
-        title = stringResource(R.string.opt_show_console_skin),
-        summary = stringResource(R.string.opt_show_console_skin_desc),
-        checked = cfg.showConsoleSkin,
-        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = c) } },
-    )
 
     // Vulkan Driver Manager category
     if (vkSupported || cfg.graphicsBackend == 1) {
@@ -479,6 +523,29 @@ internal fun SettingsVideoPageContent(
             summary = scaleSummary,
             onClick = { dlg.showShaderPassScaleChoice = true },
         )
+    }
+}
+
+@Composable
+private fun stormTvCalibrationModeLabel(mode: TvCalibrationMode): String {
+    return stringResource(tvCalibrationModeResId(mode))
+}
+
+private fun stormTvCalibrationModeLabelText(context: android.content.Context, mode: TvCalibrationMode): String {
+    return context.getString(tvCalibrationModeResId(mode))
+}
+
+private fun tvCalibrationModeResId(mode: TvCalibrationMode): Int {
+    return when (mode) {
+        TvCalibrationMode.OFF -> R.string.tv_mode_off
+        TvCalibrationMode.WHITE_SNOW -> R.string.tv_mode_white_snow
+        TvCalibrationMode.UEIT -> R.string.tv_mode_ueit
+        TvCalibrationMode.TIT_0249 -> R.string.tv_mode_tit_0249
+        TvCalibrationMode.SMPTE -> R.string.tv_mode_smpte
+        TvCalibrationMode.PM5544 -> R.string.tv_mode_pm5544
+        TvCalibrationMode.EBU -> R.string.tv_mode_ebu
+        TvCalibrationMode.FUBK -> R.string.tv_mode_fubk
+        TvCalibrationMode.INDIAN_HEAD -> R.string.tv_mode_indian_head
     }
 }
 

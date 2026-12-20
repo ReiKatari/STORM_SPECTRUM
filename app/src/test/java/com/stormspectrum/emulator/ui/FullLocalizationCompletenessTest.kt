@@ -181,7 +181,7 @@ class FullLocalizationCompletenessTest {
         forbiddenDashes.forEach { ch ->
             assertFalse("Forbidden dash in SpectrumLocalization.cs", locTxt.contains(ch))
         }
-        assertTrue("SpectrumLocalization.cs AppVersion must be 1.11.9", locTxt.contains("AppVersion = \"1.11.9\""))
+        assertTrue("SpectrumLocalization.cs AppVersion must be 1.11.10", locTxt.contains("AppVersion = \"1.11.10\""))
 
         val langStart = Regex("^\\s*\\[\"([a-zA-Z-]+)\"\\]\\s*=\\s*new")
         val langEnd = Regex("^\\s*\\},?\\s*$")

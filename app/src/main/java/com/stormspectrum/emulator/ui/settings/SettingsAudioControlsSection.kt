@@ -57,9 +57,23 @@ internal fun SettingsAudioPageContent(
     )
     StormDsPreferenceCard(
         title = stringResource(R.string.aud_latency_title),
-        summary = stringResource(R.string.aud_latency_ms_fmt, audioLatencyMs),
+        summary = when (audioLatencyMs) {
+            6 -> stringResource(R.string.audio_latency_6ms)
+            12 -> stringResource(R.string.audio_latency_12ms)
+            else -> stringResource(R.string.aud_latency_ms_fmt, audioLatencyMs)
+        },
         enabled = !cfg.audioMuted,
         onClick = { dlg.showAudioLatencyChoice = true },
+    )
+    StormDsPreferenceCard(
+        title = stringResource(R.string.audio_stereo_panorama_title),
+        summary = if (cfg.audioStereoPanorama <= 0) {
+            stringResource(R.string.audio_stereo_panorama_off)
+        } else {
+            stringResource(R.string.audio_stereo_panorama_level, cfg.audioStereoPanorama)
+        },
+        enabled = !cfg.audioMuted,
+        onClick = { dlg.showAudioStereoPanoramaChoice = true },
     )
     StormDsPreferenceCard(
         title = stringResource(R.string.aud_interp_title),
@@ -215,21 +229,6 @@ internal fun SettingsControlsPageContent(
         title = stringResource(R.string.ctrl_screen_fmt, selectedControlSystem.label),
         summary = if (ov.portraitScreen.useCustom || ov.landscapeScreen.useCustom) stringResource(R.string.preset_custom) else stringResource(R.string.auto),
         onClick = { onOpenLayoutEditor(selectedControlSystem) },
-    )
-    StormDsSwitchPreferenceCard(
-        title = stringResource(R.string.opt_show_console_skin),
-        summary = stringResource(R.string.opt_show_console_skin_desc),
-        checked = cfg.showConsoleSkin,
-        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showConsoleSkin = c) } },
-    )
-    StormDsPreferenceCard(
-        title = stringResource(R.string.ctrl_skin_fmt, selectedControlSystem.label),
-        summary = if (!cfg.showConsoleSkin) {
-            stringResource(R.string.skin_disabled_status)
-        } else {
-            "${SpectrumSkinId.fromKey(SpectrumPrefs.getSkinKey(selectedControlSystem), selectedControlSystem).localizedLabel()} (${SpectrumPrefs.getSkinDimming(selectedControlSystem)}%)"
-        },
-        onClick = { onOpenSkinDialog(selectedControlSystem) },
     )
     StormDsPreferenceCard(
         title = stringResource(R.string.ctrl_overlay_fmt, selectedControlSystem.label),

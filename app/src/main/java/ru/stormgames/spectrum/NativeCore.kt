@@ -391,6 +391,8 @@ object NativeCore {
     @JvmStatic external fun memSearchFilter(ptr: Long, op: Int, target: Int): Int
     @JvmStatic external fun memSearchResults(ptr: Long, maxCount: Int): IntArray
     @JvmStatic external fun audioStart(ptr: Long): Boolean
+    @JvmStatic external fun audioStartWithConfig(ptr: Long, sampleRate: Int, latencyMs: Int): Boolean
+    @JvmStatic external fun setAudioStereoPanorama(ptr: Long, level: Int)
     @JvmStatic external fun audioStop()
     @JvmStatic external fun audioPause(paused: Boolean)
     @JvmStatic external fun setRewindActive(ptr: Long, active: Boolean)

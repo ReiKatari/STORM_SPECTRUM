@@ -34,10 +34,13 @@ import com.stormspectrum.emulator.ui.common.StormFolderPickerLogic
 import com.stormspectrum.emulator.ui.common.StormPickerMode
 import com.stormspectrum.emulator.ui.common.StormTvInputDispatcher
 import com.stormspectrum.emulator.ui.common.StormTvMode
+import com.stormspectrum.emulator.ui.common.isSoftwareKeyboardVisible
 import com.stormspectrum.emulator.ui.emulator.overlay.LayoutEditorActivity
 import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
+import com.stormspectrum.emulator.ui.theme.StormBlockFocusCycle
 import com.stormspectrum.emulator.ui.theme.StormWatermelonTheme
+import com.stormspectrum.emulator.ui.theme.cycleFocusBlock
 import com.stormspectrum.emulator.update.StormUpdateSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,9 +67,11 @@ class SettingsActivity : AppCompatActivity() {
     private val biosRefreshTick = mutableIntStateOf(0)
     private val tvPickerTargetState = mutableStateOf(SettingsTvPickerTarget.NONE)
     private var activeFocusManager: FocusManager? = null
+    private var settingsBlockCycleRef: StormBlockFocusCycle? = null
 
     private val tvInputDispatcher = StormTvInputDispatcher(
         focusManagerProvider = { activeFocusManager },
+        imeVisibleProvider = { isSoftwareKeyboardVisible(window.decorView) },
         isGameplayPassthrough = { awaitingActionState.value != null },
         onBack = {
             if (tvPickerTargetState.value != SettingsTvPickerTarget.NONE) {
@@ -76,6 +81,14 @@ class SettingsActivity : AppCompatActivity() {
                 onBackPressedDispatcher.onBackPressed()
                 true
             }
+        },
+        onPrevTab = {
+            val cycle = settingsBlockCycleRef
+            cycle != null && cycleFocusBlock(cycle, forward = false)
+        },
+        onNextTab = {
+            val cycle = settingsBlockCycleRef
+            cycle != null && cycleFocusBlock(cycle, forward = true)
         },
     )
 
@@ -242,6 +255,7 @@ class SettingsActivity : AppCompatActivity() {
                                 }
                             }
                         },
+                        onRegisterBlockCycle = { settingsBlockCycleRef = it },
                     )
 
                     when (tvPickerTargetState.value) {
@@ -289,6 +303,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) {
+            return super.dispatchKeyEvent(event)
+        }
         val target = awaitingActionState.value
         if (target != null) {
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -306,6 +323,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (isSoftwareKeyboardVisible(window.decorView)) {
+            return super.dispatchGenericMotionEvent(ev)
+        }
         val target = awaitingActionState.value
         if (target != null &&
             ((ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||

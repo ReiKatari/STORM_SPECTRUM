@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.9",
-  "version_code": 11109,
-  "artifact_path": "releases/STORM_SPECTRUM_1.11.9.apk",
-  "artifact_sha256": "e903bb73277a5aaad82cfcf1cda9d3032cc3e37df35d6d28ad90b105b26d5d32",
+  "version": "1.11.10",
+  "version_code": 11110,
+  "artifact_path": "releases/STORM_SPECTRUM_1.11.10.apk",
+  "artifact_sha256": "a2374c388b95c5f70e77e01382f8f62ac22e6a8d60ebea9b5c926755947aa997",
   "release_artifacts": {
     "android_apk": {
-      "path": "releases/STORM_SPECTRUM_1.11.9.apk",
-      "sha256": "e903bb73277a5aaad82cfcf1cda9d3032cc3e37df35d6d28ad90b105b26d5d32",
-      "size_bytes": 37031195
+      "path": "releases/STORM_SPECTRUM_1.11.10.apk",
+      "sha256": "a2374c388b95c5f70e77e01382f8f62ac22e6a8d60ebea9b5c926755947aa997",
+      "size_bytes": 37093047
     },
     "windows_setup": {
-      "path": "releases/STORM_SPECTRUM_1.11.9_Setup.exe",
-      "sha256": "7c95e2aaa45ca282785198ba811baf0fb03bdb1e2770eeb6f620a9c723442112",
-      "size_bytes": 129472432
+      "path": "releases/STORM_SPECTRUM_1.11.10_Setup.exe",
+      "sha256": "3e09fd09d1bcb3e7bee603f83f8bc28a2c75bf4ba04411777d66cfd546fe01f0",
+      "size_bytes": 129472440
     },
     "windows_zip": {
-      "path": "releases/STORM_SPECTRUM_1.11.9_Windows.zip",
-      "sha256": "c6036742be6426585ec3703acd78db9e0c626899ee4f88c0df84a97b1966f0a3",
-      "size_bytes": 77406206
+      "path": "releases/STORM_SPECTRUM_1.11.10_Windows.zip",
+      "sha256": "701087f8f3fe430291905cf59a309cc2e08aa01dce8a6a7e72971bf23b005b35",
+      "size_bytes": 77406195
     }
   },
   "device": {
@@ -32,7 +32,7 @@
     "resolution": "1440x3120",
     "gpu": "Adreno (TM) 830 (Vulkan 1.3.284 / OpenGL ES 3.2)"
   },
-  "rules_version_audited": 285,
+  "rules_version_audited": 300,
   "screen_categories_verified": [
     "about_credits",
     "ingame_hud",
@@ -87,9 +87,9 @@
     "Scorpion ZS-256": 47.69,
     "ATM Turbo": 50.04
   },
-  "notes": "EQ8 Ultra 285-rule release (Block 20: NES gold circular hotkey bar, authentic cross D-Pads, 5x 3D portrait skins per platform, auto Portrait 3D Skin / Landscape Bezel)",
-  "verified_at_utc": "2026-12-18T14:53:04Z",
-  "previous_version": "1.11.8",
+  "notes": "EQ8 Ultra 300-rule release (Block 22: GBCA audio sync & menu hotkey fix, Mali optimization, 6/12ms audio latency & Stereo Panorama 1-12, uniform red hotkey border, 2-block landscape Pause Menu + WINDOS full UI parity, unified Skin+Bezel dialog with cascade-off, bezel-invariant outer landscape controls, gamepad D-Pad Down + L1/R1/Tab block switching + IME safety + Settings cursor restore, TV Calibration Snow & 7 Test Cards)",
+  "verified_at_utc": "2026-12-20T13:29:34Z",
+  "previous_version": "1.11.9",
   "platforms_verified": [
     {
       "platform": "Sinclair ZX Spectrum",

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gamepad_block_switch_hint">L1 / R1 or Tab - switch between menu blocks</string>
+</resources>

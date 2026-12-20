@@ -1,4 +1,5 @@
 #include "storm_internal.hpp"
+#include "StormAudioStereoPanorama.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -48,6 +49,7 @@ void AudioDsp::reset() {
     gain_ = 1.0f;
     last_out_l_ = 0;
     last_out_r_ = 0;
+    panorama_state_ = {};
     reset_wsola_state();
     clear_ring();
 }
@@ -61,6 +63,32 @@ void AudioDsp::clear_ring() {
 void AudioDsp::flush_rewind_audio() {
     reset_wsola_state();
     clear_ring();
+}
+
+void AudioDsp::flush_on_ff_exit() {
+    reset_wsola_state();
+    clear_ring();
+}
+
+void AudioDsp::set_stereo_panorama(int level_0_to_12) {
+    stereo_panorama_level_.store(std::clamp(level_0_to_12, 0, 12), std::memory_order_release);
+}
+
+size_t AudioDsp::trim_ring_buffer(size_t& r, size_t w) {
+    const size_t queued = w - r;
+    if (queued <= kMaxBufferedFrames) {
+        return 0u;
+    }
+    return storm::audio::storm_trim_ring_overrun(
+        queued,
+        48000,
+        96,
+        48,
+        [&](size_t drop) {
+            r += drop;
+            ring_read_.store(r, std::memory_order_release);
+        }
+    );
 }
 
 void AudioDsp::set_buffer_fill_ratio(float fill_ratio) {
@@ -92,13 +120,21 @@ void AudioDsp::set_fast_forward_mult(float mult) {
     const float prev = fast_forward_mult_.exchange(clamped, std::memory_order_acq_rel);
     const bool was_wsola = (prev >= 1.03f && prev <= 4.0f);
     const bool now_wsola = (clamped >= 1.03f && clamped <= 4.0f);
-    if (was_wsola != now_wsola || (prev > 4.0f && clamped <= 4.0f)) {
+    if (prev > 1.03f && clamped <= 1.03f) {
+        flush_on_ff_exit();
+    } else if (was_wsola != now_wsola || (prev > 4.0f && clamped <= 4.0f)) {
         reset_wsola_state();
+        if (clamped > 4.0f) {
+            clear_ring();
+        }
     }
 }
 
 void AudioDsp::set_muted(bool muted) {
-    user_muted_.store(muted, std::memory_order_release);
+    const bool prev = user_muted_.exchange(muted, std::memory_order_acq_rel);
+    if (muted && !prev) {
+        clear_ring();
+    }
 }
 
 void AudioDsp::ensure_capacity(size_t /*max_frames*/) {
@@ -381,6 +417,8 @@ int AudioDsp::read_frames(int16_t* dst_interleaved, int max_frames) {
         gain_ = 0.0f;
         last_out_l_ = 0;
         last_out_r_ = 0;
+    } else {
+        trim_ring_buffer(r, w);
     }
 
     const bool rw = rewind_active_.load(std::memory_order_acquire);
@@ -417,6 +455,17 @@ int AudioDsp::read_frames(int16_t* dst_interleaved, int max_frames) {
     buffer_fill_ratio_.store(fill, std::memory_order_relaxed);
 
     if (n > 0) {
+        const int pano_level = stereo_panorama_level_.load(std::memory_order_acquire);
+        if (pano_level > 0) {
+            storm::audio::storm_apply_stereo_panorama_s16(
+                dst_interleaved,
+                static_cast<size_t>(n),
+                pano_level,
+                panorama_state_,
+                48000.0f,
+                true
+            );
+        }
         last_out_l_ = dst_interleaved[(n - 1) * 2];
         last_out_r_ = dst_interleaved[(n - 1) * 2 + 1];
     } else if (want_mute) {
