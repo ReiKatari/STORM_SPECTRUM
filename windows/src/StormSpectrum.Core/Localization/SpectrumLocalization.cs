@@ -14,7 +14,7 @@ public sealed record SpectrumLanguageInfo(string Code, string NativeName, string
 /// </summary>
 public static class SpectrumLoc
 {
-    public const string AppVersion = "1.11.12";
+    public const string AppVersion = "1.11.13";
 
     public static event Action<string>? LanguageChanged;
 

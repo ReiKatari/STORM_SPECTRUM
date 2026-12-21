@@ -2,6 +2,7 @@ package com.stormspectrum.emulator.ui.library
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -109,6 +110,7 @@ class MainActivity : AppCompatActivity() {
     private var topToastJob: Job? = null
     private var sgwStreamJob: Job? = null
     @Volatile private var sgwStreamCancelled = false
+    private var lastKnownStoragePermGranted = false
 
     private val tvInputDispatcher = StormTvInputDispatcher(
         focusManagerProvider = { activeFocusManager },
@@ -479,11 +481,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        lastKnownStoragePermGranted = com.stormspectrum.emulator.data.StormUserStorage.hasStoragePermission(this)
+        checkAndRequestStoragePermission()
     }
 
     override fun onResume() {
         super.onResume()
+        val nowGranted = com.stormspectrum.emulator.data.StormUserStorage.hasStoragePermission(this)
         com.stormspectrum.emulator.data.StormUserStorage.ensureAndMigrateAsync(this, force = true)
+        if (nowGranted && !lastKnownStoragePermGranted) {
+            lastKnownStoragePermGranted = true
+            rescanLibrary(forceRescan = true)
+        } else {
+            lastKnownStoragePermGranted = nowGranted
+        }
         window?.decorView?.post { AppThemeManager.applyImmersiveFullscreen(this) }
         StormUpdateSession.retryPendingInstallIfPermitted(this)
         if (SpectrumPrefs.consumeRomFoldersDirty()) {
@@ -501,6 +512,66 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun checkAndRequestStoragePermission() {
+        if (com.stormspectrum.emulator.data.StormUserStorage.hasStoragePermission(this)) return
+        val prefs = getSharedPreferences("storm_storage_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean("storage_all_files_prompted", false)) return
+        window?.decorView?.post {
+            if (isFinishing || isDestroyed) return@post
+            if (com.stormspectrum.emulator.data.StormUserStorage.hasStoragePermission(this)) return@post
+            if (prefs.getBoolean("storage_all_files_prompted", false)) return@post
+            val markPrompted = {
+                prefs.edit().putBoolean("storage_all_files_prompted", true).commit()
+            }
+            showStoragePermissionPromptDialog(markPrompted)
+        }
+    }
+
+    private fun showStoragePermissionPromptDialog(markPrompted: () -> Boolean) {
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(R.string.storage_all_files_dialog_title)
+            .setMessage(R.string.storage_all_files_dialog_message)
+            .setCancelable(true)
+            .setNegativeButton(R.string.storage_all_files_dialog_later) { d, _ ->
+                markPrompted()
+                d.dismiss()
+            }
+            .setPositiveButton(R.string.storage_all_files_dialog_grant) { d, _ ->
+                markPrompted()
+                d.dismiss()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val intent = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                        data = android.net.Uri.parse("package:$packageName")
+                        addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
+                    }
+                    try {
+                        startActivity(intent)
+                    } catch (_: Exception) {
+                        runCatching {
+                            startActivity(
+                                Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
+                                }
+                            )
+                        }
+                    }
+                } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    androidx.core.app.ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(
+                            android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                            android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        ),
+                        4032,
+                    )
+                }
+            }
+            .setOnCancelListener {
+                markPrompted()
+            }
+            .show()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

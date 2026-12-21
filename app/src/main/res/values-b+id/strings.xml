@@ -1691,4 +1691,9 @@
     <string name="tv_mode_tit_0249">TIT-0249</string>
     <string name="tv_mode_ueit">UEIT-0167</string>
     <string name="tv_mode_white_snow">Salju Putih (CRT)</string>
+    <string name="storage_all_files_dialog_title">Akses semua file</string>
+    <string name="storage_all_files_dialog_message">Izinkan akses penyimpanan agar STORM SPECTRUM dapat membuat /storage/emulated/0/STORM SPECTRUM/ dan mengelola game, BIOS, simpanan, shader, bingkai, dan sampul.</string>
+    <string name="storage_all_files_dialog_grant">Izinkan</string>
+    <string name="storage_all_files_dialog_later">Nanti</string>
 </resources>
+

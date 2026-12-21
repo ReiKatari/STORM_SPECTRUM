@@ -1691,4 +1691,9 @@
     <string name="tv_mode_tit_0249">TIT-0249</string>
     <string name="tv_mode_ueit">UEIT-0167</string>
     <string name="tv_mode_white_snow">Weisses Rauschen (CRT)</string>
+    <string name="storage_all_files_dialog_title">Zugriff auf alle Dateien</string>
+    <string name="storage_all_files_dialog_message">Erlauben Sie den Speicherzugriff, damit STORM SPECTRUM /storage/emulated/0/STORM SPECTRUM/ erstellen und Spiele, BIOS, Spielstände, Shader, Rahmen und Cover verwalten kann.</string>
+    <string name="storage_all_files_dialog_grant">Erlauben</string>
+    <string name="storage_all_files_dialog_later">Später</string>
 </resources>
+

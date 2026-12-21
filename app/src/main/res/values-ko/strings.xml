@@ -1691,4 +1691,9 @@
     <string name="tv_mode_tit_0249">TIT-0249</string>
     <string name="tv_mode_ueit">UEIT-0167</string>
     <string name="tv_mode_white_snow">화이트 스노우 (CRT)</string>
+    <string name="storage_all_files_dialog_title">모든 파일 접근 권한</string>
+    <string name="storage_all_files_dialog_message">STORM SPECTRUM가 /storage/emulated/0/STORM SPECTRUM/ 폴더를 만들고 게임, BIOS, 저장 데이터, 셰이더, 베젤, 표지를 관리할 수 있도록 저장소 접근을 허용해 주세요.</string>
+    <string name="storage_all_files_dialog_grant">허용</string>
+    <string name="storage_all_files_dialog_later">나중에</string>
 </resources>
+

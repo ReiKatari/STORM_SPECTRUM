@@ -19,6 +19,7 @@ import com.stormspectrum.emulator.ui.common.StormDsSeekBarPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormSystemDropdown
 import com.stormspectrum.emulator.ui.emulator.overlay.ButtonThemeManager
+import com.stormspectrum.emulator.ui.emulator.overlay.formatRewindSpeedLabel
 import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import com.stormspectrum.emulator.ui.theme.watermelon
 import ru.stormgames.spectrum.NativeCore
@@ -302,6 +303,17 @@ internal fun SettingsControlsPageContent(
         title = stringResource(R.string.ctrl_ff_mode),
         summary = stringResource(if (cfg.fastForwardMode.equals("hold", ignoreCase = true)) R.string.ctrl_ff_hold else R.string.ctrl_ff_toggle),
         onClick = { dlg.showFastForwardModeChoice = true },
+    )
+    StormDsPreferenceCard(
+        title = stringResource(R.string.sys_ff_speed),
+        summary = "${cfg.fastForwardMultiplier.toInt()}x",
+        onClick = { dlg.showFastForwardChoice = true },
+    )
+    StormDsPreferenceCard(
+        title = stringResource(R.string.sys_rewind_speed),
+        summary = formatRewindSpeedLabel(cfg.rewindSpeedMultiplier),
+        enabled = cfg.rewindEnabled,
+        onClick = { dlg.showRewindSpeedChoice = true },
     )
     StormDsSwitchPreferenceCard(
         title = stringResource(R.string.vid_lock_screen_view),

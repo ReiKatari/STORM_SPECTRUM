@@ -1691,4 +1691,9 @@
     <string name="tv_mode_tit_0249">ТИТ-0249</string>
     <string name="tv_mode_ueit">УЭИТ-0167</string>
     <string name="tv_mode_white_snow">Белый снежок</string>
+    <string name="storage_all_files_dialog_title">Доступ ко всем файлам</string>
+    <string name="storage_all_files_dialog_message">Разрешите доступ к хранилищу, чтобы STORM SPECTRUM мог создать папку /storage/emulated/0/STORM SPECTRUM/ и работать с играми, BIOS, сохранениями, шейдерами, рамками и обложками.</string>
+    <string name="storage_all_files_dialog_grant">Разрешить</string>
+    <string name="storage_all_files_dialog_later">Позже</string>
 </resources>
+

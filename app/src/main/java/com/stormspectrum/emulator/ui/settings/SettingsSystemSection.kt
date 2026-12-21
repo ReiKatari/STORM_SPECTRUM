@@ -164,17 +164,7 @@ internal fun SettingsSystemPageContent(
         summary = if (cfg.runAheadFrames == 0) stringResource(R.string.off_label) else stringResource(R.string.unit_frames_short, cfg.runAheadFrames),
         onClick = { dlg.showRunAheadChoice = true },
     )
-    StormDsPreferenceCard(
-        title = stringResource(R.string.sys_ff_speed),
-        summary = "${cfg.fastForwardMultiplier.toInt()}x",
-        onClick = { dlg.showFastForwardChoice = true },
-    )
-    StormDsPreferenceCard(
-        title = stringResource(R.string.sys_rewind_speed),
-        summary = formatRewindSpeedLabel(cfg.rewindSpeedMultiplier),
-        enabled = cfg.rewindEnabled,
-        onClick = { dlg.showRewindSpeedChoice = true },
-    )
+
 
     // 2. Hardware Machine
     StormDsPreferenceCategory(stringResource(R.string.sys_cat_hardware))

@@ -1691,4 +1691,9 @@
     <string name="tv_mode_tit_0249">TIT-0249</string>
     <string name="tv_mode_ueit">UEIT-0167</string>
     <string name="tv_mode_white_snow">Nieve blanca (CRT)</string>
+    <string name="storage_all_files_dialog_title">Acceso a todos los archivos</string>
+    <string name="storage_all_files_dialog_message">Permite el acceso al almacenamiento para que STORM SPECTRUM cree /storage/emulated/0/STORM SPECTRUM/ y gestione juegos, BIOS, partidas, sombreadores, marcos y portadas.</string>
+    <string name="storage_all_files_dialog_grant">Permitir</string>
+    <string name="storage_all_files_dialog_later">Más tarde</string>
 </resources>
+

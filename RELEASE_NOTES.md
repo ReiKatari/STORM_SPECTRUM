@@ -1,39 +1,43 @@
-# STORM SPECTRUM 1.11.12 - Release Notes
+# STORM SPECTRUM 1.11.13 - Release Notes
 
 ## English (en)
-- STORM SPECTRUM 1.11.12 Block 24 quality release: zero horizontal scroll, constrained UI rows, cache-line aligned STORM COMPILER with runtime CPUID and ARM64 NEON intrinsics, ADPF hint support, reusable run-ahead audio buffer, cached stereo panorama DSP, and canonical 12-locale RU labels.
-- Release builds updated with MSVC /O2 /Oi /Ot /Gy /OPT:REF /OPT:ICF and Android 16 KB page alignment.
+- Verified bounded Update Dialog layout (E318) with all 8 blocks visible in portrait and landscape.
+- Upgraded Stereo Panorama DSP (E319): concave perceptual curve (L1..L12), dual-tap Haas decorrelator (86/211 samples @48kHz), 125 Hz mono-bass anchor, soft-knee limiter, zero clipping.
+- Ensured first-launch dark storage permission prompt (E320) for `/storage/emulated/0/STORM SPECTRUM/` with API 30+ and legacy API <30 branches and rescan on grant.
+- Moved Fast-Forward and Rewind speed controls exclusively into Controls & Gamepads (E322) on Android and Windows.
 
 ## Русский (ru)
-- Обновление качества STORM SPECTRUM 1.11.12 (блок 24): устранена горизонтальная прокрутка списков, унифицированы строки и подписи интерфейса на 12 языках, кэшированы коэффициенты стереопанорамы, оптимизированы горячие пути ядра, STORM COMPILER и звукового конвейера.
-- Добавлены тесты геометрии оверлея и паритета SIMD/скалярных ядер.
+- Проверена корректная разметка окна обновлений (E318): все 8 блоков отображаются полностью в портретном и альбомном режимах.
+- Усилена стереопанорама DSP (E319): вогнутая перцептивная кривая (уровни 1-12), двухступенчатый декоррелятор Хааса (86/211 сэмплов при 48 кГц), моно-бас 125 Гц и мягкий лимитер без клиппинга.
+- Реализован тёмный запрос доступа к хранилищу при первом запуске (E320) для папки `/storage/emulated/0/STORM SPECTRUM/` с поддержкой Android 11+ и старых версий Android и пересканированием после выдачи.
+- Настройки скорости ускорения и перемотки перенесены строго в раздел «Управление и геймпады» (E322) на Android и Windows без дубликатов.
 
 ## Español (es)
-- Versión de calidad STORM SPECTRUM 1.11.12 (bloque 24): sin desplazamiento horizontal, textos unificados en 12 idiomas, DSP estéreo con caché y optimizaciones de STORM COMPILER y audio.
+- Diálogo de actualización verificado (E318), DSP de panorama estéreo mejorado (E319), aviso de permiso de almacenamiento (E320) y velocidades movidas a Controles (E322).
 
 ## Français (fr)
-- Version qualité STORM SPECTRUM 1.11.12 (bloc 24) : sans défilement horizontal, textes unifiés en 12 langues, DSP stéréo mis en cache et optimisations STORM COMPILER et audio.
+- Dialogue de mise à jour vérifié (E318), DSP panorama stéréo amélioré (E319), demande de stockage au premier lancement (E320) et vitesses déplacées dans Contrôles (E322).
 
 ## Deutsch (de)
-- Qualitätsupdate STORM SPECTRUM 1.11.12 (Block 24): kein horizontales Scrollen, vereinheitlichte Texte in 12 Sprachen, zwischengespeichertes Stereo-DSP sowie STORM COMPILER- und Audio-Optimierungen.
+- Update-Dialog geprüft (E318), Stereo-Panorama-DSP verstärkt (E319), Speicherberechtigungs-Dialog beim ersten Start (E320) und Geschwindigkeiten nach Steuerung verschoben (E322).
 
 ## Italiano (it)
-- Aggiornamento qualità STORM SPECTRUM 1.11.12 (blocco 24): senza scorrimento orizzontale, testi unificati in 12 lingue, DSP stereo in cache e ottimizzazioni STORM COMPILER e audio.
+- Finestra di aggiornamento verificata (E318), DSP panorama stereo potenziato (E319), prompt di archiviazione al primo avvio (E320) e velocità spostate in Controlli (E322).
 
 ## Português (pt-BR)
-- Atualização de qualidade STORM SPECTRUM 1.11.12 (bloco 24): sem rolagem horizontal, textos unificados em 12 idiomas, DSP estéreo em cache e otimizações de STORM COMPILER e áudio.
+- Diálogo de atualização verificado (E318), DSP de panorama estéreo aprimorado (E319), aviso de armazenamento na primeira execução (E320) e velocidades movidas para Controles (E322).
 
 ## Bahasa Indonesia (id)
-- Pembaruan kualitas STORM SPECTRUM 1.11.12 (blok 24): tanpa gulir horizontal, teks terpadu dalam 12 bahasa, cache DSP stereo, serta optimasi STORM COMPILER dan audio.
+- Dialog pembaruan diverifikasi (E318), DSP panorama stereo ditingkatkan (E319), dialog izin penyimpanan saat mulai pertama (E320), dan kecepatan dipindah ke Kontrol (E322).
 
 ## 日本語 (ja)
-- STORM SPECTRUM 1.11.12 品質アップデート (ブロック24): 横スクロール廃止、12言語UI統一、ステレオDSP係数キャッシュ、STORM COMPILER とオーディオの最適化。
+- 更新ダイアログのレイアウト確認 (E318)、ステレオパノラマ DSP を強化 (E319)、初回ストレージ許可ダイアログ対応 (E320)、早送り・巻き戻し速度を操作設定へ統合 (E322)。
 
 ## 한국어 (ko)
-- STORM SPECTRUM 1.11.12 품질 업데이트 (블록 24): 가로 스크롤 제거, 12개 언어 UI 통일, 스테레오 DSP 계수 캐시, STORM COMPILER 및 오디오 최적화.
+- 업데이트 대화상자 레이아웃 검증 (E318), 스테레오 파노라마 DSP 강화 (E319), 첫 실행 저장소 권한 안내 (E320), 배속/되감기 속도 설정을 컨트롤 메뉴로 통합 (E322).
 
 ## 简体中文 (zh-Hans)
-- STORM SPECTRUM 1.11.12 质量更新 (第24批): 消除横向滚动、统一12种语言界面文案、缓存立体声DSP系数，并优化 STORM COMPILER 与音频路径。
+- 验证更新弹窗布局 (E318)，增强立体声全景 DSP (E319)，完善首次启动存储权限提示 (E320)，并将快进与倒带速度统一移至控制设置 (E322)。
 
 ## हिन्दी (hi)
-- STORM SPECTRUM 1.11.12 गुणवत्ता अपडेट (ब्लॉक 24): बिना क्षैतिज स्क्रॉल, 12 भाषाओं में एकीकृत UI, कैश्ड स्टीरियो DSP और STORM COMPILER व ऑडियो अनुकूलन।
+- अपडेट डायलॉग लेआउट सत्यापित (E318), स्टीरियो पैनोरमा DSP बेहतर किया गया (E319), पहली बार स्टोरेज अनुमति प्रॉम्प्ट (E320) और गति नियंत्रण कंट्रोल सेक्शन में जोड़ा गया (E322)।

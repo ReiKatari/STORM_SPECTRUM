@@ -1464,6 +1464,20 @@ public class SettingsView : UserControl
             });
         AddSettingRow(2, "fast forward mode hold toggle", SpectrumLoc.T("SetFastForwardMode"), SpectrumLoc.T("SetFastForwardModeSub"), ffModeCombo);
 
+        AddSettingRow(2, "fast forward speed multiplier", SpectrumLoc.T("SetFastForwardMult"), SpectrumLoc.T("SetFastForwardMultSub"),
+            CreateSliderWithValue(s.FastForwardMultiplier, 1.5, 8.0, v => $"{v:F1}x", v =>
+            {
+                s.FastForwardMultiplier = (float)Math.Round(v, 1);
+                ui.SaveAndApplySettings();
+            }));
+
+        AddSettingRow(2, "rewind speed multiplier", SpectrumLoc.T("SetRewindSpeed"), SpectrumLoc.T("SetRewindSpeedSub"),
+            CreateSliderWithValue(s.RewindSpeedMultiplier, 0.5, 4.0, v => $"{v:F1}x", v =>
+            {
+                s.RewindSpeedMultiplier = (float)Math.Clamp(Math.Round(v, 1), 0.5, 4.0);
+                ui.SaveAndApplySettings();
+            }));
+
         AddSettingRow(0, "lock screen view position scale", SpectrumLoc.T("SetScreenViewLocked"), SpectrumLoc.T("SetScreenViewLockedSub"),
             CreateToggle(s.ScreenViewLocked, val =>
             {
@@ -2272,20 +2286,6 @@ public class SettingsView : UserControl
                 ui.SaveAndApplySettings();
             }));
 
-        AddSettingRow(4, "fast forward speed multiplier", SpectrumLoc.T("SetFastForwardMult"), SpectrumLoc.T("SetFastForwardMultSub"),
-            CreateSliderWithValue(s.FastForwardMultiplier, 1.5, 8.0, v => $"{v:F1}x", v =>
-            {
-                s.FastForwardMultiplier = (float)Math.Round(v, 1);
-                ui.SaveAndApplySettings();
-            }));
-
-        AddSettingRow(4, "rewind speed multiplier", SpectrumLoc.T("SetRewindSpeed"), SpectrumLoc.T("SetRewindSpeedSub"),
-            CreateSliderWithValue(s.RewindSpeedMultiplier, 0.5, 4.0, v => $"{v:F1}x", v =>
-            {
-                s.RewindSpeedMultiplier = (float)Math.Clamp(Math.Round(v, 1), 0.5, 4.0);
-                ui.SaveAndApplySettings();
-            }));
-
         // Group 2: Machine & Tape Deck
         if (!searchMode)
             AddGroupHeader(4, SpectrumLoc.T("SetGroupMachineTape"), SpectrumLoc.T("SetGroupMachineTapeSub"));
@@ -2832,7 +2832,7 @@ public class SettingsView : UserControl
         });
         aboutStack.Children.Add(aboutWrap);
 
-        AddSettingRow(6, "about version 1.11.12 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+        AddSettingRow(6, "about version 1.11.13 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
     }
 
     private void ShowProfilesModal()
