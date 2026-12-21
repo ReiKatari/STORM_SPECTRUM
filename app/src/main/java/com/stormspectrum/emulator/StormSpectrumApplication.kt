@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.stormspectrum.emulator.data.ShaderRepository
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.data.StormSpectrumStorage
+import com.stormspectrum.emulator.data.StormUserStorage
 import com.stormspectrum.emulator.ui.theme.AppOrientationManager
 import com.stormspectrum.emulator.ui.theme.AppThemeManager
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,7 @@ class StormSpectrumApplication : Application() {
         AppOrientationManager.registerLifecycleCallbacks(this)
         AppThemeManager.init(this)
         createNotificationChannels()
+        StormUserStorage.ensureAndMigrateAsync(this)
         appIoScope.launch {
             StormSpectrumStorage.ensureFolderStructure(this@StormSpectrumApplication)
             SpectrumPrefs.warmUpBackgroundCaches(this@StormSpectrumApplication)

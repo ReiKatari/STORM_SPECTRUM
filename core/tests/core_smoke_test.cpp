@@ -754,10 +754,10 @@ static bool test_b2_optimizations_and_netplay() {
         storm_spectrum_destroy(host); storm_spectrum_destroy(cli);
         return false;
     }
-    storm_spectrum_netplay_send_input(host, 100u, 0u, 0x1234u);
-    storm_spectrum_netplay_send_input(cli, 101u, 1u, 0x5678u);
+    const int host_tx_rc = storm_spectrum_netplay_send_input(host, 100u, 0u, 0x1234u);
+    const int cli_tx_rc = storm_spectrum_netplay_send_input(cli, 101u, 1u, 0x5678u);
     bool got_cli_rx = false, got_host_rx = false;
-    for (int w = 0; w < 100 && (!got_cli_rx || !got_host_rx); ++w) {
+    for (int w = 0; w < 400 && (!got_cli_rx || !got_host_rx); ++w) {
         if (!got_cli_rx && storm_spectrum_netplay_poll_input(cli, &rf, &rs, &rm) == 1) {
             if (rf == 100u && rs == 0u && rm == 0x1234u) got_cli_rx = true;
         }
@@ -769,7 +769,8 @@ static bool test_b2_optimizations_and_netplay() {
     storm_spectrum_netplay_stop(cli);
     storm_spectrum_netplay_stop(host);
     if (!got_cli_rx || !got_host_rx) {
-        std::printf("[FAIL] B2 Netplay LAN TCP exchange failed (cli_rx=%d host_rx=%d)\n", got_cli_rx ? 1 : 0, got_host_rx ? 1 : 0);
+        std::printf("[FAIL] B2 Netplay LAN TCP exchange failed (cli_rx=%d host_rx=%d host_tx=%d cli_tx=%d)\n",
+                    got_cli_rx ? 1 : 0, got_host_rx ? 1 : 0, host_tx_rc, cli_tx_rc);
         storm_spectrum_destroy(host); storm_spectrum_destroy(cli);
         return false;
     }

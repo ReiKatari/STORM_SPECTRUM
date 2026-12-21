@@ -10,7 +10,7 @@
 namespace storm::compiler {
 
 // Standard-layout Z80/Z80N CPU state directly accessed by C++ and native x64/ARM64 JIT emitters
-struct Z80CpuState {
+struct alignas(64) Z80CpuState {
     // Primary registers (arranged as little-endian pairs)
     union { struct { uint8_t F, A; }; uint16_t AF; };
     union { struct { uint8_t C, B; }; uint16_t BC; };
@@ -162,7 +162,7 @@ private:
     bool     ready_ = false;
 };
 
-class StormZ80Compiler {
+class alignas(64) StormZ80Compiler {
 public:
     static constexpr size_t kBlockSlots = 65536;
     static constexpr size_t kSmcWords = 1024; // 65536 / 64 bits per word (64-byte line resolution)

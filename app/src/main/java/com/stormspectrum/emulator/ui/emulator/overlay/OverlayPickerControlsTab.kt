@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.stormspectrum.emulator.ui.emulator.overlay
 
 import androidx.annotation.StringRes
@@ -8,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -330,20 +334,16 @@ private fun RedefineKeysSection(
 
         val activeSlot = slots.firstOrNull { it.id == activeSlotId }
         if (activeSlot != null) {
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Max)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(top = 2.dp),
-            ) {
+                    .padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp),) {
                 groups.forEach { grp ->
                     val grpSelected = selectedGroup == grp
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(7.dp))
+                                                        .clip(RoundedCornerShape(7.dp))
                             .background(if (grpSelected) colors.green else colors.surface3)
                             .border(1.dp, if (grpSelected) colors.green else colors.line, RoundedCornerShape(7.dp))
                             .clickable { selectedGroup = grp }
@@ -426,19 +426,15 @@ private fun BehaviorTogglesSection(
     if (profile.showRightStick) {
         val activeRsMode = RightStickMode.fromId(profile.rightStickMode)
         SectionTitle(stringResource(R.string.right_stick_mode_title))
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max)
-                .horizontalScroll(rememberScrollState()),
-        ) {
+                .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
             RightStickMode.entries.forEach { mode ->
                 val selected = activeRsMode == mode
                 Box(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .heightIn(min = 38.dp)
+                                                .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (selected) colors.green else colors.surface2)
                         .border(1.dp, if (selected) colors.green else colors.line, RoundedCornerShape(10.dp))

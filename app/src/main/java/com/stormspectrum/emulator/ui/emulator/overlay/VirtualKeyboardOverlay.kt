@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.stormspectrum.emulator.ui.emulator.overlay
 
 import androidx.compose.foundation.Canvas
@@ -9,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -98,10 +102,9 @@ fun VirtualKeyboardOverlay(
                 SinclairRainbowRibbon(modifier = Modifier.width(34.dp).height(20.dp))
                 Spacer(Modifier.width(5.dp))
             }
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            ) {
+                modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp),) {
                 theme.quickMacros.forEach { macro ->
                     Box(
                         modifier = Modifier

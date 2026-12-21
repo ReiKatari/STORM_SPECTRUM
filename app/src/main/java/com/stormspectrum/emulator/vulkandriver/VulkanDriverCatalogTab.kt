@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.stormspectrum.emulator.vulkandriver
 
 import androidx.compose.foundation.BorderStroke
@@ -5,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -252,11 +256,12 @@ internal fun CatalogDriversTabContent(
         )
 
         if (availableCategories.size > 1) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(availableCategories, key = { it.name }) { cat ->
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+                availableCategories.forEach { cat ->
                     val label = when (cat) {
                         DriverRepoCategory.ALL -> stringResource(R.string.vk_mgr_cat_all, repoGroups.size)
                         DriverRepoCategory.STORM -> stringResource(R.string.vk_mgr_cat_storm)

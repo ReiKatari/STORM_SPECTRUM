@@ -26,7 +26,8 @@ option(STORM_SPECTRUM_BUILD_TESTS "Build core_smoke_test executable" ON)
 
 if(MSVC)
     # Strict IEEE 754 precision (/fp:precise), zero fast-math per STORM Anti-Regression Standard
-    add_compile_options(/utf-8 /EHsc /MP2 /fp:precise /wd4244 /wd4267 /wd4146 /wd4996 /wd4018 /wd4200 /wd4101 /wd4305 /wd4805 /wd4141)
+    add_compile_options(/utf-8 /EHsc /MP2 /fp:precise /wd4244 /wd4267 /wd4146 /wd4996 /wd4018 /wd4200 /wd4101 /wd4305 /wd4805 /wd4141 $<$<NOT:$<CONFIG:Debug>>:/O2> $<$<NOT:$<CONFIG:Debug>>:/Oi> $<$<NOT:$<CONFIG:Debug>>:/Ot> $<$<NOT:$<CONFIG:Debug>>:/Gy>)
+    add_link_options($<$<NOT:$<CONFIG:Debug>>:/OPT:REF> $<$<NOT:$<CONFIG:Debug>>:/OPT:ICF>)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     add_compile_options(-Wno-unused-parameter -Wno-sign-compare -Wno-deprecated-declarations -Wno-incompatible-pointer-types)
@@ -535,6 +536,7 @@ if(ANDROID)
         jni/storm_librashader.cpp
         jni/storm_gles3_renderer.cpp
         jni/storm_vulkan_renderer.cpp
+        jni/storm_adpf.cpp
     )
 endif()
 

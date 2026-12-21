@@ -122,14 +122,12 @@ fun RomCheatsTab(
                                 color = Color.White,
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 text = stringResource(R.string.rom_cheats_count_fmt, activeCount, cheats.size),
                                 color = Color(0xFFFBCFE8),
                                 fontFamily = WatermelonMono,
-                                fontSize = 11.sp,
-                            )
+                                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Row(
                             modifier = Modifier
@@ -149,8 +147,7 @@ fun RomCheatsTab(
                                 color = Color.White,
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.stormspectrum.emulator.ui.emulator.overlay
 
 import androidx.compose.foundation.background
@@ -8,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -130,11 +134,9 @@ internal fun BoxScope.LayoutEditorToolbar(
                 .border(1.dp, colors.line, RoundedCornerShape(14.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
+                modifier = Modifier, verticalArrangement = Arrangement.spacedBy(6.dp),) {
                 SpectrumSystem.entries.forEach { sys ->
                     val sel = sys == activeSystem
                     Box(
@@ -155,11 +157,9 @@ internal fun BoxScope.LayoutEditorToolbar(
                 }
             }
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
+                modifier = Modifier, verticalArrangement = Arrangement.spacedBy(6.dp),) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))

@@ -304,6 +304,7 @@ struct StormSpectrumContext {
     std::vector<CheatEntry> cheats;
     std::vector<uint8_t> scratch_state;
     std::vector<uint8_t> run_ahead_state;
+    std::vector<int16_t> silent_audio_scratch;
     std::vector<uint8_t> scratch_envelope;
     std::vector<int16_t> raw_audio_scratch;
     std::vector<uint32_t> upscaled_rgba;
@@ -965,10 +966,11 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
     const int ra_frames = std::clamp(ctx->cfg.run_ahead_frames, 0, 2);
     if (ra_frames > 0 && !ctx->hardcore_mode && ctx->fast_forward <= 1.0f && !tape_playing_fast) {
         if (ctx->engine->save_state(ctx->run_ahead_state) && !ctx->run_ahead_state.empty()) {
-            std::vector<int16_t> silent_audio;
+            ctx->silent_audio_scratch.clear();
             int dummy_rate = src_rate;
             for (int r = 0; r < ra_frames; ++r) {
-                ctx->engine->run_frame(ctx->raw_frame_rgba, ctx->raw_w, ctx->raw_h, ctx->fps, silent_audio, dummy_rate);
+                ctx->silent_audio_scratch.clear();
+                ctx->engine->run_frame(ctx->raw_frame_rgba, ctx->raw_w, ctx->raw_h, ctx->fps, ctx->silent_audio_scratch, dummy_rate);
             }
             ctx->engine->load_state(ctx->run_ahead_state.data(), ctx->run_ahead_state.size());
         }

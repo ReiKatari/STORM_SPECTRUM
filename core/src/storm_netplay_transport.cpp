@@ -1,5 +1,6 @@
 #include "storm_netplay_transport.hpp"
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstring>
 
@@ -282,16 +283,24 @@ bool StormNetplayTransport::send_all_bytes(int64_t sock, const uint8_t* data, si
     while (sent < len) {
 #ifdef _WIN32
         int n = send(static_cast<SOCKET>(sock), reinterpret_cast<const char*>(data + sent), static_cast<int>(len - sent), 0);
-#else
-        ssize_t n = send(static_cast<int>(sock), data + sent, len - sent, MSG_NOSIGNAL);
-#endif
         if (n > 0) {
             sent += static_cast<size_t>(n);
             retries = 0;
             continue;
         }
-        if (++retries > 20) return false;
-        std::this_thread::sleep_for(std::chrono::microseconds(250));
+        const int err = WSAGetLastError();
+        if (n == SOCKET_ERROR && err != WSAEWOULDBLOCK && err != WSAEINTR) return false;
+#else
+        ssize_t n = send(static_cast<int>(sock), data + sent, len - sent, MSG_NOSIGNAL);
+        if (n > 0) {
+            sent += static_cast<size_t>(n);
+            retries = 0;
+            continue;
+        }
+        if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return false;
+#endif
+        if (++retries > 200) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     return true;
 }
@@ -323,15 +332,30 @@ bool StormNetplayTransport::recv_wire_packet(int64_t sock, StormMpPacket& out_pk
     while (got < full.size()) {
 #ifdef _WIN32
         int r = recv(static_cast<SOCKET>(sock), reinterpret_cast<char*>(full.data() + got), static_cast<int>(full.size() - got), 0);
-#else
-        ssize_t r = recv(static_cast<int>(sock), full.data() + got, full.size() - got, 0);
-#endif
         if (r > 0) {
             got += static_cast<size_t>(r);
+            spins = 0;
+        } else if (r == 0) {
+            return false;
         } else {
-            if (++spins > 50) return false;
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            const int err = WSAGetLastError();
+            if (err != WSAEWOULDBLOCK && err != WSAEINTR) return false;
+            if (++spins > 500) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+#else
+        ssize_t r = recv(static_cast<int>(sock), full.data() + got, full.size() - got, 0);
+        if (r > 0) {
+            got += static_cast<size_t>(r);
+            spins = 0;
+        } else if (r == 0) {
+            return false;
+        } else {
+            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return false;
+            if (++spins > 500) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+#endif
     }
 
     out_pkt.player_slot = full[2];

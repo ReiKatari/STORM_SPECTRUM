@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.stormspectrum.emulator.ui.emulator.overlay
 
 import androidx.compose.foundation.background
@@ -7,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -147,12 +151,10 @@ internal fun MagicStudioProfileSelector(
     val colors = watermelon
     StudioSectionHeader(stringResource(R.string.magic_saved_profiles))
     if (profiles.isNotEmpty()) {
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-        ) {
+                .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
             profiles.forEach { prof ->
                 val selected = prof.id == activeProfile?.id
                 val isBound = prof.id == boundProfileId
@@ -192,12 +194,10 @@ internal fun MagicStudioProfileSelector(
         }
     }
 
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
+            .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
         StudioActionChip(
             text = stringResource(R.string.magic_new_profile),
             icon = Icons.Filled.Add,

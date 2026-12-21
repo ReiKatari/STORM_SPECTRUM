@@ -72,7 +72,7 @@ object BoxArtRepository {
         File(context.filesDir, "ra_boxart").apply { mkdirs() }
 
     private fun customDir(context: Context): File =
-        File(context.filesDir, "custom_covers").apply { mkdirs() }
+        StormUserStorage.resolveSubdir(context, "covers/custom")
 
     internal fun indexFileForRepo(context: Context, repo: String): File {
         val safe = repo.replace(Regex("[^a-zA-Z0-9_-]"), "_")

@@ -225,8 +225,7 @@ fun GamepadHintsFooter(
                                 fontSize = 9.sp,
                                 lineHeight = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                            )
+                                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Text(
@@ -234,8 +233,7 @@ fun GamepadHintsFooter(
                         color = colors.text3,
                         fontFamily = WatermelonMono,
                         fontSize = 10.sp,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
+                        modifier = Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

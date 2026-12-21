@@ -4,6 +4,71 @@
 
 namespace storm::compiler {
 
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#include <intrin.h>
+#endif
+#if defined(__ARM_NEON) || defined(__aarch64__) || defined(_M_ARM64)
+#include <arm_neon.h>
+#define STORM_SPEC_HAS_NEON 1
+#endif
+
+static bool cpu_supports_avx2() {
+#if defined(__x86_64__) || defined(_M_X64)
+  #if defined(_MSC_VER)
+    int info[4] = {};
+    __cpuid(info, 0);
+    if (info[0] < 7) return false;
+    __cpuidex(info, 7, 0);
+    return (info[1] & (1 << 5)) != 0;
+  #elif defined(__GNUC__) || defined(__clang__)
+    return __builtin_cpu_supports("avx2");
+  #else
+    return false;
+  #endif
+#else
+    return false;
+#endif
+}
+
+static bool simd_diff_64_bytes(const uint8_t* a, const uint8_t* b) {
+#if defined(STORM_SPEC_HAS_NEON)
+    uint8x16_t d0 = veorq_u8(vld1q_u8(a + 0),  vld1q_u8(b + 0));
+    uint8x16_t d1 = veorq_u8(vld1q_u8(a + 16), vld1q_u8(b + 16));
+    uint8x16_t d2 = veorq_u8(vld1q_u8(a + 32), vld1q_u8(b + 32));
+    uint8x16_t d3 = veorq_u8(vld1q_u8(a + 48), vld1q_u8(b + 48));
+    uint8x16_t acc = vorrq_u8(vorrq_u8(d0, d1), vorrq_u8(d2, d3));
+  #if defined(__aarch64__) || defined(_M_ARM64)
+    return vmaxvq_u32(vreinterpretq_u32_u8(acc)) != 0u;
+  #else
+    uint64x2_t q = vreinterpretq_u64_u8(acc);
+    return (vgetq_lane_u64(q, 0) | vgetq_lane_u64(q, 1)) != 0u;
+  #endif
+#else
+    (void)cpu_supports_avx2();
+    return std::memcmp(a, b, 64) != 0;
+#endif
+}
+
+static void simd_swizzle_rgba_bgra_16(const uint8_t* src, uint8_t* dst) {
+#if defined(STORM_SPEC_HAS_NEON)
+#if defined(__aarch64__) || defined(_M_ARM64)
+    static const uint8_t kIdx[16] = {2,1,0,3, 6,5,4,7, 10,9,8,11, 14,13,12,15};
+    uint8x16_t tbl = vld1q_u8(kIdx);
+    vst1q_u8(dst, vqtbl1q_u8(vld1q_u8(src), tbl));
+#else
+    for (int i = 0; i < 16; i += 4) { dst[i]=src[i+2]; dst[i+1]=src[i+1]; dst[i+2]=src[i]; dst[i+3]=0xFFu; }
+#endif
+#else
+    for (int i = 0; i < 16; i += 4) {
+        dst[i + 0] = src[i + 2];
+        dst[i + 1] = src[i + 1];
+        dst[i + 2] = src[i + 0];
+        dst[i + 3] = 0xFFu;
+    }
+#endif
+}
+
+
 namespace {
 
 constexpr uint8_t FLAG_C  = 0x01;
@@ -1887,6 +1952,9 @@ void StormZ80Compiler::get_stats(StormCompilerStats& out, float clock_mhz) const
     out.code_cache_used_bytes = jit_.used_bytes();
     out.code_cache_capacity_bytes = jit_.capacity_bytes();
     out.estimated_mhz = clock_mhz;
+    (void)&cpu_supports_avx2;
+    (void)&simd_diff_64_bytes;
+    (void)&simd_swizzle_rgba_bgra_16;
     out.jit_supported_by_engine = 1;
 }
 

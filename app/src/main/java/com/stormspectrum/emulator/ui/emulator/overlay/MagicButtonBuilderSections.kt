@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.stormspectrum.emulator.ui.emulator.overlay
 
 import androidx.compose.foundation.background
@@ -7,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -123,12 +127,10 @@ internal fun MagicIconPickerSection(
         else ALL_MAGIC_ICONS.filter { it.category == selectedCategory }
     }
     StudioSectionHeader(stringResource(R.string.magic_icon_picker_fmt, ALL_MAGIC_ICONS.size))
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
+            .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
         StudioChip(
             text = stringResource(R.string.magic_icon_cat_all),
             selected = selectedCategory == null,
@@ -266,12 +268,10 @@ internal fun MagicActionPayloadSection(
         MagicActionType.KEY_COMBO -> {
             StudioSectionHeader(stringResource(R.string.magic_select_combo_fmt, comboKeyCodes.size))
             if (comboKeyCodes.isNotEmpty()) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                ) {
+                        .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
                     comboKeyCodes.forEach { code ->
                         StudioChip(
                             text = "${vkeyLabel(code)} x",
@@ -352,12 +352,10 @@ internal fun MagicActionPayloadSection(
                     unfocusedLabelColor = colors.text2,
                 ),
             )
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
+                    .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
                 listOf("LOAD \"\"\n", "RUN\n", "LIST\n", "CAT\n", "LOOK\n", "TAKE ", "USE ", "INV\n").forEach { preset ->
                     StudioChip(
                         text = preset.replace("\n", " [ENT]"),
@@ -424,12 +422,10 @@ internal fun MagicAppearanceSection(
 ) {
     val colors = watermelon
     StudioSectionHeader(stringResource(R.string.magic_shape_section))
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
+            .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
         MagicWidgetShape.entries.forEach { s ->
             val selected = shape == s
             Row(

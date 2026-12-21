@@ -33,7 +33,7 @@ object BezelRepository {
     private val cache = ConcurrentHashMap<String, CachedBezelEntry>()
 
     private fun bezelsRootDir(context: Context): File =
-        File(context.filesDir, "custom_bezels").apply { mkdirs() }
+        StormUserStorage.resolveSubdir(context, "bezels")
 
     private fun systemDir(context: Context, system: SpectrumSystem): File =
         File(bezelsRootDir(context), system.name.lowercase()).apply { mkdirs() }

@@ -483,6 +483,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.stormspectrum.emulator.data.StormUserStorage.ensureAndMigrateAsync(this, force = true)
         window?.decorView?.post { AppThemeManager.applyImmersiveFullscreen(this) }
         StormUpdateSession.retryPendingInstallIfPermitted(this)
         if (SpectrumPrefs.consumeRomFoldersDirty()) {

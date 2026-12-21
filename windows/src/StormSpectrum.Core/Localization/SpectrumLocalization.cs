@@ -14,7 +14,7 @@ public sealed record SpectrumLanguageInfo(string Code, string NativeName, string
 /// </summary>
 public static class SpectrumLoc
 {
-    public const string AppVersion = "1.11.11";
+    public const string AppVersion = "1.11.12";
 
     public static event Action<string>? LanguageChanged;
 
@@ -1300,7 +1300,7 @@ public static class SpectrumLoc
             ["DropOverlayTitle"] = "Перетащите образы Sinclair Spectrum",
             ["EmptyQuickScanVolumes"] = "Быстрый скан диска",
             ["FastForwardHold"] = "Удержание кнопки",
-            ["FastForwardToggle"] = "Переключатель (Вкл / Выкл)",
+            ["FastForwardToggle"] = "Переключатель (Включено / Выключено)",
             ["FilterAll"] = "Все",
             ["FilterBilinear"] = "Билинейное сглаживание (Bilinear)",
             ["FilterBilinearDesc"] = "Мягкое линейное сглаживание для плавных переходов пикселей на экране.",
@@ -1463,7 +1463,7 @@ public static class SpectrumLoc
             ["Np4ModeLan"] = "Сеть LAN",
             ["Np4ModeLocal"] = "Локальная",
             ["Np4ModeLocalNet"] = "Линк-туннель",
-            ["Np4PacketsFmt"] = "Отпр. {0} / Получ. {1}",
+            ["Np4PacketsFmt"] = "Отправлено {0} / Получено {1}",
             ["Np4PlayerNameLabel"] = "Имя игрока",
             ["Np4PortLabel"] = "Порт",
             ["Np4RoomCodeLabel"] = "Код комнаты",
@@ -1984,7 +1984,7 @@ public static class SpectrumLoc
             ["UnitKhz"] = "кГц",
             ["UnitMs"] = "мс",
             ["UnitPts"] = "очков",
-            ["UpdBtnCheckNow"] = "Проверить обновления сейчас",
+            ["UpdBtnCheckNow"] = "Проверить обновления",
             ["UpdSourceAsk"] = "Спрашивать каждый раз (два зеркала)",
             ["UpdateAvailableTitle"] = "Доступно обновление",
             ["UpdateBackgroundBadgeFormat"] = "Обновление {0}%",

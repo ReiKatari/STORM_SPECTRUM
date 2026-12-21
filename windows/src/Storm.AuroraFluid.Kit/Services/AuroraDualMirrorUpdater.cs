@@ -220,7 +220,7 @@ public sealed class AuroraDualMirrorUpdater
             DefaultRequestVersion = HttpVersion.Version11,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("STORM_SPECTRUM-AuroraFluid-Updater/1.11.11 (Windows; Android; Linux)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("STORM_SPECTRUM-AuroraFluid-Updater/1.11.12 (Windows; Android; Linux)");
         return client;
     }
 

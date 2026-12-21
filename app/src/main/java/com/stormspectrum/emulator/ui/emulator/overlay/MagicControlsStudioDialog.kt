@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.stormspectrum.emulator.ui.emulator.overlay
 
 import androidx.compose.foundation.background
@@ -6,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -165,12 +169,10 @@ fun MagicControlsStudioDialog(
             StudioSectionHeader(stringResource(R.string.magic_base_auto_scheme))
             val activeJoyId = activeProfile?.baseJoystickMode ?: overlayProfile.joystickProtocol
             val activeJoyMode = SpectrumJoystickMode.fromId(activeJoyId)
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
+                    .fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),) {
                 SpectrumJoystickMode.entries.forEach { mode ->
                     val selected = mode == activeJoyMode
                     StudioChip(
