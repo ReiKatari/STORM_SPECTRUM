@@ -1,78 +1,89 @@
-<p align="center">
-  <img src="logo.png" width="220" alt="STORM SPECTRUM Logo" />
-</p>
-
+<p align="center"><img src="logo.png" width="220" alt="STORM SPECTRUM Logo" /></p>
 <h1 align="center">STORM SPECTRUM</h1>
+<img src="https://img.shields.io/badge/Платформы-Android%20%7C%20Windows%20x64-0ea5e9" alt="Платформы" />
+<img src="https://img.shields.io/badge/Ядро-STORM%20CORE%20(Fuse%20%7C%20EightyOne%20%7C%20SimCoupe%20%7C%20sQLux)-7c3aed" alt="Ядро" />
+<img src="https://img.shields.io/badge/Android-Kotlin%20%7C%20Jetpack%20Compose%20%7C%20NDK%2028-16a34a" alt="Android" />
+<img src="https://img.shields.io/badge/Desktop-.NET%2010%20%7C%20Avalonia%20UI%20%7C%20SkiaSharp-2563eb" alt="Desktop" />
+<img src="https://img.shields.io/badge/Графика-Vulkan%201.1%20%7C%20OpenGL%20ES%203.2%20%7C%20librashader-ea580c" alt="Графика" />
+<img src="https://img.shields.io/badge/Лицензия-GPL--2.0%2B%20%2F%20MPL--2.0-475569" alt="Лицензия" />
 
-<p align="center">
-  <strong>Флагманский кроссплатформенный эмулятор Sinclair ZX Spectrum, ZX Spectrum Next, Pentagon 128/512/1024, Scorpion ZS-256, ATM Turbo, ZX80, ZX81, Sinclair QL, MGT SAM Coupe и Jupiter Ace для Android и Windows x64 (единое ядро STORM CORE + STORM COMPILER JIT x64/ARM64 + Vulkan 1.1 + RetroArch librashader + 30+ 3D-корпусов и студийных безелов + матричная клавиатура + интерфейс STORM DS Watermelon / AuroraFluid)</strong><br />
-  Версия <code>1.11.12</code> | Платформы: <code>Android (arm64-v8a, armeabi-v7a, x86_64)</code> и <code>Windows x64</code>
-</p>
+> Флагманский бесплатный кроссплатформенный эмулятор Sinclair ZX Spectrum, ZX Spectrum Next, Pentagon 128/512/1024, Scorpion ZS-256, ATM Turbo, ZX80, ZX81, Sinclair QL, MGT SAM Coupe и Jupiter Ace для Android и Windows x64. Объединяет единое ядро STORM CORE с W^X JIT-компилятором STORM COMPILER (x64/ARM64), 58 встроенными прошивками, 30+ 3D-корпусами, матричной клавиатурой и каталогом STORM GAMES WORLD.
 
-<p align="center">
-  <a href="https://github.com/ReiKatari/STORM_SPECTRUM">GitHub Repository</a> -
-  <a href="https://github.com/ReiKatari/STORM_SPECTRUM/releases/tag/1.11.12">Релиз STORM SPECTRUM 1.11.12</a> -
-  <a href="https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM">Страница на STORM GAMES WORLD</a> -
-  <a href="PRIVACY_POLICY.md">Политика конфиденциальности (Privacy Policy)</a> -
-  <a href="THIRD_PARTY_LICENSES.md">Лицензии и компоненты (Third-Party Licenses)</a>
-</p>
+**Версия:** `1.11.12` | **GitHub:** [ReiKatari/STORM_SPECTRUM](https://github.com/ReiKatari/STORM_SPECTRUM) | **Релизы:** [STORM SPECTRUM 1.11.12](https://github.com/ReiKatari/STORM_SPECTRUM/releases/tag/1.11.12) | **STORM GAMES WORLD:** [Страница проекта](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM) | **Конфиденциальность:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | **Лицензии:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
 
 ## О проекте
 
-**STORM SPECTRUM** - это современный 100% бесплатный эмулятор с открытым исходным кодом (`GPL-2.0+` / `MPL-2.0`, без рекламы, без платных подписок и без телеметрии) для всего семейства компьютеров **Sinclair** и советских/европейских ZX-совместимых машин для **Android 8.0+ (API 26+)** и **Windows 10/11 (x64)**.
+**STORM SPECTRUM** - это 100% бесплатный эмулятор с открытым исходным кодом (`GPL-2.0+` / `MPL-2.0`, без рекламы, платных подписок и телеметрии) для всего семейства компьютеров **Sinclair** и советских/европейских ZX-совместимых машин на **Android 8.0+ (API 26+)** и **Windows 10/11 (x64)**.
 
-Проект выполнен в фирменном визуальном стиле экосистемы **STORM** (единая дизайн-система **Watermelon** на Android и **AuroraFluid** на Windows по стандарту **STORM DS**), объединяет 10 аппаратных платформ внутри единого оптимизированного ядра **STORM CORE** с динамическим ускорителем **STORM COMPILER** (`x64` и `ARM64` W^X JIT), **58 встроенными системными прошивками**, **30+ процедурными 3D-корпусами и студийными безелами**, **интерактивной матричной клавиатурой**, **кассетной декой**, **менеджером драйверов ARM Mali PanVK и Adreno**, **RetroAchievements** и каталогом **STORM GAMES WORLD**.
-
----
-
-## Поддерживаемые системы и модификации (10 систем)
-
-| # | Система | Модели и варианты | Встроенный движок |
-| --- | --- | --- | --- |
-| 1 | **Sinclair ZX Spectrum** | `16K`, `48K`, `48K+ NTSC`, `128K`, `+2`, `+2A`, `+3`, `+3e`, `SE`, `TC2048`, `TC2068`, `TS2068` | **STORM CORE** (`Fuse` + `libspectrum`) |
-| 2 | **Sinclair ZX Spectrum Next** | `Issue 2`, `Issue 4` (`Z80N 28 MHz`, `NEXTREG`, Layer 2) | **STORM CORE** + **STORM COMPILER Z80N** |
-| 3 | **Pentagon 128** | `Pentagon 128K`, `Pentagon 512K`, `Pentagon 1024K` (`TR-DOS`) | **STORM CORE** (`Fuse`) |
-| 4 | **Scorpion ZS-256** | `Scorpion ZS-256`, `ZS-256 Turbo+` (`TR-DOS` / ProfROM) | **STORM CORE** (`Fuse`) |
-| 5 | **ATM Turbo** | `ATM Turbo 1`, `ATM Turbo 2`, `ATM Turbo 2+` | **STORM CORE** + **STORM COMPILER ATM** |
-| 6 | **Sinclair ZX80** | `1K`, `16K`, `64K` RAM Pack | **STORM CORE** (`EightyOne`) |
-| 7 | **Sinclair ZX81** | `1K`, `16K`, `64K`, `Timex TS1500`, `WRX Hi-Res` | **STORM CORE** (`EightyOne`) |
-| 8 | **Sinclair QL** | `128K`, `640K`, `4MB` (`68008`, `Minerva 1.98a1` + `TK2`, `.mdv`) | **STORM CORE** (`sQLux`) |
-| 9 | **MGT SAM Coupe** | `256K`, `512K` + `1..4MB` External (`SAA 1099` + `SID`) | **STORM CORE** (`SimCoupe`) |
-| 10 | **Jupiter Ace** | `3K`, `19K`, `51K` (`Forth` ROM) | **STORM CORE** (`EightyOne`) |
+Интерфейс создан в фирменной визуальной системе экосистемы **STORM** (**Watermelon** на Android и **AuroraFluid** на Windows по стандарту **STORM DS**) и полностью локализован на 12 языков. Все пользовательские файлы на Android хранятся в единой папке `/storage/emulated/0/STORM SPECTRUM/` (правило E317) с безопасной односторонней миграцией старых каталогов.
 
 ---
 
-## Ключевые особенности
+## Технологический стек
 
-- **Единое ядро STORM CORE и STORM COMPILER**: режимы `0..3` (от интерпретатора до Turbo Native JIT) с нативной кодогенерацией `x64` (`VirtualAlloc`) и `ARM64` (`mmap`/`mprotect` W^X), выравниванием по 64-байтным кэш-линиям, диспетчеризацией `CPUID` и SIMD-помощниками `ARM64 NEON`, кэшем блоков L1 `O(1)`, таблицей быстрых страниц `4KB`, картой самомодифицирующегося кода и слиянием суперинструкций `DJNZ`/`LDIR`/`LDDR`.
-- **Мгновенный запуск без настройки**: `58` встроенных системных прошивок прямо в бинарнике с возможностью переопределения из папки `BIOS/`.
-- **3D-скины, студийные безелы и матричные клавиатуры**: `30+` процедурных 3D-корпусов и `30` безелов (с автоподстройкой и импортом PNG/WebP), интерактивная матричная клавиатура, кассетная дека (`Tape Deck`), проброс физической клавиатуры Windows и студия своих кнопок (`Magic`-стиль).
-- **Умная автозагрузка и профили ввода**: база из 145+ игр и сканер портов ввода (Kempston, Sinclair, Cursor, `QAOP + Space`), автостарт лент, дисков TR-DOS/BetaDisk, `.dsk`, SAM `BOOT` и Sinclair QL `F1`.
-- **Графика, драйверы и звук**: **Vulkan 1.1**, **OpenGL ES 3.2**, **librashader** (`.slang` / `.slangp` / `.glsl` / `.glslp`), менеджер драйверов **ARM Mali PanVK (`malisx2`) + Qualcomm Adreno / Turnip**, вывод звука через **Google Oboe**, двухступенчатая стереопанорама с кэшированными коэффициентами фильтров и подсказки производительности **ADPF** (API >= 34).
-- **STORM GAMES WORLD, RetroAchievements и 12 языков**: полный каталог всех 10 платформ, достижения Softcore/Hardcore 2x, автообновление с двух зеркал (`GitHub` + `STORM GAMES WORLD`), 9 тем, 13 акцентов и 12 языков локализации.
+- **Нативное ядро**: C/C++17, STORM CORE, Fuse + libspectrum, EightyOne (`libretro-81`), SimCoupe (`SAASound`, `reSID`), sQLux (`68008`, `Minerva 1.98a1`, `TK2`)
+- **Оптимизация и SIMD**: STORM COMPILER (`x64` `VirtualAlloc` и `ARM64` `mmap`/`mprotect` W^X JIT), кэш блоков L1 `O(1)`, таблица страниц `4KB`, слияние `DJNZ`/`LDIR`/`LDDR`, CPUID, AVX2, SSE2, ARM64 NEON
+- **Android**: Kotlin, Jetpack Compose, Material 3, Android NDK 28, CMake, Ninja, Coil, ADPF (API >= 34)
+- **Windows x64**: C#, .NET 10, Avalonia UI, SkiaSharp, MSVC Release, XInput, прямой проброс клавиатуры ZX
+- **Графика и шейдеры**: Vulkan 1.1, OpenGL ES 3.2, librashader (`.slang` / `.slangp` / `.glsl` / `.glslp`), libadrenotools (ARM Mali PanVK `malisx2` / Qualcomm Adreno Turnip)
+- **Звук и сохранения**: Google Oboe, WinMM, двухступенчатая стереопанорама с кэшированными коэффициентами, переиспользование буфера аудио при Run-Ahead, XOR-перемотка (Rewind)
+- **Экосистема и сервисы**: RetroAchievements (`rcheevos`), Netplay (Local / TCP LAN / Relay), Libretro Thumbnails, zlib, bzip2, GitHub / STORM GAMES WORLD Updater
 
 ---
 
-## Что нового в версии 1.11.12
+## Поддерживаемые платформы и форматы
 
-- **Обновление качества блока 24 (316 правил)**: полностью убрана горизонтальная прокрутка списков и панелей настроек (переход на `FlowRow` и `WrapPanel`), ограничено переполнение строк в карточках и таблицах, добавлены тесты геометрии оверлея и паритета SIMD/скалярных ядер.
-- **Ускорение ядра и звука**: добавлено выравнивание `STORM COMPILER` по 64-байтным кэш-линиям, диспетчеризация `CPUID`, функции `ARM64 NEON`, модуль **ADPF** для Android, переиспользование буфера аудио при Run-Ahead и кэширование коэффициентов стереопанорамы.
-- **Унификация текстов на 12 языках**: очищены сокращения и лишние слова в русских строках интерфейса (`SpectrumLocalization.cs` и `values-b+ru`).
+### Поддерживаемые системы и модификации (10 систем)
+
+| # | Система | Модели и варианты | Встроенный движок | Форматы и BIOS |
+| --- | --- | --- | --- | --- |
+| 1 | **Sinclair ZX Spectrum** | `16K`, `48K`, `48K+ NTSC`, `128K`, `+2`, `+2A`, `+3`, `+3e`, `SE`, `TC2048`, `TC2068`, `TS2068` | STORM CORE (`Fuse` + `libspectrum`) | `.tap`, `.tzx`, `.sna`, `.z80`, `.szx`, `.dsk`, `.zip`, `.7z` (встроенные ROM) |
+| 2 | **Sinclair ZX Spectrum Next** | `Issue 2`, `Issue 4` (`Z80N 28 MHz`, `NEXTREG`, Layer 2) | STORM CORE + STORM COMPILER Z80N | `.nex`, `.sna`, `.z80`, `.tap`, `.tzx`, `.zip`, `.7z` |
+| 3 | **Pentagon 128** | `128K`, `512K`, `1024K` (`TR-DOS`) | STORM CORE (`Fuse`) | `.trd`, `.scl`, `.fdi`, `.sna`, `.z80`, `.tap`, `.tzx` |
+| 4 | **Scorpion ZS-256** | `ZS-256`, `ZS-256 Turbo+` (`TR-DOS` / ProfROM) | STORM CORE (`Fuse`) | `.trd`, `.scl`, `.fdi`, `.sna`, `.z80`, `.tap`, `.tzx` |
+| 5 | **ATM Turbo** | `ATM Turbo 1`, `ATM Turbo 2`, `ATM Turbo 2+` | STORM CORE + STORM COMPILER ATM | `.trd`, `.scl`, `.sna`, `.z80`, `.tap`, `.tzx` |
+| 6 | **Sinclair ZX80** | `1K`, `16K`, `64K` RAM Pack | STORM CORE (`EightyOne`) | `.o`, `.80`, `.zip`, `.7z` (встроенные ROM) |
+| 7 | **Sinclair ZX81** | `1K`, `16K`, `64K`, `Timex TS1500`, `WRX Hi-Res` | STORM CORE (`EightyOne`) | `.p`, `.81`, `.tzx`, `.zip`, `.7z` (встроенные ROM) |
+| 8 | **Sinclair QL** | `128K`, `640K`, `4MB` (`68008`, `Minerva 1.98a1` + `TK2`) | STORM CORE (`sQLux`) | `.mdv`, `.win`, `.zip`, `.7z` (встроенный Minerva) |
+| 9 | **MGT SAM Coupe** | `256K`, `512K` + `1..4MB` External (`SAA 1099` + `SID`) | STORM CORE (`SimCoupe`) | `.dsk`, `.mgt`, `.sad`, `.zip`, `.7z` |
+| 10 | **Jupiter Ace** | `3K`, `19K`, `51K` (`Forth` ROM) | STORM CORE (`EightyOne`) | `.ace`, `.tap`, `.zip`, `.7z` (встроенный Forth ROM) |
+
+### Пакеты релизов
+
+| Артефакт | Платформа | Назначение |
+| --- | --- | --- |
+| `STORM_SPECTRUM_1.11.12.apk` | Android 8.0+ (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Подписанная сборка с единым ядром STORM CORE, 58 встроенными прошивками, 30+ 3D-скинами, Google Oboe и librashader |
+| `STORM_SPECTRUM_1.11.12_Windows.zip` | Windows 10/11 (x64) | Портативная версия с `STORM SPECTRUM.exe` и нативным ядром |
+| `STORM_SPECTRUM_1.11.12_Setup.exe` | Windows 10/11 (x64) | Подписанный установщик STORM INSTALLER (Standard / Portable, 11 языков) |
+
+---
+
+## Ключевые возможности
+
+- **Единое ядро STORM CORE и STORM COMPILER**: режимы `0..3` (от интерпретатора до Turbo Native JIT) с кодогенерацией `x64` и `ARM64` W^X, выравниванием по 64-байтным кэш-линиям, диспетчеризацией `CPUID`, `AVX2` / `SSE2` / `ARM64 NEON`, кэшем L1 `O(1)`, картой самомодифицирующегося кода и слиянием `DJNZ`/`LDIR`/`LDDR`.
+- **Мгновенный запуск без ручной настройки BIOS**: 58 встроенных системных прошивок прямо внутри ядра с возможностью переопределения пользовательскими файлами в папке `bios/`.
+- **Графика, Vulkan, шейдеры и драйверы**: Vulkan 1.1, OpenGL ES 3.2, `librashader` (`.slang` / `.slangp` / `.glsl` / `.glslp`), менеджер драйверов ARM Mali PanVK (`malisx2`) и Qualcomm Adreno Turnip (`libadrenotools` с изоляцией `.so` в `filesDir/vulkan_drivers`) и подсказки производительности ADPF (API >= 34).
+- **30+ 3D-скинов, безелы и матричные клавиатуры**: 30+ процедурных 3D-корпусов, 30 студийных безелов с импортом PNG/WebP, интерактивная матричная клавиатура ZX, кассетная дека (`Tape Deck`), автовыбор протокола джойстика (база из 145+ игр: Kempston, Sinclair, Cursor, `QAOP + Space`) и автостарт лент, TR-DOS, SAM `BOOT` и Sinclair QL `F1`.
+- **Быстрые сохранения (Quick Save/Load), перемотка и звук**: слоты сохранений, быстрое сохранение/загрузка (`F5` / `F8`), перемотка (Rewind), вывод аудио через Google Oboe, переиспользование буфера аудио при Run-Ahead и кэшированная двухступенчатая стереопанорама.
+- **Единая папка данных `/storage/emulated/0/STORM SPECTRUM/` (E317)**: автоматическое создание 13 стандартных подпапок (`bios`, `saves`, `states`, `cheats`, `covers`, `screenshots`, `shaders`, `bezels`, `roms`, `logs`, `settings`, `drivers`, `cache`) и безопасная односторонняя миграция старых каталогов.
+- **RetroAchievements, Netplay, каталог STORM GAMES WORLD и 12 языков**: достижения Softcore / Hardcore 2x (`rcheevos`), сетевой транспорт (Local Loopback / TCP LAN / Relay), 9 тем, 13 акцентов, двойное зеркало обновлений и полная локализация на 12 языков без горизонтальной прокрутки в настройках.
 
 ---
 
 ## Инструкция по использованию и горячие клавиши
 
 ### Быстрый старт (Android и Windows)
-1. Запустите **STORM SPECTRUM** и добавьте папку с играми в **«Настройки -> Библиотека, обложки и бейджи -> Папки с ROM»** (или откройте отдельный файл `.tap`, `.tzx`, `.sna`, `.z80`, `.szx`, `.trd`, `.scl`, `.dsk`, `.mdv`, `.p`, `.ace`, `.zip`, `.7z`).
-2. Для игр с клавиатурой раскройте интерактивную матричную клавиатуру прямо из игрового оверлея или используйте физическую клавиатуру Windows.
-3. Выберите протокол джойстика (`Авто (Умная БД)`, Kempston, Sinclair, Cursor, `QAOP + Space`) в настройках игры или меню паузы.
-4. Настройте индивидуальные 3D-скины, безелы и шейдеры RetroArch отдельно для каждой из 10 систем.
+
+1. Запустите **STORM SPECTRUM** и добавьте папку с играми в **«Настройки -> Библиотека, обложки и бейджи -> Папки с ROM»** (на Android файлы также автоматически подхватываются из `/storage/emulated/0/STORM SPECTRUM/roms/`).
+2. Для игр с клавиатурным вводом откройте интерактивную матричную клавиатуру прямо из игрового оверлея или используйте физическую клавиатуру Windows.
+3. Выберите протокол джойстика (`Авто (Умная БД)`, Kempston, Sinclair, Cursor, `QAOP + Space`) в настройках игры или в меню паузы.
+4. Настройте индивидуальные 3D-скины, безелы и шейдеры RetroArch отдельно для каждой из 10 платформ.
 
 ### Горячие клавиши (Windows)
-- **Управление**: Стрелки / `WASD` (джойстик), `Z` / `J` / `X` / `K` / `Space` (огонь / клавиши), полная поддержка геймпадов **XInput** и прямой ввод физической клавиатуры ZX.
+
+- **Управление**: Стрелки / `WASD` (джойстик), `Z` / `J` / `X` / `K` / `Space` (огонь / клавиши), поддержка геймпадов **XInput** и прямой ввод клавиатуры ZX
 - **`Ctrl+K`** - Быстрый поиск и запуск игры
 - **`Esc`** - Открыть / закрыть меню паузы
 - **`F5` / `F8`** - Быстрое сохранение / Быстрая загрузка
@@ -84,17 +95,13 @@
 
 ## Сборка из исходного кода
 
-### Требования (Android)
-- **JDK**: 21
-- **Android SDK**: Platform 36 (`compileSdk = 36`, `minSdk = 26`)
-- **Android NDK**: `28.0.13004108`
-- **CMake**: `3.22.1+` + **Ninja**
+### Требования
 
-### Требования (Windows x64)
-- **Visual Studio 2022 / Insiders (MSVC)** + **CMake** + **Ninja** + **Windows SDK 10.0**
-- **.NET 10 SDK** (`10.0+`)
+- **Android**: JDK 21, Android SDK Platform 36 (`compileSdk = 36`, `minSdk = 26`), Android NDK `28.0.13004108`, CMake `3.22.1+`, Ninja.
+- **Windows x64**: Visual Studio 2022 / Insiders (MSVC), Windows SDK 10.0, CMake, Ninja, `.NET 10 SDK`.
 
 ### Команды сборки
+
 ```bash
 git clone https://github.com/ReiKatari/STORM_SPECTRUM.git
 cd STORM_SPECTRUM
@@ -111,10 +118,7 @@ dotnet publish windows/src/StormSpectrum.Desktop/StormSpectrum.Desktop.csproj -c
 ./gradlew :app:assembleRelease --max-workers=2 -Dorg.gradle.priority=low
 ```
 
-Готовые артефакты релиза сохраняются в папку `releases/`:
-- `releases/STORM_SPECTRUM_1.11.12.apk`
-- `releases/STORM_SPECTRUM_1.11.12_Windows.zip`
-- `releases/STORM_SPECTRUM_1.11.12_Setup.exe`
+Готовые артефакты релиза сохраняются в папку `releases/` (`STORM_SPECTRUM_1.11.12.apk`, `STORM_SPECTRUM_1.11.12_Windows.zip`, `STORM_SPECTRUM_1.11.12_Setup.exe`).
 
 ---
 
@@ -122,7 +126,7 @@ dotnet publish windows/src/StormSpectrum.Desktop/StormSpectrum.Desktop.csproj -c
 
 Проект **STORM SPECTRUM** создан благодаря ценному вкладу тестировщиков и выдающейся работе авторов открытых проектов:
 
-- **[master1274 (4PDA)](https://4pda.to/forum/index.php?showuser=5042804)** - особая благодарность за тестирование, подробные отчёты об ошибках и предложения по улучшению интерфейса и производительности экосистемы STORM.
+- **[master1274 (4PDA)](https://4pda.to/forum/index.php?showuser=5042804)** - особая благодарность за тестирование, подробные отчёты об ошибках и предложения по улучшению интерфейса и производительности.
 - **[Fuse и libspectrum](https://fuse-emulator.sourceforge.net/)** (**Philip Kendall** и участники проекта) - ядро эмуляции **Sinclair ZX Spectrum** (`16K..+3e`, `Timex`, `SE`), **Pentagon** (`128K/512K/1024K`) и **Scorpion ZS-256** (`GPL-2.0-or-later`).
 - **[EightyOne](https://github.com/libretro/libretro-81)** (**Michael D. Wynne** и участники `libretro-81`) - ядро эмуляции **Sinclair ZX80**, **Sinclair ZX81** (`Timex TS1500`, `WRX Hi-Res`) и **Jupiter Ace** (`GPL-2.0-or-later`).
 - **[SimCoupe](https://github.com/simonowen/simcoupe)** (**Simon Owen**), **SAASound** (**Dave Hooper**) и **reSID** (**Dag Lem**) - ядро эмуляции **MGT SAM Coupe** со стереозвуком `SAA 1099` и расширением `SID` (`GPL-2.0-or-later` / `BSD-3-Clause`).
@@ -136,8 +140,10 @@ dotnet publish windows/src/StormSpectrum.Desktop/StormSpectrum.Desktop.csproj -c
 
 ---
 
-## Лицензия, конфиденциальность и раскрытие монетизации
+## Лицензия, конфиденциальность и информация о бесплатности
 
-- **Монетизация:** STORM SPECTRUM полностью бесплатен и распространяется с открытым исходным кодом (`GPL-2.0+` / `MPL-2.0`) без платных версий, встроенных покупок, подписок, рекламы и телеметрии.
-- **Политика конфиденциальности:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) (ноль телеметрии, хранение только локальных файлов и токена RA при явном входе).
-- **Сторонние лицензии:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (полный перечень лицензий, версий и исходных репозиториев Fuse, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe, Avalonia UI, SkiaSharp и системных ROM).
+- **Полная бесплатность:** **STORM SPECTRUM** полностью бесплатен и распространяется с открытым исходным кодом (`GPL-2.0+` / `MPL-2.0`) - без рекламы, без встроенных покупок, без подписок и без телеметрии.
+- **Лицензия проекта:** [LICENSE](LICENSE).
+- **Политика конфиденциальности:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) (ноль телеметрии; сохраняются только локальные файлы пользователя и токен RetroAchievements при явном входе).
+- **Лицензии сторонних компонентов:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (полный перечень лицензий, версий и исходных репозиториев Fuse, EightyOne, SimCoupe, sQLux, rcheevos, librashader, Oboe, Avalonia UI, SkiaSharp и системных ROM).
+- **Официальная страница:** [stormgamesworld.ru](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM).
