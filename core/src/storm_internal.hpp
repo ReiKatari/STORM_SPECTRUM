@@ -42,6 +42,7 @@ struct AudioDsp {
     std::atomic<float> fast_forward_mult_{1.0f};
     std::atomic<bool> user_muted_{false};
     std::atomic<int> stereo_panorama_level_{0};
+    std::atomic<float> panorama_sample_rate_hz_{48000.0f};
     storm::audio::StormStereoPanoramaState panorama_state_;
     float gain_ = 1.0f;
     int16_t last_out_l_ = 0;

@@ -195,6 +195,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
         }
 
         _audioOut.IsMuted = settings.AudioMuted;
+        _audioOut.StereoPanoramaLevel = Math.Clamp(settings.AudioStereoPanorama, 0, 12);
         _fastForwardMult = Math.Clamp(settings.FastForwardMultiplier, 1f, 8f);
         _rewindSpeedMult = Math.Clamp(settings.RewindSpeedMultiplier, 0.5f, 4.0f);
         _swapPlayers = settings.SwapPlayers;

@@ -214,14 +214,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         SpectrumPrefs.init(this)
         AppThemeManager.init(this)
+        setTheme(AppThemeManager.themeState.value.getThemeResId())
+        super.onCreate(savedInstanceState)
         if (AppOrientationManager.isLocked()) {
             AppOrientationManager.applyToActivity(this)
         }
         AppThemeManager.applyEdgeToEdgeTheme(this)
-        AppThemeManager.applyImmersiveFullscreen(this)
+        window?.decorView?.post { AppThemeManager.applyImmersiveFullscreen(this) }
 
         filterState.value = RomFilter.ALL
         modFilterState.value = SpectrumPrefs.getModFilter()
@@ -330,6 +331,7 @@ class MainActivity : AppCompatActivity() {
                         viewMode = viewMode,
                         searchQuery = query,
                         isScanning = scanning,
+                        hasConfiguredFolders = SpectrumPrefs.getRomFolders().isNotEmpty(),
                         onSearchQueryChange = { searchQueryState.value = it },
                         onFilterChange = { f ->
                             filterState.value = f
@@ -481,19 +483,21 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        AppThemeManager.applyImmersiveFullscreen(this)
+        window?.decorView?.post { AppThemeManager.applyImmersiveFullscreen(this) }
         StormUpdateSession.retryPendingInstallIfPermitted(this)
         if (SpectrumPrefs.consumeRomFoldersDirty()) {
             rescanLibrary(forceRescan = true)
-        } else {
+        } else if (!isScanningState.value) {
             lifecycleScope.launch {
                 val (pruned, meta) = withContext(Dispatchers.IO) {
-                    val p = SpectrumPrefs.pruneMissingCachedRoms(this@MainActivity)
+                    val p = if (isScanningState.value) SpectrumPrefs.getCachedRoms() else SpectrumPrefs.pruneMissingCachedRoms(this@MainActivity)
                     p to SpectrumPrefs.getSgwInstalledMeta()
                 }
-                romsState.value = pruned
-                installedMetaByUriState.value = meta
-                SgwCatalogRepository.recomputeUpdates(pruned)
+                if (!isScanningState.value) {
+                    romsState.value = pruned
+                    installedMetaByUriState.value = meta
+                    SgwCatalogRepository.recomputeUpdates(pruned)
+                }
             }
         }
     }
@@ -592,7 +596,9 @@ class MainActivity : AppCompatActivity() {
             isScanningState.value = true
             val list = RomRepository.scanFolders(this@MainActivity, forceRescan = forceRescan)
             val meta = withContext(Dispatchers.IO) {
-                SpectrumPrefs.pruneMissingCachedRoms(this@MainActivity)
+                if (list.isNotEmpty()) {
+                    SpectrumPrefs.pruneMissingCachedRoms(this@MainActivity)
+                }
                 SpectrumPrefs.getSgwInstalledMeta()
             }
             installedMetaByUriState.value = meta

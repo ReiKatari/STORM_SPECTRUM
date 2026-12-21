@@ -102,6 +102,7 @@ fun RomBrowserScreen(
     viewMode: RomViewMode,
     searchQuery: String,
     isScanning: Boolean,
+    hasConfiguredFolders: Boolean = false,
     onSearchQueryChange: (String) -> Unit,
     onFilterChange: (RomFilter) -> Unit,
     onModFilterChange: (RomModFilter) -> Unit = {},
@@ -227,6 +228,7 @@ fun RomBrowserScreen(
                     onReportProblem = {
                         if (onReportProblem != null) onReportProblem() else showReportProblemDialog = true
                     },
+                    tvBgEnabled = tvBgEnabled,
                 )
             }
 
@@ -354,6 +356,7 @@ fun RomBrowserScreen(
                             alphabetIndex = alphabetIndex,
                             isScanning = isScanning,
                             hasActiveSearchOrFilter = searchQuery.isNotBlank() || filter != RomFilter.ALL || modFilter != RomModFilter.NONE,
+                            hasConfiguredFolders = hasConfiguredFolders,
                             emptyModFilterActive = modFilter != RomModFilter.NONE && filter == RomFilter.ALL && searchQuery.isBlank(),
                             onRefresh = onRefresh,
                             onLaunchRom = onLaunchRom,
@@ -435,6 +438,7 @@ fun RomBrowserScreen(
                         alphabetIndex = alphabetIndex,
                         isScanning = isScanning,
                         hasActiveSearchOrFilter = searchQuery.isNotBlank() || filter != RomFilter.ALL || modFilter != RomModFilter.NONE,
+                        hasConfiguredFolders = hasConfiguredFolders,
                         emptyModFilterActive = modFilter != RomModFilter.NONE && filter == RomFilter.ALL && searchQuery.isBlank(),
                         onRefresh = onRefresh,
                         onLaunchRom = onLaunchRom,

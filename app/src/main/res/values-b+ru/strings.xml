@@ -1669,7 +1669,7 @@
     <string name="audio_latency_6ms">6 мс (Ультра-низкая)</string>
     <string name="audio_stereo_panorama_desc">Калиброванное расширение стереобазы с сохранением плотного моно-баса</string>
     <string name="audio_stereo_panorama_level">Уровень %d / 12</string>
-    <string name="audio_stereo_panorama_off">Выкл</string>
+    <string name="audio_stereo_panorama_off">Выключено</string>
     <string name="audio_stereo_panorama_title">Стереопанорама</string>
     <string name="pause_landscape_actions_header">Управление игрой</string>
     <string name="pause_landscape_panels_header">Панели и калибровка</string>
@@ -1685,7 +1685,7 @@
     <string name="tv_mode_ebu">Полосы EBU</string>
     <string name="tv_mode_fubk">Telefunken FuBK</string>
     <string name="tv_mode_indian_head">RCA Индеец</string>
-    <string name="tv_mode_off">Выкл</string>
+    <string name="tv_mode_off">Выключено</string>
     <string name="tv_mode_pm5544">Philips PM5544</string>
     <string name="tv_mode_smpte">SMPTE RP 219</string>
     <string name="tv_mode_tit_0249">ТИТ-0249</string>

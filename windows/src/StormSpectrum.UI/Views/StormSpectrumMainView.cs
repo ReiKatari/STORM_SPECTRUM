@@ -77,6 +77,14 @@ public class StormSpectrumMainView : Grid
             ? new RowDefinitions("Auto,Auto,*,Auto")
             : new RowDefinitions("Auto,*,Auto");
 
+        var tvBgLayer = new StormTvCalibrationControl { IsVisible = false };
+        tvBgLayer.ApplyState(StormSpectrumUiState.Instance.Settings.TvCalibrationMode, StormSpectrumUiState.Instance.Settings.TvCalibrationAsBackground, StormThemeBrushes.IsDark);
+        Children.Add(tvBgLayer);
+        Grid.SetRowSpan(tvBgLayer, totalRows);
+        void RefreshTvBg() => Dispatcher.UIThread.Post(() => tvBgLayer.ApplyState(StormSpectrumUiState.Instance.Settings.TvCalibrationMode, StormSpectrumUiState.Instance.Settings.TvCalibrationAsBackground, StormThemeBrushes.IsDark));
+        StormSpectrumUiState.Instance.SettingsSaved += RefreshTvBg;
+        StormThemeBrushes.BindTheme(this, RefreshTvBg);
+
         if (includeTitleBar)
         {
             _titleBar = new CustomTitleBar(_hostWindow);

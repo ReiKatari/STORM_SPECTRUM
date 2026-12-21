@@ -132,11 +132,13 @@ internal fun parseTranslatedArray(arr: JSONArray, forcedPlatform: SgwPlatform?):
         val o = arr.optJSONObject(i) ?: continue
         val platform = forcedPlatform ?: SgwPlatform.fromPlatformId(o.optInt("platformId", 0)) ?: continue
         val baseGame = parseGameObject(o, platform, SgwSourceKind.TRANSLATION) ?: continue
-        val best = pickBestTranslationRelease(o.optJSONArray("translationReleases"), baseGame.id)
+        val relArr = o.optJSONArray("translationReleases")
+        val fingerprints = collectReleaseFingerprints(relArr)
+        val best = pickBestTranslationRelease(relArr, baseGame.id)
         val resolvedEntry = if (best != null) {
             val orderedUrls = listOfNotNull(
-                best.fileUrl.takeIf { it.isNotBlank() }?.let(::resolveUrl),
                 best.id.takeIf { it > 0 }?.let { "${SgwApiClient.BASE_URL}/dl/$it" },
+                best.fileUrl.takeIf { it.isNotBlank() }?.let(::resolveUrl),
                 "${SgwApiClient.BASE_URL}/dl/game/${baseGame.id}",
                 "${SgwApiClient.BASE_URL}/api/games/${baseGame.id}/download",
             ).distinct()
@@ -166,7 +168,13 @@ internal fun parseTranslatedArray(arr: JSONArray, forcedPlatform: SgwPlatform?):
                 translationProgress = best.progress ?: baseGame.translationProgress,
                 translationNotes = best.notes.takeIf { it.isNotBlank() } ?: baseGame.translationNotes,
                 fileName = best.fileName?.takeIf { it.isNotBlank() } ?: baseGame.fileName,
+                md5 = best.md5?.takeIf { it.isNotBlank() } ?: baseGame.md5,
+                crc = best.crc?.takeIf { it.isNotBlank() } ?: baseGame.crc,
+                chdSha1 = best.chdSha1?.takeIf { it.isNotBlank() } ?: baseGame.chdSha1,
+                releaseFingerprints = fingerprints.ifEmpty { baseGame.releaseFingerprints },
             )
+        } else if (fingerprints.isNotEmpty()) {
+            baseGame.copy(releaseFingerprints = fingerprints)
         } else {
             baseGame
         }
@@ -218,6 +226,9 @@ private fun pickBestTranslationRelease(arr: JSONArray?, gameId: Int): SgwTransla
         val updatedAt = o.optCleanString("updatedAt").ifBlank { o.optCleanString("createdAt") }
         val isCurrent = o.optBoolean("isCurrent", false)
         val internalBuild = o.optInt("internalBuild", 0)
+        val relMd5 = o.optCleanString("md5").takeIf { it.isNotBlank() }
+        val relCrc = o.optCleanString("crc").takeIf { it.isNotBlank() }
+        val relChdSha1 = o.optCleanString("chdSha1").ifBlank { o.optCleanString("chd_sha1") }.takeIf { it.isNotBlank() }
 
         candidates.add(
             ParsedTranslationRelease(
@@ -233,6 +244,9 @@ private fun pickBestTranslationRelease(arr: JSONArray?, gameId: Int): SgwTransla
                     translationType = translationType,
                     progress = progress,
                     fileName = fileName,
+                    md5 = relMd5,
+                    crc = relCrc,
+                    chdSha1 = relChdSha1,
                 ),
                 isCurrent = isCurrent,
                 internalBuild = internalBuild,
@@ -248,6 +262,27 @@ private fun pickBestTranslationRelease(arr: JSONArray?, gameId: Int): SgwTransla
         if (buildCmp != 0) return@maxWithOrNull buildCmp
         a.release.id.compareTo(b.release.id)
     }?.release
+}
+
+private fun collectReleaseFingerprints(arr: JSONArray?): List<SgwReleaseFingerprint> {
+    if (arr == null || arr.length() == 0) return emptyList()
+    val out = ArrayList<SgwReleaseFingerprint>(arr.length())
+    for (i in 0 until arr.length()) {
+        val o = arr.optJSONObject(i) ?: continue
+        if (o.optBoolean("isDeleted", false) || o.optCleanString("deletedAt").isNotBlank()) continue
+        val id = o.optInt("id", 0)
+        val ver = SgwApiClient.stripVersionPrefix(o.optCleanString("version"))
+        val sz = o.optLong("fileSizeBytes", 0L).takeIf { it > 0L }
+            ?: o.optLong("fileSize", 0L).takeIf { it > 0L }
+            ?: o.optLong("sizeBytes", 0L)
+        val md5 = o.optCleanString("md5").takeIf { it.isNotBlank() }
+        val crc = o.optCleanString("crc").takeIf { it.isNotBlank() }
+        val chdSha1 = o.optCleanString("chdSha1").ifBlank { o.optCleanString("chd_sha1") }.takeIf { it.isNotBlank() }
+        if (id > 0 || !md5.isNullOrBlank() || !crc.isNullOrBlank() || !chdSha1.isNullOrBlank()) {
+            out.add(SgwReleaseFingerprint(id, ver, sz, md5, crc, chdSha1))
+        }
+    }
+    return out
 }
 
 private fun parseProgressPercent(o: JSONObject): Int? {
@@ -375,6 +410,7 @@ private fun parseGameObject(o: JSONObject, platform: SgwPlatform, sourceKind: Sg
 
     val md5 = o.optCleanString("md5").takeIf { it.isNotBlank() }
     val crc = o.optCleanString("crc").takeIf { it.isNotBlank() }
+    val chdSha1 = o.optCleanString("chdSha1").ifBlank { o.optCleanString("chd_sha1") }.takeIf { it.isNotBlank() }
     val fileName = o.optCleanString("fileName")
         .ifBlank { o.optCleanString("filename") }
         .takeIf { it.isNotBlank() }
@@ -404,6 +440,7 @@ private fun parseGameObject(o: JSONObject, platform: SgwPlatform, sourceKind: Sg
         crc = crc,
         fileName = fileName,
         gameVersion = gameVersion,
+        chdSha1 = chdSha1,
     )
 }
 

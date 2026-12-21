@@ -1136,6 +1136,65 @@ public class SettingsView : UserControl
             ui.NotifySkinOrOverlayChanged();
         });
         AddSettingRow(0, "3d console shell skin bezel borderless", SpectrumLoc.T("SetEnable3DShell"), SpectrumLoc.T("SetEnable3DShellSub"), _enable3dShellTab0Toggle);
+
+        bool isRuTv = string.Equals(SpectrumLoc.CurrentLanguage, "ru", StringComparison.OrdinalIgnoreCase);
+        var tvModes = StormTvCalibrationModeHelper.AllModes;
+        int tvSelIdx = Math.Max(0, Array.IndexOf(tvModes, StormTvCalibrationModeHelper.FromId(s.TvCalibrationMode)));
+        var tvPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var tvCombo = CreateEnumCombo(
+            tvModes.Select(m => StormTvCalibrationModeHelper.GetDisplayName(m, isRuTv)).ToArray(),
+            tvSelIdx,
+            idx =>
+            {
+                var chosen = tvModes[Math.Clamp(idx, 0, tvModes.Length - 1)];
+                s.TvCalibrationMode = StormTvCalibrationModeHelper.ToId(chosen);
+                if (chosen == StormTvCalibrationMode.Off) s.TvCalibrationAsBackground = false;
+                ui.SaveSettings();
+            });
+        var tvViewBtn = new Button { Content = SpectrumLoc.T("TvCalibOpenViewer"), Padding = new Thickness(12, 6) };
+        tvViewBtn.Click += (_, _) =>
+        {
+            var win = new Window
+            {
+                Title = SpectrumLoc.T("TvCalibTitle"),
+                Width = 960,
+                Height = 720,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                WindowState = WindowState.FullScreen,
+            };
+            win.Content = StormTvCalibrationControl.BuildFullscreenViewer(
+                s.TvCalibrationMode,
+                s.TvCalibrationAsBackground,
+                isRuTv,
+                m => { s.TvCalibrationMode = StormTvCalibrationModeHelper.ToId(m); ui.SaveSettings(); },
+                (m, en) =>
+                {
+                    s.TvCalibrationMode = StormTvCalibrationModeHelper.ToId(m);
+                    s.TvCalibrationAsBackground = en;
+                    ui.SaveSettings();
+                },
+                () => win.Close());
+            if (TopLevel.GetTopLevel(this) is Window owner) win.ShowDialog(owner);
+            else win.Show();
+        };
+        tvPanel.Children.Add(tvCombo);
+        tvPanel.Children.Add(tvViewBtn);
+        AddSettingRow(0, "tv calibration test card white snow ueit tit 0249 smpte pm5544 ebu fubk indian head",
+            SpectrumLoc.T("TvCalibTitle"),
+            SpectrumLoc.T("TvCalibDesc"),
+            tvPanel);
+        AddSettingRow(0, "tv calibration background live",
+            SpectrumLoc.T("TvCalibUseAsBg"),
+            SpectrumLoc.T("TvCalibUseAsBgDesc"),
+            CreateToggle(s.TvCalibrationAsBackground, val =>
+            {
+                s.TvCalibrationAsBackground = val;
+                if (val && StormTvCalibrationModeHelper.FromId(s.TvCalibrationMode) == StormTvCalibrationMode.Off)
+                {
+                    s.TvCalibrationMode = "white_snow";
+                }
+                ui.SaveSettings();
+            }));
     }
 
     private void SyncEnable3DShellToggles(bool value)
@@ -1287,6 +1346,41 @@ public class SettingsView : UserControl
                 s.DynamicRateControl = val;
                 ui.SaveAndApplySettings();
             }));
+
+        bool isRuAud = string.Equals(SpectrumLoc.CurrentLanguage, "ru", StringComparison.OrdinalIgnoreCase);
+        var panoValText = new TextBlock
+        {
+            Text = s.AudioStereoPanorama <= 0 ? SpectrumLoc.T("TvCalibOff") : $"{s.AudioStereoPanorama} / 12",
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            MinWidth = 78,
+            Foreground = StormThemeBrushes.PrimaryText,
+        };
+        var panoSlider = new Slider
+        {
+            Minimum = 0,
+            Maximum = 12,
+            Value = Math.Clamp(s.AudioStereoPanorama, 0, 12),
+            Width = 170,
+            TickFrequency = 1,
+            IsSnapToTickEnabled = true,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        panoSlider.PropertyChanged += (_, ev) =>
+        {
+            if (ev.Property == Slider.ValueProperty)
+            {
+                int lv = Math.Clamp((int)Math.Round(panoSlider.Value), 0, 12);
+                s.AudioStereoPanorama = lv;
+                panoValText.Text = lv <= 0 ? SpectrumLoc.T("TvCalibOff") : $"{lv} / 12";
+                ui.SaveAndApplySettings();
+            }
+        };
+        var panoRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { panoSlider, panoValText } };
+        AddSettingRow(1, "stereo panorama width bass anchor dsp",
+            SpectrumLoc.T("AudStereoPanoramaTitle"),
+            SpectrumLoc.T("AudStereoPanoramaDesc"),
+            panoRow);
 
         AddSettingRow(1, "ui tactile click sound feedback", SpectrumLoc.T("SetUiTactileAudio"), SpectrumLoc.T("SetUiTactileAudioSub"),
             CreateToggle(s.UiTactileAudioEnabled, val =>
@@ -2738,7 +2832,7 @@ public class SettingsView : UserControl
         });
         aboutStack.Children.Add(aboutWrap);
 
-        AddSettingRow(6, "about version 1.11.9 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
+        AddSettingRow(6, "about version 1.11.11 github license privacy gpu vulkan opengl", $"STORM SPECTRUM {SpectrumLoc.AppVersion}", SpectrumLoc.T("SetAboutSub"), aboutStack);
     }
 
     private void ShowProfilesModal()

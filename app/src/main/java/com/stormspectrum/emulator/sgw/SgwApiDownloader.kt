@@ -37,6 +37,17 @@ internal suspend fun downloadWithResumeImpl(
         )
     }
 
+    val metaFile = File(partFile.parentFile, partFile.name + ".sgwmeta")
+    val expectedPartStamp = "${entry.id}:${entry.translationReleaseId ?: 0}:${entry.translationVersion.orEmpty()}:${entry.version}:${entry.fileSizeBytes}"
+    val prevStamp = runCatching { if (metaFile.exists()) metaFile.readText() else null }.getOrNull()
+    if (partFile.exists() && prevStamp != expectedPartStamp) {
+        partFile.delete()
+    }
+    runCatching {
+        partFile.parentFile?.mkdirs()
+        metaFile.writeText(expectedPartStamp)
+    }
+
     var lastError = StormSpectrumApplication.appString(R.string.err_download_failed)
     var lastStatus: Int? = null
     var all404 = true
@@ -155,6 +166,12 @@ internal suspend fun downloadWithResumeImpl(
                             lastError = StormSpectrumApplication.appString(R.string.err_empty_download)
                             return@use
                         }
+                        if (entry.fileSizeBytes > 0L && partFile.length() != entry.fileSizeBytes) {
+                            partFile.delete()
+                            lastError = StormSpectrumApplication.appString(R.string.err_download_failed)
+                            return@use
+                        }
+                        runCatching { metaFile.delete() }
 
                         return@withContext SgwApiClient.DownloadOutcome(
                             success = true,

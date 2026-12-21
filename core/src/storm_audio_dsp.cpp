@@ -49,7 +49,7 @@ void AudioDsp::reset() {
     gain_ = 1.0f;
     last_out_l_ = 0;
     last_out_r_ = 0;
-    panorama_state_ = {};
+    panorama_state_.reset();
     reset_wsola_state();
     clear_ring();
 }
@@ -456,13 +456,15 @@ int AudioDsp::read_frames(int16_t* dst_interleaved, int max_frames) {
 
     if (n > 0) {
         const int pano_level = stereo_panorama_level_.load(std::memory_order_acquire);
+        const float pano_sr = panorama_sample_rate_hz_.load(std::memory_order_relaxed);
+        panorama_state_.set_sample_rate(pano_sr);
         if (pano_level > 0) {
             storm::audio::storm_apply_stereo_panorama_s16(
                 dst_interleaved,
                 static_cast<size_t>(n),
                 pano_level,
                 panorama_state_,
-                48000.0f,
+                pano_sr,
                 true
             );
         }

@@ -383,6 +383,9 @@ public sealed class SpectrumAppSettings
     public bool DynamicRateControl { get; set; } = true;
     public float DrcMaxSkew { get; set; } = 0.015f;
     public bool AudioMuted { get; set; } = false;
+    public int AudioStereoPanorama { get; set; } = 0;
+    public string TvCalibrationMode { get; set; } = "off";
+    public bool TvCalibrationAsBackground { get; set; } = false;
 
     // Per-System 3D Skins (10 systems)
     public Dictionary<int, SpectrumConsoleSkin> SystemSkins { get; set; } = new()
