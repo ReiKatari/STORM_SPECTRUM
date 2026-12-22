@@ -1695,5 +1695,7 @@
     <string name="storage_all_files_dialog_message">कृपया स्टोरेज एक्सेस की अनुमति दें ताकि STORM SPECTRUM /storage/emulated/0/STORM SPECTRUM/ बना सके और गेम, BIOS, सेव, शेडर, बेज़ल और कवर प्रबंधित कर सके।</string>
     <string name="storage_all_files_dialog_grant">अनुमति दें</string>
     <string name="storage_all_files_dialog_later">बाद में</string>
+    <string name="sgw_all_platforms">सभी प्लेटफॉर्म</string>
+    <string name="cheat_add_to_code">कोड में जोड़ें</string>
 </resources>
 

@@ -639,7 +639,7 @@ public sealed class SgwStoreView : Grid
 
             var platItems = new List<DropdownOptionItem>(1 + SpectrumSystems.All.Count)
             {
-                new($"{SpectrumLoc.T("CatalogFilterAll")} ({tabGames.Count})", StormDropdownIcons.GetPlatformIconFile(null))
+                new($"{SpectrumLoc.T("FilterAllPlatforms")} ({tabGames.Count})", StormDropdownIcons.GetPlatformIconFile(null))
             };
             int platSelIdx = 0;
             for (int i = 0; i < SpectrumSystems.All.Count; i++)

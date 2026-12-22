@@ -38,7 +38,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +72,8 @@ internal fun CheatsDialog(
 ) {
     val colors = watermelon
     var name by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf(TextFieldValue("")) }
+    val codeFocus = remember { FocusRequester() }
 
     StormDsDialogScaffold(
         onDismiss = onDismiss,
@@ -102,10 +105,10 @@ internal fun CheatsDialog(
                 onClick = onOpenRamFinder,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(colors.surface2)
                         .border(1.dp, colors.line, RoundedCornerShape(10.dp))
@@ -127,42 +130,65 @@ internal fun CheatsDialog(
                 }
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(colors.surface2)
                         .border(1.dp, colors.line, RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 10.dp),
                 ) {
-                    if (code.isEmpty()) {
+                    if (code.text.isEmpty()) {
                         Text(stringResource(R.string.cheat_code_hint), color = colors.text3, fontFamily = WatermelonMono, fontSize = 11.5.sp)
                     }
-                    val codeFocus = remember { FocusRequester() }
                     BasicTextField(
                         value = code,
                         onValueChange = { code = it },
-                        singleLine = true,
+                        singleLine = false,
+                        minLines = 2,
+                        maxLines = 8,
                         textStyle = TextStyle(color = Color(0xFF4ADE80), fontFamily = WatermelonMono, fontSize = 12.sp),
                         cursorBrush = SolidColor(Color(0xFFFF0055)),
-                        modifier = Modifier.fillMaxWidth().stormGamepadTextField(codeFocus, singleLine = true),
+                        modifier = Modifier.fillMaxWidth().stormGamepadTextField(codeFocus, singleLine = false),
                     )
                 }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFFF0055))
-                        .clickable {
-                            val cleanCode = code.trim()
-                            if (cleanCode.isNotEmpty()) {
-                                val cleanName = name.trim().ifEmpty { cleanCode }
-                                onUpdateCheats(cheats + CheatItem(UUID.randomUUID().toString(), cleanName, cleanCode, true))
-                                name = ""
-                                code = ""
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surface2)
+                            .border(1.dp, colors.green, RoundedCornerShape(10.dp))
+                            .clickable {
+                                val nextTxt = if (code.text.isEmpty() || code.text.endsWith("\n")) code.text else code.text + "\n"
+                                code = TextFieldValue(text = nextTxt, selection = TextRange(nextTxt.length))
+                                codeFocus.requestFocus()
                             }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(stringResource(R.string.cheat_add_to_code), color = colors.green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFF0055))
+                            .clickable {
+                                val cleanCode = code.text.trim()
+                                if (cleanCode.isNotEmpty()) {
+                                    val cleanName = name.trim().ifEmpty { cleanCode.lineSequence().firstOrNull().orEmpty() }
+                                    onUpdateCheats(cheats + CheatItem(UUID.randomUUID().toString(), cleanName, cleanCode, true))
+                                    name = ""
+                                    code = TextFieldValue("")
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Text(stringResource(R.string.add), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
 

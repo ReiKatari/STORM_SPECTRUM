@@ -1695,5 +1695,7 @@
     <string name="storage_all_files_dialog_message">Izinkan akses penyimpanan agar STORM SPECTRUM dapat membuat /storage/emulated/0/STORM SPECTRUM/ dan mengelola game, BIOS, simpanan, shader, bingkai, dan sampul.</string>
     <string name="storage_all_files_dialog_grant">Izinkan</string>
     <string name="storage_all_files_dialog_later">Nanti</string>
+    <string name="sgw_all_platforms">Semua Platform</string>
+    <string name="cheat_add_to_code">Tambah ke kode</string>
 </resources>
 

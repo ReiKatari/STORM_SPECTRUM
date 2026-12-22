@@ -1055,12 +1055,21 @@ public class EmulationPauseOverlay : Border
         _bodyPanel.Children.Add(CreateLabel(SpectrumLoc.T("PausePokesTitle")));
         var nameBox = new TextBox { PlaceholderText = SpectrumLoc.T("PausePokesTitle"), Text = _pokeNameInput, Width = 180, Margin = new Thickness(0, 0, 8, 6) };
         nameBox.TextChanged += (_, _) => _pokeNameInput = nameBox.Text ?? string.Empty;
-        var codeBox = new TextBox { PlaceholderText = "POKE 35899,0 or 35899:0", Text = _pokeCodeInput, Width = 180, Margin = new Thickness(0, 0, 8, 6) };
+        var codeBox = new TextBox { PlaceholderText = "POKE 35899,0 or 35899:0", Text = _pokeCodeInput, Width = 240, MinHeight = 52, MaxHeight = 140, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 6) };
         codeBox.TextChanged += (_, _) => _pokeCodeInput = codeBox.Text ?? string.Empty;
 
         var addPokeRow = new WrapPanel { Orientation = Orientation.Horizontal };
         addPokeRow.Children.Add(nameBox);
         addPokeRow.Children.Add(codeBox);
+        addPokeRow.Children.Add(CreateActionPill(SpectrumLoc.T("CheatAddToCode"), Color.Parse("#38BDF8"), () =>
+        {
+            string cur = codeBox.Text ?? string.Empty;
+            if (cur.Length > 0 && !cur.EndsWith("\n")) cur += "\n";
+            codeBox.Text = cur;
+            _pokeCodeInput = cur;
+            codeBox.CaretIndex = cur.Length;
+            codeBox.Focus();
+        }));
         addPokeRow.Children.Add(CreateActionPill(SpectrumLoc.T("PokeBtnAdd"), Color.Parse("#10B981"), () =>
         {
             if (!string.IsNullOrWhiteSpace(_pokeCodeInput))

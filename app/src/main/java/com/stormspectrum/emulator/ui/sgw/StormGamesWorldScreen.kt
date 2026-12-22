@@ -224,7 +224,7 @@ fun StormGamesWorldScreen(
                 add(
                     StormDropdownOption(
                         key = null,
-                        label = stringResource(R.string.sgw_filter_all),
+                        label = stringResource(R.string.sgw_all_platforms),
                         iconRes = commonSgwPlatformIconRes(null),
                         countBadge = totalCatalogCount,
                     ),

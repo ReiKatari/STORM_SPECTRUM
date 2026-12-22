@@ -21,6 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
@@ -310,7 +314,8 @@ private fun CheatEditorDialog(
 ) {
     val colors = watermelon
     var name by remember(editingCheat) { mutableStateOf(editingCheat?.name ?: "") }
-    var code by remember(editingCheat) { mutableStateOf(editingCheat?.code ?: "") }
+    var code by remember(editingCheat) { mutableStateOf(TextFieldValue(editingCheat?.code ?: "")) }
+    val codeFocus = remember { FocusRequester() }
     val onAccent = if (colors.green.luminance() > 0.45f) Color(0xFF0B0F14) else Color.White
 
     StormDsDialogScaffold(
@@ -376,7 +381,7 @@ private fun CheatEditorDialog(
                     .border(1.dp, colors.line, RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {
-                if (code.isEmpty()) {
+                if (code.text.isEmpty()) {
                     Text(
                         text = "POKE 35899,0",
                         color = colors.text3,
@@ -387,9 +392,12 @@ private fun CheatEditorDialog(
                 BasicTextField(
                     value = code,
                     onValueChange = { code = it },
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 8,
                     textStyle = TextStyle(color = Color(0xFF4ADE80), fontFamily = WatermelonMono, fontSize = 13.sp),
                     cursorBrush = SolidColor(Color(0xFFFF0055)),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(codeFocus),
                 )
             }
 
@@ -416,9 +424,31 @@ private fun CheatEditorDialog(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface2)
+                        .border(1.dp, colors.green, RoundedCornerShape(12.dp))
+                        .clickable {
+                            val nextTxt = if (code.text.isEmpty() || code.text.endsWith("\n")) code.text else code.text + "\n"
+                            code = TextFieldValue(text = nextTxt, selection = TextRange(nextTxt.length))
+                            codeFocus.requestFocus()
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.cheat_add_to_code),
+                        color = colors.green,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(colors.green)
                         .clickable {
-                            val cleanCode = code.trim()
+                            val cleanCode = code.text.trim()
                             if (cleanCode.isNotEmpty()) {
                                 val cleanName = name.trim().ifEmpty { cleanCode.lineSequence().firstOrNull().orEmpty() }
                                 onSave(cleanName, cleanCode)

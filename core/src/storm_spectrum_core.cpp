@@ -1314,11 +1314,27 @@ STORM_SPECTRUM_API int storm_spectrum_cheat_add(StormSpectrumContext* ctx, const
     if (!ctx || !poke_or_code) return 0;
     std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
     if (ctx->hardcore_mode) return STORM_ERR_HARDCORE_BLOCKED;
-    uint16_t addr = 0;
-    uint8_t val = 0;
-    if (!parse_poke_code(poke_or_code, addr, val)) return 0;
-    ctx->cheats.push_back({ addr, val, enabled != 0 });
-    return 1;
+    std::string raw = poke_or_code;
+    size_t pos = 0;
+    int added = 0;
+    while (pos <= raw.size()) {
+        size_t eol = raw.find_first_of("\r\n", pos);
+        std::string line = (eol == std::string::npos) ? raw.substr(pos) : raw.substr(pos, eol - pos);
+        size_t a = line.find_first_not_of(" \t");
+        size_t b = line.find_last_not_of(" \t");
+        if (a != std::string::npos) {
+            line = line.substr(a, b - a + 1);
+            uint16_t addr = 0;
+            uint8_t val = 0;
+            if (parse_poke_code(line.c_str(), addr, val)) {
+                ctx->cheats.push_back({ addr, val, enabled != 0 });
+                ++added;
+            }
+        }
+        if (eol == std::string::npos) break;
+        pos = eol + 1;
+    }
+    return added > 0 ? 1 : 0;
 }
 
 STORM_SPECTRUM_API size_t storm_spectrum_read_memory(const StormSpectrumContext* ctx, int region, uint32_t addr, uint8_t* dst, size_t len) {

@@ -1695,5 +1695,7 @@
     <string name="storage_all_files_dialog_message">STORM SPECTRUM가 /storage/emulated/0/STORM SPECTRUM/ 폴더를 만들고 게임, BIOS, 저장 데이터, 셰이더, 베젤, 표지를 관리할 수 있도록 저장소 접근을 허용해 주세요.</string>
     <string name="storage_all_files_dialog_grant">허용</string>
     <string name="storage_all_files_dialog_later">나중에</string>
+    <string name="sgw_all_platforms">모든 플랫폼</string>
+    <string name="cheat_add_to_code">코드에 추가</string>
 </resources>
 

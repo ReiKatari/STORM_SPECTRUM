@@ -1695,5 +1695,7 @@
     <string name="storage_all_files_dialog_message">Permita o acesso ao armazenamento para que o STORM SPECTRUM crie /storage/emulated/0/STORM SPECTRUM/ e acesse jogos, BIOS, saves, shaders, molduras e capas.</string>
     <string name="storage_all_files_dialog_grant">Permitir</string>
     <string name="storage_all_files_dialog_later">Mais tarde</string>
+    <string name="sgw_all_platforms">Todas as plataformas</string>
+    <string name="cheat_add_to_code">Adicionar ao código</string>
 </resources>
 

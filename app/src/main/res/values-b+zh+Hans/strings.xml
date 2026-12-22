@@ -1695,5 +1695,7 @@
     <string name="storage_all_files_dialog_message">请允许访问存储空间，以便 STORM SPECTRUM 创建 /storage/emulated/0/STORM SPECTRUM/ 并管理游戏、BIOS、存档、着色器、边框与封面。</string>
     <string name="storage_all_files_dialog_grant">允许</string>
     <string name="storage_all_files_dialog_later">稍后</string>
+    <string name="sgw_all_platforms">全部平台</string>
+    <string name="cheat_add_to_code">添加到代码</string>
 </resources>
 

@@ -1695,5 +1695,7 @@
     <string name="storage_all_files_dialog_message">Разрешите доступ к хранилищу, чтобы STORM SPECTRUM мог создать папку /storage/emulated/0/STORM SPECTRUM/ и работать с играми, BIOS, сохранениями, шейдерами, рамками и обложками.</string>
     <string name="storage_all_files_dialog_grant">Разрешить</string>
     <string name="storage_all_files_dialog_later">Позже</string>
+    <string name="sgw_all_platforms">Все платформы</string>
+    <string name="cheat_add_to_code">Добавить к коду</string>
 </resources>
 
