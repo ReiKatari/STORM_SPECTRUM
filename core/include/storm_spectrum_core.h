@@ -20,7 +20,7 @@ extern "C" {
   #define STORM_SPECTRUM_API __attribute__((visibility("default")))
 #endif
 
-#define STORM_SPECTRUM_VERSION_STRING "1.11.13"
+#define STORM_SPECTRUM_VERSION_STRING "1.11.14"
 
 /* 10 Target Systems (1:1 parity with Kotlin SpectrumSystem & C# SpectrumSystem) */
 enum {

@@ -65,7 +65,8 @@ import com.stormspectrum.emulator.sgw.SgwReplaceResult
 import com.stormspectrum.emulator.sgw.SgwUpdateCandidate
 import com.stormspectrum.emulator.ui.common.StormColorPill
 import com.stormspectrum.emulator.ui.common.StormDropdownOption
-import com.stormspectrum.emulator.ui.common.StormPlatformDropdown
+import com.stormspectrum.emulator.ui.common.StormBottomBackBar
+import com.stormspectrum.emulator.ui.common.StormIconDropdown
 import com.stormspectrum.emulator.ui.common.rememberStormPillPalette
 import com.stormspectrum.emulator.ui.common.sgwPlatformIconRes as commonSgwPlatformIconRes
 import com.stormspectrum.emulator.ui.common.sgwRegionIconRes
@@ -218,27 +219,7 @@ fun StormGamesWorldScreen(
                 onSearchChange = onSearchChange,
             )
 
-            // Row 1: Catalog / Translations / Updates Dropdown + Platform Dropdown with ic_plat_*.png icons on the LEFT
-            val sectionOptions = listOf(
-                StormDropdownOption(
-                    key = SgwStoreTab.CATALOG,
-                    label = stringResource(R.string.sgw_filter_all),
-                    vectorIcon = Icons.Filled.CloudDownload,
-                    countBadge = totalCatalogCount,
-                ),
-                StormDropdownOption(
-                    key = SgwStoreTab.TRANSLATIONS,
-                    label = stringResource(R.string.sgw_tab_translations),
-                    vectorIcon = Icons.Filled.Translate,
-                    countBadge = snapshot.translations.size,
-                ),
-                StormDropdownOption(
-                    key = SgwStoreTab.UPDATES,
-                    label = stringResource(R.string.sgw_tab_updates, snapshot.updates.size),
-                    vectorIcon = Icons.Filled.Update,
-                    countBadge = snapshot.updates.size,
-                ),
-            )
+            // Row 1: Unified full-width Platform Dropdown (STORM DREAM 3-dropdown parity, E323)
             val platformOptions = buildList<StormDropdownOption<SgwPlatform?>> {
                 add(
                     StormDropdownOption(
@@ -259,38 +240,19 @@ fun StormGamesWorldScreen(
                     )
                 }
             }
-            Row(
+            StormIconDropdown(
+                selectedKey = selectedPlatform,
+                options = platformOptions,
+                onSelect = { plat ->
+                    selectedItemKey = null
+                    onSelectTab(SgwStoreTab.CATALOG)
+                    onSelectPlatform(plat)
+                },
+                highlighted = selectedTab == SgwStoreTab.CATALOG && selectedPlatform != null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StormPlatformDropdown(
-                    options = sectionOptions,
-                    selectedKey = selectedTab,
-                    onSelect = { tab ->
-                        selectedItemKey = null
-                        onSelectTab(tab)
-                        if (tab != SgwStoreTab.CATALOG) {
-                            onSelectPlatform(null)
-                        }
-                    },
-                    highlighted = selectedTab != SgwStoreTab.CATALOG,
-                    modifier = Modifier.weight(0.92f),
-                )
-                StormPlatformDropdown(
-                    options = platformOptions,
-                    selectedKey = selectedPlatform,
-                    onSelect = { plat ->
-                        selectedItemKey = null
-                        onSelectTab(SgwStoreTab.CATALOG)
-                        onSelectPlatform(plat)
-                    },
-                    highlighted = selectedTab == SgwStoreTab.CATALOG && selectedPlatform != null,
-                    modifier = Modifier.weight(1.18f),
-                )
-            }
+            )
 
             // Row 2: Source/Team Filter Dropdown + Region Filter Dropdown with bespoke icons on LEFT
             val otherTranslationTeams = remember(rawItemsForTab) {
@@ -381,16 +343,16 @@ fun StormGamesWorldScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StormPlatformDropdown(
-                    options = statusOptions,
+                StormIconDropdown(
                     selectedKey = statusFilter,
+                    options = statusOptions,
                     onSelect = { statusFilter = it },
                     highlighted = statusFilter != SgwStatusFilter.All,
                     modifier = Modifier.weight(1f),
                 )
-                StormPlatformDropdown(
-                    options = regionOptions,
+                StormIconDropdown(
                     selectedKey = regionFilter,
+                    options = regionOptions,
                     onSelect = { regionFilter = it },
                     highlighted = regionFilter != SgwRegionFilter.ALL,
                     modifier = Modifier.weight(1f),
@@ -459,6 +421,13 @@ fun StormGamesWorldScreen(
                 onSearchChange("")
             },
             onBack = onBack,
+            showBackBar = false,
+        )
+        StormBottomBackBar(
+            onBack = onBack,
+            backgroundColor = colors.bg,
+            showDivider = false,
+            applyNavigationBarPadding = true,
         )
         }
     }

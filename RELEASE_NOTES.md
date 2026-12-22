@@ -1,43 +1,39 @@
-# STORM SPECTRUM 1.11.13 - Release Notes
+# STORM SPECTRUM 1.11.14 - Release Notes
 
 ## English (en)
-- Verified bounded Update Dialog layout (E318) with all 8 blocks visible in portrait and landscape.
-- Upgraded Stereo Panorama DSP (E319): concave perceptual curve (L1..L12), dual-tap Haas decorrelator (86/211 samples @48kHz), 125 Hz mono-bass anchor, soft-knee limiter, zero clipping.
-- Ensured first-launch dark storage permission prompt (E320) for `/storage/emulated/0/STORM SPECTRUM/` with API 30+ and legacy API <30 branches and rescan on grant.
-- Moved Fast-Forward and Rewind speed controls exclusively into Controls & Gamepads (E322) on Android and Windows.
+- Block 26 unification and polish (E323-E329): unified STORM GAMES WORLD to the exact 3-dropdown STORM DREAM layout using `StormIconDropdown` (removed Catalog/Translations/Updates dropdown, full-width platform dropdown, `StormBottomBackBar`), replaced storage permission dialog with dark `StormModalDialog` (with bottom back button), and added direct `file://` pass-through plus 64 KB / 8 MB bounded streaming ROM I/O in `RomRepository.kt`.
+- Upgraded Stereo Panorama DSP (E319) preserved with all 1.11.13 Block 25 fixes (E318-E322): bounded Update Dialog, dual-tap Haas Stereo Panorama DSP, first-launch dark storage permission prompt for `/storage/emulated/0/STORM SPECTRUM/`, and Controls-only FF/Rewind speed settings.
 
 ## Русский (ru)
-- Проверена корректная разметка окна обновлений (E318): все 8 блоков отображаются полностью в портретном и альбомном режимах.
-- Усилена стереопанорама DSP (E319): вогнутая перцептивная кривая (уровни 1-12), двухступенчатый декоррелятор Хааса (86/211 сэмплов при 48 кГц), моно-бас 125 Гц и мягкий лимитер без клиппинга.
-- Реализован тёмный запрос доступа к хранилищу при первом запуске (E320) для папки `/storage/emulated/0/STORM SPECTRUM/` с поддержкой Android 11+ и старых версий Android и пересканированием после выдачи.
-- Настройки скорости ускорения и перемотки перенесены строго в раздел «Управление и геймпады» (E322) на Android и Windows без дубликатов.
+- Унификация и полировка блока 26 (E323-E329): каталог STORM GAMES WORLD приведен к единому 3-списковому макету STORM DREAM на базе `StormIconDropdown` (убран выпадающий список «Каталог/Переводы/Обновления», список платформ на всю ширину, `StormBottomBackBar`), диалог доступа к памяти переведен на темный `StormModalDialog` (с нижней кнопкой «Назад»), добавлены прямой запуск `file://` и потоковое чтение ROM буфером 64 КБ (до 8 МБ в памяти) в `RomRepository.kt`.
+- Усилена стереопанорама DSP (E319) и сохранены все исправления 1.11.13 блока 25 (E318-E322): корректная разметка окна обновлений, двухступенчатый декоррелятор Хааса, темный запрос доступа к `/storage/emulated/0/STORM SPECTRUM/` и перенос скоростей ускорения и перемотки в «Управление и геймпады».
 
 ## Español (es)
-- Diálogo de actualización verificado (E318), DSP de panorama estéreo mejorado (E319), aviso de permiso de almacenamiento (E320) y velocidades movidas a Controles (E322).
+- Bloque 26 (E323-E329): SGW unificado con 3 menús `StormIconDropdown` (paridad con STORM DREAM), diálogo de almacenamiento `StormModalDialog` y lectura ROM en flujo directo `file://` / 64 KB. Incluye las correcciones de 1.11.13 (E318-E322) y el DSP de panorama estéreo mejorado.
 
 ## Français (fr)
-- Dialogue de mise à jour vérifié (E318), DSP panorama stéréo amélioré (E319), demande de stockage au premier lancement (E320) et vitesses déplacées dans Contrôles (E322).
+- Bloc 26 (E323-E329): SGW unifié avec 3 menus `StormIconDropdown` (parité STORM DREAM), fenêtre de stockage `StormModalDialog` et lecture ROM en flux direct `file://` / 64 Ko. Inclut les correctifs de 1.11.13 (E318-E322) et le DSP panorama stéréo amélioré.
 
 ## Deutsch (de)
-- Update-Dialog geprüft (E318), Stereo-Panorama-DSP verstärkt (E319), Speicherberechtigungs-Dialog beim ersten Start (E320) und Geschwindigkeiten nach Steuerung verschoben (E322).
+- Block 26 (E323-E329): Einheitliches SGW-Layout mit 3 `StormIconDropdown`-Menüs (STORM-DREAM-Parität), `StormModalDialog`-Speicherdialog und direktem `file://` / 64-KB-Streaming-ROM-I/O. Inklusive aller Korrekturen aus 1.11.13 (E318-E322) und verbessertem Stereo-Panorama-DSP.
 
 ## Italiano (it)
-- Finestra di aggiornamento verificata (E318), DSP panorama stereo potenziato (E319), prompt di archiviazione al primo avvio (E320) e velocità spostate in Controlli (E322).
+- Blocco 26 (E323-E329): SGW unificato con 3 menu `StormIconDropdown` (parità STORM DREAM), dialogo archiviazione `StormModalDialog` e streaming ROM diretto `file://` / 64 KB. Incluse le correzioni di 1.11.13 (E318-E322) e il DSP panorama stereo potenziato.
 
 ## Português (pt-BR)
-- Diálogo de atualização verificado (E318), DSP de panorama estéreo aprimorado (E319), aviso de armazenamento na primeira execução (E320) e velocidades movidas para Controles (E322).
+- Bloco 26 (E323-E329): SGW unificado com 3 menus `StormIconDropdown` (paridade STORM DREAM), diálogo de armazenamento `StormModalDialog` e streaming ROM direto `file://` / 64 KB. Inclui as correções de 1.11.13 (E318-E322) e o DSP de panorama estéreo aprimorado.
 
 ## Bahasa Indonesia (id)
-- Dialog pembaruan diverifikasi (E318), DSP panorama stereo ditingkatkan (E319), dialog izin penyimpanan saat mulai pertama (E320), dan kecepatan dipindah ke Kontrol (E322).
+- Blok 26 (E323-E329): SGW terpadu dengan 3 dropdown `StormIconDropdown` (paritas STORM DREAM), dialog izin penyimpanan `StormModalDialog`, dan streaming ROM langsung `file://` / 64 KB. Termasuk perbaikan 1.11.13 (E318-E322) dan DSP panorama stereo yang ditingkatkan.
 
 ## 日本語 (ja)
-- 更新ダイアログのレイアウト確認 (E318)、ステレオパノラマ DSP を強化 (E319)、初回ストレージ許可ダイアログ対応 (E320)、早送り・巻き戻し速度を操作設定へ統合 (E322)。
+- ブロック 26 (E323-E329): `StormIconDropdown` 3 ドロップダウンの STORM DREAM 準拠 SGW レイアウト、`StormModalDialog` ストレージ権限ダイアログ、直接 `file://` / 64 KB ストリーミング ROM 読込に対応。1.11.13 の全修正 (E318-E322) およびステレオパノラマ DSP 強化を収録。
 
 ## 한국어 (ko)
-- 업데이트 대화상자 레이아웃 검증 (E318), 스테레오 파노라마 DSP 강화 (E319), 첫 실행 저장소 권한 안내 (E320), 배속/되감기 속도 설정을 컨트롤 메뉴로 통합 (E322).
+- 블록 26 (E323-E329): `StormIconDropdown` 3 드롭다운 STORM DREAM 통합 SGW 레이아웃, `StormModalDialog` 저장소 권한 대화상자, 직접 `file://` / 64 KB 스트리밍 ROM 입출력 적용. 1.11.13 전체 수정 사항 (E318-E322) 및 스테레오 파노라마 DSP 강화 포함.
 
 ## 简体中文 (zh-Hans)
-- 验证更新弹窗布局 (E318)，增强立体声全景 DSP (E319)，完善首次启动存储权限提示 (E320)，并将快进与倒带速度统一移至控制设置 (E322)。
+- 模块 26 (E323-E329): 统一为与 STORM DREAM 一致的 3 个 `StormIconDropdown` SGW 布局，存储权限对话框改用 `StormModalDialog`，新增直接 `file://` 与 64 KB 流式 ROM 读取。包含 1.11.13 全部修复 (E318-E322) 及升级版立体声全景 DSP。
 
 ## हिन्दी (hi)
-- अपडेट डायलॉग लेआउट सत्यापित (E318), स्टीरियो पैनोरमा DSP बेहतर किया गया (E319), पहली बार स्टोरेज अनुमति प्रॉम्प्ट (E320) और गति नियंत्रण कंट्रोल सेक्शन में जोड़ा गया (E322)।
+- ब्लॉक 26 (E323-E329): 3 `StormIconDropdown` वाला STORM DREAM जैसा SGW लेआउट, `StormModalDialog` स्टोरेज अनुमति संवाद और डायरेक्ट `file://` / 64 KB स्ट्रीमिंग ROM I/O। 1.11.13 के सभी सुधारों (E318-E322) और बेहतर स्टीरियो पैनोरमा DSP सहित।

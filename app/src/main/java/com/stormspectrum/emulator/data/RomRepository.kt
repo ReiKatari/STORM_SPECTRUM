@@ -329,15 +329,44 @@ object RomRepository {
         return uri.lastPathSegment?.substringAfterLast('/') ?: "game.tap"
     }
 
+    private fun readBoundedStreamBytes(input: java.io.InputStream, maxBytes: Int = 8 * 1024 * 1024): ByteArray {
+        val outBuf = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(65536)
+        var total = 0
+        while (total < maxBytes) {
+            val rd = input.read(chunk, 0, minOf(chunk.size, maxBytes - total))
+            if (rd <= 0) break
+            outBuf.write(chunk, 0, rd)
+            total += rd
+        }
+        return outBuf.toByteArray()
+    }
+
     suspend fun materializeRomToCache(context: Context, rom: RomEntry): File? = withContext(Dispatchers.IO) {
         if (rom.isCloudSgw) {
             return@withContext com.stormspectrum.emulator.sgw.SgwDirectPlayManager.findCachedPlayableFile(context, rom)
         }
         val uri = Uri.parse(rom.uriString)
         val ext = rom.fileName.substringAfterLast('.', "").lowercase()
+        if (uri.scheme == "file" && ext != "zip" && ext != "7z") {
+            val direct = uri.path?.let { File(it) }
+            if (direct != null && direct.isFile && direct.canRead()) {
+                return@withContext direct
+            }
+        }
+        val cacheDir = File(context.cacheDir, "active_roms").apply { mkdirs() }
+        if (ext != "zip" && ext != "7z") {
+            val safeName = rom.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "game.tzx" }
+            val outFile = File(cacheDir, safeName)
+            return@withContext runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output -> input.copyTo(output, 65536) }
+                } ?: return@runCatching null
+                outFile
+            }.getOrNull()
+        }
         val pair = runCatching { extractRomBytes(context, uri, rom.fileName, ext) }.getOrNull() ?: return@withContext null
         val (bytes, innerName) = pair
-        val cacheDir = File(context.cacheDir, "active_roms").apply { mkdirs() }
         val safeName = innerName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val outFile = File(cacheDir, safeName)
         FileOutputStream(outFile).use { it.write(bytes) }
@@ -347,7 +376,9 @@ object RomRepository {
     suspend fun materializeRomBytes(context: Context, rom: RomEntry): Pair<ByteArray, String>? = withContext(Dispatchers.IO) {
         if (rom.isCloudSgw) {
             val f = com.stormspectrum.emulator.sgw.SgwDirectPlayManager.findCachedPlayableFile(context, rom) ?: return@withContext null
-            return@withContext runCatching { f.readBytes() to f.name }.getOrNull()
+            return@withContext runCatching {
+                java.io.FileInputStream(f).use { readBoundedStreamBytes(it) } to f.name
+            }.getOrNull()
         }
         val uri = Uri.parse(rom.uriString)
         val ext = rom.fileName.substringAfterLast('.', "").lowercase()
@@ -375,7 +406,7 @@ object RomRepository {
                         if (entry.isDirectory) continue
                         val eExt = entry.name.substringAfterLast('.', "").lowercase()
                         if (eExt in ROM_EXTENSIONS) {
-                            return zis.readBytes() to entry.name.substringAfterLast('/')
+                            return readBoundedStreamBytes(zis) to entry.name.substringAfterLast('/')
                         }
                     }
                 }
@@ -412,7 +443,8 @@ object RomRepository {
             return null
         }
 
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readBoundedStreamBytes(it) } ?: return null
+        if (bytes.isEmpty()) return null
         return bytes to name
     }
 
