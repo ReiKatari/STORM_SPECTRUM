@@ -171,6 +171,7 @@ public class EmulationPauseOverlay : Border
             }
         };
         resumeBtn.Click += (_, _) => ResumeRequested?.Invoke();
+        StormTooltipHelper.SetTooltipFromParts(resumeBtn, SpectrumLoc.T("PauseBtnResume"), SpectrumLoc.T("PauseEscResume"));
         headerRow.Children.Add(resumeBtn);
         Grid.SetColumn(resumeBtn, 1);
         root.Children.Add(headerRow);
@@ -238,6 +239,7 @@ public class EmulationPauseOverlay : Border
             if (RewindRequested != null) RewindRequested.Invoke();
             else st.Emulator.RewindStep();
         };
+        StormTooltipHelper.SetTooltipFromParts(rewindBtn, SpectrumLoc.T("PauseBtnRewind"), SpectrumLoc.T("SetRewindEnabledSub"));
         bottomRow.Children.Add(rewindBtn);
 
         var exitBtn = new AuroraVolumetricButton
@@ -271,6 +273,7 @@ public class EmulationPauseOverlay : Border
             if (StopRequested != null) StopRequested.Invoke();
             else StormSpectrumUiState.Instance.StopEmulation();
         };
+        StormTooltipHelper.SetTooltip(exitBtn, SpectrumLoc.T("PauseBtnExitLibrary"));
         bottomRow.Children.Add(exitBtn);
         Grid.SetColumn(exitBtn, 1);
 
@@ -761,6 +764,7 @@ public class EmulationPauseOverlay : Border
             AuroraTactileFeedbackService.Instance.PlayClick();
             onClick();
         };
+        StormTooltipHelper.SetTooltip(b, title);
         return b;
     }
 
@@ -1576,6 +1580,7 @@ public class EmulationPauseOverlay : Border
             AuroraTactileFeedbackService.Instance.PlayClick();
             onClick();
         };
+        StormTooltipHelper.SetTooltip(btn, text);
         return btn;
     }
 
@@ -1627,6 +1632,7 @@ public class EmulationPauseOverlay : Border
             AuroraTactileFeedbackService.Instance.PlayClick();
             onClick();
         };
+        StormTooltipHelper.SetTooltipFromParts(border, title, sub);
         return border;
     }
 
@@ -1661,6 +1667,7 @@ public class EmulationPauseOverlay : Border
                 onChanged(sl.Value);
             }
         };
+        StormTooltipHelper.SetTooltip(sl, label);
         return new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -1701,6 +1708,7 @@ public class EmulationPauseOverlay : Border
             AuroraTactileFeedbackService.Instance.PlayClick();
             onClick();
         };
+        StormTooltipHelper.SetTooltip(b, text);
         return b;
     }
 
@@ -1722,6 +1730,7 @@ public class EmulationPauseOverlay : Border
             AuroraTactileFeedbackService.Instance.PlayClick();
             onClick();
         };
+        StormTooltipHelper.SetTooltip(b, text);
         return b;
     }
 }

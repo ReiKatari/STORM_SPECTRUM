@@ -33,8 +33,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Mode 0: Crisp recessed `+` cross D-Pad (zero circular Sega disc ring,
- * smooth pressed-depth inset animation with ZERO rotation/skew!).
+ * Mode 0: Canonical 3D Volumetric `+` Cross D-Pad (recessed cross socket housing,
+ * 5-step extruded skirt, 4 per-direction spring animations, and 3D rocking top cap).
  */
 @Composable
 internal fun Modern3DDpad(
@@ -50,23 +50,23 @@ internal fun Modern3DDpad(
     val leftPressed by remember { derivedStateOf { (touchMaskProvider() and MASK_LEFT) != 0 } }
     val rightPressed by remember { derivedStateOf { (touchMaskProvider() and MASK_RIGHT) != 0 } }
 
-    val dpadSpring = remember { spring<Float>(stiffness = 820f, dampingRatio = 0.76f) }
+    val dpadSpring = remember { spring<Float>(stiffness = 780f, dampingRatio = 0.72f) }
     val upAnim by animateFloatAsState(if (upPressed) 1f else 0f, dpadSpring, label = "dpadUp")
     val downAnim by animateFloatAsState(if (downPressed) 1f else 0f, dpadSpring, label = "dpadDown")
     val leftAnim by animateFloatAsState(if (leftPressed) 1f else 0f, dpadSpring, label = "dpadLeft")
     val rightAnim by animateFloatAsState(if (rightPressed) 1f else 0f, dpadSpring, label = "dpadRight")
 
     val resolvedStyle = remember(dpadStyle) { OverlayCustomizationKit.resolveDpadStyle(dpadStyle) }
-    val skirtDepthPx = with(density) { 4.2.dp.toPx() }
-    val armWidth = radius * 0.58f
-    val armLen = radius * 1.82f
-    val outerCornerR = armWidth * 0.22f
+    val skirtDepthPx = with(density) { 5.5.dp.toPx() }
+    val armWidth = radius * 0.56f
+    val armLen = radius * 1.80f
+    val outerCornerR = armWidth * 0.21f
     val innerFilletR = armWidth * 0.16f
-    val bevelInsetPx = with(density) { 2.6.dp.toPx() }
-    val boxHalf = radius * 1.16f
+    val bevelInsetPx = with(density) { 2.8.dp.toPx() }
+    val boxHalf = radius * 1.18f
     val boxDp = with(density) { (boxHalf * 2f).toDp() }
     val normalStrokePx = with(density) { 1.4.dp.toPx() }
-    val pressedStrokePx = with(density) { 2.2.dp.toPx() }
+    val pressedStrokePx = with(density) { 2.3.dp.toPx() }
 
     val crossPathLocal = remember(boxHalf, armWidth, armLen, outerCornerR, innerFilletR) {
         buildUnifiedCrossPath(boxHalf, boxHalf, armWidth, armLen, outerCornerR, innerFilletR)
@@ -82,47 +82,76 @@ internal fun Modern3DDpad(
         )
     }
 
-    // Recessed cross socket + vertical depth skirt (zero circular disc housing!)
     Canvas(modifier = Modifier.fillMaxSize()) {
+        val tiltX = rightAnim - leftAnim
+        val tiltY = downAnim - upAnim
         val press = maxOf(upAnim, downAnim, leftAnim, rightAnim)
+
         drawCrossSocketHousing(center, armWidth, armLen, outerCornerR, innerFilletR, style, press)
-        val depthOffset = skirtDepthPx * (1f - 0.55f * press)
-        val shadowPath = buildUnifiedCrossPath(center.x, center.y + depthOffset + 2f, armWidth, armLen, outerCornerR, innerFilletR)
-        drawPath(shadowPath, Color.Black.copy(alpha = 0.52f))
-        if (resolvedStyle != "classic") {
+
+        if (resolvedStyle == "classic") {
+            val shadowPath = buildUnifiedCrossPath(
+                center.x - tiltX * 2f,
+                center.y + 3.2f * (1f - 0.4f * press) - tiltY * 1.5f,
+                armWidth, armLen, outerCornerR, innerFilletR,
+            )
+            drawPath(shadowPath, Color.Black.copy(alpha = 0.52f))
+        } else {
+            val capAnchor = Offset(
+                center.x + tiltX * skirtDepthPx * 0.14f,
+                center.y + press * skirtDepthPx * 0.36f + tiltY * skirtDepthPx * 0.22f,
+            )
+            val skirtBase = Offset(
+                center.x - tiltX * skirtDepthPx * 0.24f,
+                center.y + skirtDepthPx * (1f - 0.30f * downAnim + 0.22f * upAnim),
+            )
             val skirtDark = lerp(style.dpadBgBottom, Color.Black, 0.62f)
             val skirtMid = lerp(style.dpadBgBottom, Color.Black, 0.38f)
-            for (step in 3 downTo 1) {
-                val t = step / 3f
-                drawPath(
-                    buildUnifiedCrossPath(center.x, center.y + depthOffset * t, armWidth, armLen, outerCornerR, innerFilletR),
-                    lerp(skirtMid, skirtDark, t),
-                )
+
+            drawPath(buildUnifiedCrossPath(skirtBase.x, skirtBase.y + 3f, armWidth, armLen, outerCornerR, innerFilletR), Color.Black.copy(alpha = 0.56f))
+            for (step in 5 downTo 1) {
+                val t = step / 5f
+                val lx = skirtBase.x + (capAnchor.x - skirtBase.x) * (1f - t)
+                val ly = skirtBase.y + (capAnchor.y - skirtBase.y) * (1f - t)
+                drawPath(buildUnifiedCrossPath(lx, ly, armWidth, armLen, outerCornerR, innerFilletR), lerp(skirtMid, skirtDark, t))
             }
         }
     }
 
-    // Crisp recessed cross cap with smooth pressed-depth inset animation (ZERO skew / ZERO rotationX/Y!)
     Box(
         modifier = Modifier
             .offset { IntOffset((center.x - boxHalf).roundToInt(), (center.y - boxHalf).roundToInt()) }
             .size(boxDp)
             .graphicsLayer {
+                val tiltX = rightAnim - leftAnim
+                val tiltY = downAnim - upAnim
                 val press = maxOf(upAnim, downAnim, leftAnim, rightAnim)
-                val insetScale = 1f - 0.028f * press
-                scaleX = insetScale
-                scaleY = insetScale
-                translationY = press * skirtDepthPx * 0.52f
+                if (resolvedStyle == "classic") {
+                    val s = 1f - 0.020f * press
+                    scaleX = s
+                    scaleY = s
+                    translationY = 2.0f * press
+                } else {
+                    rotationX = -tiltY * 8.5f
+                    rotationY = tiltX * 8.5f
+                    cameraDistance = 28f * density.density
+                    scaleX = 1f - 0.015f * press
+                    scaleY = 1f - 0.015f * press
+                    translationX = tiltX * skirtDepthPx * 0.14f
+                    translationY = press * skirtDepthPx * 0.36f + tiltY * skirtDepthPx * 0.22f
+                }
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val c = Offset(boxHalf, boxHalf)
+            val tiltX = rightAnim - leftAnim
+            val tiltY = downAnim - upAnim
             val press = maxOf(upAnim, downAnim, leftAnim, rightAnim)
             val strokeW = normalStrokePx + (pressedStrokePx - normalStrokePx) * press
             if (resolvedStyle == "classic") {
                 drawClassicCrossCap(c, crossPathLocal, armWidth, armLen, style, upAnim, downAnim, leftAnim, rightAnim, press, strokeW)
             } else {
-                drawSculptedCrossCap(c, crossPathLocal, innerCrossPathLocal, armWidth, armLen, style, upAnim, downAnim, leftAnim, rightAnim, press, strokeW)
+                drawSculptedCrossCap(c, crossPathLocal, innerCrossPathLocal, armWidth, armLen, style, upAnim, downAnim, leftAnim, rightAnim, tiltX, tiltY, press, strokeW)
             }
         }
     }

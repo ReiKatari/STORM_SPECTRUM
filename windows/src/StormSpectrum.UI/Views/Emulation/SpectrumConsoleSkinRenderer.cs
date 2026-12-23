@@ -2,6 +2,7 @@
 // Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
 
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -73,8 +74,22 @@ public static class SpectrumConsoleSkinRenderer
 {
     private sealed record CachedBezelEntry(long LastWriteTicks, SKBitmap Bitmap, SKRect? Cutout);
 
+    private sealed record BezelManifestEntry(
+        string Id,
+        string AssetFile,
+        string PortraitAssetFile,
+        float CutoutLeft,
+        float CutoutTop,
+        float CutoutRight,
+        float CutoutBottom,
+        float PortraitCutoutLeft,
+        float PortraitCutoutTop,
+        float PortraitCutoutRight,
+        float PortraitCutoutBottom);
+
     private static readonly ConcurrentDictionary<string, CachedBezelEntry> s_customBezelCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, SKBitmap?> s_studioBezelCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Lazy<Dictionary<string, BezelManifestEntry>> s_bezelManifest = new(LoadBezelManifest);
 
     private static string PlatformBezelKey(StormSpectrumSystem system) => system switch
     {
@@ -99,33 +114,149 @@ public static class SpectrumConsoleSkinRenderer
         _ => string.Empty,
     };
 
-    private static SKBitmap? LoadBundledStudioBezel(StormSpectrumSystem system, StudioBezelStyle style, bool isPortrait)
+    private static Dictionary<string, BezelManifestEntry> LoadBezelManifest()
+    {
+        var map = new Dictionary<string, BezelManifestEntry>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            string manifestPath = Path.Combine(AppContext.BaseDirectory, "assets", "bezels", "bezel_manifest.json");
+            if (!File.Exists(manifestPath)) return map;
+            using var stream = File.OpenRead(manifestPath);
+            using var doc = JsonDocument.Parse(stream);
+            if (!doc.RootElement.TryGetProperty("bezels", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                return map;
+
+            static float ReadFrac(JsonElement el, string primary, string fallback, float defVal, float min, float max)
+            {
+                if (el.TryGetProperty(primary, out var p1) && p1.TryGetDouble(out double d1))
+                    return Math.Clamp((float)d1, min, max);
+                if (el.TryGetProperty(fallback, out var p2) && p2.TryGetDouble(out double d2))
+                    return Math.Clamp((float)d2, min, max);
+                return defVal;
+            }
+
+            foreach (var el in arr.EnumerateArray())
+            {
+                if (!el.TryGetProperty("id", out var idEl)) continue;
+                string id = (idEl.GetString() ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(id)) continue;
+                string assetFile = el.TryGetProperty("assetFile", out var afEl)
+                    ? (afEl.GetString() ?? $"{id}.webp").Trim()
+                    : $"{id}.webp";
+                string portraitFile = el.TryGetProperty("portraitAssetFile", out var pafEl)
+                    ? (pafEl.GetString() ?? $"{id}_portrait.webp").Trim()
+                    : $"{id}_portrait.webp";
+                map[id] = new BezelManifestEntry(
+                    Id: id,
+                    AssetFile: assetFile,
+                    PortraitAssetFile: portraitFile,
+                    CutoutLeft: ReadFrac(el, "cutoutLeft", "screenLeft", 0.1719f, 0.02f, 0.45f),
+                    CutoutTop: ReadFrac(el, "cutoutTop", "screenTop", 0.0622f, 0.0f, 0.35f),
+                    CutoutRight: ReadFrac(el, "cutoutRight", "screenRight", 0.8281f, 0.55f, 0.98f),
+                    CutoutBottom: ReadFrac(el, "cutoutBottom", "screenBottom", 0.9378f, 0.65f, 1.0f),
+                    PortraitCutoutLeft: ReadFrac(el, "portraitCutoutLeft", "portraitScreenLeft", 0.0597f, 0.01f, 0.35f),
+                    PortraitCutoutTop: ReadFrac(el, "portraitCutoutTop", "portraitScreenTop", 0.17f, 0.02f, 0.45f),
+                    PortraitCutoutRight: ReadFrac(el, "portraitCutoutRight", "portraitScreenRight", 0.9403f, 0.65f, 0.99f),
+                    PortraitCutoutBottom: ReadFrac(el, "portraitCutoutBottom", "portraitScreenBottom", 0.4675f, 0.30f, 0.85f));
+            }
+        }
+        catch
+        {
+        }
+        return map;
+    }
+
+    private static BezelManifestEntry? TryGetBezelManifestEntry(StormSpectrumSystem system, StudioBezelStyle style)
     {
         string styleKey = StudioBezelStyleKey(style);
         if (string.IsNullOrEmpty(styleKey)) return null;
         string platformKey = PlatformBezelKey(system);
-        string suffix = isPortrait ? "_portrait.webp" : ".webp";
-        string cacheKey = $"{platformKey}/{styleKey}{suffix}";
+        var manifest = s_bezelManifest.Value;
+        if (manifest.TryGetValue($"{platformKey}__{styleKey}", out var platEntry)) return platEntry;
+        if (manifest.TryGetValue(styleKey, out var baseEntry)) return baseEntry;
+        return null;
+    }
+
+    private static SKBitmap? DecodeWebpCapped(string path, int maxTargetDim)
+    {
+        try
+        {
+            using var codec = SKCodec.Create(path);
+            if (codec != null)
+            {
+                var info = codec.Info;
+                if (info.Width <= 0 || info.Height <= 0) return null;
+                int cap = Math.Clamp(maxTargetDim, 256, 2048);
+                int maxSrc = Math.Max(info.Width, info.Height);
+                var targetSize = maxSrc > cap
+                    ? codec.GetScaledDimensions((float)cap / maxSrc)
+                    : new SKSizeI(info.Width, info.Height);
+                var dstInfo = new SKImageInfo(
+                    Math.Max(1, targetSize.Width),
+                    Math.Max(1, targetSize.Height),
+                    SKColorType.Bgra8888,
+                    SKAlphaType.Premul);
+                return SKBitmap.Decode(codec, dstInfo);
+            }
+            return SKBitmap.Decode(path);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static SKBitmap? LoadBundledStudioBezel(
+        StormSpectrumSystem system,
+        StudioBezelStyle style,
+        bool isPortrait,
+        int maxTargetDim,
+        out BezelManifestEntry? manifestEntry)
+    {
+        manifestEntry = TryGetBezelManifestEntry(system, style);
+        string styleKey = StudioBezelStyleKey(style);
+        if (string.IsNullOrEmpty(styleKey)) return null;
+        string platformKey = PlatformBezelKey(system);
+        int bucket = maxTargetDim <= 384 ? 384 : (maxTargetDim <= 1024 ? 1024 : 1920);
+        string cacheKey = $"{platformKey}/{styleKey}/{(isPortrait ? "port" : "land")}/{bucket}";
+        var entryCopy = manifestEntry;
         return s_studioBezelCache.GetOrAdd(cacheKey, _ =>
         {
-            string baseDir = AppContext.BaseDirectory;
-            string[] candidates =
-            [
-                Path.Combine(baseDir, "assets", "bezels", platformKey, styleKey + suffix),
-                Path.Combine(baseDir, "assets", "bezels", platformKey, styleKey + ".webp"),
-                Path.Combine(baseDir, "assets", "bezels", styleKey + suffix),
-                Path.Combine(baseDir, "assets", "bezels", styleKey + ".webp"),
-            ];
+            string bezelRoot = Path.Combine(AppContext.BaseDirectory, "assets", "bezels");
+            var candidates = new List<string>(10);
+            void AddRel(string? rel)
+            {
+                if (string.IsNullOrWhiteSpace(rel)) return;
+                string norm = rel.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                string full = Path.Combine(bezelRoot, norm);
+                if (!candidates.Contains(full, StringComparer.OrdinalIgnoreCase))
+                    candidates.Add(full);
+            }
+
+            if (isPortrait)
+            {
+                AddRel(Path.Combine(platformKey, styleKey + "_portrait.webp"));
+                AddRel(entryCopy?.PortraitAssetFile);
+                AddRel(Path.Combine(platformKey, styleKey + ".webp"));
+                AddRel(entryCopy?.AssetFile);
+                AddRel(styleKey + "_portrait.webp");
+                AddRel(styleKey + ".webp");
+            }
+            else
+            {
+                AddRel(Path.Combine(platformKey, styleKey + "_landscape.webp"));
+                AddRel(Path.Combine(platformKey, styleKey + ".webp"));
+                AddRel(entryCopy?.AssetFile);
+                AddRel(styleKey + "_landscape.webp");
+                AddRel(styleKey + ".webp");
+            }
+
             foreach (string path in candidates)
             {
                 if (!File.Exists(path)) continue;
-                try
-                {
-                    var bmp = SKBitmap.Decode(path);
-                    if (bmp != null && bmp.Width > 0 && bmp.Height > 0) return bmp;
-                    bmp?.Dispose();
-                }
-                catch { }
+                var bmp = DecodeWebpCapped(path, bucket);
+                if (bmp != null && bmp.Width > 0 && bmp.Height > 0) return bmp;
+                bmp?.Dispose();
             }
             return null;
         });
@@ -595,6 +726,12 @@ public static class SpectrumConsoleSkinRenderer
     {
         var overlay = settings.GetOverlayProfileForSystem(system);
         var custom = overlay.ScreenRect;
+        string? activeRomKey = StormSpectrumUiState.Instance.IsEmulationActive
+            ? StormSpectrumUiState.Instance.Emulator.ActiveRomKey
+            : null;
+        var scaleMode = (!string.IsNullOrWhiteSpace(activeRomKey)
+            ? settings.GetPerGameConfig(activeRomKey)?.ScaleMode
+            : null) ?? settings.ScaleMode;
         double srcW = Math.Max(1, nativeW);
         double srcH = Math.Max(1, nativeH);
         double aspect = srcW / srcH;
@@ -605,11 +742,11 @@ public static class SpectrumConsoleSkinRenderer
             double boxW = width * Math.Clamp(custom.WidthFraction, 0.20, 1.0);
             double boxH = height * Math.Clamp(custom.HeightFraction, 0.20, 1.0);
             double tw, th;
-            if (settings.ScaleMode == SpectrumScaleMode.StretchFill)
+            if (scaleMode == SpectrumScaleMode.StretchFill)
             {
                 tw = boxW; th = boxH;
             }
-            else if (settings.ScaleMode == SpectrumScaleMode.IntegerPixelPerfect)
+            else if (scaleMode == SpectrumScaleMode.IntegerPixelPerfect)
             {
                 int k = Math.Max(1, (int)Math.Floor(Math.Min(boxW / srcW, boxH / srcH)));
                 tw = Math.Min(boxW, srcW * k);
@@ -660,11 +797,11 @@ public static class SpectrumConsoleSkinRenderer
                 double boxT = cutout.Top * height;
                 double boxW = Math.Max(32, cutout.Width * width);
                 double boxH = Math.Max(32, cutout.Height * height);
-                if (settings.ScaleMode == SpectrumScaleMode.StretchFill)
+                if (scaleMode == SpectrumScaleMode.StretchFill)
                     return new Rect(Math.Round(boxL), Math.Round(boxT), Math.Round(boxW), Math.Round(boxH));
 
                 double cw, ch;
-                if (settings.ScaleMode == SpectrumScaleMode.IntegerPixelPerfect)
+                if (scaleMode == SpectrumScaleMode.IntegerPixelPerfect)
                 {
                     int k = Math.Max(1, (int)Math.Floor(Math.Min(boxW / srcW, boxH / srcH)));
                     cw = Math.Min(boxW, srcW * k);
@@ -683,27 +820,49 @@ public static class SpectrumConsoleSkinRenderer
             }
         }
 
-        // Studio Bezels (and CustomBezel fallback): 96% height centered 4:3 in Landscape; upper 4:3 below marquee in Portrait
+        // Studio Bezels (and CustomBezel fallback): cutout from bezel_manifest.json with aspect-safe fit
         if (!none && (activePal.IsStudioBezel || activeSkin == SpectrumConsoleSkin.CustomBezel))
         {
-            double availWStudio = width * (isLandscape ? 0.82 : 0.92);
-            double availHStudio = height * (isLandscape ? 0.96 : 0.48);
-            double sw, sh;
-            if (settings.ScaleMode == SpectrumScaleMode.IntegerPixelPerfect)
+            var mEntry = activePal.IsStudioBezel ? TryGetBezelManifestEntry(system, activePal.BezelStyle) : null;
+            double boxL, boxT, boxW, boxH;
+            if (mEntry != null)
             {
-                int k = Math.Max(1, (int)Math.Floor(Math.Min(availWStudio / srcW, availHStudio / srcH)));
-                sw = Math.Min(availWStudio, srcW * k);
-                sh = Math.Min(availHStudio, srcH * k);
+                float cL = isLandscape ? mEntry.CutoutLeft : mEntry.PortraitCutoutLeft;
+                float cT = isLandscape ? mEntry.CutoutTop : mEntry.PortraitCutoutTop;
+                float cR = isLandscape ? mEntry.CutoutRight : mEntry.PortraitCutoutRight;
+                float cB = isLandscape ? mEntry.CutoutBottom : mEntry.PortraitCutoutBottom;
+                boxL = cL * width;
+                boxT = cT * height;
+                boxW = Math.Max(48.0, (cR - cL) * width);
+                boxH = Math.Max(48.0, (cB - cT) * height);
             }
             else
             {
-                if (availWStudio / availHStudio > aspect) { sh = availHStudio; sw = sh * aspect; }
-                else { sw = availWStudio; sh = sw / aspect; }
+                boxW = width * (isLandscape ? 0.6562 : 0.8806);
+                boxH = height * (isLandscape ? 0.8756 : 0.2975);
+                boxL = (width - boxW) * 0.5;
+                boxT = isLandscape ? (height - boxH) * 0.5 : height * 0.17;
             }
-            double sLeft = (width - sw) * 0.5;
-            double sTop = isLandscape
-                ? (height - sh) * 0.5
-                : Math.Min(Math.Max(30.0, height * 0.105), Math.Max(18.0, height * 0.45 - sh));
+
+            double sw, sh;
+            if (scaleMode == SpectrumScaleMode.StretchFill)
+            {
+                sw = boxW;
+                sh = boxH;
+            }
+            else if (scaleMode == SpectrumScaleMode.IntegerPixelPerfect)
+            {
+                int k = Math.Max(1, (int)Math.Floor(Math.Min(boxW / srcW, boxH / srcH)));
+                sw = Math.Min(boxW, srcW * k);
+                sh = Math.Min(boxH, srcH * k);
+            }
+            else
+            {
+                if (boxW / boxH > aspect) { sh = boxH; sw = sh * aspect; }
+                else { sw = boxW; sh = sw / aspect; }
+            }
+            double sLeft = boxL + (boxW - sw) * 0.5;
+            double sTop = boxT + (boxH - sh) * 0.5;
             return new Rect(Math.Round(sLeft), Math.Round(sTop), Math.Round(sw), Math.Round(sh));
         }
 
@@ -715,12 +874,12 @@ public static class SpectrumConsoleSkinRenderer
         double availH = Math.Max(64, height - padTop - padBottom);
 
         double drawW, drawH;
-        if (settings.ScaleMode == SpectrumScaleMode.StretchFill && none)
+        if (scaleMode == SpectrumScaleMode.StretchFill && none)
         {
             drawW = availW;
             drawH = availH;
         }
-        else if (settings.ScaleMode == SpectrumScaleMode.IntegerPixelPerfect)
+        else if (scaleMode == SpectrumScaleMode.IntegerPixelPerfect)
         {
             int k = Math.Max(1, (int)Math.Floor(Math.Min(availW / srcW, availH / srcH)));
             drawW = Math.Min(availW, srcW * k);
@@ -778,10 +937,10 @@ public static class SpectrumConsoleSkinRenderer
         {
             if (pal.IsStudioBezel)
             {
-                var studioBmp = LoadBundledStudioBezel(pal.System, pal.BezelStyle, h > w);
+                var studioBmp = LoadBundledStudioBezel(pal.System, pal.BezelStyle, h > w, Math.Max(w, h), out var manifestEntry);
                 if (studioBmp != null)
                 {
-                    canvas.DrawBitmap(studioBmp, new SKRect(0, 0, w, h));
+                    DrawStudioBezelFrame(canvas, studioBmp, w, h, holeRect, manifestEntry);
                 }
                 else
                 {
@@ -803,6 +962,86 @@ public static class SpectrumConsoleSkinRenderer
         }
 
         return SurfaceToBitmap(surface, w, h);
+    }
+
+    private static void DrawStudioBezelFrame(
+        SKCanvas canvas,
+        SKBitmap bmp,
+        int cw,
+        int ch,
+        SKRect holeRect,
+        BezelManifestEntry? entry)
+    {
+        int bw = Math.Max(4, bmp.Width);
+        int bh = Math.Max(4, bmp.Height);
+        bool isLandscape = cw >= ch;
+        using var paint = new SKPaint { IsAntialias = true };
+
+        if (isLandscape && bw >= bh)
+        {
+            using var bgFill = new SKPaint { Color = SKColor.Parse("#06080E") };
+            canvas.DrawRect(0, 0, cw, ch, bgFill);
+
+            float cutL = entry?.CutoutLeft ?? 0.1719f;
+            float cutR = entry?.CutoutRight ?? 0.8281f;
+            float cutT = entry?.CutoutTop ?? 0.0622f;
+            float cutB = entry?.CutoutBottom ?? 0.9378f;
+
+            int srcCutLeft = Math.Clamp((int)Math.Round(bw * cutL), 4, bw / 2 - 4);
+            int srcCutRight = Math.Clamp((int)Math.Round(bw * cutR), bw / 2 + 4, bw - 4);
+            int srcCutTop = Math.Clamp((int)Math.Round(bh * cutT), 0, bh / 2 - 4);
+            int srcCutBot = Math.Clamp((int)Math.Round(bh * cutB), bh / 2 + 4, bh);
+
+            float dstLeft = Math.Clamp(holeRect.Left, 0f, cw);
+            float dstRight = Math.Clamp(holeRect.Right, dstLeft, cw);
+            float dstTop = Math.Clamp(holeRect.Top, 0f, ch);
+            float dstBot = Math.Clamp(holeRect.Bottom, dstTop, ch);
+
+            if (dstLeft > 0f)
+                canvas.DrawBitmap(bmp, new SKRect(0, 0, srcCutLeft, bh), new SKRect(0, 0, dstLeft, ch), paint);
+            if (cw - dstRight > 0f)
+                canvas.DrawBitmap(bmp, new SKRect(srcCutRight, 0, bw, bh), new SKRect(dstRight, 0, cw, ch), paint);
+            if (dstRight > dstLeft && dstTop > 0f && srcCutTop > 0)
+                canvas.DrawBitmap(bmp, new SKRect(srcCutLeft, 0, srcCutRight, srcCutTop), new SKRect(dstLeft, 0, dstRight, dstTop), paint);
+            if (dstRight > dstLeft && ch - dstBot > 0f && bh - srcCutBot > 0)
+                canvas.DrawBitmap(bmp, new SKRect(srcCutLeft, srcCutBot, srcCutRight, bh), new SKRect(dstLeft, dstBot, dstRight, ch), paint);
+        }
+        else if (!isLandscape && bh >= bw)
+        {
+            float cutL = entry?.PortraitCutoutLeft ?? 0.0597f;
+            float cutR = entry?.PortraitCutoutRight ?? 0.9403f;
+            float cutT = entry?.PortraitCutoutTop ?? 0.17f;
+            float cutB = entry?.PortraitCutoutBottom ?? 0.4675f;
+
+            int srcCutLeft = Math.Clamp((int)Math.Round(bw * cutL), 4, bw / 2 - 4);
+            int srcCutRight = Math.Clamp((int)Math.Round(bw * cutR), bw / 2 + 4, bw - 4);
+            int srcCutTop = Math.Clamp((int)Math.Round(bh * cutT), 4, bh / 2);
+            int srcCutBot = Math.Clamp((int)Math.Round(bh * cutB), srcCutTop + 4, bh - 4);
+
+            float dstTop = Math.Clamp(holeRect.Top, 0f, ch);
+            float dstBot = Math.Clamp(holeRect.Bottom, dstTop, ch);
+            float dstLeft = Math.Clamp(holeRect.Left, 0f, cw);
+            float dstRight = Math.Clamp(holeRect.Right, dstLeft, cw);
+
+            if (dstTop > 0f)
+                canvas.DrawBitmap(bmp, new SKRect(0, 0, bw, srcCutTop), new SKRect(0, 0, cw, dstTop), paint);
+            if (ch - dstBot > 0f)
+                canvas.DrawBitmap(bmp, new SKRect(0, srcCutBot, bw, bh), new SKRect(0, dstBot, cw, ch), paint);
+            if (dstBot > dstTop && dstLeft > 0f)
+                canvas.DrawBitmap(bmp, new SKRect(0, srcCutTop, srcCutLeft, srcCutBot), new SKRect(0, dstTop, dstLeft, dstBot), paint);
+            if (dstBot > dstTop && cw - dstRight > 0f)
+                canvas.DrawBitmap(bmp, new SKRect(srcCutRight, srcCutTop, bw, srcCutBot), new SKRect(dstRight, dstTop, cw, dstBot), paint);
+        }
+        else
+        {
+            // Aspect-safe uniform cover fit fallback when orientation of asset differs from container
+            float scale = Math.Max((float)cw / bw, (float)ch / bh);
+            float dw = bw * scale;
+            float dh = bh * scale;
+            float dx = (cw - dw) * 0.5f;
+            float dy = (ch - dh) * 0.5f;
+            canvas.DrawBitmap(bmp, new SKRect(dx, dy, dx + dw, dy + dh), paint);
+        }
     }
 
     private static void DrawNightDimOutsideHole(SKCanvas canvas, int w, int h, SKRect holeRect)

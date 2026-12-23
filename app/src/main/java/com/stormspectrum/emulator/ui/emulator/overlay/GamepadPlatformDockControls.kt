@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,11 +50,14 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.stormspectrum.emulator.ui.common.stormTvFocusRing
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class DockHotkeyId {
@@ -110,6 +115,7 @@ internal fun StormDrawerIconButton(
     onLongPressRadialEnd: (() -> Unit)? = null,
 ) {
     val curActive by rememberUpdatedState(active)
+    val haptic = LocalHapticFeedback.current
     val curOnClick by rememberUpdatedState(onClick)
     val curRewindToggle by rememberUpdatedState(onRewindToggle)
     val curRewindRestore by rememberUpdatedState(onRewindRestoreState)
@@ -184,36 +190,49 @@ internal fun StormDrawerIconButton(
     }
 
     val gestureMod = when {
-        isFastForwardTrigger -> speedHotkeyGestureModifier(
+        isFastForwardTrigger -> Modifier
+            .focusable(interactionSource = clickInteraction)
+            .then(speedHotkeyGestureModifier(
             controller = ffController,
             getBoundsInRoot = { boundsInRoot },
             isCurrentlyActive = { curActive },
-            onPressedChange = { pressedLocally = it },
+            onPressedChange = {
+                if (it && !pressedLocally) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                pressedLocally = it
+            },
             onToggle = { curOnClick() },
             onMomentaryChanged = { held -> curFfPress?.invoke(held) },
             onRestoreState = { prev -> curFfRestore?.invoke(prev) ?: curFfPress?.invoke(prev) },
             onRadialStart = { anchor -> curRadialStart?.invoke(anchor) },
             onRadialMove = { rootPt -> curRadialMove?.invoke(rootPt) },
             onRadialEnd = { curRadialEnd?.invoke() },
-        )
+        ))
 
-        isRewindHold -> speedHotkeyGestureModifier(
+        isRewindHold -> Modifier
+            .focusable(interactionSource = clickInteraction)
+            .then(speedHotkeyGestureModifier(
             controller = rwController,
             getBoundsInRoot = { boundsInRoot },
             isCurrentlyActive = { curActive },
-            onPressedChange = { pressedLocally = it },
+            onPressedChange = {
+                if (it && !pressedLocally) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                pressedLocally = it
+            },
             onToggle = { (curRewindToggle ?: curOnClick).invoke() },
             onMomentaryChanged = { held -> curRewindHold?.invoke(held) },
             onRestoreState = { prev -> curRewindRestore?.invoke(prev) ?: curRewindHold?.invoke(prev) },
             onRadialStart = { anchor -> curRewindRadialStart?.invoke(anchor) },
             onRadialMove = { rootPt -> curRewindRadialMove?.invoke(rootPt) },
             onRadialEnd = { curRewindRadialEnd?.invoke() },
-        )
+        ))
 
         else -> Modifier.clickable(
             interactionSource = clickInteraction,
             indication = null,
-            onClick = { curOnClick() },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                curOnClick()
+            },
         )
     }
 
@@ -247,6 +266,8 @@ internal fun StormDrawerIconButton(
             .clip(shape)
             .background(bgColor)
             .border(width = if (active) 1.6.dp else 1.0.dp, color = borderColor, shape = shape)
+            .hoverable(clickInteraction)
+            .stormTvFocusRing(clickInteraction, shape = shape)
             .then(gestureMod),
     ) {
         Icon(

@@ -44,6 +44,9 @@ import com.stormspectrum.emulator.model.MagicEmulatorAction
 import com.stormspectrum.emulator.model.OverlayLayoutPreset
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.model.SystemOverlayProfile
+import com.stormspectrum.emulator.ui.emulator.skin.Skin3DRepository
+import com.stormspectrum.emulator.ui.emulator.skin.Skin3DTouchAlignmentMapper
+import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -110,6 +113,7 @@ fun VirtualGamepadOverlay(
     onEmulatorAction: (MagicEmulatorAction) -> Unit = {},
     modifier: Modifier = Modifier,
     hideGameplayControls: Boolean = false,
+    skinId: SpectrumSkinId = SpectrumSkinId.NONE,
 ) {
     val context = LocalContext.current
     val vibrator = remember(context) { resolveOverlayVibrator(context) }
@@ -294,8 +298,29 @@ fun VirtualGamepadOverlay(
         val safeBottomPx = safeCutout.getBottom(density).toFloat()
         val wheelRadiusPx = with(density) { STORM_FF_WHEEL_RADIUS_DP.toPx() }
 
-        val rects = remember(w, h, density.density, system, profile, playfield, useLeftHanded) {
+        val rawRects = remember(w, h, density.density, system, profile, playfield, useLeftHanded) {
             GamepadLayoutRectsSolver.compute(w, h, density.density, system, profile, playfield, useLeftHanded)
+        }
+        val rects = remember(
+            rawRects, context, skinId, system, preset, playfield,
+            w, h, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx, useLeftHanded, profile.showJumpBtn,
+        ) {
+            alignSpectrumRectsWithSkin3D(
+                context = context,
+                rects = rawRects,
+                system = system,
+                skinId = skinId,
+                preset = preset,
+                playfield = playfield,
+                containerW = w,
+                containerH = h,
+                safeLeftPx = safeLeftPx,
+                safeTopPx = safeTopPx,
+                safeRightPx = safeRightPx,
+                safeBottomPx = safeBottomPx,
+                useLeftHanded = useLeftHanded,
+                alignJumpButton = profile.showJumpBtn,
+            )
         }
 
         fun resolveNonDpadMaskAt(pt: Offset): Int {
@@ -666,4 +691,55 @@ fun VirtualGamepadOverlay(
             },
         )
     }
+}
+
+private fun alignSpectrumRectsWithSkin3D(
+    context: Context,
+    rects: ResolvedControlRects,
+    system: SpectrumSystem,
+    skinId: SpectrumSkinId,
+    preset: OverlayLayoutPreset,
+    playfield: PlayfieldLayout,
+    containerW: Float,
+    containerH: Float,
+    safeLeftPx: Float,
+    safeTopPx: Float,
+    safeRightPx: Float,
+    safeBottomPx: Float,
+    useLeftHanded: Boolean,
+    alignJumpButton: Boolean,
+): ResolvedControlRects {
+    if (skinId == SpectrumSkinId.NONE || skinId.isStudioBezel || skinId == SpectrumSkinId.CUSTOM_BEZEL) return rects
+    if (preset == OverlayLayoutPreset.CUSTOM) return rects
+
+    val isLandscape = playfield.isLandscape
+    val platKey = (skinId.system ?: system).name.lowercase()
+    val styleKey = Skin3DRepository.resolveStyleKey(skinId)
+    val regions = Skin3DTouchAlignmentMapper.resolveComposeRegions(
+        context = context,
+        skinAssetPathOrId = "${platKey}__${styleKey}",
+        isLandscape = isLandscape,
+        containerWidth = containerW,
+        containerHeight = containerH,
+    )
+    if (regions.isEmpty()) return rects
+
+    val dockRect = playfield.dockBarRect
+    val minYFloor = if (!isLandscape && !dockRect.isEmpty) maxOf(safeTopPx, dockRect.bottom + 4f) else safeTopPx
+    fun alignedCenter(key: String, halfW: Float, halfH: Float, fallback: Offset): Offset {
+        val reg = regions[key] ?: return fallback
+        val cxRaw = if (useLeftHanded) (containerW - reg.center.x) else reg.center.x
+        val minX = safeLeftPx + halfW + 2f
+        val maxX = (containerW - safeRightPx - halfW - 2f).coerceAtLeast(minX)
+        val minY = minYFloor + halfH + 2f
+        val maxY = (containerH - safeBottomPx - halfH - 2f).coerceAtLeast(minY)
+        return Offset(cxRaw.coerceIn(minX, maxX), reg.center.y.coerceIn(minY, maxY))
+    }
+
+    return rects.copy(
+        dpadCenter = alignedCenter("dpad", rects.dpadRadius, rects.dpadRadius, rects.dpadCenter),
+        btnFire1Center = alignedCenter("a", rects.btnFire1Radius, rects.btnFire1Radius, rects.btnFire1Center),
+        btnFire2Center = alignedCenter("b", rects.btnFire2Radius, rects.btnFire2Radius, rects.btnFire2Center),
+        btnJumpCenter = if (alignJumpButton) alignedCenter("l", rects.btnJumpRadius, rects.btnJumpRadius, rects.btnJumpCenter) else rects.btnJumpCenter,
+    )
 }

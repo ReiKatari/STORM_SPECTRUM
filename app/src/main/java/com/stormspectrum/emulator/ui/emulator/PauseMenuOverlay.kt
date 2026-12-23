@@ -63,6 +63,7 @@ import com.stormspectrum.emulator.model.CheatItem
 import com.stormspectrum.emulator.model.RomEntry
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormDialogImmersiveEffect
+import com.stormspectrum.emulator.ui.common.StormHintTrigger
 import com.stormspectrum.emulator.ui.common.UnifiedBackButton
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
@@ -395,13 +396,24 @@ fun PauseMenuOverlay(
                         .focusGroup(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.pause_landscape_actions_header),
-                        color = colors.text2,
-                        fontFamily = Manrope,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pause_landscape_actions_header),
+                            color = colors.text2,
+                            fontFamily = Manrope,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        StormHintTrigger(
+                            title = stringResource(R.string.pause_landscape_actions_header),
+                            message = stringResource(R.string.pause_customizer_subtitle),
+                            iconTint = colors.text2,
+                            iconSize = 15.dp,
+                        )
+                    }
                     val compactHeight = gridTiles.size > 12
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(gridColumns),
@@ -522,10 +534,22 @@ fun PauseMenuOverlay(
                 )
 
                 Spacer(Modifier.height(4.dp))
-                UnifiedBackButton(
-                    onClick = onResume,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalEdge),
+                ) {
+                    UnifiedBackButton(
+                        onClick = onResume,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    StormHintTrigger(
+                        title = stringResource(R.string.pause_customize),
+                        message = stringResource(R.string.pause_customizer_subtitle),
+                        iconTint = colors.text2,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
             }
         }
 
