@@ -9,7 +9,7 @@
 
 > Флагманский бесплатный кроссплатформенный эмулятор Sinclair ZX Spectrum, ZX Spectrum Next, Pentagon 128/512/1024, Scorpion ZS-256, ATM Turbo, ZX80, ZX81, Sinclair QL, MGT SAM Coupe и Jupiter Ace для Android и Windows x64. Объединяет единое ядро STORM CORE с W^X JIT-компилятором STORM COMPILER (x64/ARM64), 58 встроенными прошивками, 30+ 3D-корпусами, матричной клавиатурой и каталогом STORM GAMES WORLD.
 
-**Версия:** `1.11.15` | **GitHub:** [ReiKatari/STORM_SPECTRUM](https://github.com/ReiKatari/STORM_SPECTRUM) | **Релизы:** [STORM SPECTRUM 1.11.15](https://github.com/ReiKatari/STORM_SPECTRUM/releases/tag/1.11.15) | **STORM GAMES WORLD:** [Страница проекта](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM) | **Конфиденциальность:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | **Лицензии:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+**Версия:** `1.11.16` | **GitHub:** [ReiKatari/STORM_SPECTRUM](https://github.com/ReiKatari/STORM_SPECTRUM) | **Релизы:** [STORM SPECTRUM 1.11.16](https://github.com/ReiKatari/STORM_SPECTRUM/releases/tag/1.11.16) | **STORM GAMES WORLD:** [Страница проекта](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM) | **Конфиденциальность:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | **Лицензии:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
 
@@ -54,9 +54,9 @@
 
 | Артефакт | Платформа | Назначение |
 | --- | --- | --- |
-| `STORM_SPECTRUM_1.11.15.apk` | Android 8.0+ (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Подписанная сборка с единым ядром STORM CORE, 58 встроенными прошивками, 30+ 3D-скинами, Google Oboe и librashader |
-| `STORM_SPECTRUM_1.11.15_Windows.zip` | Windows 10/11 (x64) | Портативная версия с `STORM SPECTRUM.exe` и нативным ядром |
-| `STORM_SPECTRUM_1.11.15_Setup.exe` | Windows 10/11 (x64) | Подписанный установщик STORM INSTALLER (Standard / Portable, 11 языков) |
+| `STORM_SPECTRUM_1.11.16.apk` | Android 8.0+ (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Подписанная сборка с единым ядром STORM CORE, 58 встроенными прошивками, 30+ 3D-скинами, Google Oboe и librashader |
+| `STORM_SPECTRUM_1.11.16_Windows.zip` | Windows 10/11 (x64) | Портативная версия с `STORM SPECTRUM.exe` и нативным ядром |
+| `STORM_SPECTRUM_1.11.16_Setup.exe` | Windows 10/11 (x64) | Подписанный установщик STORM INSTALLER (Standard / Portable, 11 языков) |
 
 ---
 
@@ -65,7 +65,7 @@
 - **Единое ядро STORM CORE и STORM COMPILER**: режимы `0..3` (от интерпретатора до Turbo Native JIT) с кодогенерацией `x64` и `ARM64` W^X, выравниванием по 64-байтным кэш-линиям, диспетчеризацией `CPUID`, `AVX2` / `SSE2` / `ARM64 NEON`, кэшем L1 `O(1)`, картой самомодифицирующегося кода и слиянием `DJNZ`/`LDIR`/`LDDR`.
 - **Мгновенный запуск без ручной настройки BIOS**: 58 встроенных системных прошивок прямо внутри ядра с возможностью переопределения пользовательскими файлами в папке `bios/`.
 - **Графика, Vulkan, шейдеры и драйверы**: Vulkan 1.1, OpenGL ES 3.2, `librashader` (`.slang` / `.slangp` / `.glsl` / `.glslp`), менеджер драйверов ARM Mali PanVK (`malisx2`) и Qualcomm Adreno Turnip (`libadrenotools` с изоляцией `.so` в `filesDir/vulkan_drivers`) и подсказки производительности ADPF (API >= 34).
-- **30+ 3D-скинов, безелы и матричные клавиатуры**: 30+ процедурных 3D-корпусов, 30 студийных безелов с импортом PNG/WebP, интерактивная матричная клавиатура ZX, кассетная дека (`Tape Deck`), автовыбор протокола джойстика (база из 145+ игр: Kempston, Sinclair, Cursor, `QAOP + Space`) и автостарт лент, TR-DOS, SAM `BOOT` и Sinclair QL `F1`.
+- **30+ 3D-скинов, безели и матричные клавиатуры**: 30+ процедурных 3D-корпусов, 30 студийных безелей с импортом PNG/WebP, интерактивная матричная клавиатура ZX, кассетная дека (`Tape Deck`), автовыбор протокола джойстика (база из 145+ игр: Kempston, Sinclair, Cursor, `QAOP + Space`) и автостарт лент, TR-DOS, SAM `BOOT` и Sinclair QL `F1`.
 - **Быстрые сохранения (Quick Save/Load), перемотка и звук**: слоты сохранений, быстрое сохранение/загрузка (`F5` / `F8`), перемотка (Rewind), вывод аудио через Google Oboe, переиспользование буфера аудио при Run-Ahead и кэшированная двухступенчатая стереопанорама.
 - **Единая папка данных `/storage/emulated/0/STORM SPECTRUM/` (E317)**: автоматическое создание 13 стандартных подпапок (`bios`, `saves`, `states`, `cheats`, `covers`, `screenshots`, `shaders`, `bezels`, `roms`, `logs`, `settings`, `drivers`, `cache`) и безопасная односторонняя миграция старых каталогов.
 - **RetroAchievements, Netplay, каталог STORM GAMES WORLD и 12 языков**: достижения Softcore / Hardcore 2x (`rcheevos`), сетевой транспорт (Local Loopback / TCP LAN / Relay), 9 тем, 13 акцентов, двойное зеркало обновлений и полная локализация на 12 языков без горизонтальной прокрутки в настройках.
@@ -79,7 +79,7 @@
 1. Запустите **STORM SPECTRUM** и добавьте папку с играми в **«Настройки -> Библиотека, обложки и бейджи -> Папки с ROM»** (на Android файлы также автоматически подхватываются из `/storage/emulated/0/STORM SPECTRUM/roms/`).
 2. Для игр с клавиатурным вводом откройте интерактивную матричную клавиатуру прямо из игрового оверлея или используйте физическую клавиатуру Windows.
 3. Выберите протокол джойстика (`Авто (Умная БД)`, Kempston, Sinclair, Cursor, `QAOP + Space`) в настройках игры или в меню паузы.
-4. Настройте индивидуальные 3D-скины, безелы и шейдеры RetroArch отдельно для каждой из 10 платформ.
+4. Настройте индивидуальные 3D-скины, безели и шейдеры RetroArch отдельно для каждой из 10 платформ.
 
 ### Горячие клавиши (Windows)
 
@@ -118,7 +118,7 @@ dotnet publish windows/src/StormSpectrum.Desktop/StormSpectrum.Desktop.csproj -c
 ./gradlew :app:assembleRelease --max-workers=2 -Dorg.gradle.priority=low
 ```
 
-Готовые артефакты релиза сохраняются в папку `releases/` (`STORM_SPECTRUM_1.11.15.apk`, `STORM_SPECTRUM_1.11.15_Windows.zip`, `STORM_SPECTRUM_1.11.15_Setup.exe`).
+Готовые артефакты релиза сохраняются в папку `releases/` (`STORM_SPECTRUM_1.11.16.apk`, `STORM_SPECTRUM_1.11.16_Windows.zip`, `STORM_SPECTRUM_1.11.16_Setup.exe`).
 
 ---
 
