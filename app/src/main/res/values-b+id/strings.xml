@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">Stereo ABC</string>
     <string name="ay_stereo_acb">Stereo ACB</string>
     <string name="pause_paused_label">DIJEDA</string>
-    <string name="pause_session_duration_format">Sesi: %s</string>
+    <string name="pause_session_duration_format">Sesi: %1$s</string>
     <string name="quick_slot_carousel_title">Slot Cepat</string>
     <string name="pause_customizer_subtitle">Sesuaikan urutan dan visibilitas item</string>
     <string name="pause_badge_standard">Standar</string>
@@ -1558,7 +1558,7 @@
 
     <!-- Wave 2B Gold Overlay & Runtime Strings -->
     <string name="ff_speed_menu_title">VELOCIDAD</string>
-    <string name="ff_speed_unlimited">MAX</string>
+    <string name="ff_speed_unlimited">MAKS</string>
     <string name="toast_ff_speed_set">Avance rapido: %1$s</string>
     <string name="toast_ff_on">Avance rapido SI (%1$s)</string>
     <string name="toast_ff_off">Avance rapido NO</string>
@@ -1599,7 +1599,7 @@
     <string name="ock_hk_circle">Circulo</string>
     <string name="ock_hk_square">Cuadrado</string>
     <string name="ock_hk_pill">Capsula</string>
-    <string name="ock_hk_minimal">Minimal</string>
+    <string name="ock_hk_minimal">Minimalis</string>
     <string name="plat_zx_spectrum" translatable="false">Sinclair ZX Spectrum</string>
     <string name="plat_zx_spectrum_next" translatable="false">Sinclair ZX Spectrum Next</string>
     <string name="plat_pentagon" translatable="false">Pentagon 128</string>
@@ -1625,7 +1625,7 @@
     <string name="sys_rewind_speed">Kecepatan Putar Balik</string>
     <string name="rewind_speed_menu_title">PUTAR BALIK</string>
     <string name="toast_rewind_speed_set">Kecepatan putar balik: %1$s</string>
-    <string name="hotkey_menu">Menu</string>
+    <string name="hotkey_menu">Menu cepat</string>
     <string name="hotkey_rewind">Putar Balik</string>
     <string name="hotkey_fast_forward">Maju Cepat</string>
     <string name="hotkey_quick_save">Simpan Cepat</string>
@@ -1633,7 +1633,7 @@
     <string name="hotkey_screenshot">Tangkapan Layar</string>
     <string name="hotkey_left_control_mode">Mode Kontrol Kiri</string>
     <string name="hotkey_left_handed_mirror">Cermin Tangan Kiri</string>
-    <string name="hotkey_ff_short">Turbo</string>
+    <string name="hotkey_ff_short">Tembak Cepat</string>
     <string name="hotkey_save_short">Simpan</string>
     <string name="hotkey_load_short">Muat</string>
     <string name="hotkey_snap_short">Foto</string>

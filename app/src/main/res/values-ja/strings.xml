@@ -812,7 +812,7 @@
     <string name="update_dialog_preparing">ダウンロードを準備中...</string>
     <string name="update_dialog_remind_later">後で通知</string>
     <string name="update_dialog_retry">再試行</string>
-    <string name="update_dialog_size_mb_fmt">サイズ %.1f MB</string>
+    <string name="update_dialog_size_mb_fmt">サイズ %1$.1f MB</string>
     <string name="update_dialog_skip_version">このバージョンをスキップ</string>
     <string name="update_dialog_speed_fmt">%1$.1f MB/秒</string>
     <string name="update_dialog_title">アップデート利用可能</string>
@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">ABC ステレオ</string>
     <string name="ay_stereo_acb">ACB ステレオ</string>
     <string name="pause_paused_label">一時停止</string>
-    <string name="pause_session_duration_format">セッション: %s</string>
+    <string name="pause_session_duration_format">セッション: %1$s</string>
     <string name="quick_slot_carousel_title">クイックスロット</string>
     <string name="pause_customizer_subtitle">項目の順序と表示をカスタマイズ</string>
     <string name="pause_badge_standard">標準</string>
@@ -1558,7 +1558,7 @@
 
     <!-- Wave 2B Gold Overlay & Runtime Strings -->
     <string name="ff_speed_menu_title">VELOCIDAD</string>
-    <string name="ff_speed_unlimited">MAX</string>
+    <string name="ff_speed_unlimited">最大</string>
     <string name="toast_ff_speed_set">Avance rapido: %1$s</string>
     <string name="toast_ff_on">Avance rapido SI (%1$s)</string>
     <string name="toast_ff_off">Avance rapido NO</string>
@@ -1599,7 +1599,7 @@
     <string name="ock_hk_circle">Circulo</string>
     <string name="ock_hk_square">Cuadrado</string>
     <string name="ock_hk_pill">Capsula</string>
-    <string name="ock_hk_minimal">Minimal</string>
+    <string name="ock_hk_minimal">ミニマル</string>
     <string name="plat_zx_spectrum" translatable="false">Sinclair ZX Spectrum</string>
     <string name="plat_zx_spectrum_next" translatable="false">Sinclair ZX Spectrum Next</string>
     <string name="plat_pentagon" translatable="false">Pentagon 128</string>

@@ -226,7 +226,7 @@
     <string name="jit_storm_turbo">STORM TURBO</string>
     <string name="kbd_toggle_compact">कॉम्पैक्ट / पूर्ण</string>
     <string name="lang_de">Deutsch</string>
-    <string name="lang_en">English</string>
+    <string name="lang_en">अंग्रेज़ी</string>
     <string name="lang_es">Español</string>
     <string name="lang_fr">Français</string>
     <string name="lang_hi">हिन्दी</string>
@@ -812,7 +812,7 @@
     <string name="update_dialog_preparing">डाउनलोड की तैयारी...</string>
     <string name="update_dialog_remind_later">बाद में याद दिलाएँ</string>
     <string name="update_dialog_retry">पुनः प्रयास</string>
-    <string name="update_dialog_size_mb_fmt">%.1f एमबी</string>
+    <string name="update_dialog_size_mb_fmt">%1$.1f एमबी</string>
     <string name="update_dialog_skip_version">संस्करण छोड़ें</string>
     <string name="update_dialog_speed_fmt">%1$.1f एमबी/सेकंड</string>
     <string name="update_dialog_title">अपडेट उपलब्ध है</string>
@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">ABC स्टीरियो</string>
     <string name="ay_stereo_acb">ACB स्टीरियो</string>
     <string name="pause_paused_label">रोका गया</string>
-    <string name="pause_session_duration_format">सत्र: %s</string>
+    <string name="pause_session_duration_format">सत्र: %1$s</string>
     <string name="quick_slot_carousel_title">त्वरित स्लॉट</string>
     <string name="pause_customizer_subtitle">आइटम का क्रम और दृश्यता अनुकूलित करें</string>
     <string name="pause_badge_standard">मानक</string>
@@ -1558,7 +1558,7 @@
 
     <!-- Wave 2B Gold Overlay & Runtime Strings -->
     <string name="ff_speed_menu_title">VELOCIDAD</string>
-    <string name="ff_speed_unlimited">MAX</string>
+    <string name="ff_speed_unlimited">अधिक</string>
     <string name="toast_ff_speed_set">Avance rapido: %1$s</string>
     <string name="toast_ff_on">Avance rapido SI (%1$s)</string>
     <string name="toast_ff_off">Avance rapido NO</string>
@@ -1599,7 +1599,7 @@
     <string name="ock_hk_circle">Circulo</string>
     <string name="ock_hk_square">Cuadrado</string>
     <string name="ock_hk_pill">Capsula</string>
-    <string name="ock_hk_minimal">Minimal</string>
+    <string name="ock_hk_minimal">मिनिमल</string>
     <string name="plat_zx_spectrum" translatable="false">Sinclair ZX Spectrum</string>
     <string name="plat_zx_spectrum_next" translatable="false">Sinclair ZX Spectrum Next</string>
     <string name="plat_pentagon" translatable="false">Pentagon 128</string>

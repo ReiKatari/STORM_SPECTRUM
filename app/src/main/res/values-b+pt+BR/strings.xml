@@ -812,7 +812,7 @@
     <string name="update_dialog_preparing">Preparando download...</string>
     <string name="update_dialog_remind_later">Lembrar mais tarde</string>
     <string name="update_dialog_retry">Tentar novamente</string>
-    <string name="update_dialog_size_mb_fmt">%.1f MB tamanho</string>
+    <string name="update_dialog_size_mb_fmt">%1$.1f MB tamanho</string>
     <string name="update_dialog_skip_version">Pular versão</string>
     <string name="update_dialog_speed_fmt">%1$.1f MB/seg</string>
     <string name="update_dialog_title">Atualização disponível</string>
@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">ABC Estéreo</string>
     <string name="ay_stereo_acb">ACB Estéreo</string>
     <string name="pause_paused_label">PAUSADO</string>
-    <string name="pause_session_duration_format">Sessão: %s</string>
+    <string name="pause_session_duration_format">Sessão: %1$s</string>
     <string name="quick_slot_carousel_title">Slot rápido</string>
     <string name="pause_customizer_subtitle">Personalizar ordem e visibilidade</string>
     <string name="pause_badge_standard">Padrão</string>
@@ -1558,7 +1558,7 @@
 
     <!-- Wave 2B Gold Overlay & Runtime Strings -->
     <string name="ff_speed_menu_title">VELOCIDAD</string>
-    <string name="ff_speed_unlimited">MAX</string>
+    <string name="ff_speed_unlimited">MÁX</string>
     <string name="toast_ff_speed_set">Avance rapido: %1$s</string>
     <string name="toast_ff_on">Avance rapido SI (%1$s)</string>
     <string name="toast_ff_off">Avance rapido NO</string>
@@ -1599,7 +1599,7 @@
     <string name="ock_hk_circle">Circulo</string>
     <string name="ock_hk_square">Cuadrado</string>
     <string name="ock_hk_pill">Capsula</string>
-    <string name="ock_hk_minimal">Minimal</string>
+    <string name="ock_hk_minimal">Mínimo</string>
     <string name="plat_zx_spectrum" translatable="false">Sinclair ZX Spectrum</string>
     <string name="plat_zx_spectrum_next" translatable="false">Sinclair ZX Spectrum Next</string>
     <string name="plat_pentagon" translatable="false">Pentagon 128</string>
@@ -1625,7 +1625,7 @@
     <string name="sys_rewind_speed">Velocidade de retrocesso</string>
     <string name="rewind_speed_menu_title">RETROCEDER</string>
     <string name="toast_rewind_speed_set">Velocidade de retrocesso: %1$s</string>
-    <string name="hotkey_menu">Menu</string>
+    <string name="hotkey_menu">Menu rápido</string>
     <string name="hotkey_rewind">Retroceder</string>
     <string name="hotkey_fast_forward">Avanço rápido</string>
     <string name="hotkey_quick_save">Salvamento rápido</string>
@@ -1633,7 +1633,7 @@
     <string name="hotkey_screenshot">Captura de tela</string>
     <string name="hotkey_left_control_mode">Modo de controle esquerdo</string>
     <string name="hotkey_left_handed_mirror">Espelho para canhotos</string>
-    <string name="hotkey_ff_short">Turbo</string>
+    <string name="hotkey_ff_short">Disparo rápido</string>
     <string name="hotkey_save_short">Salvar</string>
     <string name="hotkey_load_short">Carregar</string>
     <string name="hotkey_snap_short">Foto</string>

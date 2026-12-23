@@ -812,7 +812,7 @@
     <string name="update_dialog_preparing">Preparing download...</string>
     <string name="update_dialog_remind_later">Remind Later</string>
     <string name="update_dialog_retry">Retry</string>
-    <string name="update_dialog_size_mb_fmt">%.1f MB</string>
+    <string name="update_dialog_size_mb_fmt">%1$.1f MB</string>
     <string name="update_dialog_skip_version">Skip Version</string>
     <string name="update_dialog_speed_fmt">%1$.1f MB/s</string>
     <string name="update_dialog_title">Update Available</string>
@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">ABC Stereo</string>
     <string name="ay_stereo_acb">ACB Stereo</string>
     <string name="pause_paused_label">PAUSED</string>
-    <string name="pause_session_duration_format">Session: %s</string>
+    <string name="pause_session_duration_format">Session: %1$s</string>
     <string name="quick_slot_carousel_title">Quick slot</string>
     <string name="pause_customizer_subtitle">Customize order and visibility of items</string>
     <string name="pause_badge_standard">Standard</string>

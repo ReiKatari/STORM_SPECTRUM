@@ -812,7 +812,7 @@
     <string name="update_dialog_preparing">Preparando descarga...</string>
     <string name="update_dialog_remind_later">Recordar más tarde</string>
     <string name="update_dialog_retry">Reintentar</string>
-    <string name="update_dialog_size_mb_fmt">%.1f MB tamaño</string>
+    <string name="update_dialog_size_mb_fmt">%1$.1f MB tamaño</string>
     <string name="update_dialog_skip_version">Omitir versión</string>
     <string name="update_dialog_speed_fmt">%1$.1f MB/seg</string>
     <string name="update_dialog_title">Actualización disponible</string>
@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">ABC Estéreo</string>
     <string name="ay_stereo_acb">ACB Estéreo</string>
     <string name="pause_paused_label">EN PAUSA</string>
-    <string name="pause_session_duration_format">Sesión: %s</string>
+    <string name="pause_session_duration_format">Sesión: %1$s</string>
     <string name="quick_slot_carousel_title">Ranura rápida</string>
     <string name="pause_customizer_subtitle">Personalizar orden y visibilidad</string>
     <string name="pause_badge_standard">Estándar</string>
@@ -1558,7 +1558,7 @@
 
     <!-- Wave 2B Gold Overlay & Runtime Strings -->
     <string name="ff_speed_menu_title">VELOCIDAD</string>
-    <string name="ff_speed_unlimited">MAX</string>
+    <string name="ff_speed_unlimited">MÁX</string>
     <string name="toast_ff_speed_set">Avance rapido: %1$s</string>
     <string name="toast_ff_on">Avance rapido SI (%1$s)</string>
     <string name="toast_ff_off">Avance rapido NO</string>
@@ -1599,7 +1599,7 @@
     <string name="ock_hk_circle">Circulo</string>
     <string name="ock_hk_square">Cuadrado</string>
     <string name="ock_hk_pill">Capsula</string>
-    <string name="ock_hk_minimal">Minimal</string>
+    <string name="ock_hk_minimal">Mínimo</string>
     <string name="plat_zx_spectrum" translatable="false">Sinclair ZX Spectrum</string>
     <string name="plat_zx_spectrum_next" translatable="false">Sinclair ZX Spectrum Next</string>
     <string name="plat_pentagon" translatable="false">Pentagon 128</string>
@@ -1633,7 +1633,7 @@
     <string name="hotkey_screenshot">Captura de pantalla</string>
     <string name="hotkey_left_control_mode">Modo de control izquierdo</string>
     <string name="hotkey_left_handed_mirror">Espejo para zurdos</string>
-    <string name="hotkey_ff_short">Turbo</string>
+    <string name="hotkey_ff_short">Disparo rápido</string>
     <string name="hotkey_save_short">Guardar</string>
     <string name="hotkey_load_short">Cargar</string>
     <string name="hotkey_snap_short">Foto</string>

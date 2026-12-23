@@ -812,7 +812,7 @@
     <string name="update_dialog_preparing">Подготовка загрузки...</string>
     <string name="update_dialog_remind_later">Напомнить позже</string>
     <string name="update_dialog_retry">Повторить</string>
-    <string name="update_dialog_size_mb_fmt">%.1f МБ</string>
+    <string name="update_dialog_size_mb_fmt">%1$.1f МБ</string>
     <string name="update_dialog_skip_version">Пропустить версию</string>
     <string name="update_dialog_speed_fmt">%1$.1f МБ/с</string>
     <string name="update_dialog_title">Доступно обновление</string>
@@ -910,7 +910,7 @@
     <string name="video_interlock_clear_slangp">Сбросить .slangp</string>
     <string name="video_interlock_frame_gen_locked_max_perf">Заблокировано в режиме «Максимальная производительность». Переключите профиль оптимизации на «Сбалансированный» или «Максимальная точность»</string>
     <string name="video_interlock_frame_gen_vulkan_hz_warn">На Vulkan требуется экран 90+ Гц; на 60 Гц используйте OpenGL ES 3.2</string>
-    <string name="video_interlock_locked_by_max_perf_tag">Заблокировано в «Максимальной производительности»</string>
+    <string name="video_interlock_locked_by_max_perf_tag">Блокировка: Производительность</string>
     <string name="video_interlock_locked_by_slangp">Заблокировано активным пресетом .slangp</string>
     <string name="video_interlock_switch_balanced">Переключить на «Сбалансированный»</string>
     <string name="vk_api_fmt">API Vulkan: %s</string>
@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">ABC Стерео</string>
     <string name="ay_stereo_acb">ACB Стерео</string>
     <string name="pause_paused_label">ПАУЗА</string>
-    <string name="pause_session_duration_format">Сессия: %s</string>
+    <string name="pause_session_duration_format">Сессия: %1$s</string>
     <string name="quick_slot_carousel_title">Быстрый слот</string>
     <string name="pause_customizer_subtitle">Порядок и видимость пунктов меню</string>
     <string name="pause_badge_standard">Основное</string>

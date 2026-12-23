@@ -226,7 +226,7 @@
     <string name="jit_storm_turbo">STORM TURBO</string>
     <string name="kbd_toggle_compact">전환</string>
     <string name="lang_de">Deutsch</string>
-    <string name="lang_en">English</string>
+    <string name="lang_en">영어</string>
     <string name="lang_es">Español</string>
     <string name="lang_fr">Français</string>
     <string name="lang_hi">हिन्दी</string>
@@ -812,7 +812,7 @@
     <string name="update_dialog_preparing">다운로드 준비 중...</string>
     <string name="update_dialog_remind_later">나중에 알림</string>
     <string name="update_dialog_retry">다시 시도</string>
-    <string name="update_dialog_size_mb_fmt">크기 %.1f MB</string>
+    <string name="update_dialog_size_mb_fmt">크기 %1$.1f MB</string>
     <string name="update_dialog_skip_version">이 버전 건너뛰기</string>
     <string name="update_dialog_speed_fmt">%1$.1f MB/초</string>
     <string name="update_dialog_title">업데이트 가능</string>
@@ -1043,7 +1043,7 @@
     <string name="ay_stereo_abc">ABC 스테레오</string>
     <string name="ay_stereo_acb">ACB 스테레오</string>
     <string name="pause_paused_label">일시 정지</string>
-    <string name="pause_session_duration_format">세션: %s</string>
+    <string name="pause_session_duration_format">세션: %1$s</string>
     <string name="quick_slot_carousel_title">빠른 슬롯</string>
     <string name="pause_customizer_subtitle">항목 순서 및 표시 여부 사용자 지정</string>
     <string name="pause_badge_standard">기본</string>
@@ -1558,7 +1558,7 @@
 
     <!-- Wave 2B Gold Overlay & Runtime Strings -->
     <string name="ff_speed_menu_title">VELOCIDAD</string>
-    <string name="ff_speed_unlimited">MAX</string>
+    <string name="ff_speed_unlimited">최대</string>
     <string name="toast_ff_speed_set">Avance rapido: %1$s</string>
     <string name="toast_ff_on">Avance rapido SI (%1$s)</string>
     <string name="toast_ff_off">Avance rapido NO</string>
@@ -1599,7 +1599,7 @@
     <string name="ock_hk_circle">Circulo</string>
     <string name="ock_hk_square">Cuadrado</string>
     <string name="ock_hk_pill">Capsula</string>
-    <string name="ock_hk_minimal">Minimal</string>
+    <string name="ock_hk_minimal">미니멀</string>
     <string name="plat_zx_spectrum" translatable="false">Sinclair ZX Spectrum</string>
     <string name="plat_zx_spectrum_next" translatable="false">Sinclair ZX Spectrum Next</string>
     <string name="plat_pentagon" translatable="false">Pentagon 128</string>
