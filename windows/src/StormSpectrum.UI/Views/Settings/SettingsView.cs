@@ -202,6 +202,7 @@ public class SettingsView : UserControl
             }
         };
         _profilesBtn.Click += (_, _) => ShowProfilesModal();
+        StormTooltipHelper.SetTooltipFromParts(_profilesBtn, SpectrumLoc.T("SettingsProfilesBtn"), SpectrumLoc.T("ProfilesModalSub"));
         topToolbar.Children.Add(_profilesBtn);
         Grid.SetColumn(_profilesBtn, 1);
 
@@ -228,6 +229,7 @@ public class SettingsView : UserControl
             }
         };
         _autoConfigBtn.Click += (_, _) => ShowAutoConfigModal();
+        StormTooltipHelper.SetTooltip(_autoConfigBtn, SpectrumLoc.T("SettingsAutoConfigBtn"));
         topToolbar.Children.Add(_autoConfigBtn);
         Grid.SetColumn(_autoConfigBtn, 2);
 
@@ -448,6 +450,7 @@ public class SettingsView : UserControl
 
             int idx = tab.Index;
             btn.PointerPressed += (_, _) => OpenTab(idx);
+            StormTooltipHelper.SetTooltip(btn, tab.LabelFactory());
             _tabButtons.Add(btn);
 
             if (_compactMode)
@@ -3410,6 +3413,8 @@ public class SettingsView : UserControl
             Padding = new Thickness(16, 12),
             Content = grid
         };
+        StormTooltipHelper.SetTooltipFromParts(control, title, subtitle);
+        StormTooltipHelper.SetTooltipFromParts(card, title, subtitle);
         _contentStack.Children.Add(card);
         _allSearchableRows.Add(new SettingRowEntry(tabIndex, $"{keywords} {title} {subtitle}", card));
     }

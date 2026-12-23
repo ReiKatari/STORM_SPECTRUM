@@ -72,7 +72,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
         val landscape = OrientationControlsLayout.defaultLandscape(system)
         return when (system) {
             SpectrumSystem.SINCLAIR_QL -> SystemOverlayProfile(
-                layoutVersion = 5,
+                layoutVersion = 6,
                 buttonStyle = "zx81_membrane",
                 shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
@@ -90,7 +90,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
                 landscapeControls = landscape,
             )
             SpectrumSystem.ZX_SPECTRUM_NEXT -> SystemOverlayProfile(
-                layoutVersion = 5,
+                layoutVersion = 6,
                 buttonStyle = "spectrum_next",
                 shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
@@ -102,7 +102,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
                 landscapeControls = landscape,
             )
             SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> SystemOverlayProfile(
-                layoutVersion = 5,
+                layoutVersion = 6,
                 buttonStyle = "zx81_membrane",
                 shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
@@ -113,7 +113,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
                 landscapeControls = landscape,
             )
             SpectrumSystem.SAM_COUPE -> SystemOverlayProfile(
-                layoutVersion = 5,
+                layoutVersion = 6,
                 buttonStyle = "sam_coupe_magenta",
                 shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
@@ -124,7 +124,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
                 landscapeControls = landscape,
             )
             SpectrumSystem.JUPITER_ACE -> SystemOverlayProfile(
-                layoutVersion = 5,
+                layoutVersion = 6,
                 buttonStyle = "jupiter_ace_forth",
                 shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
@@ -134,7 +134,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
                 landscapeControls = landscape,
             )
             SpectrumSystem.ZX_SPECTRUM -> SystemOverlayProfile(
-                layoutVersion = 5,
+                layoutVersion = 6,
                 buttonStyle = "sinclair_rainbow",
                 shaderOverlay = NativeCore.FILTER_NEAREST,
                 showKeyboardBtn = true,
@@ -365,6 +365,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
             paletteMode = cfg.paletteMode.coerceIn(0, 5),
             ayStereoMode = cfg.ayStereoMode.coerceIn(0, 2),
             joystickType = cfg.joystickType.coerceIn(0, 8),
+            masterVolume = cfg.masterVolume.coerceIn(0f, 2.0f),
             rewindSpeedMultiplier = cfg.rewindSpeedMultiplier.coerceIn(0.5f, 4.0f),
             fastForwardMultiplier = cfg.fastForwardMultiplier.coerceIn(1.5f, 16.0f),
             resolutionScale = cfg.resolutionScale.coerceIn(1, 4),
@@ -515,36 +516,45 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
         if (!raw.isNullOrBlank()) {
             val decoded = runCatching { json.decodeFromString<SystemOverlayProfile>(raw) }.getOrNull()
             if (decoded != null) {
-                if (decoded.layoutVersion < 5) {
+                if (decoded.layoutVersion < 6) {
                     val isCustomPreset = decoded.layoutPreset.equals(OverlayLayoutPreset.CUSTOM.key, ignoreCase = true)
-                    val migratedShader = if (decoded.shaderOverlay == NativeCore.FILTER_CRT_SCANLINES) {
-                        NativeCore.FILTER_SHARP_BILINEAR
-                    } else {
-                        decoded.shaderOverlay
-                    }
                     val tailDef = defaultOverlayFor(system)
-                    val migrated = if (!isCustomPreset) {
-                        decoded.copy(
-                            layoutVersion = 5,
-                            buttonStyle = migrateLegacyStyle(decoded.buttonStyle, tailDef.buttonStyle),
-                            leftControlMode = decoded.effectiveLeftControlMode(),
-                            shaderOverlay = migratedShader,
-                            showScreenshotBtn = true,
-                            showTapeBtn = tailDef.showTapeBtn,
-                            showRightStick = if (system == SpectrumSystem.SINCLAIR_QL) true else decoded.showRightStick,
-                            rightStickMode = if (system == SpectrumSystem.SINCLAIR_QL) tailDef.rightStickMode else decoded.rightStickMode,
-                            separateFireButtons = if (system == SpectrumSystem.SINCLAIR_QL) true else decoded.separateFireButtons,
-                            showJumpBtn = if (system == SpectrumSystem.ZX_SPECTRUM_NEXT || system == SpectrumSystem.SAM_COUPE) true else decoded.showJumpBtn,
-                            portraitControls = OrientationControlsLayout.defaultPortrait(system),
-                            landscapeControls = OrientationControlsLayout.defaultLandscape(system),
-                        )
+                    val migrated = if (decoded.layoutVersion < 5) {
+                        val migratedShader = if (decoded.shaderOverlay == NativeCore.FILTER_CRT_SCANLINES) {
+                            NativeCore.FILTER_SHARP_BILINEAR
+                        } else {
+                            decoded.shaderOverlay
+                        }
+                        if (!isCustomPreset) {
+                            decoded.copy(
+                                layoutVersion = 6,
+                                buttonStyle = migrateLegacyStyle(decoded.buttonStyle, tailDef.buttonStyle),
+                                leftControlMode = decoded.effectiveLeftControlMode(),
+                                shaderOverlay = migratedShader,
+                                showScreenshotBtn = true,
+                                showTapeBtn = tailDef.showTapeBtn,
+                                showRightStick = if (system == SpectrumSystem.SINCLAIR_QL) true else decoded.showRightStick,
+                                rightStickMode = if (system == SpectrumSystem.SINCLAIR_QL) tailDef.rightStickMode else decoded.rightStickMode,
+                                separateFireButtons = if (system == SpectrumSystem.SINCLAIR_QL) true else decoded.separateFireButtons,
+                                showJumpBtn = if (system == SpectrumSystem.ZX_SPECTRUM_NEXT || system == SpectrumSystem.SAM_COUPE) true else decoded.showJumpBtn,
+                                showTurboBtn = true,
+                                portraitControls = OrientationControlsLayout.defaultPortrait(system),
+                                landscapeControls = OrientationControlsLayout.defaultLandscape(system),
+                            )
+                        } else {
+                            decoded.copy(
+                                layoutVersion = 6,
+                                buttonStyle = migrateLegacyStyle(decoded.buttonStyle, tailDef.buttonStyle),
+                                leftControlMode = decoded.effectiveLeftControlMode(),
+                                shaderOverlay = migratedShader,
+                                showScreenshotBtn = true,
+                                showTurboBtn = true,
+                            )
+                        }
                     } else {
                         decoded.copy(
-                            layoutVersion = 5,
-                            buttonStyle = migrateLegacyStyle(decoded.buttonStyle, tailDef.buttonStyle),
-                            leftControlMode = decoded.effectiveLeftControlMode(),
-                            shaderOverlay = migratedShader,
-                            showScreenshotBtn = true,
+                            layoutVersion = 6,
+                            showTurboBtn = true,
                         )
                     }
                     prefs.edit().putString(overlayPrefKey(system), json.encodeToString(migrated)).apply()

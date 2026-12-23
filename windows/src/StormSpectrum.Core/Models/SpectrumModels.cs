@@ -70,6 +70,9 @@ public sealed class SpectrumRomRecord
         }
         return Path.GetFileNameWithoutExtension(FileName);
     }
+
+    public string GetPerGameConfigKey()
+        => !string.IsNullOrWhiteSpace(FileName) ? FileName : Title;
 }
 
 public sealed class SpectrumCheatEntry

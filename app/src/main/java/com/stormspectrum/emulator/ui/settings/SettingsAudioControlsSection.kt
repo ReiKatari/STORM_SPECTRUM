@@ -17,6 +17,7 @@ import com.stormspectrum.emulator.ui.common.StormDsPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormDsPreferenceCategory
 import com.stormspectrum.emulator.ui.common.StormDsSeekBarPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
+import com.stormspectrum.emulator.ui.common.StormHintTrigger
 import com.stormspectrum.emulator.ui.common.StormSystemDropdown
 import com.stormspectrum.emulator.ui.emulator.overlay.ButtonThemeManager
 import com.stormspectrum.emulator.ui.emulator.overlay.formatRewindSpeedLabel
@@ -49,11 +50,11 @@ internal fun SettingsAudioPageContent(
         title = stringResource(R.string.audio_master_vol),
         valueText = "${(cfg.masterVolume * 100).roundToInt()}%",
         value = cfg.masterVolume * 100f,
-        valueRange = 0f..150f,
+        valueRange = 0f..200f,
         formatValue = { "${it.roundToInt()}%" },
         enabled = !cfg.audioMuted,
         onValueChangeFinished = { v ->
-            SpectrumPrefs.updateCoreConfig { it.copy(masterVolume = (v / 100f).coerceIn(0f, 1.5f)) }
+            SpectrumPrefs.updateCoreConfig { it.copy(masterVolume = (v / 100f).coerceIn(0f, 2.0f)) }
         },
     )
     StormDsPreferenceCard(
@@ -75,6 +76,12 @@ internal fun SettingsAudioPageContent(
         },
         enabled = !cfg.audioMuted,
         onClick = { dlg.showAudioStereoPanoramaChoice = true },
+        trailing = {
+            StormHintTrigger(
+                title = stringResource(R.string.audio_stereo_panorama_title),
+                message = stringResource(R.string.audio_stereo_panorama_desc),
+            )
+        },
     )
     StormDsPreferenceCard(
         title = stringResource(R.string.aud_interp_title),

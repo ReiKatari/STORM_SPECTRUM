@@ -72,6 +72,7 @@ public class RomDetailsModal : AuroraGlassCard
             Content = new AuroraVectorIcon { Kind = AuroraIconKind.WindowClose, Size = 13 }
         };
         closeBtn.Click += (_, _) => CloseRequested?.Invoke();
+        StormTooltipHelper.SetTooltip(closeBtn, SpectrumLoc.T("ActionClose"));
         header.Children.Add(closeBtn);
         Grid.SetColumn(closeBtn, 2);
         mainGrid.Children.Add(header);
@@ -134,6 +135,7 @@ public class RomDetailsModal : AuroraGlassCard
             AuroraTactileFeedbackService.Instance.PlayClick();
             LoadTab(idx);
         };
+        StormTooltipHelper.SetTooltip(btn, title);
         _tabBar.Children.Add(btn);
     }
 
@@ -669,6 +671,7 @@ public class RomDetailsModal : AuroraGlassCard
         var vt = new TextBlock { Text = val, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = StormThemeBrushes.PrimaryText, TextTrimming = TextTrimming.CharacterEllipsis };
         g.Children.Add(vt);
         Grid.SetColumn(vt, 1);
+        StormTooltipHelper.SetTooltipFromParts(g, label, val);
         return g;
     }
 
@@ -691,11 +694,14 @@ public class RomDetailsModal : AuroraGlassCard
                 ControlProfileId = existing.ControlProfileId,
                 CustomButtons = existing.CustomButtons != null ? [.. existing.CustomButtons] : null,
                 VideoFilter = existing.VideoFilter,
+                ScaleMode = existing.ScaleMode,
                 BorderMode = existing.BorderMode,
                 PaletteMode = existing.PaletteMode,
                 AyEnabled = existing.AyEnabled,
                 AyStereoMode = existing.AyStereoMode,
-                TapeFastLoad = existing.TapeFastLoad
+                TapeFastLoad = existing.TapeFastLoad,
+                FastForwardMultiplier = existing.FastForwardMultiplier,
+                RewindEnabled = existing.RewindEnabled
             };
 
         stack.Children.Add(new TextBlock
@@ -716,7 +722,7 @@ public class RomDetailsModal : AuroraGlassCard
 
         string globalLbl = SpectrumLoc.T("RomConfigUseGlobal");
 
-        ComboBox AddComboRow(string label, string[] items, int selectedIdx, Action<int> onPick, TextBlock? liveDesc = null)
+        ComboBox AddComboRow(string label, string[] items, int selectedIdx, Action<int> onPick, TextBlock? liveDesc = null, string? tooltip = null)
         {
             var rowStack = new StackPanel { Spacing = 3, Margin = new Thickness(0, 2) };
             var g = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*"), ColumnSpacing = 8 };
@@ -738,6 +744,8 @@ public class RomDetailsModal : AuroraGlassCard
             {
                 if (cb.SelectedIndex >= 0) onPick(cb.SelectedIndex);
             };
+            StormTooltipHelper.SetTooltipFromParts(cb, label, tooltip);
+            StormTooltipHelper.SetTooltipFromParts(g, label, tooltip);
             g.Children.Add(cb);
             Grid.SetColumn(cb, 1);
             rowStack.Children.Add(g);
@@ -761,7 +769,7 @@ public class RomDetailsModal : AuroraGlassCard
             AddComboRow(SpectrumLoc.T("SetSubmodel"), subItems, Math.Max(0, subIdx), idx =>
             {
                 working.Submodel = idx == 0 ? null : submodels[idx - 1].Model;
-            });
+            }, tooltip: SpectrumLoc.T("SetSubmodelSub"));
         }
 
         // STORM COMPILER 5-Profile Override with live description
@@ -806,7 +814,7 @@ public class RomDetailsModal : AuroraGlassCard
             }
             jitDescLbl.Text = jitDescs[Math.Clamp(idx, 0, jitDescs.Length - 1)];
             jitDescLbl.IsVisible = !string.IsNullOrEmpty(jitDescLbl.Text);
-        }, jitDescLbl);
+        }, jitDescLbl, SpectrumLoc.T("SetJitModeSub"));
 
         // CPU Turbo MHz with live description
         int[] turboVals = [0, 7, 14, 28, 56];
@@ -837,7 +845,7 @@ public class RomDetailsModal : AuroraGlassCard
             working.CpuTurboMhz = idx == 0 ? null : turboVals[idx - 1];
             turboDescLbl.Text = turboDescs[Math.Clamp(idx, 0, turboDescs.Length - 1)];
             turboDescLbl.IsVisible = !string.IsNullOrEmpty(turboDescLbl.Text);
-        }, turboDescLbl);
+        }, turboDescLbl, SpectrumLoc.T("SetCpuTurboSub"));
 
         // Smart Auto-Controls & Joystick Mode
         string[] joyModeNames =
@@ -869,7 +877,7 @@ public class RomDetailsModal : AuroraGlassCard
             working.JoystickType = SpectrumGameControlDb.SchemeForMode(eff)?.HardwareJoystick;
             var nextPrev = SpectrumGameControlDb.ResolveForGame(_rom.GetDisplayTitle(), _rom.System, 0, eff);
             schemePreviewLbl.Text = $"{SpectrumLoc.T("CtrlActiveSchemeLabel")}: {nextPrev.SchemeName}";
-        }, schemePreviewLbl);
+        }, schemePreviewLbl, SpectrumLoc.T("SetJoystickTypeSub"));
 
         // Saved Control Profile selector
         var profNames = new[] { globalLbl }.Concat(s.SavedControlProfiles.Select(p => p.Name)).ToArray();
@@ -879,7 +887,7 @@ public class RomDetailsModal : AuroraGlassCard
         AddComboRow(SpectrumLoc.T("CtrlProfilesTitle"), profNames, Math.Max(0, profIdx), idx =>
         {
             working.ControlProfileId = idx == 0 || idx - 1 >= s.SavedControlProfiles.Count ? null : s.SavedControlProfiles[idx - 1].Id;
-        });
+        }, tooltip: SpectrumLoc.T("CtrlProfilesSub"));
 
         // Video Filter with live description
         string[] filterNames =
@@ -923,7 +931,15 @@ public class RomDetailsModal : AuroraGlassCard
             working.VideoFilter = idx == 0 ? null : (StormVideoFilter)(idx - 1);
             filterDescLbl.Text = filterDescs[Math.Clamp(idx, 0, filterDescs.Length - 1)];
             filterDescLbl.IsVisible = !string.IsNullOrEmpty(filterDescLbl.Text);
-        }, filterDescLbl);
+        }, filterDescLbl, SpectrumLoc.T("SetVideoFilterSub"));
+
+        // Aspect Ratio / Scale Mode
+        string[] scaleNames = [globalLbl, SpectrumLoc.T("ScaleFit"), SpectrumLoc.T("ScaleInteger"), SpectrumLoc.T("ScaleStretch")];
+        int scaleIdx = working.ScaleMode.HasValue ? (int)working.ScaleMode.Value + 1 : 0;
+        AddComboRow(SpectrumLoc.T("SetScaleMode"), scaleNames, scaleIdx, idx =>
+        {
+            working.ScaleMode = idx == 0 ? null : (SpectrumScaleMode)(idx - 1);
+        }, tooltip: SpectrumLoc.T("SetScaleModeSub"));
 
         // Border Mode
         string[] borderNames = [globalLbl, SpectrumLoc.T("BorderNormal"), SpectrumLoc.T("BorderCompact"), SpectrumLoc.T("BorderNone")];
@@ -931,7 +947,7 @@ public class RomDetailsModal : AuroraGlassCard
         AddComboRow(SpectrumLoc.T("SetBorderMode"), borderNames, borderIdx, idx =>
         {
             working.BorderMode = idx == 0 ? null : idx - 1;
-        });
+        }, tooltip: SpectrumLoc.T("SetBorderModeSub"));
 
         // Palette Mode
         string[] palNames =
@@ -948,7 +964,7 @@ public class RomDetailsModal : AuroraGlassCard
         AddComboRow(SpectrumLoc.T("SetPaletteMode"), palNames, palIdx, idx =>
         {
             working.PaletteMode = idx == 0 ? null : (StormPaletteMode)(idx - 1);
-        });
+        }, tooltip: SpectrumLoc.T("SetPaletteModeSub"));
 
         // AY Sound
         string[] boolOpts = [globalLbl, SpectrumLoc.T("CommonEnabled"), SpectrumLoc.T("CommonDisabled")];
@@ -956,7 +972,7 @@ public class RomDetailsModal : AuroraGlassCard
         AddComboRow(SpectrumLoc.T("SetAyEnabled"), boolOpts, ayIdx, idx =>
         {
             working.AyEnabled = idx == 0 ? null : (idx == 1);
-        });
+        }, tooltip: SpectrumLoc.T("SetAyEnabledSub"));
 
         // AY Stereo
         string[] stereoOpts = [globalLbl, "ABC", "ACB", "Mono"];
@@ -964,14 +980,32 @@ public class RomDetailsModal : AuroraGlassCard
         AddComboRow(SpectrumLoc.T("SetAyStereo"), stereoOpts, stereoIdx, idx =>
         {
             working.AyStereoMode = idx == 0 ? null : (StormAyStereoMode)(idx - 1);
-        });
+        }, tooltip: SpectrumLoc.T("SetAyStereoSub"));
 
         // Fast Tape Load
         int tapeIdx = working.TapeFastLoad.HasValue ? (working.TapeFastLoad.Value ? 1 : 2) : 0;
         AddComboRow(SpectrumLoc.T("SetTapeFastLoad"), boolOpts, tapeIdx, idx =>
         {
             working.TapeFastLoad = idx == 0 ? null : (idx == 1);
-        });
+        }, tooltip: SpectrumLoc.T("SetTapeFastLoadSub"));
+
+        // Fast Forward Speed Override
+        float[] ffMultVals = [1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f];
+        string[] ffMultNames = [globalLbl, "1.5x", "2.0x", "3.0x", "4.0x", "6.0x", "8.0x"];
+        int ffIdx = working.FastForwardMultiplier.HasValue
+            ? Array.FindIndex(ffMultVals, v => Math.Abs(v - working.FastForwardMultiplier.Value) < 0.05f) + 1
+            : 0;
+        AddComboRow(SpectrumLoc.T("SetFastForwardMult"), ffMultNames, Math.Max(0, ffIdx), idx =>
+        {
+            working.FastForwardMultiplier = idx == 0 ? null : ffMultVals[idx - 1];
+        }, tooltip: SpectrumLoc.T("SetFastForwardMultSub"));
+
+        // Time Rewind Override
+        int rewindIdx = working.RewindEnabled.HasValue ? (working.RewindEnabled.Value ? 1 : 2) : 0;
+        AddComboRow(SpectrumLoc.T("SetRewindEnabled"), boolOpts, rewindIdx, idx =>
+        {
+            working.RewindEnabled = idx == 0 ? null : (idx == 1);
+        }, tooltip: SpectrumLoc.T("SetRewindEnabledSub"));
 
         // Custom Per-Game Macro Buttons Editor
         var macroBox = new Border
@@ -1059,13 +1093,14 @@ public class RomDetailsModal : AuroraGlassCard
             bool hasAny = working.Submodel.HasValue || working.JitMode.HasValue || working.CpuTurboMhz.HasValue ||
                           working.JoystickType.HasValue || working.JoystickMode.HasValue || !string.IsNullOrWhiteSpace(working.ControlProfileId) ||
                           (working.CustomButtons != null && working.CustomButtons.Count > 0) ||
-                          working.VideoFilter.HasValue || working.BorderMode.HasValue ||
+                          working.VideoFilter.HasValue || working.ScaleMode.HasValue || working.BorderMode.HasValue ||
                           working.PaletteMode.HasValue || working.AyEnabled.HasValue || working.AyStereoMode.HasValue ||
-                          working.TapeFastLoad.HasValue;
+                          working.TapeFastLoad.HasValue || working.FastForwardMultiplier.HasValue || working.RewindEnabled.HasValue;
             s.SetPerGameConfig(romKey, hasAny ? working : null);
             ui.SaveAndApplySettings();
             ui.NotifyStatus(SpectrumLoc.T("RomConfigSavedMsg"));
         };
+        StormTooltipHelper.SetTooltip(saveBtn, SpectrumLoc.T("RomConfigSub"));
         var resetBtn = new AuroraVolumetricButton
         {
             Height = 34,
@@ -1079,6 +1114,7 @@ public class RomDetailsModal : AuroraGlassCard
             ui.NotifyStatus(SpectrumLoc.T("RomConfigResetMsg"));
             LoadTab(4);
         };
+        StormTooltipHelper.SetTooltip(resetBtn, SpectrumLoc.T("RomConfigResetMsg"));
         btnRow.Children.Add(saveBtn);
         btnRow.Children.Add(resetBtn);
         stack.Children.Add(btnRow);

@@ -14,4 +14,11 @@
         <item>线程化超级指令、快速磁带加速、8K 缓存与 SIMD</item>
         <item>完整原生 ARM64/x64 Z80 STORM COMPILER、快速磁带、激进超级块与全缓存</item>
     </string-array>
+    <string-array name="storm_compiler_profile_values">
+        <item>auto</item>
+        <item>compatibility</item>
+        <item>balanced</item>
+        <item>performance</item>
+        <item>ultra</item>
+    </string-array>
 </resources>

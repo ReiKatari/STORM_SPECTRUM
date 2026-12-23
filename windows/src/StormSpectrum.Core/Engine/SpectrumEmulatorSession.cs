@@ -97,6 +97,7 @@ public sealed class SpectrumEmulatorSession : IDisposable
     public bool IsHardcoreMode => _hardcoreMode;
     public float FastForwardMultiplier => _fastForwardMult;
     public float RewindSpeedMultiplier => _rewindSpeedMult;
+    public SpectrumScaleMode EffectiveScaleMode { get; private set; } = SpectrumScaleMode.AspectFit;
     public nint NativeContext => _ctx;
     public StormSpectrumSystem ActiveSystem { get; private set; } = StormSpectrumSystem.ZxSpectrum;
     public StormSpectrumModel ActiveSubmodel { get; private set; } = StormSpectrumModel.Spec128K;
@@ -167,8 +168,9 @@ public sealed class SpectrumEmulatorSession : IDisposable
         cfg.tape_auto_play = settings.TapeAutoPlay ? 1 : 0;
 
         bool effHardcore = hardcoreActive || _hardcoreMode;
+        bool effRewindEnabled = perGame?.RewindEnabled ?? settings.RewindEnabled;
         cfg.run_ahead_frames = Math.Clamp(settings.RunAheadFrames, 0, 2);
-        cfg.rewind_enabled = (settings.RewindEnabled && !effHardcore) ? 1 : 0;
+        cfg.rewind_enabled = (effRewindEnabled && !effHardcore) ? 1 : 0;
         cfg.rewind_buffer_mb = Math.Clamp(settings.RewindBufferMb, 4, 128);
         cfg.rewind_interval = Math.Clamp(settings.RewindInterval, 1, 10);
         _rewindInterval = Math.Clamp(settings.RewindInterval <= 0 ? 1 : settings.RewindInterval, 1, 8);
@@ -196,8 +198,17 @@ public sealed class SpectrumEmulatorSession : IDisposable
 
         _audioOut.IsMuted = settings.AudioMuted;
         _audioOut.StereoPanoramaLevel = Math.Clamp(settings.AudioStereoPanorama, 0, 12);
-        _fastForwardMult = Math.Clamp(settings.FastForwardMultiplier, 1f, 8f);
+        _fastForwardMult = Math.Clamp(perGame?.FastForwardMultiplier ?? settings.FastForwardMultiplier, 1f, 8f);
         _rewindSpeedMult = Math.Clamp(settings.RewindSpeedMultiplier, 0.5f, 4.0f);
+        EffectiveScaleMode = perGame?.ScaleMode ?? settings.ScaleMode;
+        if (_fastForwardActive && _ctx != nint.Zero)
+        {
+            lock (_coreLock)
+            {
+                if (_ctx != nint.Zero)
+                    NativeCore.storm_spectrum_set_fast_forward(_ctx, _fastForwardMult);
+            }
+        }
         _swapPlayers = settings.SwapPlayers;
         _gamepadDeadzonePercent = Math.Clamp(settings.GamepadDeadzonePercent, 5, 45);
         _fastForwardMode = string.Equals(settings.FastForwardMode, "hold", StringComparison.OrdinalIgnoreCase) ? "hold" : "toggle";

@@ -146,10 +146,16 @@ internal fun EmulatorScreenContent(activity: EmulatorActivity) = with(activity) 
                 )
             }
 
+            val effectiveSkinId = if (configScreen.visible && skinId != SpectrumSkinId.NONE && !(configScreen.screenPreset == 2 && configScreen.hideSkinInFullscreen)) {
+                skinId
+            } else {
+                SpectrumSkinId.NONE
+            }
+
             // 3D Console Bezel Skin
-            if (configScreen.visible && skinId != SpectrumSkinId.NONE && !(configScreen.screenPreset == 2 && configScreen.hideSkinInFullscreen)) {
+            if (effectiveSkinId != SpectrumSkinId.NONE) {
                 ConsoleSkinOverlayView(
-                    skinId = skinId,
+                    skinId = effectiveSkinId,
                     screenRect = vp,
                     dimmingPercent = skinDim,
                     system = activeSystem,
@@ -219,6 +225,7 @@ internal fun EmulatorScreenContent(activity: EmulatorActivity) = with(activity) 
                     },
                     modifier = Modifier.fillMaxSize(),
                     hideGameplayControls = hideGameplayForGamepad,
+                    skinId = effectiveSkinId,
                 )
             }
 

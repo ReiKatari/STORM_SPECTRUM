@@ -249,11 +249,14 @@ public sealed class PerGameRomConfig
     public string? ControlProfileId { get; set; }
     public List<CustomMacroButton>? CustomButtons { get; set; }
     public StormVideoFilter? VideoFilter { get; set; }
+    public SpectrumScaleMode? ScaleMode { get; set; }
     public int? BorderMode { get; set; }
     public StormPaletteMode? PaletteMode { get; set; }
     public bool? AyEnabled { get; set; }
     public StormAyStereoMode? AyStereoMode { get; set; }
     public bool? TapeFastLoad { get; set; }
+    public float? FastForwardMultiplier { get; set; }
+    public bool? RewindEnabled { get; set; }
 }
 
 public sealed class ScreenRectSettings

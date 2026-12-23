@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,15 +48,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.AlertDialog
 import androidx.compose.material.Icon
 import androidx.compose.material.Slider
 import androidx.compose.material.SliderDefaults
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
+import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -248,7 +252,7 @@ fun stormTopSystemBarInsets(): WindowInsets =
         .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
 
 @Composable
-fun stormBottomSystemBarInsets(): WindowInsets = WindowInsets(0, 0, 0, 0)
+fun stormBottomSystemBarInsets(): WindowInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Bottom))
 
 @Composable
 fun stormHorizontalSafeInsets(): WindowInsets =
@@ -624,6 +628,77 @@ fun StormPreferenceCardRow(
                 tint = colors.text2,
                 modifier = Modifier.size(18.dp),
             )
+        }
+    }
+}
+
+@Composable
+fun StormHintTrigger(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    iconTint: Color = watermelon.text2,
+    iconSize: Dp = 18.dp,
+) {
+    val colors = watermelon
+    var open by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .bouncingClickable { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Info,
+            contentDescription = title,
+            tint = iconTint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+
+    if (open) {
+        StormModalDialog(
+            onDismissRequest = { open = false },
+            showBottomBackButton = true,
+            maxWidth = 420.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface2, RoundedCornerShape(16.dp))
+                    .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = colors.text,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = message,
+                    color = colors.text2,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = { open = false }) {
+                        Text(
+                            text = stringResource(R.string.ok),
+                            color = colors.green,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
         }
     }
 }

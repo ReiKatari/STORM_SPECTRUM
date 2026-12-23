@@ -70,6 +70,7 @@ import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.PhysicalAction
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormBottomBackBar
+import com.stormspectrum.emulator.ui.common.StormHintTrigger
 import com.stormspectrum.emulator.ui.common.stormHorizontalSafePadding
 import com.stormspectrum.emulator.ui.common.stormTopSystemBarPadding
 import com.stormspectrum.emulator.ui.ra.RetroAchievementsSettingsContent
@@ -485,6 +486,12 @@ internal fun SettingsScreen(
                         )
                     }
                 }
+                Spacer(Modifier.width(4.dp))
+                StormHintTrigger(
+                    title = pageTitle,
+                    message = pageSubtitle,
+                    iconTint = colors.text2,
+                )
                 if (currentPage == SettingsPage.HOME) {
                     Spacer(Modifier.width(4.dp))
                     IconButton(

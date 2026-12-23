@@ -74,8 +74,9 @@ internal fun AudioMixerDialog(
             MixerVolumeSlider(
                 label = stringResource(R.string.aud_master),
                 value = cfg.masterVolume,
+                maxVolume = 2.0f,
                 onCommit = { v ->
-                    SpectrumPrefs.updateCoreConfig { it.copy(masterVolume = v) }
+                    SpectrumPrefs.updateCoreConfig { it.copy(masterVolume = v.coerceIn(0f, 2.0f)) }
                     onConfigApplied()
                 },
             )
@@ -165,10 +166,11 @@ internal fun AudioMixerDialog(
 internal fun MixerVolumeSlider(
     label: String,
     value: Float,
+    maxVolume: Float = 1.5f,
     onCommit: (Float) -> Unit,
 ) {
     val colors = watermelon
-    var draft by remember(value) { mutableFloatStateOf(value.coerceIn(0f, 1.5f)) }
+    var draft by remember(value, maxVolume) { mutableFloatStateOf(value.coerceIn(0f, maxVolume)) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -184,8 +186,8 @@ internal fun MixerVolumeSlider(
         Slider(
             value = draft,
             onValueChange = { draft = it },
-            onValueChangeFinished = { onCommit(draft) },
-            valueRange = 0f..1.5f,
+            onValueChangeFinished = { onCommit(draft.coerceIn(0f, maxVolume)) },
+            valueRange = 0f..maxVolume,
             colors = SliderDefaults.colors(thumbColor = colors.green, activeTrackColor = colors.green),
         )
     }

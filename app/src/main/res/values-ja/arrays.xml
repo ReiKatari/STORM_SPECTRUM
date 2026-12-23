@@ -14,4 +14,11 @@
         <item>スレッド化スーパー命令、高速テープ、8Kキャッシュ、SIMD</item>
         <item>完全ネイティブARM64/x64 Z80 STORM COMPILER、高速テープ、スーパーブロック、フルキャッシュ</item>
     </string-array>
+    <string-array name="storm_compiler_profile_values">
+        <item>auto</item>
+        <item>compatibility</item>
+        <item>balanced</item>
+        <item>performance</item>
+        <item>ultra</item>
+    </string-array>
 </resources>

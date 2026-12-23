@@ -14,4 +14,11 @@
         <item>Super-instructions threadées, chargement bande rapide, cache 8K et SIMD</item>
         <item>STORM COMPILER natif ARM64/x64 Z80 complet, bande rapide, superblocs et cache complet</item>
     </string-array>
+    <string-array name="storm_compiler_profile_values">
+        <item>auto</item>
+        <item>compatibility</item>
+        <item>balanced</item>
+        <item>performance</item>
+        <item>ultra</item>
+    </string-array>
 </resources>

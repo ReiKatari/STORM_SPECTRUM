@@ -53,6 +53,7 @@ import com.stormspectrum.emulator.data.RaGameSession
 import com.stormspectrum.emulator.data.RetroAchievementsClient
 import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
+import com.stormspectrum.emulator.ui.common.StormHintTrigger
 import com.stormspectrum.emulator.ui.ra.AchievementDetailOverlay
 import com.stormspectrum.emulator.ui.ra.WatermelonAchievementList
 import com.stormspectrum.emulator.ui.theme.Manrope
@@ -281,6 +282,10 @@ fun RomOfflineAchievementsTab(
                         fontSize = 12.sp,
                     )
                 }
+                StormHintTrigger(
+                    title = stringResource(R.string.ra_offline_softcore),
+                    message = stringResource(R.string.ra_offline_casual_sub),
+                )
             }
         }
 

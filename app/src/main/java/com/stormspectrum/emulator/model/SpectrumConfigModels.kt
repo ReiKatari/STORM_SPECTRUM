@@ -97,7 +97,7 @@ data class OrientationControlsLayout(
                 quickSaveBtnPos = CustomControlPos(0.880f, qy, 1.0f),
                 quickLoadBtnPos = CustomControlPos(0.945f, qy, 1.0f),
                 btnJumpPos = CustomControlPos(0.840f, 0.460f, 1.0f),
-                btnTurboPos = CustomControlPos(0.765f, 0.855f, 1.0f),
+                btnTurboPos = CustomControlPos(0.823f, 0.894f, 1.0f),
                 screenshotBtnPos = CustomControlPos(0.815f, qy, 1.0f),
                 rightStickPos = CustomControlPos(0.230f, 0.790f, 0.68f),
             )
@@ -138,7 +138,7 @@ data class ScreenRectConfig(
 
 @Serializable
 data class SystemOverlayProfile(
-    val layoutVersion: Int = 5,
+    val layoutVersion: Int = 6,
     val layoutPreset: String = OverlayLayoutPreset.CLASSIC_ARCADE.key,
     val buttonStyle: String = "sinclair_rainbow",
     val customAccentColorHex: String = "",
@@ -177,7 +177,7 @@ data class SystemOverlayProfile(
     val joystickProtocol: Int = 0,
     val turboFireEnabled: Boolean = false,
     val showJumpBtn: Boolean = false,
-    val showTurboBtn: Boolean = false,
+    val showTurboBtn: Boolean = true,
     val showScreenshotBtn: Boolean = true,
     val fastForwardHoldMode: Boolean = false,
     val leftControlMode: Int = 0, // 0 = Cross D-Pad, 1 = Virtual Stick, 2 = Invisible Floating Stick

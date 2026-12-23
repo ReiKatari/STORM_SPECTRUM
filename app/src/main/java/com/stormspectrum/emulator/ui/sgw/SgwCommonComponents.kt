@@ -187,6 +187,9 @@ internal fun SgwEntryCoverBox(
                     if (modelData == remoteUrl) {
                         remoteFailed = true
                     }
+                    if (coverFile == null) {
+                        onResolveCover()
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
