@@ -516,7 +516,7 @@
     <string name="rom_details_ra_tab">Pencapaian</string>
     <string name="rom_export_save">Ekspor .SAV</string>
     <string name="rom_filter_mod_empty">Tidak ada game yang cocok dengan filter MOD yang dipilih.</string>
-    <string name="rom_filter_mods_all">Semua MOD</string>
+    <string name="rom_filter_mods_all">Semua mod</string>
     <string name="rom_folders_count_fmt">%d folder ditambahkan</string>
     <string name="rom_folders_empty">Belum ada folder ROM ditambahkan. Ketuk di bawah untuk menambah.</string>
     <string name="rom_folders_section">Folder ROM &amp; Media</string>

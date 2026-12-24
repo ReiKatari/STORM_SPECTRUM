@@ -516,7 +516,7 @@
     <string name="rom_details_ra_tab">Achievements</string>
     <string name="rom_export_save">Export .SAV</string>
     <string name="rom_filter_mod_empty">No games match the selected MOD filter.</string>
-    <string name="rom_filter_mods_all">All MODs</string>
+    <string name="rom_filter_mods_all">All Mods</string>
     <string name="rom_folders_count_fmt">%d folder(s) added</string>
     <string name="rom_folders_empty">No ROM folders added yet. Tap below to add one.</string>
     <string name="rom_folders_section">ROM &amp; Media Folders</string>

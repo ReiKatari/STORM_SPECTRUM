@@ -516,7 +516,7 @@
     <string name="rom_details_ra_tab">Obiettivi</string>
     <string name="rom_export_save">Esporta .SAV</string>
     <string name="rom_filter_mod_empty">Nessun gioco corrisponde al filtro MOD selezionato.</string>
-    <string name="rom_filter_mods_all">Tutti i MOD</string>
+    <string name="rom_filter_mods_all">Tutti i mod</string>
     <string name="rom_folders_count_fmt">%d cartella/e aggiunta/e</string>
     <string name="rom_folders_empty">Nessuna cartella ROM aggiunta. Tocca sotto per aggiungerne una.</string>
     <string name="rom_folders_section">Cartelle ROM</string>

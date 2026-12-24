@@ -516,7 +516,7 @@
     <string name="rom_details_ra_tab">Erfolge</string>
     <string name="rom_export_save">.SAV exportieren</string>
     <string name="rom_filter_mod_empty">Keine Spiele für den ausgewählten MOD-Filter gefunden.</string>
-    <string name="rom_filter_mods_all">Alle MODs</string>
+    <string name="rom_filter_mods_all">Alle Mods</string>
     <string name="rom_folders_count_fmt">%d Ordner hinzugefügt</string>
     <string name="rom_folders_empty">Noch keine ROM-Ordner hinzugefügt. Unten tippen zum Hinzufügen.</string>
     <string name="rom_folders_section">Spieleordner</string>

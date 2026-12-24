@@ -516,7 +516,7 @@
     <string name="rom_details_ra_tab">업적</string>
     <string name="rom_export_save">.SAV 내보내기</string>
     <string name="rom_filter_mod_empty">선택한 MOD 필터와 일치하는 게임이 없습니다.</string>
-    <string name="rom_filter_mods_all">모든 MOD</string>
+    <string name="rom_filter_mods_all">모든 모드</string>
     <string name="rom_folders_count_fmt">%d개 폴더 추가됨</string>
     <string name="rom_folders_empty">추가된 ROM 폴더가 없습니다. 아래를 눌러 추가하세요.</string>
     <string name="rom_folders_section">게임 폴더</string>

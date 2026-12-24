@@ -516,7 +516,7 @@
     <string name="rom_details_ra_tab">उपलब्धियाँ</string>
     <string name="rom_export_save">.SAV निर्यात करें</string>
     <string name="rom_filter_mod_empty">चयनित MOD फ़िल्टर से कोई गेम मेल नहीं खाता।</string>
-    <string name="rom_filter_mods_all">सभी MOD</string>
+    <string name="rom_filter_mods_all">सभी मॉड</string>
     <string name="rom_folders_count_fmt">%d फ़ोल्डर जोड़े गए</string>
     <string name="rom_folders_empty">अभी कोई ROM फ़ोल्डर नहीं जुड़ा है। जोड़ने के लिए नीचे टैप करें।</string>
     <string name="rom_folders_section">ROM और मीडिया फ़ोल्डर</string>

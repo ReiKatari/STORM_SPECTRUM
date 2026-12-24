@@ -516,7 +516,7 @@
     <string name="rom_details_ra_tab">実績</string>
     <string name="rom_export_save">.SAV エクスポート</string>
     <string name="rom_filter_mod_empty">選択したMODフィルターに一致するゲームが見つかりません。</string>
-    <string name="rom_filter_mods_all">すべてのMOD</string>
+    <string name="rom_filter_mods_all">すべてのMod</string>
     <string name="rom_folders_count_fmt">%d個のフォルダを追加済み</string>
     <string name="rom_folders_empty">ROMフォルダがまだありません。下から追加してください。</string>
     <string name="rom_folders_section">ゲームフォルダ</string>
