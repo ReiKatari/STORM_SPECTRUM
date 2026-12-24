@@ -166,13 +166,14 @@ object RomRepository {
         }
 
         val dedupedByUri = result.distinctBy { it.uriString }
-        val seenLogical = HashSet<Triple<Int, String, String>>()
+        val seenLogical = HashSet<String>()
         val deduped = dedupedByUri.filter { entry ->
-            if (entry.md5.isBlank()) {
-                true
+            val key = if (entry.md5.isNotBlank()) {
+                "md5:${entry.systemId}:${entry.fileName.lowercase(Locale.ROOT)}:${entry.md5}"
             } else {
-                seenLogical.add(Triple(entry.systemId, entry.fileName.lowercase(Locale.ROOT), entry.md5))
+                "name:${entry.systemId}:${entry.fileName.lowercase(Locale.ROOT)}:${entry.romSize}"
             }
+            seenLogical.add(key)
         }
         SpectrumPrefs.saveCachedRoms(deduped)
         deduped

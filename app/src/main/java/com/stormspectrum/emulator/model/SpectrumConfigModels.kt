@@ -138,7 +138,7 @@ data class ScreenRectConfig(
 
 @Serializable
 data class SystemOverlayProfile(
-    val layoutVersion: Int = 6,
+    val layoutVersion: Int = 7,
     val layoutPreset: String = OverlayLayoutPreset.CLASSIC_ARCADE.key,
     val buttonStyle: String = "sinclair_rainbow",
     val customAccentColorHex: String = "",
@@ -177,7 +177,7 @@ data class SystemOverlayProfile(
     val joystickProtocol: Int = 0,
     val turboFireEnabled: Boolean = false,
     val showJumpBtn: Boolean = false,
-    val showTurboBtn: Boolean = true,
+    val showTurboBtn: Boolean = false,
     val showScreenshotBtn: Boolean = true,
     val fastForwardHoldMode: Boolean = false,
     val leftControlMode: Int = 0, // 0 = Cross D-Pad, 1 = Virtual Stick, 2 = Invisible Floating Stick
