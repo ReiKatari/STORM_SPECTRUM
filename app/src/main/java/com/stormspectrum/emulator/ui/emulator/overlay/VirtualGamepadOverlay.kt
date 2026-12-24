@@ -725,7 +725,11 @@ private fun alignSpectrumRectsWithSkin3D(
     if (regions.isEmpty()) return rects
 
     val dockRect = playfield.dockBarRect
-    val minYFloor = if (!isLandscape && !dockRect.isEmpty) maxOf(safeTopPx, dockRect.bottom + 4f) else safeTopPx
+    val minYFloor = if (!isLandscape && !dockRect.isEmpty) {
+        maxOf(safeTopPx, dockRect.bottom + 4f, playfield.gameRect.bottom + 4f)
+    } else {
+        safeTopPx
+    }
     fun alignedCenter(key: String, halfW: Float, halfH: Float, fallback: Offset): Offset {
         val reg = regions[key] ?: return fallback
         val cxRaw = if (useLeftHanded) (containerW - reg.center.x) else reg.center.x

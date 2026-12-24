@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.ConcurrentHashMap
+import android.util.LruCache
 
 data class CustomBezelInfo(
     val file: File,
@@ -30,7 +30,10 @@ object BezelRepository {
         val cutout: RectF?,
     )
 
-    private val cache = ConcurrentHashMap<String, CachedBezelEntry>()
+    private val cache = object : LruCache<String, CachedBezelEntry>(48 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: CachedBezelEntry): Int =
+            value.bitmap.allocationByteCount.coerceAtLeast(1)
+    }
 
     private fun bezelsRootDir(context: Context): File =
         StormUserStorage.resolveSubdir(context, "bezels")
@@ -94,10 +97,13 @@ object BezelRepository {
             }
 
             val cutout = detectTransparentCutout(argbBitmap)
-            cache[cacheKey(system, isLandscape)] = CachedBezelEntry(
-                lastModified = dst.lastModified(),
-                bitmap = argbBitmap,
-                cutout = cutout,
+            cache.put(
+                cacheKey(system, isLandscape),
+                CachedBezelEntry(
+                    lastModified = dst.lastModified(),
+                    bitmap = argbBitmap,
+                    cutout = cutout,
+                ),
             )
 
             CustomBezelInfo(
@@ -130,7 +136,7 @@ object BezelRepository {
         val file = getCustomBezelFile(context, system, isLandscape) ?: return null
         val key = cacheKey(system, isLandscape)
         val mod = file.lastModified()
-        val existing = cache[key]
+        val existing = cache.get(key)
         if (existing != null && existing.lastModified == mod && !existing.bitmap.isRecycled) {
             return existing.bitmap to existing.cutout
         }
@@ -139,11 +145,11 @@ object BezelRepository {
         }
         val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
         val cutout = detectTransparentCutout(bmp)
-        cache[key] = CachedBezelEntry(
+        cache.put(key, CachedBezelEntry(
             lastModified = mod,
             bitmap = bmp,
             cutout = cutout,
-        )
+        ))
         return bmp to cutout
     }
 

@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stormspectrum.emulator.model.MagicButtonWidget
 import com.stormspectrum.emulator.model.SpectrumSystem
-import com.stormspectrum.emulator.ui.theme.WatermelonMono
+import com.stormspectrum.emulator.ui.theme.SpaceGrotesk
 import kotlin.math.roundToInt
 
 /**
@@ -179,7 +179,7 @@ internal fun ConcaveCircleButton(
         Text(
             text = label,
             color = resolvedTextColor,
-            fontFamily = WatermelonMono,
+            fontFamily = SpaceGrotesk,
             fontSize = fontSize,
             fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
@@ -324,8 +324,8 @@ internal fun SystemPillButton(
         Text(
             text = label,
             color = resolvedText,
-            fontFamily = WatermelonMono,
-            fontSize = if (label.length >= 5) 10.sp else 11.sp,
+            fontFamily = SpaceGrotesk,
+            fontSize = if (label.length >= 5) 11.sp else 12.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Clip,
@@ -407,7 +407,7 @@ internal fun MagicOverlayWidgetNode(
             Text(
                 text = widget.label.ifBlank { "?" },
                 color = textCol,
-                fontFamily = WatermelonMono,
+                fontFamily = SpaceGrotesk,
                 fontSize = if (widget.label.length > 3) 10.sp else 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,

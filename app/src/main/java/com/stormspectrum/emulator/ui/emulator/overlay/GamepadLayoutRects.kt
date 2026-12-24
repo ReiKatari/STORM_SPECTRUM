@@ -79,10 +79,10 @@ internal object GamepadLayoutRectsSolver {
             val deckW = deck.width.coerceAtLeast(180f)
             val deckH = deck.height.coerceAtLeast(160f)
 
-            val dpadR = (minOf(deckW * 0.195f, deckH * 0.255f) * baseScale * dpadScale)
-                .coerceIn(48f * d, minOf(deckW * 0.24f, deckH * 0.30f))
-            val fireR = (minOf(deckW * 0.098f, deckH * 0.130f) * baseScale * fireScale)
-                .coerceIn(26f * d, minOf(deckW * 0.125f, deckH * 0.16f))
+            val dpadR = (minOf(deckW * 0.215f, deckH * 0.275f) * baseScale * dpadScale)
+                .coerceIn(52f * d, minOf(deckW * 0.25f, deckH * 0.31f))
+            val fireR = (minOf(deckW * 0.106f, deckH * 0.140f) * baseScale * fireScale)
+                .coerceIn(28f * d, minOf(deckW * 0.13f, deckH * 0.17f))
             val jumpR = (fireR * 0.78f * layout.btnJumpPos.scale).coerceIn(20f * d, fireR * 0.95f)
             val turboR = (fireR * 0.78f * layout.btnTurboPos.scale).coerceIn(20f * d, fireR * 0.95f)
             val rightStickR = (dpadR * 0.72f * stickScale).coerceIn(34f * d, dpadR * 0.92f)
@@ -105,7 +105,7 @@ internal object GamepadLayoutRectsSolver {
 
             // Bottom edge system pills (KBD, SPACE, ENTER, TAPE) - symmetric 3-pill spacing when TAPE is hidden
             val showTape = profile.showTapeBtn && system.hasTapeDeck
-            val pillH = (32f * d * baseScale).coerceIn(26f * d, 40f * d)
+            val pillH = (35f * d * baseScale).coerceIn(28f * d, 42f * d)
             val pillW = ((deckW - 36f * d) / (if (showTape) 4.25f else 3.35f)).coerceIn(58f * d, 108f * d)
             val pillY = (deck.bottom - pillH * 0.5f - 8f * d).coerceAtLeast(midY + dpadR + pillH * 0.5f + 4f * d)
 
@@ -165,51 +165,73 @@ internal object GamepadLayoutRectsSolver {
             val dpadWing = if (dpadOnLeft) playfield.leftWingRect else playfield.rightWingRect
             val fireWing = if (dpadOnLeft) playfield.rightWingRect else playfield.leftWingRect
             val bezelInvariantRail = minOf(dpadWing.width, fireWing.width).coerceAtLeast(80f)
-            val wingW = bezelInvariantRail
-            val landscapeHotkeyReservePx = 102f * d
-            val dpadArea = Rect(dpadWing.left, (dpadWing.top + landscapeHotkeyReservePx).coerceAtMost(dpadWing.bottom - 100f * d), dpadWing.right, dpadWing.bottom)
-            val fireArea = Rect(fireWing.left, (fireWing.top + landscapeHotkeyReservePx).coerceAtMost(fireWing.bottom - 100f * d), fireWing.right, fireWing.bottom)
+            val landscapeHotkeyReservePx = 116f * d
+            val dpadArea = Rect(
+                left = dpadWing.left,
+                top = (dpadWing.top + landscapeHotkeyReservePx).coerceAtMost(dpadWing.bottom - 100f * d),
+                right = if (dpadOnLeft) minOf(dpadWing.right, playfield.gameRect.left - 4f * d).coerceAtLeast(dpadWing.left + 80f * d) else dpadWing.right,
+                bottom = dpadWing.bottom,
+            )
+            val fireArea = Rect(
+                left = if (dpadOnLeft) fireWing.left else maxOf(fireWing.left, playfield.gameRect.right + 4f * d).coerceAtMost(fireWing.right - 80f * d),
+                top = (fireWing.top + landscapeHotkeyReservePx).coerceAtMost(fireWing.bottom - 100f * d),
+                right = fireWing.right,
+                bottom = fireWing.bottom,
+            )
+            val actualLeftAvail = (playfield.gameRect.left - 4f * d - dpadWing.left).coerceAtLeast(80f * d)
+            val actualRightAvail = (fireWing.right - (playfield.gameRect.right + 4f * d)).coerceAtLeast(80f * d)
+            val wingW = if (dpadOnLeft) minOf(bezelInvariantRail, actualLeftAvail, actualRightAvail) else minOf(bezelInvariantRail, dpadArea.width, fireArea.width)
+            val clampedDpadArea = if (dpadOnLeft) {
+                Rect(dpadWing.left, dpadArea.top, minOf(dpadWing.right, playfield.gameRect.left - 4f * d), dpadWing.bottom)
+            } else {
+                Rect(maxOf(dpadWing.left, playfield.gameRect.right + 4f * d), dpadArea.top, dpadWing.right, dpadWing.bottom)
+            }
+            val clampedFireArea = if (dpadOnLeft) {
+                Rect(maxOf(fireWing.left, playfield.gameRect.right + 4f * d), fireArea.top, fireWing.right, fireWing.bottom)
+            } else {
+                Rect(fireWing.left, fireArea.top, minOf(fireWing.right, playfield.gameRect.left - 4f * d), fireWing.bottom)
+            }
 
-            val dpadR = (minOf(wingW * 0.42f, dpadArea.height * 0.30f) * baseScale * dpadScale)
-                .coerceIn(40f * d, minOf(wingW * 0.46f, dpadArea.height * 0.34f))
-            val fireR = (minOf(wingW * 0.225f, fireArea.height * 0.165f) * baseScale * fireScale)
-                .coerceIn(22f * d, minOf(wingW * 0.25f, fireArea.height * 0.19f))
+            val dpadR = (minOf(wingW * 0.44f, clampedDpadArea.height * 0.32f) * baseScale * dpadScale)
+                .coerceIn(44f * d, minOf(wingW * 0.47f, clampedDpadArea.height * 0.36f))
+            val fireR = (minOf(wingW * 0.235f, clampedFireArea.height * 0.175f) * baseScale * fireScale)
+                .coerceIn(24f * d, minOf(wingW * 0.26f, clampedFireArea.height * 0.20f))
             val jumpR = (fireR * 0.78f).coerceIn(18f * d, fireR * 0.92f)
             val turboR = (fireR * 0.78f).coerceIn(18f * d, fireR * 0.92f)
             val rightStickR = (dpadR * 0.68f * stickScale).coerceIn(28f * d, dpadR * 0.84f)
 
-            val midY = dpadArea.top + dpadArea.height * 0.48f
+            val midY = clampedDpadArea.top + clampedDpadArea.height * 0.48f
             val dpadTargetX = if (dpadOnLeft) {
-                dpadArea.left + dpadR + edgeAnchorMargin * 0.5f
+                clampedDpadArea.left + dpadR + edgeAnchorMargin * 0.5f
             } else {
-                dpadArea.right - dpadR - edgeAnchorMargin * 0.5f
+                clampedDpadArea.right - dpadR - edgeAnchorMargin * 0.5f
             }
-            val dpadC = clampInRect(Offset(dpadTargetX, midY), dpadR, dpadR, dpadArea)
+            val dpadC = clampInRect(Offset(dpadTargetX, midY), dpadR, dpadR, clampedDpadArea)
 
             val fdx = fireR * 0.95f * (if (useLeftHanded) -1f else 1f)
             val fdy = fireR * 0.56f
             val clusterSpanHalf = kotlin.math.abs(fdx) + fireR
             val fireAnchorX = if (dpadOnLeft) {
-                fireArea.right - clusterSpanHalf - edgeAnchorMargin * 0.5f
+                clampedFireArea.right - clusterSpanHalf - edgeAnchorMargin * 0.5f
             } else {
-                fireArea.left + clusterSpanHalf + edgeAnchorMargin * 0.5f
+                clampedFireArea.left + clusterSpanHalf + edgeAnchorMargin * 0.5f
             }
-            val btnFire1 = clampInRect(Offset(fireAnchorX + fdx, midY - fdy), fireR, fireR, fireArea)
-            val btnFire2 = clampInRect(Offset(fireAnchorX - fdx, midY + fdy), fireR, fireR, fireArea)
-            val btnJump = clampInRect(Offset(fireAnchorX - fdx * 0.85f, midY - fireR * 1.65f), jumpR, jumpR, fireArea)
-            val btnTurbo = clampInRect(Offset(fireAnchorX + fdx * 0.85f, midY + fireR * 1.65f), turboR, turboR, fireArea)
-            val rightStickC = clampInRect(Offset(fireAnchorX, midY), rightStickR, rightStickR, fireArea)
+            val btnFire1 = clampInRect(Offset(fireAnchorX + fdx, midY - fdy), fireR, fireR, clampedFireArea)
+            val btnFire2 = clampInRect(Offset(fireAnchorX - fdx, midY + fdy), fireR, fireR, clampedFireArea)
+            val btnJump = clampInRect(Offset(fireAnchorX - fdx * 0.85f, midY - fireR * 1.65f), jumpR, jumpR, clampedFireArea)
+            val btnTurbo = clampInRect(Offset(fireAnchorX + fdx * 0.85f, midY + fireR * 1.65f), turboR, turboR, clampedFireArea)
+            val rightStickC = clampInRect(Offset(fireAnchorX, midY), rightStickR, rightStickR, clampedFireArea)
 
-            val pillH = (28f * d * baseScale).coerceIn(22f * d, 34f * d)
-            val pillW = ((wingW - 18f * d) * 0.48f).coerceIn(44f * d, 84f * d)
-            val pillY = dpadArea.bottom - pillH * 0.5f - 6f * d
+            val pillH = (31f * d * baseScale).coerceIn(25f * d, 36f * d)
+            val pillW = ((wingW - 16f * d) * 0.48f).coerceIn(42f * d, 76f * d)
+            val pillY = clampedDpadArea.bottom - pillH * 0.5f - 6f * d
 
-            val kbdC = clampInRect(Offset(dpadArea.left + wingW * 0.26f, pillY), pillW * 0.5f, pillH * 0.5f, dpadArea, 3f * d)
-            val spaceC = clampInRect(Offset(dpadArea.left + wingW * 0.74f, pillY), pillW * 0.5f, pillH * 0.5f, dpadArea, 3f * d)
-            val enterC = clampInRect(Offset(fireArea.left + wingW * 0.26f, pillY), pillW * 0.5f, pillH * 0.5f, fireArea, 3f * d)
-            val tapeC = clampInRect(Offset(fireArea.left + wingW * 0.74f, pillY), pillW * 0.5f, pillH * 0.5f, fireArea, 3f * d)
+            val kbdC = clampInRect(Offset(clampedDpadArea.left + clampedDpadArea.width * 0.25f, pillY), pillW * 0.5f, pillH * 0.5f, clampedDpadArea, 3f * d)
+            val spaceC = clampInRect(Offset(clampedDpadArea.left + clampedDpadArea.width * 0.75f, pillY), pillW * 0.5f, pillH * 0.5f, clampedDpadArea, 3f * d)
+            val enterC = clampInRect(Offset(clampedFireArea.left + clampedFireArea.width * 0.25f, pillY), pillW * 0.5f, pillH * 0.5f, clampedFireArea, 3f * d)
+            val tapeC = clampInRect(Offset(clampedFireArea.left + clampedFireArea.width * 0.75f, pillY), pillW * 0.5f, pillH * 0.5f, clampedFireArea, 3f * d)
 
-            val floatZone = Rect(dpadArea.left, dpadArea.top, dpadArea.right, pillY - pillH * 0.65f)
+            val floatZone = Rect(clampedDpadArea.left, clampedDpadArea.top, clampedDpadArea.right, pillY - pillH * 0.65f)
 
             return ResolvedControlRects(
                 dpadCenter = dpadC,

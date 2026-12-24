@@ -195,12 +195,12 @@ object PlayfieldLayoutSolver {
             )
         }
 
-        // 5. Portrait Gold Layout (38% height top-aligned viewport + 46dp edge-to-edge DockBar + spacious deck)
-        val topPad = if (has3DSkin) 16f * d else 4f * d
+        // 5. Portrait Gold Layout (unified top 46dp DockBar ABOVE viewport/bezel + spacious lower deck)
+        val topPad = if (has3DSkin) 10f * d else 4f * d
         val dockBarH = DOCK_BAR_DP * d
         val dockGap = DOCK_GAP_DP * d
         val minControlsHeight = (safeH * 0.48f).coerceAtLeast(250f * d)
-        val maxGameHByDeck = (safeH - topPad - dockGap - dockBarH - dockGap - minControlsHeight)
+        val maxGameHByDeck = (safeH - dockBarH - dockGap - topPad - dockGap - minControlsHeight)
             .coerceAtLeast(safeH * 0.28f)
 
         val availW = if (has3DSkin) safeW * 0.84f else safeW * 0.92f
@@ -208,7 +208,7 @@ object PlayfieldLayoutSolver {
         val integerSnap = (effAspect == 1 || preset == 3)
         val (tw, th) = fitAspect(availW, availH, srcAspect, integerSnap = integerSnap, baseW = baseW, baseH = baseH)
         val left = safeL + (safeW - tw) * 0.5f
-        val top = safeT + topPad
+        val top = safeT + dockBarH + dockGap + topPad
         val gameRect = Rect(left, top, left + tw, top + th)
 
         return buildAuxiliaryRegions(
@@ -301,15 +301,15 @@ object PlayfieldLayoutSolver {
             )
         }
 
-        // Flush edge-to-edge rectangular Portrait DockBar (left = 0f, right = fullW)
-        val dockTop = (gameRect.bottom + dockGap).coerceAtMost(safeRect.bottom - dockBarH - 80f * d)
+        // Flush edge-to-edge rectangular Portrait DockBar at TOP strictly ABOVE viewport/bezel (respecting statusBars & cutout)
+        val dockTop = safeRect.top
         val dockBarRect = Rect(
             left = 0f,
             top = dockTop,
             right = fullW,
             bottom = dockTop + dockBarH,
         )
-        val deckTop = (dockBarRect.bottom + dockGap).coerceAtMost(safeRect.bottom - 60f * d)
+        val deckTop = (gameRect.bottom + dockGap).coerceAtMost(safeRect.bottom - 60f * d)
         val portraitDeckRect = Rect(
             left = safeRect.left,
             top = deckTop,

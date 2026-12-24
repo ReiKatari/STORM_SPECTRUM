@@ -94,7 +94,7 @@ internal fun GamepadStandardPadLayer(
                     textColor = style.labelColor,
                     keyBit = MASK_FIRE2,
                     touchMaskProvider = touchMaskProvider,
-                    fontSize = 16.sp,
+                    fontSize = 17.5.sp,
                     system = system,
                 )
             }
@@ -109,7 +109,7 @@ internal fun GamepadStandardPadLayer(
                     textColor = style.labelColor,
                     keyBit = MASK_FIRE1,
                     touchMaskProvider = touchMaskProvider,
-                    fontSize = 17.sp,
+                    fontSize = 18.5.sp,
                     system = system,
                 )
             }
