@@ -69,8 +69,8 @@ android {
         applicationId = "com.stormspectrum.emulator"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11116
-        versionName = "1.11.16"
+        versionCode = 11117
+        versionName = "1.11.17"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

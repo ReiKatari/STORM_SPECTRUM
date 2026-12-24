@@ -2,10 +2,10 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.15",
-  "version_code": 11115,
-  "artifact_path": "releases/STORM_SPECTRUM_1.11.15.apk",
-  "artifact_sha256": "b3c5a84245c97dd85adf0c371bcd9d0540d2fd68a0ca104a72830682c6b5f35c",
+  "version": "1.11.17",
+  "version_code": 11117,
+  "artifact_path": "F:\\STORM SPECTRUM\\app\\build\\outputs\\apk\\release\\STORM_SPECTRUM_1.11.17.apk",
+  "artifact_sha256": "575e69c5a073b774b8be1e4047b74c5af41b6f8810583cc794a79ea99b907cd8",
   "release_artifacts": {
     "android_apk": {
       "path": "releases/STORM_SPECTRUM_1.11.15.apk",

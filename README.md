@@ -9,7 +9,7 @@
 
 > Флагманский бесплатный кроссплатформенный эмулятор Sinclair ZX Spectrum, ZX Spectrum Next, Pentagon 128/512/1024, Scorpion ZS-256, ATM Turbo, ZX80, ZX81, Sinclair QL, MGT SAM Coupe и Jupiter Ace для Android и Windows x64. Объединяет единое ядро STORM CORE с W^X JIT-компилятором STORM COMPILER (x64/ARM64), 58 встроенными прошивками, 30+ 3D-корпусами, матричной клавиатурой и каталогом STORM GAMES WORLD.
 
-**Версия:** `1.11.16` | **GitHub:** [ReiKatari/STORM_SPECTRUM](https://github.com/ReiKatari/STORM_SPECTRUM) | **Релизы:** [STORM SPECTRUM 1.11.16](https://github.com/ReiKatari/STORM_SPECTRUM/releases/tag/1.11.16) | **STORM GAMES WORLD:** [Страница проекта](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM) | **Конфиденциальность:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | **Лицензии:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+**Версия:** `1.11.17` | **GitHub:** [ReiKatari/STORM_SPECTRUM](https://github.com/ReiKatari/STORM_SPECTRUM) | **Релизы:** [STORM SPECTRUM 1.11.17](https://github.com/ReiKatari/STORM_SPECTRUM/releases/tag/1.11.17) | **STORM GAMES WORLD:** [Страница проекта](https://stormgamesworld.ru/programs?repo=STORM_SPECTRUM) | **Конфиденциальность:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | **Лицензии:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
 
@@ -54,9 +54,9 @@
 
 | Артефакт | Платформа | Назначение |
 | --- | --- | --- |
-| `STORM_SPECTRUM_1.11.16.apk` | Android 8.0+ (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Подписанная сборка с единым ядром STORM CORE, 58 встроенными прошивками, 30+ 3D-скинами, Google Oboe и librashader |
-| `STORM_SPECTRUM_1.11.16_Windows.zip` | Windows 10/11 (x64) | Портативная версия с `STORM SPECTRUM.exe` и нативным ядром |
-| `STORM_SPECTRUM_1.11.16_Setup.exe` | Windows 10/11 (x64) | Подписанный установщик STORM INSTALLER (Standard / Portable, 11 языков) |
+| `STORM_SPECTRUM_1.11.17.apk` | Android 8.0+ (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Подписанная сборка с единым ядром STORM CORE, 58 встроенными прошивками, 30+ 3D-скинами, Google Oboe и librashader |
+| `STORM_SPECTRUM_1.11.17_Windows.zip` | Windows 10/11 (x64) | Портативная версия с `STORM SPECTRUM.exe` и нативным ядром |
+| `STORM_SPECTRUM_1.11.17_Setup.exe` | Windows 10/11 (x64) | Подписанный установщик STORM INSTALLER (Standard / Portable, 11 языков) |
 
 ---
 
@@ -118,7 +118,7 @@ dotnet publish windows/src/StormSpectrum.Desktop/StormSpectrum.Desktop.csproj -c
 ./gradlew :app:assembleRelease --max-workers=2 -Dorg.gradle.priority=low
 ```
 
-Готовые артефакты релиза сохраняются в папку `releases/` (`STORM_SPECTRUM_1.11.16.apk`, `STORM_SPECTRUM_1.11.16_Windows.zip`, `STORM_SPECTRUM_1.11.16_Setup.exe`).
+Готовые артефакты релиза сохраняются в папку `releases/` (`STORM_SPECTRUM_1.11.17.apk`, `STORM_SPECTRUM_1.11.17_Windows.zip`, `STORM_SPECTRUM_1.11.17_Setup.exe`).
 
 ---
 
