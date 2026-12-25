@@ -177,17 +177,18 @@ class SgwStorageDeleteTest {
     @Test
     fun windowsAndAndroidContractsForStorageIconsAndDirectPlayHold() {
         val root = resolveRepoRoot()
-        val romLibCs = File(root, "windows/src/StormSpectrum.Core/Library/RomLibraryService.cs").readText(Charsets.UTF_8)
-        assertTrue("RomLibraryService must use EnumerationOptions", romLibCs.contains("new EnumerationOptions"))
-        assertTrue("RomLibraryService must skip inaccessible dirs", romLibCs.contains("IgnoreInaccessible = true"))
-        assertTrue("RomLibraryService must skip System/Hidden", romLibCs.contains("FileAttributes.System | FileAttributes.Hidden"))
-        assertTrue("RomLibraryService must preserve unavailable volumes", romLibCs.contains("IsVolumeUnavailable"))
+        val libRs = File(root, "windows/src/library.rs").readText(Charsets.UTF_8)
+        assertTrue("library.rs must skip symlinks during scan", libRs.contains("follow_links(false)"))
+        assertTrue("library.rs must track missing files", libRs.contains("r.missing = !Path::new(&r.path).exists()"))
+        assertTrue("library.rs must support remove_by_id", libRs.contains("pub fn remove_by_id"))
 
-        val sgwViewCs = File(root, "windows/src/StormSpectrum.UI/Views/Sections/SgwStoreView.cs").readText(Charsets.UTF_8)
-        val dropdownIconsCs = File(root, "windows/src/StormSpectrum.UI/Common/StormDropdownIcons.cs").readText(Charsets.UTF_8)
-        assertTrue("SgwStoreView must use StormDropdownIcons", sgwViewCs.contains("StormDropdownIcons.ItemTemplate") || sgwViewCs.contains("ic_plat_zx_spectrum.png"))
-        assertTrue("StormDropdownIcons must map Spectrum icon", dropdownIconsCs.contains("ic_plat_zx_spectrum.png"))
-        assertTrue("StormDropdownIcons must map Next icon", dropdownIconsCs.contains("ic_plat_zx_spectrum_next.png"))
+        val webRs = File(root, "windows/src/web.rs").readText(Charsets.UTF_8)
+        assertTrue("web.rs must expose /api/library/remove", webRs.contains("/api/library/remove"))
+        assertTrue("web.rs must expose /api/sgw/catalog", webRs.contains("/api/sgw/catalog"))
+
+        val appJs = File(root, "windows/ui/app.js").readText(Charsets.UTF_8)
+        assertTrue("app.js must wire /api/library/remove", appJs.contains("/api/library/remove"))
+        assertTrue("app.js must render SGW view", appJs.contains("paintSgwView"))
 
         val sgwScreenKt = File(root, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         val platDropKt = File(root, "app/src/main/java/com/stormspectrum/emulator/ui/common/StormPlatformDropdown.kt").readText(Charsets.UTF_8)

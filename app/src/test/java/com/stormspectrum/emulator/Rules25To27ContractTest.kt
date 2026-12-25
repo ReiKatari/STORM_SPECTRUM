@@ -68,19 +68,17 @@ class Rules25To27ContractTest {
                 "Missing Android icon $icon",
                 File(root, "app/src/main/res/drawable-nodpi/$icon").isFile,
             )
-            assertTrue(
-                "Missing Windows icon $icon",
-                File(root, "windows/src/StormSpectrum.UI/Assets/Icons/Dropdowns/$icon").isFile,
-            )
         }
+        assertTrue("Missing Windows icon.png", File(root, "windows/assets/icon.png").isFile)
 
         val sgwKt = File(root, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt").readText(Charsets.UTF_8)
         assertTrue(sgwKt.contains("sgwRegionIconRes("))
         assertTrue(sgwKt.contains("sgwSourceIconRes("))
 
-        val sgwCs = File(root, "windows/src/StormSpectrum.UI/Views/Sections/SgwStoreView.cs").readText(Charsets.UTF_8)
-        assertTrue(sgwCs.contains("StormDropdownIcons.GetRegionIconFile"))
-        assertTrue(sgwCs.contains("StormDropdownIcons.GetSourceIconFile"))
+        val winAppJs = File(root, "windows/ui/app.js").readText(Charsets.UTF_8)
+        assertTrue(winAppJs.contains("sgwPlatform") && winAppJs.contains("sgwLang") && winAppJs.contains("/api/sgw/catalog"))
+        val winSgwRs = File(root, "windows/src/sgw.rs").readText(Charsets.UTF_8)
+        assertTrue(winSgwRs.contains("fetch_platforms") && winSgwRs.contains("fetch_games"))
     }
 
     @Test
@@ -109,9 +107,9 @@ class Rules25To27ContractTest {
         assertTrue(galleryKt.contains("ShaderRepository.resolveSelectedShaderId"))
         assertTrue(galleryKt.contains("preset.id == effectiveSelectedId"))
 
-        val winShaderCs = File(root, "windows/src/StormSpectrum.Core/Subsystems/RetroArchShaderService.cs").readText(Charsets.UTF_8)
-        assertTrue(winShaderCs.contains("DeduplicateShaderPresets"))
-        assertTrue(winShaderCs.contains("ResolveSelectedShaderId"))
+        val winShadersJs = File(root, "windows/ui/shaders.js").readText(Charsets.UTF_8)
+        assertTrue(winShadersJs.contains("FRAG_PROGRAMS") && winShadersJs.contains("SHADER_LIST"))
+        assertTrue(File(root, "windows/assets/shaders/shaders_catalog.json").isFile)
     }
 
     @Test

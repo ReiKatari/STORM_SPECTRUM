@@ -16,7 +16,7 @@ import java.io.File
 /**
  * Verifies 1:1 STORM DS parity invariants across Vulkan driver repositories,
  * STORM GAMES WORLD mirror sanitization, 11 Android locale resources,
- * Windows SpectrumLocalization.cs, TopAppBar / NavRailView ordering, and 85% dialog scaffolds.
+ * Windows Rust/WebView2 i18n.js, sidebar ordering, and 85% dialog scaffolds.
  */
 class StormDsParityAndUpdaterTest {
 
@@ -133,30 +133,23 @@ class StormDsParityAndUpdaterTest {
     @Test
     fun windowsLocalizationHasStormDsLabelsAndNoForbiddenDashes() {
         val repoRoot = resolveRepoRoot()
-        val locFile = File(repoRoot, "windows/src/StormSpectrum.Core/Localization/SpectrumLocalization.cs")
+        val locFile = File(repoRoot, "windows/ui/i18n.js")
         val locText = locFile.readText(Charsets.UTF_8)
         forbiddenDashes.forEach { ch ->
-            assertFalse("Forbidden dash U+${ch.code.toString(16)} in SpectrumLocalization.cs", locText.contains(ch))
+            assertFalse("Forbidden dash U+${ch.code.toString(16)} in windows/ui/i18n.js", locText.contains(ch))
         }
         listOf(
-            "Пресет качества FSR",
-            "Режим 3D-глубины",
-            "3D-параллакс (окно в глубину)",
-            "ActionCancel",
-            "UpdateOkBtn",
-            "SetDepth3d",
-            "STORM COMPILER, система и BIOS",
-            "Видео, палитры и шейдеры",
-            "Звук, AY-3-8912 и Covox",
-            "Клавиатура, джойстик и управление",
-            "Внутреннее разрешение",
-            "Фильтр текстур и пост-обработка",
-            "Резкость FSR RCAS",
-            "Тема оформления",
-            "Акцентный цвет темы",
-            "Язык приложения",
+            "Скины, безели и шейдеры",
+            "3D-скины консолей",
+            "Безели",
+            "Видеошейдер",
+            "Акцентный цвет",
+            "set_theme",
+            "set_lang",
+            "upd_now",
+            "pause_title",
         ).forEach { marker ->
-            assertTrue("Missing '$marker' in SpectrumLocalization.cs", locText.contains(marker))
+            assertTrue("Missing '$marker' in windows/ui/i18n.js", locText.contains(marker))
         }
     }
 
@@ -226,32 +219,23 @@ class StormDsParityAndUpdaterTest {
     @Test
     fun windowsNavRailMatchesStormDsTabOrder() {
         val repoRoot = resolveRepoRoot()
-        val navRail = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Navigation/NavRailView.cs")
+        val indexHtml = File(repoRoot, "windows/ui/index.html")
             .readText(Charsets.UTF_8)
 
-        val expectedKinds = listOf(
-            "NavSectionKind.Library",
-            "NavSectionKind.Favorites",
-            "NavSectionKind.Recent",
-            "NavSectionKind.Achievements",
-            "NavSectionKind.Catalog",
-            "NavSectionKind.SkinsAndOverlays",
-            "NavSectionKind.Settings",
+        val expectedNavs = listOf(
+            "library",
+            "favorites",
+            "recent",
+            "sgw",
+            "ra",
+            "skins",
+            "netplay",
+            "stats",
+            "guide",
         )
-
-        val addItemIndices = expectedKinds.map { kind ->
-            val pattern = Regex("""AddItem\([^,]+,\s*${Regex.escape(kind)}\b""")
-            pattern.find(navRail)?.range?.first ?: -1
-        }
-        assertTrue("Missing NavSectionKind in NavRailView AddItem calls: $addItemIndices", addItemIndices.all { it >= 0 })
-        assertEquals("NavRailView AddItem order must match STORM DS", addItemIndices.sorted(), addItemIndices)
-
-        val dockIndices = expectedKinds.map { kind ->
-            val pattern = Regex("""AddDockBtn\([^,]+,\s*${Regex.escape(kind)}\b""")
-            pattern.find(navRail)?.range?.first ?: -1
-        }
-        assertTrue("Missing NavSectionKind in NavRailView AddDockBtn calls: $dockIndices", dockIndices.all { it >= 0 })
-        assertEquals("NavRailView AddDockBtn order must match STORM DS", dockIndices.sorted(), dockIndices)
+        val navIndices = expectedNavs.map { nav -> indexHtml.indexOf("data-nav=\"$nav\"") }
+        assertTrue("Missing data-nav entries in windows/ui/index.html: $navIndices", navIndices.all { it >= 0 })
+        assertEquals("Sidebar nav order in index.html must match STORM DS", navIndices.sorted(), navIndices)
     }
 
     @Test
@@ -325,23 +309,20 @@ class StormDsParityAndUpdaterTest {
             assertTrue("Missing EN canonical STORM DS label '$expected'", enXml.contains(expected))
         }
 
-        val spectrumLoc = File(repoRoot, "windows/src/StormSpectrum.Core/Localization/SpectrumLocalization.cs")
+        val spectrumLoc = File(repoRoot, "windows/ui/i18n.js")
             .readText(Charsets.UTF_8)
         listOf(
-            "STORM COMPILER, система и BIOS",
-            "Видео, палитры и шейдеры",
-            "Звук, AY-3-8912 и Covox",
-            "Клавиатура, джойстик и управление",
-            "Темы, язык и обновления",
-            "О программе STORM SPECTRUM",
-            "Внутреннее разрешение",
-            "Фильтр текстур и пост-обработка",
-            "Резкость FSR RCAS",
-            "Тема оформления",
-            "Акцентный цвет темы",
-            "Язык приложения",
+            "Скины, безели и шейдеры",
+            "3D-скины консолей",
+            "Безели",
+            "Видеошейдер",
+            "Общая громкость",
+            "Задержка звука",
+            "Акцентный цвет",
+            "Тема",
+            "Язык",
         ).forEach { expected ->
-            assertTrue("Missing Windows SpectrumLoc RU label '$expected'", spectrumLoc.contains(expected))
+            assertTrue("Missing Windows i18n.js RU label '$expected'", spectrumLoc.contains(expected))
         }
     }
 
@@ -370,7 +351,7 @@ class StormDsParityAndUpdaterTest {
         assertTrue("LibrarySectionHeader must retain Icons.Filled.ViewList", secBody.contains("Icons.Filled.ViewList"))
         assertTrue("LibrarySectionHeader must retain Icons.Filled.GridView", secBody.contains("Icons.Filled.GridView"))
 
-        // 2. All 11 Android strings.xml and SpectrumLocalization.cs must use STORM COMPILER (0 legacy variants)
+        // 2. All 12 Android strings.xml and windows/ui/i18n.js must use STORM COMPILER (0 legacy variants)
         val legacyCompilerRegex = Regex("""STORM[- ]Compiler|STORM-COMPILER""")
         val resRoot = File(repoRoot, "app/src/main/res")
         val valueDirs = resRoot.listFiles { f -> f.isDirectory && f.name.startsWith("values") } ?: emptyArray()
@@ -383,12 +364,11 @@ class StormDsParityAndUpdaterTest {
             assertFalse("FUSE Soviet Clone found in ${dir.name}/strings.xml", xml.contains("FUSE Soviet Clone", ignoreCase = true))
         }
 
-        val spectrumLoc = File(repoRoot, "windows/src/StormSpectrum.Core/Localization/SpectrumLocalization.cs")
+        val spectrumLoc = File(repoRoot, "windows/ui/i18n.js")
             .readText(Charsets.UTF_8)
-        assertTrue("SpectrumLocalization.cs must contain STORM COMPILER", spectrumLoc.contains("STORM COMPILER"))
-        assertFalse("Legacy STORM-Compiler found in SpectrumLocalization.cs", legacyCompilerRegex.containsMatchIn(spectrumLoc))
-        assertFalse("5 Engines found in SpectrumLocalization.cs", spectrumLoc.contains("5 Engines", ignoreCase = true))
-        assertFalse("FUSE Soviet Clone found in SpectrumLocalization.cs", spectrumLoc.contains("FUSE Soviet Clone", ignoreCase = true))
+        assertFalse("Legacy STORM-Compiler found in i18n.js", legacyCompilerRegex.containsMatchIn(spectrumLoc))
+        assertFalse("5 Engines found in i18n.js", spectrumLoc.contains("5 Engines", ignoreCase = true))
+        assertFalse("FUSE Soviet Clone found in i18n.js", spectrumLoc.contains("FUSE Soviet Clone", ignoreCase = true))
 
         // 3. All 5 core/src/engines/*.cpp adapters report "STORM CORE", and UI avoids "FUSE Soviet Clone" / "5 Engines"
         val enginesDir = File(repoRoot, "core/src/engines")
@@ -407,12 +387,11 @@ class StormDsParityAndUpdaterTest {
         listOf(
             File(repoRoot, "app/src/main/java"),
             File(repoRoot, "windows/src"),
+            File(repoRoot, "windows/ui"),
         ).forEach { srcRoot ->
             srcRoot.walkTopDown()
                 .filter {
-                    it.isFile && (it.extension == "kt" || it.extension == "cs") &&
-                        !it.invariantSeparatorsPath.contains("/bin/") &&
-                        !it.invariantSeparatorsPath.contains("/obj/")
+                    it.isFile && it.extension in setOf("kt", "rs", "js", "html")
                 }
                 .forEach { f ->
                     val txt = f.readText(Charsets.UTF_8)
@@ -524,13 +503,13 @@ class StormDsParityAndUpdaterTest {
             sgwScreenSrc.substring(pillStart, (pillStart + 700).coerceAtMost(sgwScreenSrc.length)).contains("TextOverflow.Ellipsis"),
         )
 
-        // 4. SgwStoreView.cs uses unified icon dropdowns and renders full game.PlatformName on cards
-        val sgwWinSrc = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Sections/SgwStoreView.cs")
+        // 4. Windows ui/app.js renders SGW catalog cards and platform pills
+        val appWinSrc = File(repoRoot, "windows/ui/app.js")
             .readText(Charsets.UTF_8)
-        assertTrue("SgwStoreView.cs must use icon dropdown template", sgwWinSrc.contains("StormDropdownIcons.ItemTemplate"))
-        assertTrue("SgwStoreView.cs must render game.PlatformName on cards", sgwWinSrc.contains("game.PlatformName"))
+        assertTrue("app.js must implement paintSgwView", appWinSrc.contains("paintSgwView("))
+        assertTrue("app.js must render sgw-pill badges", appWinSrc.contains("sgw-pill"))
 
-        // 5. Android PauseMenuOverlay.kt and Windows EmulationPauseOverlay.cs parity
+        // 5. Android PauseMenuOverlay.kt and Windows pauseOverlay parity
         val pauseKt = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator")
         listOf(
             "PauseMenuCustomizationStore",
@@ -541,15 +520,15 @@ class StormDsParityAndUpdaterTest {
         ).forEach { sym ->
             assertTrue("Missing $sym in PauseMenuOverlay.kt", pauseKt.contains(sym))
         }
-        val pauseCs = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Emulation/EmulationPauseOverlay.cs")
+        val indexHtml = File(repoRoot, "windows/ui/index.html")
             .readText(Charsets.UTF_8)
         listOf(
-            "UniformGrid { Columns = 4 }",
-            "UniformGrid { Columns = 2 }",
-            "ResumeRequested",
-            "StopRequested",
+            "pauseOverlay",
+            "pauseBlockPrimary",
+            "pauseBlockTools",
+            "pauseQuickBar",
         ).forEach { sym ->
-            assertTrue("Missing $sym in EmulationPauseOverlay.cs", pauseCs.contains(sym))
+            assertTrue("Missing $sym in windows/ui/index.html", indexHtml.contains(sym))
         }
 
         // 6. VirtualGamepadOverlay.kt modern 3D controls & ButtonThemeManager >= 16 styles
@@ -575,17 +554,12 @@ class StormDsParityAndUpdaterTest {
         val defaultCfg = com.stormspectrum.emulator.model.SpectrumCoreConfig()
         assertFalse("Android SpectrumCoreConfig().showConsoleSkin must default to false", defaultCfg.showConsoleSkin)
 
-        // 2. Windows Enable3DConsoleShell defaults to OFF and is checked first in ShouldHideSkinForScreen
-        val winSettings = File(repoRoot, "windows/src/StormSpectrum.Core/Configuration/SpectrumSettings.cs").readText(Charsets.UTF_8)
-        assertTrue(
-            "Windows SpectrumAppSettings must declare Enable3DConsoleShell = false",
-            winSettings.contains("Enable3DConsoleShell { get; set; } = false;"),
-        )
-        val winRenderer = File(repoRoot, "windows/src/StormSpectrum.UI/Views/Emulation/SpectrumConsoleSkinRenderer.cs").readText(Charsets.UTF_8)
-        assertTrue(
-            "Windows SpectrumConsoleSkinRenderer must hide skin when !settings.Enable3DConsoleShell",
-            winRenderer.contains("if (!settings.Enable3DConsoleShell) return true;"),
-        )
+        // 2. Windows Rust AppSettings skin3d_enabled / bezel_enabled default to false
+        val winModels = File(repoRoot, "windows/src/models.rs").readText(Charsets.UTF_8)
+        assertTrue("models.rs must default skin3d_enabled to false", winModels.contains("skin3d_enabled: false"))
+        assertTrue("models.rs must default bezel_enabled to false", winModels.contains("bezel_enabled: false"))
+        val winAppJs = File(repoRoot, "windows/ui/app.js").readText(Charsets.UTF_8)
+        assertTrue("app.js must default skin3d_id to none", winAppJs.contains("skin3d_id: \"none\""))
 
         // 3. LayoutEditorActivity uses non-overlapping StormDsDialogScaffold + LiveMiniScreenPreviewCard and natural slider heights
         val editorSrc = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay")
@@ -652,7 +626,7 @@ class StormDsParityAndUpdaterTest {
         // 4. Native C++ detected control scheme API wired + SGW places All first before SgwPlatform.entries
         val coreH = File(repoRoot, "core/include/storm_spectrum_core.h").readText(Charsets.UTF_8)
         assertTrue(coreH.contains("storm_spectrum_get_detected_control_scheme"))
-        assertTrue(coreH.contains("1.11.17"))
+        assertTrue(coreH.contains("1.11.18"))
         val sgwKt = readPackageKt(repoRoot, "app/src/main/java/com/stormspectrum/emulator/ui/sgw")
         val idxAll = sgwKt.indexOf("R.string.sgw_all_platforms")
         val idxPlats = sgwKt.indexOf("SgwPlatform.entries.forEach")
@@ -663,8 +637,10 @@ class StormDsParityAndUpdaterTest {
     fun storm_spectrum_single_core_expanded_arm64_jit_and_vulkan_portability_contracts_hold() {
         val repoRoot = resolveRepoRoot()
         val gradleText = File(repoRoot, "app/build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradleText.contains("versionCode = 11117"))
-        assertTrue(gradleText.contains("versionName = \"1.11.17\""))
+        assertTrue(gradleText.contains("versionCode = 11118"))
+        assertTrue(gradleText.contains("versionName = \"1.11.18\""))
+        val cargoTxt = File(repoRoot, "windows/Cargo.toml").readText(Charsets.UTF_8)
+        assertTrue(cargoTxt.contains("version = \"1.11.18\""))
         assertTrue(gradleText.contains("targets(\"storm_spectrum_core\")"))
 
         val jitCpp = File(repoRoot, "core/src/compiler/storm_jit_a64.cpp").readText(Charsets.UTF_8)

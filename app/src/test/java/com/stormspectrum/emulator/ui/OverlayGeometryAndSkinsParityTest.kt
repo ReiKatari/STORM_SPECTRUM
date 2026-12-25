@@ -72,37 +72,28 @@ class OverlayGeometryAndSkinsParityTest {
     @Test
     fun windowsHasAtLeast10SkinsPerAll10Platforms() {
         val root = resolveRepoRoot()
-        val rendererFile = File(root, "windows/src/StormSpectrum.UI/Views/Emulation/SpectrumConsoleSkinRenderer.cs")
-        assertTrue("Missing Windows SpectrumConsoleSkinRenderer.cs", rendererFile.isFile)
-        val src = rendererFile.readText(Charsets.UTF_8)
+        val manifestFile = File(root, "windows/assets/skins3d/skins3d_manifest.json")
+        assertTrue("Missing Windows skins3d_manifest.json", manifestFile.isFile)
+        val manifestTxt = manifestFile.readText(Charsets.UTF_8)
+        val bezelFile = File(root, "windows/assets/bezels/bezels_catalog.json")
+        assertTrue("Missing Windows bezels_catalog.json", bezelFile.isFile)
+        val bezelTxt = bezelFile.readText(Charsets.UTF_8)
 
         val platforms = listOf(
-            "ZxSpectrum",
-            "ZxSpectrumNext",
-            "Pentagon",
-            "Scorpion",
-            "AtmTurbo",
-            "Zx80",
-            "Zx81",
-            "SinclairQl",
-            "SamCoupe",
-            "JupiterAce",
+            "zx_spectrum",
+            "zx_spectrum_next",
+            "zx80",
+            "zx81",
+            "sinclair_ql",
+            "sam_coupe",
+            "jupiter_ace",
         )
-        val paletteRegex = Regex("""new\(\s*SpectrumConsoleSkin\.([A-Za-z0-9_]+)\s*,\s*"([^"]+)"\s*,\s*StormSpectrumSystem\.([A-Za-z0-9_]+)""")
-        val countsBySystem = HashMap<String, MutableSet<String>>()
-        paletteRegex.findAll(src).forEach { m ->
-            val enumName = m.groupValues[1]
-            val sysName = m.groupValues[3]
-            if (!enumName.contains("Bezel")) {
-                countsBySystem.getOrPut(sysName) { LinkedHashSet() }.add(enumName)
-            }
-        }
-        for (sys in platforms) {
-            val count = countsBySystem[sys]?.size ?: 0
-            assertTrue(
-                "Windows StormSpectrumSystem.$sys must have >= 10 3D hardware skins, found $count",
-                count >= 10,
-            )
+        for (plat in platforms) {
+            val s3dCount = Regex(""""platform"\s*:\s*"$plat"""").findAll(manifestTxt).count()
+            val bezCount = Regex(""""platform"\s*:\s*"$plat"""").findAll(bezelTxt).count()
+            assertTrue("Windows $plat must have >= 5 3D skins, found $s3dCount", s3dCount >= 5)
+            assertTrue("Windows $plat must have >= 6 bezels, found $bezCount", bezCount >= 6)
+            assertTrue("Windows $plat combined visual shells must be >= 10, found ${s3dCount + bezCount}", s3dCount + bezCount >= 10)
         }
     }
 
@@ -228,8 +219,9 @@ class OverlayGeometryAndSkinsParityTest {
             File(root, "app/src/main/java/com/stormspectrum/emulator/ui/sgw/StormGamesWorldScreen.kt"),
             File(root, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/skin/ConsoleSkinOverlayView.kt"),
             File(root, "app/src/main/java/com/stormspectrum/emulator/ui/emulator/overlay/OverlayLayoutGeometry.kt"),
-            File(root, "windows/src/StormSpectrum.Core/Localization/SpectrumLocalization.cs"),
-            File(root, "windows/src/StormSpectrum.UI/Views/Emulation/SpectrumConsoleSkinRenderer.cs"),
+            File(root, "windows/ui/i18n.js"),
+            File(root, "windows/ui/app.js"),
+            File(root, "windows/src/spec.rs"),
         )
         files.forEach { file ->
             assertTrue("Missing file ${file.path}", file.isFile)

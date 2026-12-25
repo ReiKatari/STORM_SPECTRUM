@@ -179,9 +179,11 @@ internal fun GamepadDockBarHost(
         val dockW = with(density) { dock.width.toDp() }
         val dockH = with(density) { dock.height.toDp() }
         val ordered = if (useLeftHanded) hotkeys.reversed() else hotkeys
-        val gapDp = if (ordered.size >= 8) 4.dp else 6.dp
-        val maxBtnByW = ((dockW - 16.dp - gapDp * (ordered.size - 1)) / ordered.size).coerceAtLeast(24.dp)
-        val btnSizeDp = minOf((34.dp * hotkeyScale).coerceIn(28.dp, 38.dp), maxBtnByW)
+        val gapDp = if (ordered.size >= 8) 3.dp else 5.dp
+        val desiredBtnDp = (44.dp * hotkeyScale).coerceIn(36.dp, 46.dp)
+        val maxBtnByW = ((dockW - 12.dp - gapDp * (ordered.size - 1)) / ordered.size).coerceAtLeast(34.dp)
+        val maxBtnByH = (dockH - 4.dp).coerceAtLeast(34.dp)
+        val btnSizeDp = minOf(desiredBtnDp, maxBtnByW, maxBtnByH).coerceIn(34.dp, 46.dp)
         val shape = OverlayCustomizationKit.resolveHotkeyShape(profile.hotkeyStyle)
 
         Box(
@@ -196,7 +198,7 @@ internal fun GamepadDockBarHost(
                         .only(WindowInsetsSides.Horizontal)
                         .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
                 )
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 6.dp),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(gapDp, Alignment.CenterHorizontally),
@@ -348,11 +350,13 @@ private fun LandscapeWingHotkeyGrid(
     val wingWDp = with(density) { wingRect.width.toDp() }
     val cols = if (items.size > 2) 2 else items.size
     val gapDp = 6.dp
-    val desiredBtnDp = (46.dp * hotkeyScale).coerceIn(38.dp, 54.dp)
-    val maxBtnW: Dp = ((wingWDp - 12.dp - gapDp * (cols - 1)) / cols).coerceAtLeast(36.dp)
-    val symmetricBtnDp = minOf(desiredBtnDp, maxBtnW).coerceIn(36.dp, 54.dp)
-    val btnSizeDp = symmetricBtnDp
     val rows = items.chunked(2)
+    val wingHDp = with(density) { (wingRect.height * 0.40f).coerceAtLeast(80f).toDp() }
+    val desiredBtnDp = (46.dp * hotkeyScale).coerceIn(44.dp, 54.dp)
+    val maxBtnW: Dp = ((wingWDp - 12.dp - gapDp * (cols - 1)) / cols).coerceAtLeast(36.dp)
+    val maxBtnH: Dp = ((wingHDp - 12.dp - gapDp * (rows.size - 1)) / rows.size.coerceAtLeast(1)).coerceAtLeast(34.dp)
+    val symmetricBtnDp = minOf(desiredBtnDp, maxBtnW, maxBtnH).coerceIn(34.dp, 54.dp)
+    val btnSizeDp = symmetricBtnDp
 
     Box(
         contentAlignment = if (isRightWing) Alignment.TopEnd else Alignment.TopStart,

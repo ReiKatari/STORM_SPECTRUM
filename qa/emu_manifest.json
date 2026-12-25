@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.17",
-  "version_code": 11117,
-  "artifact_path": "F:\\STORM SPECTRUM\\app\\build\\outputs\\apk\\release\\STORM_SPECTRUM_1.11.17.apk",
-  "artifact_sha256": "575e69c5a073b774b8be1e4047b74c5af41b6f8810583cc794a79ea99b907cd8",
+  "version": "1.11.18",
+  "version_code": 11118,
+  "artifact_path": "F:\\STORM SPECTRUM\\Files\\STORM_SPECTRUM_1.11.18.apk",
+  "artifact_sha256": "9143090a8b3b49f7fef4de5b6bdeccb6157c0d7c43aab69f17d7235288ff64ef",
   "release_artifacts": {
     "android_apk": {
-      "path": "releases/STORM_SPECTRUM_1.11.15.apk",
-      "sha256": "b3c5a84245c97dd85adf0c371bcd9d0540d2fd68a0ca104a72830682c6b5f35c",
-      "size_bytes": 37120251
+      "path": "Files/STORM_SPECTRUM_1.11.18.apk",
+      "sha256": "9143090a8b3b49f7fef4de5b6bdeccb6157c0d7c43aab69f17d7235288ff64ef",
+      "size_bytes": 37829771
     },
     "windows_setup": {
-      "path": "releases/STORM_SPECTRUM_1.11.15_Setup.exe",
-      "sha256": "5338775e16bf3f14c3338726de4632feee9f57b192836c4afbe53b136f0a8f87",
-      "size_bytes": 130394552
+      "path": "Files/STORM_SPECTRUM_1.11.18_Setup.exe",
+      "sha256": "82a307654e74141d79d60fd2bb153a0e8f6e3f3f22322dc575c475401b3f2206",
+      "size_bytes": 66313736
     },
     "windows_zip": {
-      "path": "releases/STORM_SPECTRUM_1.11.15_Windows.zip",
-      "sha256": "995c2cda7330b59ffd3b0c905926c739d8e2a2bf0af63d3ee84b86aa5b848d62",
-      "size_bytes": 78332721
+      "path": "Files/STORM_SPECTRUM_1.11.18_Portable.zip",
+      "sha256": "61fee5889f8b404bcae8aee4bf5b5a701e4725e359f7c3ae3284189108eba191",
+      "size_bytes": 13264614
     }
   },
   "device": {
@@ -94,8 +94,8 @@
     "ATM Turbo": 50.04
   },
   "notes": "EQ8 Ultra 300-rule release (Block 22: GBCA audio sync & menu hotkey fix, Mali optimization, 6/12ms audio latency & Stereo Panorama 1-12, uniform red hotkey border, 2-block landscape Pause Menu + WINDOS full UI parity, unified Skin+Bezel dialog with cascade-off, bezel-invariant outer landscape controls, gamepad D-Pad Down + L1/R1/Tab block switching + IME safety + Settings cursor restore, TV Calibration Snow & 7 Test Cards)",
-  "verified_at_utc": "2026-12-22T21:58:44Z",
-  "previous_version": "1.11.14",
+  "verified_at_utc": "2026-12-25T09:33:37Z",
+  "previous_version": "1.11.17",
   "platforms_verified": [
     {
       "platform": "Sinclair ZX Spectrum",

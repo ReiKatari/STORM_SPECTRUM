@@ -23,13 +23,14 @@ data class PlayfieldLayout(
 /**
  * Unified STORM Gold-standard playfield & control-zone solver (SPEC-009, SPEC-054):
  * - Landscape: 88% height non-overlapping viewport with spacious symmetric side wings.
- * - Portrait: 38% height top-aligned viewport + 46dp flush edge-to-edge rectangular
- *   hotkey-only DockBar (left = 0f, right = fullW) + spacious lower control deck.
+ * - Portrait: 38% height top-aligned viewport + 48dp flush edge-to-edge rectangular
+ *   hotkey-only DockBar (left = 0f, right = fullW) strictly BELOW gameRect and ABOVE
+ *   the lower control deck (matching STORM NES).
  * - Zero overlap between game viewport, bezels, DockBar, and controls.
  */
 object PlayfieldLayoutSolver {
 
-    const val DOCK_BAR_DP = 46f
+    const val DOCK_BAR_DP = 48f
     const val DOCK_GAP_DP = 6f
     const val MIN_WING_DP = 56f
     const val STRETCH_WING_THRESHOLD_DP = 48f
@@ -195,12 +196,12 @@ object PlayfieldLayoutSolver {
             )
         }
 
-        // 5. Portrait Gold Layout (unified top 46dp DockBar ABOVE viewport/bezel + spacious lower deck)
+        // 5. Portrait Gold Layout (viewport at top -> 48dp DockBar BELOW viewport -> lower controls deck, matching STORM NES)
         val topPad = if (has3DSkin) 10f * d else 4f * d
         val dockBarH = DOCK_BAR_DP * d
         val dockGap = DOCK_GAP_DP * d
         val minControlsHeight = (safeH * 0.48f).coerceAtLeast(250f * d)
-        val maxGameHByDeck = (safeH - dockBarH - dockGap - topPad - dockGap - minControlsHeight)
+        val maxGameHByDeck = (safeH - topPad - dockGap - dockBarH - dockGap - minControlsHeight)
             .coerceAtLeast(safeH * 0.28f)
 
         val availW = if (has3DSkin) safeW * 0.84f else safeW * 0.92f
@@ -208,7 +209,7 @@ object PlayfieldLayoutSolver {
         val integerSnap = (effAspect == 1 || preset == 3)
         val (tw, th) = fitAspect(availW, availH, srcAspect, integerSnap = integerSnap, baseW = baseW, baseH = baseH)
         val left = safeL + (safeW - tw) * 0.5f
-        val top = safeT + dockBarH + dockGap + topPad
+        val top = safeT + topPad
         val gameRect = Rect(left, top, left + tw, top + th)
 
         return buildAuxiliaryRegions(
@@ -301,15 +302,22 @@ object PlayfieldLayoutSolver {
             )
         }
 
-        // Flush edge-to-edge rectangular Portrait DockBar at TOP strictly ABOVE viewport/bezel (respecting statusBars & cutout)
-        val dockTop = safeRect.top
+        // Flush edge-to-edge rectangular Portrait DockBar strictly BELOW gameRect and ABOVE portraitDeckRect (matching STORM NES)
+        val dockTop = (gameRect.bottom + dockGap)
+            .coerceAtMost(safeRect.bottom - dockBarH - 80f * d)
+            .coerceAtLeast(gameRect.bottom + 1f)
+        val dockBot = (dockTop + dockBarH)
+            .coerceAtMost(safeRect.bottom - 40f * d)
+            .coerceAtLeast(dockTop + 24f * d)
         val dockBarRect = Rect(
             left = 0f,
             top = dockTop,
             right = fullW,
-            bottom = dockTop + dockBarH,
+            bottom = dockBot,
         )
-        val deckTop = (gameRect.bottom + dockGap).coerceAtMost(safeRect.bottom - 60f * d)
+        val deckTop = (dockBarRect.bottom + dockGap)
+            .coerceAtLeast(dockBarRect.bottom + 1f)
+            .coerceAtMost(safeRect.bottom - 60f * d)
         val portraitDeckRect = Rect(
             left = safeRect.left,
             top = deckTop,

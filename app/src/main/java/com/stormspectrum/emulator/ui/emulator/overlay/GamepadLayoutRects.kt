@@ -73,7 +73,7 @@ internal object GamepadLayoutRectsSolver {
         val stickScale = layout.rightStickPos.scale.coerceIn(0.65f, 1.55f)
         val fireScale = layout.fireClusterPos.scale.coerceIn(0.65f, 1.55f)
 
-        // 1. Portrait Gold Layout (unified enlarged 0.48f mid-deck + bottom edge pills)
+        // 1. Portrait Gold Layout (controls strictly inside portraitDeckRect BELOW dockBarRect, matching STORM NES)
         if (!isLandscape && !playfield.isStretchMode && preset != OverlayLayoutPreset.CUSTOM) {
             val deck = playfield.portraitDeckRect
             val deckW = deck.width.coerceAtLeast(180f)
@@ -165,7 +165,7 @@ internal object GamepadLayoutRectsSolver {
             val dpadWing = if (dpadOnLeft) playfield.leftWingRect else playfield.rightWingRect
             val fireWing = if (dpadOnLeft) playfield.rightWingRect else playfield.leftWingRect
             val bezelInvariantRail = minOf(dpadWing.width, fireWing.width).coerceAtLeast(80f)
-            val landscapeHotkeyReservePx = 116f * d
+            val landscapeHotkeyReservePx = 120f * d
             val dpadArea = Rect(
                 left = dpadWing.left,
                 top = (dpadWing.top + landscapeHotkeyReservePx).coerceAtMost(dpadWing.bottom - 100f * d),
