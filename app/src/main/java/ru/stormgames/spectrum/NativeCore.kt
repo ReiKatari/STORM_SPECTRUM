@@ -38,6 +38,7 @@ data class VkProbeInfo(
     val deviceName: String,
     val deviceApiVersion: String,
     val instanceApiVersion: String,
+    val driverInfo: String = "",
 )
 
 object NativeCore {
@@ -455,6 +456,7 @@ object NativeCore {
             deviceName = parts.getOrNull(1)?.trim().orEmpty(),
             deviceApiVersion = parts.getOrNull(2)?.trim().orEmpty(),
             instanceApiVersion = parts.getOrNull(3)?.trim().orEmpty(),
+            driverInfo = parts.getOrNull(4)?.trim().orEmpty(),
         )
     }
 

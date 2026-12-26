@@ -24,6 +24,10 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(STORM_SPECTRUM_BUILD_TESTS "Build core_smoke_test executable" ON)
 
+if(NOT MSVC)
+    add_compile_options($<$<NOT:$<CONFIG:Debug>>:-O3> $<$<NOT:$<CONFIG:Debug>>:-fno-math-errno> $<$<NOT:$<CONFIG:Debug>>:-fno-trapping-math> $<$<NOT:$<CONFIG:Debug>>:-fomit-frame-pointer>)
+endif()
+
 if(MSVC)
     # Strict IEEE 754 precision (/fp:precise), zero fast-math per STORM Anti-Regression Standard
     add_compile_options(/utf-8 /EHsc /MP2 /fp:precise /wd4244 /wd4267 /wd4146 /wd4996 /wd4018 /wd4200 /wd4101 /wd4305 /wd4805 /wd4141 $<$<NOT:$<CONFIG:Debug>>:/O2> $<$<NOT:$<CONFIG:Debug>>:/Oi> $<$<NOT:$<CONFIG:Debug>>:/Ot> $<$<NOT:$<CONFIG:Debug>>:/Gy>)

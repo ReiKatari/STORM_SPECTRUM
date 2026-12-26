@@ -38,6 +38,7 @@ object SpectrumVulkanDriverSupport {
             vulkanDeviceApi = probe.deviceApiVersion,
             vulkanInstanceApi = probe.instanceApiVersion,
             glesVersion = glesVer,
+            driverInfo = probe.driverInfo,
         )
     }
 
@@ -248,7 +249,7 @@ object SpectrumVulkanDriverSupport {
         }
 
         val maliArch = if (vendorFamily == GpuVendorFamily.ARM_MALI) {
-            val classified = classifyMaliArchFamily("${telemetry.gpuName} $sysfs")
+            val classified = classifyMaliArchFamily("${telemetry.gpuName} $sysfs $soc $hardware")
             if (classified != MaliArchFamily.NON_MALI) classified else MaliArchFamily.UNKNOWN_MALI
         } else {
             MaliArchFamily.NON_MALI
@@ -286,6 +287,10 @@ object SpectrumVulkanDriverSupport {
             if (telemetry.vulkanInstanceApi.isNotBlank()) {
                 if (isNotEmpty()) append(" | ")
                 append(StormSpectrumApplication.appString(R.string.vk_instance_api_fmt, telemetry.vulkanInstanceApi))
+            }
+            if (telemetry.driverInfo.isNotBlank()) {
+                if (isNotEmpty()) append(" | ")
+                append(telemetry.driverInfo)
             }
         }
 

@@ -414,7 +414,7 @@ object SpectrumPrefs : SpectrumPrefsStorageBase() {
         val next = sanitizeCoreConfig(transform(coreConfigState.value))
         coreConfigState.value = next
         if (isPrefsReady()) {
-            prefs.edit().putString("core_config_json", json.encodeToString(next)).apply()
+            prefs.edit().putString("core_config_json", json.encodeToString(next)).commit()
         }
     }
 

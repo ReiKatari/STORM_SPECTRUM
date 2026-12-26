@@ -123,7 +123,7 @@ internal fun RecommendedDriversTabContent(
                 NonAdrenoCompatibilityCard(profile = profile, showEmptyReposNotice = true)
             }
             item {
-                val isSystemActive = activeDriverPath.isBlank()
+                val isSystemActive = activeDriverPath.isBlank() || !java.io.File(activeDriverPath).isFile
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),

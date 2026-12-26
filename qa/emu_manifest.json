@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.18",
-  "version_code": 11118,
-  "artifact_path": "F:\\STORM SPECTRUM\\Files\\STORM_SPECTRUM_1.11.18.apk",
-  "artifact_sha256": "9143090a8b3b49f7fef4de5b6bdeccb6157c0d7c43aab69f17d7235288ff64ef",
+  "version": "1.11.19",
+  "version_code": 11119,
+  "artifact_path": "Files/STORM_SPECTRUM_1.11.19.apk",
+  "artifact_sha256": "f41468e096c7e10b2960395d49d114b2e785cf32e9c25cf3be32a336980ecc72",
   "release_artifacts": {
     "android_apk": {
-      "path": "Files/STORM_SPECTRUM_1.11.18.apk",
-      "sha256": "9143090a8b3b49f7fef4de5b6bdeccb6157c0d7c43aab69f17d7235288ff64ef",
-      "size_bytes": 37829771
+      "path": "Files/STORM_SPECTRUM_1.11.19.apk",
+      "sha256": "f41468e096c7e10b2960395d49d114b2e785cf32e9c25cf3be32a336980ecc72",
+      "size_bytes": 37871669
     },
     "windows_setup": {
-      "path": "Files/STORM_SPECTRUM_1.11.18_Setup.exe",
-      "sha256": "82a307654e74141d79d60fd2bb153a0e8f6e3f3f22322dc575c475401b3f2206",
-      "size_bytes": 66313736
+      "path": "Files/STORM_SPECTRUM_1.11.19_Setup.exe",
+      "sha256": "0952458dadfa568b39604245b69fcded39baf639fa0c913bdbf5a3795725de2d",
+      "size_bytes": 132605568
     },
     "windows_zip": {
-      "path": "Files/STORM_SPECTRUM_1.11.18_Portable.zip",
-      "sha256": "61fee5889f8b404bcae8aee4bf5b5a701e4725e359f7c3ae3284189108eba191",
-      "size_bytes": 13264614
+      "path": "Files/STORM_SPECTRUM_1.11.19_Portable.zip",
+      "sha256": "3ecc72e1de48e70c90238993c0d72c93ca64867f6777d9d8fae10c286501f9c3",
+      "size_bytes": 13989013
     }
   },
   "device": {
@@ -32,7 +32,7 @@
     "resolution": "1440x3120",
     "gpu": "Adreno (TM) 830 (Vulkan 1.3.284 / OpenGL ES 3.2)"
   },
-  "rules_version_audited": 332,
+  "rules_version_audited": 333,
   "screen_categories_verified": [
     "about_credits",
     "ingame_hud",
@@ -93,9 +93,9 @@
     "Scorpion ZS-256": 47.69,
     "ATM Turbo": 50.04
   },
-  "notes": "EQ8 Ultra 300-rule release (Block 22: GBCA audio sync & menu hotkey fix, Mali optimization, 6/12ms audio latency & Stereo Panorama 1-12, uniform red hotkey border, 2-block landscape Pause Menu + WINDOS full UI parity, unified Skin+Bezel dialog with cascade-off, bezel-invariant outer landscape controls, gamepad D-Pad Down + L1/R1/Tab block switching + IME safety + Settings cursor restore, TV Calibration Snow & 7 Test Cards)",
-  "verified_at_utc": "2026-12-25T09:33:37Z",
-  "previous_version": "1.11.17",
+  "notes": "EQ8 Ultra 333-rule release 1.11.19 (STORM SPECTRUM): Rust Aurora Fluid desktop (close exits by default, E333), canonical STORM LIMITS installer, malisx2/Vulkan Driver Center persistence fixes, 3D/Neural shader fixes, and C++ core upgrades.",
+  "verified_at_utc": "2026-12-26T01:32:49Z",
+  "previous_version": "1.11.18",
   "platforms_verified": [
     {
       "platform": "Sinclair ZX Spectrum",
@@ -139,5 +139,6 @@
       "fps": 60.0,
       "device": "SM-S938B"
     }
-  ]
+  ],
+  "status": "release"
 }

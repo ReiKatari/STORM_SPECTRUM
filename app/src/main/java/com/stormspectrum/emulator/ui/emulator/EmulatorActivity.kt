@@ -154,6 +154,7 @@ class EmulatorActivity : AppCompatActivity() {
     internal var vkSurfaceWidth = 1
     internal var vkSurfaceHeight = 1
     @Volatile internal var activityResumed = false
+    @Volatile internal var lastActiveVkDriverPath: String = ""
 
     @Volatile internal var touchJoyMask = 0
     @Volatile internal var gamepadJoyMask = 0
@@ -489,7 +490,13 @@ class EmulatorActivity : AppCompatActivity() {
         AppThemeManager.applyImmersiveFullscreen(this)
         glView?.let { gl -> gl.post { runCatching { gl.onResume() } } }
         // SPEC-007: Restart Vulkan render thread cleanly when returning from background
-        if (useVulkanState.value && !vulkanReady.get()) {
+        val curVkDrv = SpectrumPrefs.coreConfigState.value.customVulkanDriverPath.trim()
+        val vkDrvChanged = curVkDrv != lastActiveVkDriverPath
+        if (vkDrvChanged) {
+            lastActiveVkDriverPath = curVkDrv
+            stopVulkanRenderLoop()
+        }
+        if (useVulkanState.value && (vkDrvChanged || !vulkanReady.get())) {
             vkSurfaceRef?.takeIf { it.isValid }?.let { startVulkanRenderLoop(it) }
         }
         NativeCore.audioPause(shouldMuteAudio())

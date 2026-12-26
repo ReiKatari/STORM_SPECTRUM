@@ -113,7 +113,7 @@ internal fun SettingsVideoPageContent(
         )
         Text(
             text = if (vkSupported) {
-                stringResource(R.string.vid_min_vk_fmt, vkVer)
+                listOf(stringResource(R.string.vid_min_vk_fmt, vkVer), gfxTelemetry.driverInfo.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" \u2022 ")
             } else {
                 stringResource(R.string.vid_vk_not_supported)
             },
@@ -389,7 +389,8 @@ internal fun SettingsVideoPageContent(
         val activeDriverObj = cfg.customVulkanDriverPath.takeIf { it.isNotBlank() }?.let { path ->
             VulkanDriverMetaHelper.findInstalledDriverByPath(path, installedDrivers)
         }
-        val activeDriverSub = if (cfg.customVulkanDriverPath.isBlank()) {
+        val hasValidCustomDriver = cfg.customVulkanDriverPath.isNotBlank() && File(cfg.customVulkanDriverPath).isFile
+        val activeDriverSub = if (!hasValidCustomDriver) {
             stringResource(R.string.vid_driver_active_system)
         } else {
             val name = activeDriverObj?.formattedDetailedLabel() ?: File(cfg.customVulkanDriverPath).name
@@ -399,7 +400,7 @@ internal fun SettingsVideoPageContent(
             title = stringResource(R.string.vk_mgr_title),
             summary = activeDriverSub,
             onClick = { dlg.showVulkanDriverSheet = true },
-            trailing = if (cfg.customVulkanDriverPath.isNotBlank()) {
+            trailing = if (hasValidCustomDriver) {
                 {
                     Box(
                         modifier = Modifier

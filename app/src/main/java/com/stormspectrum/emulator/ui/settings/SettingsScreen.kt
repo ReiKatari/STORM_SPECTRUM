@@ -218,7 +218,7 @@ internal fun SettingsScreen(
     var compilerProbeStats by remember { mutableStateOf<CompilerStats?>(null) }
     var shaderPresets by remember { mutableStateOf<List<RetroArchShaderPreset>>(emptyList()) }
 
-    LaunchedEffect(cfg.activeSystem, cfg.activeSubmodel, cfg.jitMode) {
+    LaunchedEffect(cfg.customVulkanDriverPath) {
         val (tel, probe) = withContext(Dispatchers.IO) {
             val t = VulkanDriverRepository.readGraphicsTelemetry(context)
             val p = runCatching {

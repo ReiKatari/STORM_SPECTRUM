@@ -63,6 +63,8 @@ static std::string jstr_to_std(JNIEnv* env, jstring jstr) {
     return res;
 }
 
+namespace storm { std::string vk_last_driver_info(); }
+
 extern "C" {
 
 JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_version(JNIEnv* env, jclass) {
@@ -419,7 +421,7 @@ JNIEXPORT void JNICALL Java_ru_stormgames_spectrum_NativeCore_setLibrashaderPres
 JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_vkProbeInfo(JNIEnv* env, jclass) {
     std::string dev, dver, iver;
     bool ok = storm::vk_probe_info(dev, dver, iver);
-    std::string combined = (ok ? "1\t" : "0\t") + dev + "\t" + dver + "\t" + iver;
+    std::string combined = (ok ? "1\t" : "0\t") + dev + "\t" + dver + "\t" + iver + "\t" + storm::vk_last_driver_info();
     return safe_new_string_utf(env, combined.c_str());
 }
 
@@ -428,7 +430,7 @@ JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_vkProbeInfoWith
     std::string dev, dver, iver;
     bool ok = storm::vk_probe_info(
         dev, dver, iver, jstr_to_std(env, driverPath), jstr_to_std(env, nativeLibDir), jstr_to_std(env, tmpDir));
-    std::string combined = (ok ? "1\t" : "0\t") + dev + "\t" + dver + "\t" + iver;
+    std::string combined = (ok ? "1\t" : "0\t") + dev + "\t" + dver + "\t" + iver + "\t" + storm::vk_last_driver_info();
     return safe_new_string_utf(env, combined.c_str());
 }
 

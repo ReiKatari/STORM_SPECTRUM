@@ -169,7 +169,7 @@ class FullLocalizationCompletenessTest {
     fun windowsSpectrumLocHas11LanguagesWithFullParityAndNoMissingReferences() {
         val root = resolveRepoRoot()
         val cargoTxt = File(root, "windows/Cargo.toml").readText(Charsets.UTF_8)
-        assertTrue("Cargo.toml version must be 1.11.18", cargoTxt.contains("version = \"1.11.18\""))
+        assertTrue("Cargo.toml version must be 1.11.19", cargoTxt.contains("version = \"1.11.19\""))
         val locFile = File(root, "windows/ui/i18n.js")
         val locTxt = locFile.readText(Charsets.UTF_8)
         forbiddenDashes.forEach { ch ->
@@ -242,7 +242,7 @@ class FullLocalizationCompletenessTest {
         val root = resolveRepoRoot()
         val instFile = File(root, "windows/installer/Program.cs")
         val txt = instFile.readText(Charsets.UTF_8)
-        assertTrue("Program.cs AppVersion must be 1.11.18", txt.contains("AppVersion = \"1.11.18\""))
+        assertTrue("Program.cs AppVersion must be 1.11.19", txt.contains("AppVersion = \"1.11.19\""))
         forbiddenDashes.forEach { ch ->
             assertFalse("Forbidden dash in Program.cs", txt.contains(ch))
         }
