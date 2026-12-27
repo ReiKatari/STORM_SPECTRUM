@@ -261,6 +261,16 @@ internal fun EmulatorScreenContent(activity: EmulatorActivity) = with(activity) 
                 raActiveLb = raActiveLbState.value,
             )
 
+
+                    // Wave 2: Floating In-Game SGW Walkthrough Overlay (never pauses gameplay)
+                    StormWalkthroughHudHost(
+                        gameTitle = romEntry.displayTitle,
+                        platformName = "ZX Spectrum 48K",
+                        sgwPlatformId = 267,
+                        isRaHardcore = false,
+                        onApplyCheat = null,
+                    )
+
             EmulatorDialogsHost(
                 activity = activity,
                 showPauseMenu = showPauseMenu,

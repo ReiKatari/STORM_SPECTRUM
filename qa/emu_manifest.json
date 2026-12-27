@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.19",
-  "version_code": 11119,
-  "artifact_path": "Files/STORM_SPECTRUM_1.11.19.apk",
-  "artifact_sha256": "f41468e096c7e10b2960395d49d114b2e785cf32e9c25cf3be32a336980ecc72",
+  "version": "1.11.20",
+  "version_code": 11120,
+  "artifact_path": "Files/STORM_SPECTRUM_1.11.20.apk",
+  "artifact_sha256": "a171c0100c5f1c5c8a95c73af8dfd92dca83dcc32c3b751be4e8c46ca19c73c7",
   "release_artifacts": {
     "android_apk": {
-      "path": "Files/STORM_SPECTRUM_1.11.19.apk",
-      "sha256": "f41468e096c7e10b2960395d49d114b2e785cf32e9c25cf3be32a336980ecc72",
-      "size_bytes": 37871669
+      "path": "Files/STORM_SPECTRUM_1.11.20.apk",
+      "sha256": "a171c0100c5f1c5c8a95c73af8dfd92dca83dcc32c3b751be4e8c46ca19c73c7",
+      "size_bytes": 37919985
     },
     "windows_setup": {
-      "path": "Files/STORM_SPECTRUM_1.11.19_Setup.exe",
-      "sha256": "0952458dadfa568b39604245b69fcded39baf639fa0c913bdbf5a3795725de2d",
-      "size_bytes": 132605568
+      "path": "Files/STORM_SPECTRUM_1.11.20_Setup.exe",
+      "sha256": "c7c07b93d16fcd5fcc46c717f85909c1ac819b56972f52a10d213e95b0a7df75",
+      "size_bytes": 134530688
     },
     "windows_zip": {
-      "path": "Files/STORM_SPECTRUM_1.11.19_Portable.zip",
-      "sha256": "3ecc72e1de48e70c90238993c0d72c93ca64867f6777d9d8fae10c286501f9c3",
-      "size_bytes": 13989013
+      "path": "Files/STORM_SPECTRUM_1.11.20_Portable.zip",
+      "sha256": "d3c3352fdb1884eebdfd950e72e83e28fed6d39cc49cf9b868f0fd2054b0de43",
+      "size_bytes": 15971561
     }
   },
   "device": {
@@ -93,9 +93,9 @@
     "Scorpion ZS-256": 47.69,
     "ATM Turbo": 50.04
   },
-  "notes": "EQ8 Ultra 333-rule release 1.11.19 (STORM SPECTRUM): Rust Aurora Fluid desktop (close exits by default, E333), canonical STORM LIMITS installer, malisx2/Vulkan Driver Center persistence fixes, 3D/Neural shader fixes, and C++ core upgrades.",
-  "verified_at_utc": "2026-12-26T01:32:49Z",
-  "previous_version": "1.11.18",
+  "notes": "EQ8 Ultra 333-rule Wave 2 release 1.11.20 (STORM SPECTRUM): In-game SGW Walkthrough overlay (Windows & Android) with levels, bosses, secrets, 1-click cheats, mods & maps; guaranteed complete exit on [X] (E333, 1500ms watchdog, native WM_CLOSE verified); STORM CONNECT installer standard; STORM LIMITS UI (Laws 1-69, Law 66 About tab, 34 WOFF2 fonts).",
+  "verified_at_utc": "2026-12-27T20:27:55Z",
+  "previous_version": "1.11.19",
   "platforms_verified": [
     {
       "platform": "Sinclair ZX Spectrum",
