@@ -48,6 +48,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+internal data class Skin3DBitmapAndCutout(
+    val bitmap: ImageBitmap,
+    val cutout: RectF?,
+)
+
+internal data class Skin3DManifestEntry(
+    val portraitPath: String,
+    val portraitCutout: RectF?,
+    val landscapePath: String,
+    val landscapeCutout: RectF?,
+)
+
 internal object Skin3DRepository {
     private val STYLES = listOf(
         "classic_3d",
@@ -57,35 +69,56 @@ internal object Skin3DRepository {
         "atomic_smoke_3d",
     )
 
-    private val skinCache = object : LruCache<String, ImageBitmap>(18 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int =
-            (value.width * value.height * 4).coerceAtLeast(1)
+    private val skinCache = object : LruCache<String, Skin3DBitmapAndCutout>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Skin3DBitmapAndCutout): Int =
+            (value.bitmap.width * value.bitmap.height * 4).coerceAtLeast(1)
     }
 
     @Volatile
-    private var manifestPaths: Map<String, String>? = null
+    private var manifestEntries: Map<String, Skin3DManifestEntry>? = null
 
-    private fun getManifestPaths(context: Context): Map<String, String> {
-        manifestPaths?.let { return it }
+    private fun parseCutout(arr: org.json.JSONArray?): RectF? {
+        val c = arr?.optJSONObject(0) ?: return null
+        val l = c.optDouble("left", -1.0).toFloat()
+        val t = c.optDouble("top", -1.0).toFloat()
+        val r = c.optDouble("right", -1.0).toFloat()
+        val b = c.optDouble("bottom", -1.0).toFloat()
+        return if (l in 0f..0.95f && t in 0f..0.95f && r > l && b > t && r <= 1f && b <= 1f) {
+            RectF(l, t, r, b)
+        } else {
+            null
+        }
+    }
+
+    private fun getManifestEntries(context: Context): Map<String, Skin3DManifestEntry> {
+        manifestEntries?.let { return it }
         synchronized(this) {
-            manifestPaths?.let { return it }
+            manifestEntries?.let { return it }
             val parsed = runCatching {
                 val raw = context.assets.open("skins3d/skins3d_manifest.json").bufferedReader().use { it.readText() }
                 val root = JSONObject(raw)
                 val arr = root.optJSONArray("skins") ?: return@runCatching emptyMap()
-                val map = HashMap<String, String>(arr.length())
+                val map = HashMap<String, Skin3DManifestEntry>(arr.length())
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val plat = obj.optString("platform").trim().lowercase()
                     val style = obj.optString("style").trim().lowercase()
-                    val assetFile = obj.optString("assetFile").trim()
-                    if (plat.isNotEmpty() && style.isNotEmpty() && assetFile.isNotEmpty()) {
-                        map["${plat}__${style}"] = "skins3d/$assetFile"
+                    val portFile = obj.optString("portraitAssetFile").trim().ifEmpty { obj.optString("assetFile").trim() }
+                    val landFile = obj.optString("landscapeAssetFile").trim().ifEmpty {
+                        if (portFile.endsWith(".webp")) portFile.removeSuffix(".webp") + "_landscape.webp" else ""
+                    }
+                    if (plat.isNotEmpty() && style.isNotEmpty() && portFile.isNotEmpty()) {
+                        map["${plat}__${style}"] = Skin3DManifestEntry(
+                            portraitPath = "skins3d/$portFile",
+                            portraitCutout = parseCutout(obj.optJSONArray("cutouts")),
+                            landscapePath = if (landFile.isNotEmpty()) "skins3d/$landFile" else "",
+                            landscapeCutout = parseCutout(obj.optJSONArray("landscapeCutouts")),
+                        )
                     }
                 }
                 map.toMap()
             }.getOrDefault(emptyMap())
-            manifestPaths = parsed
+            manifestEntries = parsed
             return parsed
         }
     }
@@ -106,27 +139,38 @@ internal object Skin3DRepository {
         }
     }
 
-    fun loadPortrait3DSkinBitmap(
+    fun load3DSkinBitmap(
         context: Context,
         system: SpectrumSystem,
         skinId: SpectrumSkinId,
+        isLandscape: Boolean,
         maxW: Int,
         maxH: Int,
-    ): ImageBitmap? {
+    ): Skin3DBitmapAndCutout? {
         if (skinId == SpectrumSkinId.NONE || skinId.isStudioBezel || skinId == SpectrumSkinId.CUSTOM_BEZEL) return null
         val platKey = (skinId.system ?: system).name.lowercase()
         val styleKey = resolveStyleKey(skinId)
-        val cacheKey = "${platKey}_${styleKey}_${maxW.coerceAtLeast(64)}x${maxH.coerceAtLeast(64)}"
+        val cacheKey = "${platKey}_${styleKey}_${if (isLandscape) "land" else "port"}_${maxW.coerceAtLeast(64)}x${maxH.coerceAtLeast(64)}"
         skinCache.get(cacheKey)?.let { return it }
 
-        val manifest = getManifestPaths(context)
-        val candidates = listOfNotNull(
-            manifest["${platKey}__${styleKey}"],
-            "skins3d/${platKey}/${styleKey}.webp",
-        ).distinct()
+        val entry = getManifestEntries(context)["${platKey}__${styleKey}"]
+        val candidates = if (isLandscape) {
+            listOfNotNull(
+                entry?.landscapePath?.takeIf { it.isNotBlank() }?.let { it to entry.landscapeCutout },
+                "skins3d/${platKey}/${styleKey}_landscape.webp" to entry?.landscapeCutout,
+                "skins3d/${platKey}/classic_3d_landscape.webp" to entry?.landscapeCutout,
+                entry?.portraitPath?.takeIf { it.isNotBlank() }?.let { it to entry.portraitCutout },
+            )
+        } else {
+            listOfNotNull(
+                entry?.portraitPath?.takeIf { it.isNotBlank() }?.let { it to entry.portraitCutout },
+                "skins3d/${platKey}/${styleKey}.webp" to entry?.portraitCutout,
+                "skins3d/${platKey}/classic_3d.webp" to entry?.portraitCutout,
+            )
+        }.distinctBy { it.first }
 
-        for (rel in candidates) {
-            val bmp = runCatching {
+        for ((rel, manifestCutout) in candidates) {
+            val loaded = runCatching {
                 context.assets.open(rel).use { stream ->
                     val bytes = stream.readBytes()
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -140,12 +184,14 @@ internal object Skin3DRepository {
                         inSampleSize = sample
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+                    val rawBmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@use null
+                    val cutout = manifestCutout ?: BezelRepository.detectTransparentCutout(rawBmp)
+                    Skin3DBitmapAndCutout(rawBmp.asImageBitmap(), cutout)
                 }
             }.getOrNull()
-            if (bmp != null) {
-                skinCache.put(cacheKey, bmp)
-                return bmp
+            if (loaded != null) {
+                skinCache.put(cacheKey, loaded)
+                return loaded
             }
         }
         return null
@@ -162,21 +208,75 @@ private fun loadBundledStudioBezelBitmap(
     skinId: SpectrumSkinId,
     resolvedSystem: SpectrumSystem,
     isLandscape: Boolean,
-): ImageBitmap? {
+): Skin3DBitmapAndCutout? {
     val candidates = skinId.studioBezelAssetCandidates(resolvedSystem, isLandscape)
     for (assetRel in candidates) {
-        studioBezelBitmapCache.get(assetRel)?.let { return it }
+        studioBezelBitmapCache.get(assetRel)?.let { cached ->
+            return Skin3DBitmapAndCutout(cached, null)
+        }
         val decoded = runCatching {
             context.assets.open(assetRel).use { stream ->
-                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                BitmapFactory.decodeStream(stream)
             }
         }.getOrNull()
         if (decoded != null) {
-            studioBezelBitmapCache.put(assetRel, decoded)
-            return decoded
+            val img = decoded.asImageBitmap()
+            studioBezelBitmapCache.put(assetRel, img)
+            val cutout = BezelRepository.detectTransparentCutout(decoded)
+            return Skin3DBitmapAndCutout(img, cutout)
         }
     }
     return null
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.draw9SliceCutoutImage(
+    image: ImageBitmap,
+    cutout: RectF?,
+    screenRect: Rect,
+    wPx: Int,
+    hPx: Int,
+) {
+    val iw = image.width
+    val ih = image.height
+    if (iw <= 0 || ih <= 0) return
+    val c = cutout
+    if (c == null || c.width() <= 0.05f || c.height() <= 0.05f) {
+        drawImage(image = image, dstOffset = IntOffset.Zero, dstSize = IntSize(wPx, hPx))
+        return
+    }
+    val sx1 = (c.left * iw).roundToInt().coerceIn(1, iw - 2)
+    val sx2 = (c.right * iw).roundToInt().coerceIn(sx1 + 1, iw - 1)
+    val sy1 = (c.top * ih).roundToInt().coerceIn(1, ih - 2)
+    val sy2 = (c.bottom * ih).roundToInt().coerceIn(sy1 + 1, ih - 1)
+
+    val dx1 = screenRect.left.roundToInt().coerceIn(0, wPx)
+    val dx2 = screenRect.right.roundToInt().coerceIn(dx1, wPx)
+    val dy1 = screenRect.top.roundToInt().coerceIn(0, hPx)
+    val dy2 = screenRect.bottom.roundToInt().coerceIn(dy1, hPx)
+
+    val srcXs = intArrayOf(0, sx1, sx2, iw)
+    val srcYs = intArrayOf(0, sy1, sy2, ih)
+    val dstXs = intArrayOf(0, dx1, dx2, wPx)
+    val dstYs = intArrayOf(0, dy1, dy2, hPx)
+
+    for (row in 0 until 3) {
+        val sh = srcYs[row + 1] - srcYs[row]
+        val dh = dstYs[row + 1] - dstYs[row]
+        if (sh <= 0 || dh <= 0) continue
+        for (col in 0 until 3) {
+            if (row == 1 && col == 1) continue
+            val sw = srcXs[col + 1] - srcXs[col]
+            val dw = dstXs[col + 1] - dstXs[col]
+            if (sw <= 0 || dw <= 0) continue
+            drawImage(
+                image = image,
+                srcOffset = IntOffset(srcXs[col], srcYs[row]),
+                srcSize = IntSize(sw, sh),
+                dstOffset = IntOffset(dstXs[col], dstYs[row]),
+                dstSize = IntSize(dw, dh),
+            )
+        }
+    }
 }
 
 /**
@@ -245,14 +345,15 @@ fun ConsoleSkinOverlayView(
         val hPx = with(density) { maxHeight.toPx() }.toInt().coerceAtLeast(1)
         val isLandscape = wPx > hPx
 
-        val customBezelBitmap by produceState<ImageBitmap?>(
+        val loadedSkinAsset by produceState<Skin3DBitmapAndCutout?>(
             initialValue = null,
             skinId, resolvedSystem, isLandscape, refreshKey, wPx, hPx,
         ) {
             value = withContext(Dispatchers.IO) {
                 when {
                     skinId == SpectrumSkinId.CUSTOM_BEZEL -> runCatching {
-                        BezelRepository.loadCachedBitmapAndCutout(context, resolvedSystem, isLandscape)?.first?.asImageBitmap()
+                        BezelRepository.loadCachedBitmapAndCutout(context, resolvedSystem, isLandscape)
+                            ?.let { (bmp, cut) -> Skin3DBitmapAndCutout(bmp.asImageBitmap(), cut) }
                     }.getOrNull()
                     skinId.isStudioBezel -> loadBundledStudioBezelBitmap(
                         context = context,
@@ -260,35 +361,37 @@ fun ConsoleSkinOverlayView(
                         resolvedSystem = resolvedSystem,
                         isLandscape = isLandscape,
                     )
-                    !isLandscape -> Skin3DRepository.loadPortrait3DSkinBitmap(
+                    else -> Skin3DRepository.load3DSkinBitmap(
                         context = context,
                         system = resolvedSystem,
                         skinId = skinId,
+                        isLandscape = isLandscape,
                         maxW = wPx,
                         maxH = hPx,
                     )
-                    else -> null
                 }
             }
         }
 
-        val effectiveSkinId = if (skinId == SpectrumSkinId.CUSTOM_BEZEL && customBezelBitmap == null) {
+        val effectiveSkinId = if (skinId == SpectrumSkinId.CUSTOM_BEZEL && loadedSkinAsset == null) {
             SpectrumSkinId.studioHardwareBezelFor(resolvedSystem)
         } else {
             skinId
         }
 
-        val loadedSkinBmp = customBezelBitmap
-        if (loadedSkinBmp != null) {
+        val loadedAsset = loadedSkinAsset
+        if (loadedAsset != null) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val holePath = Path().apply {
                     addRect(screenRect)
                 }
                 clipPath(holePath, clipOp = ClipOp.Difference) {
-                    drawImage(
-                        image = loadedSkinBmp,
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(wPx, hPx),
+                    draw9SliceCutoutImage(
+                        image = loadedAsset.bitmap,
+                        cutout = loadedAsset.cutout,
+                        screenRect = screenRect,
+                        wPx = wPx,
+                        hPx = hPx,
                     )
                     if (dimAlpha > 0.01f) {
                         drawRect(Color.Black.copy(alpha = dimAlpha * 0.72f))

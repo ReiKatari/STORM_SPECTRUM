@@ -312,6 +312,7 @@ struct StormSpectrumContext {
     int upscale_mode = STORM_UPSCALE_NONE;
     int opt_profile = STORM_OPT_BALANCED;
     float fast_forward = 1.0f;
+    float rewind_accum = 0.0f;
     bool hardcore_mode = false;
     bool rom_loaded = false;
 
@@ -1004,7 +1005,7 @@ STORM_SPECTRUM_API int storm_spectrum_run_frame(StormSpectrumContext* ctx) {
 STORM_SPECTRUM_API void storm_spectrum_set_fast_forward(StormSpectrumContext* ctx, float mult) {
     if (!ctx) return;
     if (!std::isfinite(mult)) mult = 1.0f;
-    ctx->fast_forward = std::clamp(mult, 1.0f, 16.0f);
+    ctx->fast_forward = (mult <= 0.0f) ? 16.0f : std::clamp(mult, 0.25f, 16.0f);
     ctx->audio_dsp.set_fast_forward_mult(ctx->fast_forward);
 }
 
@@ -1201,6 +1202,30 @@ STORM_SPECTRUM_API int storm_spectrum_rewind_step(StormSpectrumContext* ctx) {
     ctx->audio_dsp.flush_rewind_audio();
     if (!ctx->rewind.pop_state(ctx->scratch_state)) return 0;
     return ctx->engine->load_state(ctx->scratch_state.data(), ctx->scratch_state.size()) ? 1 : 0;
+}
+
+STORM_SPECTRUM_API int storm_spectrum_rewind_step_speed(StormSpectrumContext* ctx, float speed_mult) {
+    if (!ctx || !ctx->engine) return 0;
+    std::lock_guard<std::recursive_mutex> lock(ctx->mutex);
+    if (ctx->hardcore_mode) return STORM_ERR_HARDCORE_BLOCKED;
+    ctx->audio_dsp.set_rewind_active(true);
+    ctx->audio_dsp.flush_rewind_audio();
+    if (!std::isfinite(speed_mult) || speed_mult <= 0.0f) speed_mult = 1.0f;
+    const float clamped = std::clamp(speed_mult, 0.25f, 8.0f);
+    ctx->rewind_accum += clamped;
+    int steps = static_cast<int>(ctx->rewind_accum);
+    if (steps <= 0) {
+        return ctx->rewind.available_frames() > 0 ? 1 : 0;
+    }
+    ctx->rewind_accum -= static_cast<float>(steps);
+    int loaded = 0;
+    for (int i = 0; i < steps; ++i) {
+        if (!ctx->rewind.pop_state(ctx->scratch_state)) break;
+        if (ctx->engine->load_state(ctx->scratch_state.data(), ctx->scratch_state.size())) {
+            loaded = 1;
+        }
+    }
+    return loaded;
 }
 
 STORM_SPECTRUM_API int storm_spectrum_rewind_available_frames(const StormSpectrumContext* ctx) {

@@ -313,7 +313,11 @@ data class SpectrumCoreConfig(
     val screenViewLocked: Boolean = false,
     val showFps: Boolean = false,
     val fpsPosition: Int = 0,
-)
+    val ecosystemSync: Boolean = true,
+) {
+    val periodicAutoSaveMin: Int
+        get() = if (autoSaveIntervalSec <= 0) 0 else (autoSaveIntervalSec / 60).coerceAtLeast(1)
+}
 
 @Serializable
 data class PerGameSpectrumConfig(

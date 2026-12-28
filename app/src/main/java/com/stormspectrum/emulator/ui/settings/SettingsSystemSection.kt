@@ -218,8 +218,13 @@ internal fun SettingsSystemPageContent(
         dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name.lowercase() }.orEmpty()
     }
     StormDsPreferenceCard(
+        title = stringResource(R.string.bios_mgr_open),
+        summary = if (biosFiles.isEmpty()) stringResource(R.string.bios_status_builtin) else biosFiles.joinToString(", ") { it.name },
+        onClick = { dlg.showBiosManagerDialog = true },
+    )
+    StormDsPreferenceCard(
         title = stringResource(R.string.bios_import_btn),
-        summary = if (biosFiles.isEmpty()) stringResource(R.string.bios_builtin_open_roms) else biosFiles.joinToString(", ") { it.name },
+        summary = stringResource(R.string.bios_builtin_open_roms),
         onClick = onImportBios,
     )
 }

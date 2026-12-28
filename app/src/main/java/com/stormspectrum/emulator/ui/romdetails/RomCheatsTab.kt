@@ -517,10 +517,10 @@ private fun RealCheatCard(
             }
         }
         IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Filled.Edit, contentDescription = null, tint = colors.text2, modifier = Modifier.size(17.dp))
+            Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.rom_cheats_edit), tint = colors.text2, modifier = Modifier.size(17.dp))
         }
         IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Filled.Delete, contentDescription = null, tint = colors.red, modifier = Modifier.size(17.dp))
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.magic_delete), tint = colors.red, modifier = Modifier.size(17.dp))
         }
         StormDsSwitch(
             checked = cheat.enabled,

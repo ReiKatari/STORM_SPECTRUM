@@ -1719,5 +1719,32 @@
     <string name="storm_walkthrough_applied">치트 활성화됨</string>
     <string name="storm_walkthrough_open">열기</string>
     <string name="storm_walkthrough_opacity">투명도</string>
+    <string name="speed_0_5x">0.5X</string>
+    <string name="speed_1x">1X</string>
+    <string name="speed_2x">2X</string>
+    <string name="speed_3x">3X</string>
+    <string name="speed_4x">4X</string>
+    <string name="speed_5x">5X</string>
+    <string name="speed_6x">6X</string>
+    <string name="speed_max">최대</string>
+    <string name="a11y_hotkey_menu">메뉴</string>
+    <string name="a11y_hotkey_save">빠른 저장</string>
+    <string name="a11y_hotkey_load">빠른 불러오기</string>
+    <string name="a11y_hotkey_ff">빨리 감기</string>
+    <string name="a11y_hotkey_rewind">되감기</string>
+    <string name="a11y_hotkey_screenshot">스크린샷</string>
+    <string name="a11y_hotkey_mode">조작 모드</string>
+    <string name="a11y_hotkey_swap">좌우 반전</string>
+    <string name="fps_position_title">FPS 카운터 위치</string>
+    <string name="fps_pos_top_left">왼쪽 상단</string>
+    <string name="fps_pos_top_right">오른쪽 상단</string>
+    <string name="fps_pos_bottom_left">왼쪽 하단</string>
+    <string name="fps_pos_bottom_right">오른쪽 하단</string>
+    <string name="ecosystem_sync_title">STORM 에코시스템 프로필 동기화</string>
+    <string name="ecosystem_sync_sub">ecosystem_profile.json으로 테마, 강조색, 언어 동기화</string>
+    <string name="bios_mgr_open">시스템 ROM 및 BIOS 관리자</string>
+    <string name="bios_mgr_subtitle">ZX Spectrum, Sinclair QL, SAM Coupe, ZX81 펌웨어 확인 및 가져오기</string>
+    <string name="bios_status_installed">사용자 정의 ROM 설치됨</string>
+    <string name="bios_status_builtin">내장 오픈 펌웨어 활성</string>
 </resources>
 

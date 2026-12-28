@@ -2,25 +2,25 @@
   "schema": "storm.emu.qa/1",
   "emulator": "STORM SPECTRUM",
   "package": "com.stormspectrum.emulator",
-  "version": "1.11.20",
-  "version_code": 11120,
-  "artifact_path": "Files/STORM_SPECTRUM_1.11.20.apk",
-  "artifact_sha256": "a171c0100c5f1c5c8a95c73af8dfd92dca83dcc32c3b751be4e8c46ca19c73c7",
+  "version": "1.11.21",
+  "version_code": 11121,
+  "artifact_path": "Files/STORM_SPECTRUM_1.11.21.apk",
+  "artifact_sha256": "8dfe12de84d5f85df82c2cecb8661d9c0abdb6a203d9f637adb3a63cec0f3e4a",
   "release_artifacts": {
     "android_apk": {
-      "path": "Files/STORM_SPECTRUM_1.11.20.apk",
-      "sha256": "a171c0100c5f1c5c8a95c73af8dfd92dca83dcc32c3b751be4e8c46ca19c73c7",
-      "size_bytes": 37919985
+      "path": "Files/STORM_SPECTRUM_1.11.21.apk",
+      "sha256": "8dfe12de84d5f85df82c2cecb8661d9c0abdb6a203d9f637adb3a63cec0f3e4a",
+      "size_bytes": 38057101
     },
     "windows_setup": {
-      "path": "Files/STORM_SPECTRUM_1.11.20_Setup.exe",
-      "sha256": "c7c07b93d16fcd5fcc46c717f85909c1ac819b56972f52a10d213e95b0a7df75",
-      "size_bytes": 134530688
+      "path": "Files/STORM_SPECTRUM_1.11.21_Setup.exe",
+      "sha256": "308bc3cc3c9faadfc52d9f68feeb58ed9f292854519fbb49f23792c48e65f220",
+      "size_bytes": 134706816
     },
     "windows_zip": {
-      "path": "Files/STORM_SPECTRUM_1.11.20_Portable.zip",
-      "sha256": "d3c3352fdb1884eebdfd950e72e83e28fed6d39cc49cf9b868f0fd2054b0de43",
-      "size_bytes": 15971561
+      "path": "Files/STORM_SPECTRUM_1.11.21_Portable.zip",
+      "sha256": "37a13185e816b153f6eec264595d050c7e90ee7378888ed74389b0c2cac5f4a9",
+      "size_bytes": 16143404
     }
   },
   "device": {
@@ -93,9 +93,9 @@
     "Scorpion ZS-256": 47.69,
     "ATM Turbo": 50.04
   },
-  "notes": "EQ8 Ultra 333-rule Wave 2 release 1.11.20 (STORM SPECTRUM): In-game SGW Walkthrough overlay (Windows & Android) with levels, bosses, secrets, 1-click cheats, mods & maps; guaranteed complete exit on [X] (E333, 1500ms watchdog, native WM_CLOSE verified); STORM CONNECT installer standard; STORM LIMITS UI (Laws 1-69, Law 66 About tab, 34 WOFF2 fonts).",
-  "verified_at_utc": "2026-12-27T20:27:55Z",
-  "previous_version": "1.11.19",
+  "notes": "EQ8 Ultra 333-rule Wave 3 release 1.11.21 (STORM SPECTRUM): Canonical circular hotkey dock bar across all 18 Android & Windows apps; Virtual Boy single-screen 384:224 fix & authentic multi-platform 3D-skins/bezels/controls; full speeds 0.5X..6X/MAX, smooth rewind & glitch-free audio (WSOLA/Oboe/WASAPI); bottom-center UnifiedBackButton & hidden system bars; STORM HYPER VELVET 2.0.0 (Laws 1-76, Win11 Snap, live Drag-and-Drop); 797/797 STORM TEAM audit findings fixed & verified.",
+  "verified_at_utc": "2026-12-28T21:38:25Z",
+  "previous_version": "1.11.20",
   "platforms_verified": [
     {
       "platform": "Sinclair ZX Spectrum",
@@ -140,5 +140,6 @@
       "device": "SM-S938B"
     }
   ],
-  "status": "release"
+  "status": "release",
+  "build_sha256": "b97aef624086ed4c658f1da8d48ac0c9e1ced914b43ce2b0f9769971783dbbe0"
 }

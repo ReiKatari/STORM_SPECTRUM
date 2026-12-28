@@ -217,7 +217,7 @@ internal fun CheatsDialog(
                             onClick = { onUpdateCheats(cheats.filterNot { it.id == cheat.id }) },
                             modifier = Modifier.size(32.dp),
                         ) {
-                            Icon(Icons.Filled.Delete, contentDescription = null, tint = colors.red, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.magic_delete), tint = colors.red, modifier = Modifier.size(16.dp))
                         }
                         StormDsSwitch(
                             checked = cheat.enabled && !raHardcoreActive,

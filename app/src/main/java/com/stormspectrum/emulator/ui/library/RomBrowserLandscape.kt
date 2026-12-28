@@ -351,8 +351,8 @@ internal fun normalizeIndexBucketChar(title: String): Char {
     if (trimmed.isEmpty()) return '#'
     val firstChar = trimmed[0]
     if (firstChar in '0'..'9') return firstChar
-    if (firstChar == 'Ё' || firstChar == 'ё') return 'Е'
-    if (firstChar in 'А'..'Я' || firstChar in 'а'..'я') return firstChar.uppercaseChar()
+    if (firstChar == '\u0401' || firstChar == '\u0451') return '\u0415'
+    if (firstChar in '\u0410'..'\u042f' || firstChar in '\u0430'..'\u044f') return firstChar.uppercaseChar()
 
     val decomposed = Normalizer.normalize(firstChar.toString(), Normalizer.Form.NFKD)
         .replace(Regex("""\p{M}+"""), "")
@@ -360,8 +360,8 @@ internal fun normalizeIndexBucketChar(title: String): Char {
     return when {
         base in '0'..'9' -> base
         base in 'A'..'Z' -> base
-        base == 'Ё' -> 'Е'
-        base in 'А'..'Я' -> base
+        base == '\u0401' -> '\u0415'
+        base in '\u0410'..'\u042f' -> base
         base.isLetter() -> base
         else -> '#'
     }
@@ -371,7 +371,7 @@ internal fun bucketOrderKey(ch: Char): Int = when {
     ch == '#' -> 0
     ch in '0'..'9' -> 100 + (ch - '0')
     ch in 'A'..'Z' -> 200 + (ch - 'A')
-    ch in 'А'..'Я' -> 300 + (ch - 'А')
+    ch in '\u0410'..'\u042f' -> 300 + (ch - '\u0410')
     else -> 400 + ch.code
 }
 

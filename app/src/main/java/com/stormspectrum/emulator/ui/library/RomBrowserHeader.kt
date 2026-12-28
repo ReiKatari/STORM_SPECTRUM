@@ -330,7 +330,7 @@ internal fun WatermelonLibraryHeader(
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.back),
                         tint = colors.text2,
                         modifier = Modifier.size(20.dp),
                     )

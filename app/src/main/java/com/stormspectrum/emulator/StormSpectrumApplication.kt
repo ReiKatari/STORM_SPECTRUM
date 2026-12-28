@@ -52,6 +52,7 @@ class StormSpectrumApplication : Application() {
         SpectrumPrefs.init(this)
         AppOrientationManager.registerLifecycleCallbacks(this)
         AppThemeManager.init(this)
+        com.stormspectrum.emulator.data.StormEcosystemProfileSync.syncFromDisk(this)
         createNotificationChannels()
         StormUserStorage.ensureAndMigrateAsync(this)
         appIoScope.launch {

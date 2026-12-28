@@ -1719,5 +1719,32 @@
     <string name="storm_walkthrough_applied">Чит включен в игре</string>
     <string name="storm_walkthrough_open">Открыть</string>
     <string name="storm_walkthrough_opacity">Прозрачность</string>
+    <string name="speed_0_5x">0.5X</string>
+    <string name="speed_1x">1X</string>
+    <string name="speed_2x">2X</string>
+    <string name="speed_3x">3X</string>
+    <string name="speed_4x">4X</string>
+    <string name="speed_5x">5X</string>
+    <string name="speed_6x">6X</string>
+    <string name="speed_max">МАКС</string>
+    <string name="a11y_hotkey_menu">Меню</string>
+    <string name="a11y_hotkey_save">Быстрое сохранение</string>
+    <string name="a11y_hotkey_load">Быстрая загрузка</string>
+    <string name="a11y_hotkey_ff">Ускорение</string>
+    <string name="a11y_hotkey_rewind">Перемотка назад</string>
+    <string name="a11y_hotkey_screenshot">Снимок экрана</string>
+    <string name="a11y_hotkey_mode">Режим управления</string>
+    <string name="a11y_hotkey_swap">Смена рук</string>
+    <string name="fps_position_title">Позиция счетчика FPS</string>
+    <string name="fps_pos_top_left">Сверху слева</string>
+    <string name="fps_pos_top_right">Сверху справа</string>
+    <string name="fps_pos_bottom_left">Снизу слева</string>
+    <string name="fps_pos_bottom_right">Снизу справа</string>
+    <string name="ecosystem_sync_title">Синхронизация профиля STORM</string>
+    <string name="ecosystem_sync_sub">Синхронизировать тему, акцент и язык через ecosystem_profile.json</string>
+    <string name="bios_mgr_open">Менеджер системных ПЗУ и BIOS</string>
+    <string name="bios_mgr_subtitle">Проверка и импорт прошивок ZX Spectrum, Sinclair QL, SAM Coupe и ZX81</string>
+    <string name="bios_status_installed">Установлено пользовательское ПЗУ</string>
+    <string name="bios_status_builtin">Активна встроенная открытая прошивка</string>
 </resources>
 

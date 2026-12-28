@@ -46,6 +46,26 @@ internal data class ResolvedGamepadInput(
  *   ZX_KM_ENTER, and CUSTOM_KEYS (Redefine Keys).
  * - KBD and TAPE are dedicated system controls and are NEVER mapped into game keys.
  */
+internal object GamepadTouchHaptic {
+    fun resolveVibrator(context: android.content.Context): android.os.Vibrator? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            (context.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        }
+    }.getOrNull()
+
+    fun trigger(vibrator: android.os.Vibrator?, enabled: Boolean) {
+        if (!enabled || vibrator == null) return
+        runCatching {
+            if (vibrator.hasVibrator()) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(14L, 90))
+            }
+        }
+    }
+}
+
 internal object GamepadInputRouter {
 
     fun resolveAnalogAngleMask(

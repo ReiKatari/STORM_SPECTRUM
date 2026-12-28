@@ -668,6 +668,8 @@ internal fun SettingsScreen(
         shaderPresets = shaderPresets,
         shaderPassRefresh = shaderPassRefresh,
         onBumpShaderPassRefresh = { shaderPassRefresh++ },
+        biosTick = biosTick,
+        onImportBios = onImportBios,
         foundUpdate = foundUpdate,
         onClearFoundUpdate = { foundUpdate = null },
         activeProgressVersion = activeProgressVersion,

@@ -162,6 +162,13 @@ class PlayerStatsActivity : AppCompatActivity() {
         AppThemeManager.applyImmersiveFullscreen(this)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            AppThemeManager.applyImmersiveFullscreen(this)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (isSoftwareKeyboardVisible(window.decorView)) return super.dispatchKeyEvent(event)
         return tvInputDispatcher.dispatchKeyEvent(event) { super.dispatchKeyEvent(it) }

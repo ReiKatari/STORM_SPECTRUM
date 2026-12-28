@@ -83,9 +83,30 @@ internal fun GamepadStandardPadLayer(
                 )
             }
 
-            if (profile.showFire2Btn) {
+            val showFire2 = when (system) {
+                SpectrumSystem.ZX80, SpectrumSystem.ZX81, SpectrumSystem.JUPITER_ACE -> false
+                else -> profile.showFire2Btn
+            }
+            val showJump = when (system) {
+                SpectrumSystem.ZX_SPECTRUM_NEXT -> true
+                SpectrumSystem.ZX80, SpectrumSystem.ZX81, SpectrumSystem.JUPITER_ACE -> false
+                else -> profile.showJumpBtn
+            }
+            val fire1Label = when (system) {
+                SpectrumSystem.ZX_SPECTRUM_NEXT -> "A"
+                SpectrumSystem.JUPITER_ACE -> "ACT"
+                else -> "F1"
+            }
+            val fire2Label = when (system) {
+                SpectrumSystem.ZX_SPECTRUM_NEXT -> "B"
+                SpectrumSystem.SAM_COUPE -> "F2"
+                else -> "F2"
+            }
+            val jumpLabel = if (system == SpectrumSystem.ZX_SPECTRUM_NEXT) "C" else "JMP"
+
+            if (showFire2) {
                 ConcaveCircleButton(
-                    label = "F2",
+                    label = fire2Label,
                     center = rects.btnFire2Center,
                     radius = rects.btnFire2Radius,
                     topColor = style.fire2Top,
@@ -100,7 +121,7 @@ internal fun GamepadStandardPadLayer(
             }
             if (profile.showFire1Btn) {
                 ConcaveCircleButton(
-                    label = "F1",
+                    label = fire1Label,
                     center = rects.btnFire1Center,
                     radius = rects.btnFire1Radius,
                     topColor = style.fire1Top,
@@ -113,9 +134,9 @@ internal fun GamepadStandardPadLayer(
                     system = system,
                 )
             }
-            if (profile.showJumpBtn) {
+            if (showJump) {
                 ConcaveCircleButton(
-                    label = "JMP",
+                    label = jumpLabel,
                     center = rects.btnJumpCenter,
                     radius = rects.btnJumpRadius,
                     topColor = style.jumpTop,

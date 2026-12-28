@@ -166,6 +166,7 @@ internal fun SettingsGeneralPageContent(
     dlg: SettingsDialogFlags,
     onExportBackup: () -> Unit,
 ) {
+    val context = LocalContext.current
     val langDisplayOptions = listOf(
         Triple("system", "\uD83C\uDF10", stringResource(R.string.lang_system)),
         Triple("en", "\uD83C\uDDFA\uD83C\uDDF8", "English"),
@@ -214,6 +215,17 @@ internal fun SettingsGeneralPageContent(
         title = stringResource(R.string.language_section),
         summary = "${activeLangTriple.second} ${activeLangTriple.third}",
         onClick = { dlg.showLanguageChoice = true },
+    )
+    StormDsSwitchPreferenceCard(
+        title = stringResource(R.string.ecosystem_sync_title),
+        summary = stringResource(R.string.ecosystem_sync_sub),
+        checked = cfg.ecosystemSync,
+        onCheckedChange = { c ->
+            SpectrumPrefs.updateCoreConfig { it.copy(ecosystemSync = c) }
+            if (c) {
+                com.stormspectrum.emulator.data.StormEcosystemProfileSync.writeProfile(context)
+            }
+        },
     )
 
     StormDsPreferenceCategory(stringResource(R.string.gen_cat_pause))

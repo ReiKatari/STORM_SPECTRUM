@@ -424,37 +424,44 @@ internal fun PauseLandscapeSpeedAndPerfBars(
                     fontWeight = FontWeight.Bold,
                 )
             }
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                STORM_FF_SPEED_PRESETS.forEach { preset ->
-                    val selected = abs(coreCfg.fastForwardMultiplier - preset) < 0.1f
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(24.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) Color(0xFFEF4444).copy(alpha = 0.22f) else colors.surface3)
-                            .border(
-                                1.dp,
-                                if (selected) Color(0xFFEF4444) else colors.line,
-                                RoundedCornerShape(6.dp),
-                            )
-                            .clickable {
-                                SpectrumPrefs.updateCoreConfig { it.copy(fastForwardMultiplier = preset) }
-                                onApplyConfig()
-                            },
-                        contentAlignment = Alignment.Center,
+                STORM_FF_SPEED_PRESETS.chunked(4).forEach { rowPresets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            text = formatFastForwardSpeedLabel(preset, stringResource(R.string.ff_speed_unlimited)),
-                            color = if (selected) Color(0xFFEF4444) else colors.text2,
-                            fontFamily = WatermelonMono,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
+                        rowPresets.forEach { preset ->
+                            val selected = abs(coreCfg.fastForwardMultiplier - preset) < 0.1f
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(24.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (selected) Color(0xFFEF4444).copy(alpha = 0.22f) else colors.surface3)
+                                    .border(
+                                        1.dp,
+                                        if (selected) Color(0xFFEF4444) else colors.line,
+                                        RoundedCornerShape(6.dp),
+                                    )
+                                    .clickable {
+                                        SpectrumPrefs.updateCoreConfig { it.copy(fastForwardMultiplier = preset) }
+                                        onApplyConfig()
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = formatFastForwardSpeedLabel(preset, stringResource(R.string.ff_speed_unlimited)),
+                                    color = if (selected) Color(0xFFEF4444) else colors.text2,
+                                    fontFamily = WatermelonMono,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                 }
             }

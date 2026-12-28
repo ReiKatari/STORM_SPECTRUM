@@ -115,6 +115,7 @@ internal fun VideoSettingsDialog(
     var showFsrQualityChoice by remember { mutableStateOf(false) }
     var showDepth3dModeChoice by remember { mutableStateOf(false) }
     var showShaderGallery by remember { mutableStateOf(false) }
+    var showFpsPosChoice by remember { mutableStateOf(false) }
     val shaderPresets = remember(overlayProf.retroArchShaderPath, showShaderGallery) {
         ShaderRepository.listPresets(context)
     }
@@ -337,6 +338,23 @@ internal fun VideoSettingsDialog(
                 horizontalPadding = 0.dp,
             )
 
+            val fpsPosOpts = listOf(
+                0 to R.string.fps_pos_top_left,
+                1 to R.string.fps_pos_top_right,
+                2 to R.string.fps_pos_bottom_left,
+                3 to R.string.fps_pos_bottom_right,
+            )
+            val activeFpsPosLabel = stringResource(
+                fpsPosOpts.getOrElse(coreCfg.fpsPosition.coerceIn(0, 3)) { fpsPosOpts.first() }.second,
+            )
+            StormDsPreferenceCard(
+                title = stringResource(R.string.fps_position_title),
+                summary = activeFpsPosLabel,
+                enabled = coreCfg.showFps,
+                horizontalPadding = 0.dp,
+                onClick = { showFpsPosChoice = true },
+            )
+
             StormDsPreferenceCategory(title = stringResource(R.string.vid_sinclair_display))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(1, 2, 3, 4).forEach { scale ->
@@ -451,6 +469,27 @@ internal fun VideoSettingsDialog(
                 showDepth3dModeChoice = false
             },
             onDismiss = { showDepth3dModeChoice = false },
+        )
+    }
+
+    if (showFpsPosChoice) {
+        val fpsPosChoices = listOf(
+            0 to R.string.fps_pos_top_left,
+            1 to R.string.fps_pos_top_right,
+            2 to R.string.fps_pos_bottom_left,
+            3 to R.string.fps_pos_bottom_right,
+        )
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.fps_position_title),
+            icon = Icons.Filled.DisplaySettings,
+            options = fpsPosChoices.map { StormChoiceOption(stringResource(it.second)) },
+            selectedIndex = coreCfg.fpsPosition.coerceIn(0, 3),
+            onSelect = { idx ->
+                SpectrumPrefs.updateCoreConfig { it.copy(fpsPosition = idx.coerceIn(0, 3)) }
+                onConfigApplied()
+                showFpsPosChoice = false
+            },
+            onDismiss = { showFpsPosChoice = false },
         )
     }
 }

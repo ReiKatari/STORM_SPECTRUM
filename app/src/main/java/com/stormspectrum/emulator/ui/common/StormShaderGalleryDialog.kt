@@ -468,7 +468,7 @@ fun StormShaderGalleryDialog(
                             ) {
                                 Icon(
                                     imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(if (isFav) R.string.rom_action_unfavorite else R.string.rom_action_favorite),
                                     tint = if (isFav) Color(0xFFFFD23F) else colors.text3,
                                     modifier = Modifier.size(18.dp),
                                 )

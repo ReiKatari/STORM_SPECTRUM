@@ -491,7 +491,7 @@ fun StormDsDialogScaffold(
             decorFitsSystemWindows = false,
         ),
     ) {
-        StormDialogImmersiveEffect()
+        StormDialogImmersiveEffect(onBack = onDismiss)
         if (fullScreen) {
             Column(
                 modifier = Modifier

@@ -100,7 +100,11 @@ class EmulatorFramePacer {
         if (speedMultiplier <= 0f || speedMultiplier >= 15.5f) {
             return 8 // Unlimited MAX turbo burst per rendered frame
         }
-        val clamped = speedMultiplier.coerceIn(1.5f, 12.0f)
+        if (speedMultiplier < 0.98f) {
+            ffFrameCredit = 0f
+            return 1 // Slow-motion (e.g. 0.5x) runs 1 frame per scaled interval
+        }
+        val clamped = speedMultiplier.coerceIn(1.0f, 16.0f)
         ffFrameCredit += clamped
         val whole = ffFrameCredit.toInt().coerceIn(1, 8)
         ffFrameCredit -= whole.toFloat()
@@ -130,7 +134,12 @@ class EmulatorFramePacer {
             nextTickNs = System.nanoTime()
             return
         }
-        val targetStep = stepNs
+        val isSlowMo = fastForwardActive && speedMultiplier in 0.25f..0.98f
+        val targetStep = if (isSlowMo) {
+            (stepNs.toDouble() / speedMultiplier.toDouble()).toLong().coerceIn(stepNs, stepNs * 4L)
+        } else {
+            stepNs
+        }
         val canUseVsync = !fastForwardActive &&
             resumed &&
             choreographer != null &&

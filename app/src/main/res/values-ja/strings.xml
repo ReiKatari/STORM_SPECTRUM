@@ -1719,5 +1719,32 @@
     <string name="storm_walkthrough_applied">チートを有効化しました</string>
     <string name="storm_walkthrough_open">開く</string>
     <string name="storm_walkthrough_opacity">透明度</string>
+    <string name="speed_0_5x">0.5X</string>
+    <string name="speed_1x">1X</string>
+    <string name="speed_2x">2X</string>
+    <string name="speed_3x">3X</string>
+    <string name="speed_4x">4X</string>
+    <string name="speed_5x">5X</string>
+    <string name="speed_6x">6X</string>
+    <string name="speed_max">最大</string>
+    <string name="a11y_hotkey_menu">メニュー</string>
+    <string name="a11y_hotkey_save">クイックセーブ</string>
+    <string name="a11y_hotkey_load">クイックロード</string>
+    <string name="a11y_hotkey_ff">早送り</string>
+    <string name="a11y_hotkey_rewind">巻き戻し</string>
+    <string name="a11y_hotkey_screenshot">スクリーンショット</string>
+    <string name="a11y_hotkey_mode">操作モード</string>
+    <string name="a11y_hotkey_swap">左右反転</string>
+    <string name="fps_position_title">FPS カウンターの位置</string>
+    <string name="fps_pos_top_left">左上</string>
+    <string name="fps_pos_top_right">右上</string>
+    <string name="fps_pos_bottom_left">左下</string>
+    <string name="fps_pos_bottom_right">右下</string>
+    <string name="ecosystem_sync_title">STORM エコシステムプロファイル同期</string>
+    <string name="ecosystem_sync_sub">ecosystem_profile.json でテーマ・アクセント・言語を同期</string>
+    <string name="bios_mgr_open">システム ROM / BIOS マネージャー</string>
+    <string name="bios_mgr_subtitle">ZX Spectrum・Sinclair QL・SAM Coupe・ZX81 ファームウェアの確認と導入</string>
+    <string name="bios_status_installed">カスタム ROM 導入済み</string>
+    <string name="bios_status_builtin">内蔵オープンファームウェア有効</string>
 </resources>
 

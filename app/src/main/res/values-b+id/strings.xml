@@ -1719,5 +1719,32 @@
     <string name="storm_walkthrough_applied">Cheat diaktifkan</string>
     <string name="storm_walkthrough_open">Buka</string>
     <string name="storm_walkthrough_opacity">Transparansi</string>
+    <string name="speed_0_5x">0.5X</string>
+    <string name="speed_1x">1X</string>
+    <string name="speed_2x">2X</string>
+    <string name="speed_3x">3X</string>
+    <string name="speed_4x">4X</string>
+    <string name="speed_5x">5X</string>
+    <string name="speed_6x">6X</string>
+    <string name="speed_max">MAX</string>
+    <string name="a11y_hotkey_menu">Menu</string>
+    <string name="a11y_hotkey_save">Simpan Cepat</string>
+    <string name="a11y_hotkey_load">Muat Cepat</string>
+    <string name="a11y_hotkey_ff">Maju Cepat</string>
+    <string name="a11y_hotkey_rewind">Putar Ulang</string>
+    <string name="a11y_hotkey_screenshot">Tangkapan Layar</string>
+    <string name="a11y_hotkey_mode">Mode Kontrol</string>
+    <string name="a11y_hotkey_swap">Tukar Tangan</string>
+    <string name="fps_position_title">Posisi Penghitung FPS</string>
+    <string name="fps_pos_top_left">Kiri Atas</string>
+    <string name="fps_pos_top_right">Kanan Atas</string>
+    <string name="fps_pos_bottom_left">Kiri Bawah</string>
+    <string name="fps_pos_bottom_right">Kanan Bawah</string>
+    <string name="ecosystem_sync_title">Sinkronisasi Profil Ekosistem STORM</string>
+    <string name="ecosystem_sync_sub">Sinkronkan tema, aksen, dan bahasa lewat ecosystem_profile.json</string>
+    <string name="bios_mgr_open">Manajer ROM Sistem &amp; BIOS</string>
+    <string name="bios_mgr_subtitle">Periksa dan impor firmware ZX Spectrum, Sinclair QL, SAM Coupe &amp; ZX81</string>
+    <string name="bios_status_installed">ROM Kustom Terpasang</string>
+    <string name="bios_status_builtin">Firmware Terbuka Bawaan Aktif</string>
 </resources>
 

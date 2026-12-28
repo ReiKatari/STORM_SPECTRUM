@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +51,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
+import com.stormspectrum.emulator.ui.common.UnifiedBackButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -75,7 +78,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
- * Floating translucent in-game Walkthrough overlay ("Прохождение") modeled on STORM GAMES WORLD.
+ * Floating translucent in-game Walkthrough overlay ("Walkthrough") modeled on STORM GAMES WORLD.
  * NEVER pauses the running emulator. Isolated Compose state so opening/scrolling causes zero
  * recomposition of the game viewport or touch gamepad.
  * Strictly ASCII hyphen '-'.
@@ -96,13 +99,14 @@ fun StormWalkthroughHudHost(
         if (!expanded && gameTitle.isNotBlank()) {
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 10.dp)
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp)
                     .offset { IntOffset(pillOffsetX.roundToInt(), pillOffsetY.roundToInt()) }
                     .pointerInput(Unit) {
                         detectDragGestures { change, drag ->
                             change.consume()
-                            pillOffsetX = (pillOffsetX + drag.x).coerceIn(-600f, 0f)
+                            pillOffsetX = (pillOffsetX + drag.x).coerceIn(-360f, 360f)
                             pillOffsetY = (pillOffsetY + drag.y).coerceIn(0f, 900f)
                         }
                     }
@@ -247,6 +251,8 @@ fun StormWalkthroughOverlay(
         }
     }
 
+    BackHandler(enabled = !minimized) { onDismiss() }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val maxWpx = with(density) { maxWidth.toPx() }
         val maxHpx = with(density) { maxHeight.toPx() }
@@ -308,7 +314,7 @@ fun StormWalkthroughOverlay(
 
         Column(
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.Center)
                 .padding(12.dp)
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 .width(targetWidthDp)
@@ -357,7 +363,7 @@ fun StormWalkthroughOverlay(
                 }
                 Icon(
                     Icons.Default.Refresh,
-                    contentDescription = "Refresh",
+                    contentDescription = stringResource(R.string.refresh),
                     tint = txtColor,
                     modifier = Modifier
                         .size(22.dp)
@@ -366,7 +372,7 @@ fun StormWalkthroughOverlay(
                 )
                 Icon(
                     Icons.Default.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = stringResource(R.string.settings),
                     tint = if (settingsOpen) accent else txtColor,
                     modifier = Modifier
                         .size(22.dp)
@@ -375,20 +381,11 @@ fun StormWalkthroughOverlay(
                 )
                 Icon(
                     Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Minimize",
+                    contentDescription = stringResource(R.string.move_to_background),
                     tint = txtColor,
                     modifier = Modifier
                         .size(22.dp)
                         .clickable { minimized = true; settingsOpen = false }
-                        .padding(2.dp),
-                )
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = txtColor,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clickable { onDismiss() }
                         .padding(2.dp),
                 )
             }
@@ -560,6 +557,16 @@ fun StormWalkthroughOverlay(
                 onLoadBatch = { cnt -> loadBatchChapters(cnt) },
                 onApplyCheat = onApplyCheat,
             )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                UnifiedBackButton(onClick = onDismiss)
+            }
         }
     }
 }

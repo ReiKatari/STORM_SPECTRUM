@@ -15,6 +15,7 @@ bool android_audio_start(StormSpectrumContext* ctx);
 bool android_audio_start_config(StormSpectrumContext* ctx, int sample_rate, int latency_ms);
 void android_audio_stop();
 void android_audio_pause(bool paused);
+void android_audio_poll_pending_buffer();
 
 bool gles_init(const std::string& shader_source);
 void gles_resize(int w, int h);
@@ -179,6 +180,7 @@ JNIEXPORT jstring JNICALL Java_ru_stormgames_spectrum_NativeCore_getMediaInfo(JN
 }
 
 JNIEXPORT jboolean JNICALL Java_ru_stormgames_spectrum_NativeCore_runFrame(JNIEnv*, jclass, jlong ptr) {
+    storm::android_audio_poll_pending_buffer();
     auto* ctx = reinterpret_cast<StormSpectrumContext*>(ptr);
     if (storm_spectrum_run_frame(ctx) != 0) {
         float fps = 50.08f;
@@ -228,6 +230,7 @@ JNIEXPORT jintArray JNICALL Java_ru_stormgames_spectrum_NativeCore_getVideoSize(
     storm_spectrum_get_video_info(reinterpret_cast<StormSpectrumContext*>(ptr), &w, &h, &fps);
     jint vals[2] = { w, h };
     jintArray arr = env->NewIntArray(2);
+    if (!arr) return nullptr;
     env->SetIntArrayRegion(arr, 0, 2, vals);
     return arr;
 }
@@ -327,7 +330,9 @@ JNIEXPORT jintArray JNICALL Java_ru_stormgames_spectrum_NativeCore_memSearchResu
     std::vector<uint32_t> addrs(static_cast<size_t>(cap));
     std::vector<uint32_t> vals(static_cast<size_t>(cap));
     int n = storm_spectrum_mem_search_get_results(reinterpret_cast<StormSpectrumContext*>(ptr), addrs.data(), vals.data(), cap);
+    if (n < 0) n = 0;
     jintArray out = env->NewIntArray(n * 2);
+    if (!out) return nullptr;
     std::vector<jint> packed(static_cast<size_t>(n) * 2u);
     for (int i = 0; i < n; ++i) {
         packed[i * 2] = static_cast<jint>(addrs[i]);
@@ -550,15 +555,28 @@ JNIEXPORT jobjectArray JNICALL
 Java_ru_stormgames_spectrum_NativeCore_netplayDiscoverLan(JNIEnv* env, jclass, jint timeoutMs) {
     StormNetplayLanRoom rooms[16]{};
     int n = storm_spectrum_netplay_discover_lan(rooms, 16, static_cast<int>(timeoutMs));
+    if (env->ExceptionCheck()) env->ExceptionClear();
     jclass strCls = env->FindClass("java/lang/String");
+    if (!strCls || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return nullptr;
+    }
     jobjectArray arr = env->NewObjectArray(n > 0 ? n : 0, strCls, nullptr);
+    if (!arr || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(strCls);
+        return nullptr;
+    }
     for (int i = 0; i < n; ++i) {
         char line[512]{};
         std::snprintf(line, sizeof(line), "%s|%u|%s|%s|%s|%d",
                       rooms[i].host_ip, static_cast<unsigned>(rooms[i].port),
                       rooms[i].room_name, rooms[i].emulator, rooms[i].game_title, rooms[i].player_count);
-        env->SetObjectArrayElement(arr, i, safe_new_string_utf(env, line));
+        jstring s = safe_new_string_utf(env, line);
+        env->SetObjectArrayElement(arr, i, s);
+        if (s) env->DeleteLocalRef(s);
     }
+    env->DeleteLocalRef(strCls);
     return arr;
 }
 

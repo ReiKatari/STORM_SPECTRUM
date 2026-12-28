@@ -55,6 +55,12 @@ internal fun EmulatorActivity.loadActiveMedia() {
                 }
                 val romKey = RomRepository.getRomStorageKey(romEntry)
                 applyCheatsToCore(SpectrumPrefs.getCheatsForRom(romKey))
+                if (SpectrumPrefs.coreConfigState.value.autoLoadOnStart && !SpectrumPrefs.isRaHardcore()) {
+                    val autoFile = RomRepository.getStateFile(this@loadActiveMedia, romEntry, 0)
+                    if (autoFile.isFile) {
+                        NativeCore.loadState(corePtr, autoFile.absolutePath)
+                    }
+                }
                 val latMs = SpectrumPrefs.coreConfigState.value.audioLatencyMs.coerceIn(6, 64)
                 val started = runCatching {
                     NativeCore.audioStartWithConfig(corePtr, 48000, latMs)
@@ -151,7 +157,7 @@ internal fun EmulatorActivity.applyNativeConfig() {
             SpectrumPrefs.getEffectiveOptimizationProfile(),
         )
         val ffMult = if (fastForwardState.value) {
-            cfg.fastForwardMultiplier.coerceIn(1.5f, 16.0f)
+            if (cfg.fastForwardMultiplier <= 0f) 16.0f else cfg.fastForwardMultiplier.coerceIn(0.5f, 16.0f)
         } else {
             1.0f
         }
@@ -190,7 +196,8 @@ internal fun EmulatorActivity.applyFastForwardState(enabled: Boolean, showBanner
         setRewindHold(false)
     }
     fastForwardState.value = enabled
-    val speed = SpectrumPrefs.coreConfigState.value.fastForwardMultiplier.coerceIn(1.5f, 16.0f)
+    val rawSpd = SpectrumPrefs.coreConfigState.value.fastForwardMultiplier
+    val speed = if (rawSpd <= 0f) 16.0f else rawSpd.coerceIn(0.5f, 16.0f)
     val mult = if (enabled) speed else 1.0f
     lastFastForwardMult = mult
     synchronized(coreLock) {
@@ -204,7 +211,7 @@ internal fun EmulatorActivity.applyFastForwardState(enabled: Boolean, showBanner
 }
 
 internal fun EmulatorActivity.selectFastForwardSpeed(speed: Float) {
-    val clamped = speed.coerceIn(1.5f, 16.0f)
+    val clamped = if (speed <= 0f) 16.0f else speed.coerceIn(0.5f, 16.0f)
     SpectrumPrefs.updateCoreConfig { it.copy(fastForwardMultiplier = clamped) }
     applyFastForwardState(enabled = true, showBanner = false)
     val label = formatFastForwardSpeedLabel(clamped, getString(R.string.ff_speed_unlimited))
@@ -368,7 +375,8 @@ internal fun EmulatorActivity.stepEmulationFrame() {
         return
     }
     val ff = fastForwardState.value
-    val speed = SpectrumPrefs.coreConfigState.value.fastForwardMultiplier.coerceIn(1.5f, 16.0f)
+    val rawSpd = SpectrumPrefs.coreConfigState.value.fastForwardMultiplier
+    val speed = if (rawSpd <= 0f) 16.0f else rawSpd.coerceIn(0.5f, 16.0f)
     val steps = framePacer.computeFrameSteps(ff, speed)
     val effMult = if (ff) speed else 1.0f
     synchronized(coreLock) {
@@ -439,7 +447,9 @@ internal fun EmulatorActivity.resolveActiveViewport(surfaceW: Int, surfaceH: Int
 internal fun EmulatorActivity.fallbackVulkanToGles() {
     runningFlag.set(false)
     if (vulkanReady.getAndSet(false)) {
-        runCatching { NativeCore.vkDestroy() }
+        synchronized(vkLifecycleLock) {
+            runCatching { NativeCore.vkDestroy() }
+        }
     }
     runOnUiThread {
         if (useVulkanState.value) {
@@ -449,12 +459,18 @@ internal fun EmulatorActivity.fallbackVulkanToGles() {
     }
 }
 
-internal fun EmulatorActivity.createGlSurfaceView(): GLSurfaceView = GLSurfaceView(this).apply {
+internal fun EmulatorActivity.createGlSurfaceView(): GLSurfaceView = object : GLSurfaceView(this) {
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        queueEvent { runCatching { NativeCore.glesDestroy() } }
+        super.surfaceDestroyed(holder)
+    }
+}.apply {
     setEGLContextClientVersion(3)
     preserveEGLContextOnPause = true
     setRenderer(object : GLSurfaceView.Renderer {
         private var framesCount = 0
         private var lastFpsMs = System.currentTimeMillis()
+        private var renderCycle = 0
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             val glesCache = File(cacheDir, "gles_pipeline").apply { mkdirs() }.absolutePath
@@ -475,12 +491,17 @@ internal fun EmulatorActivity.createGlSurfaceView(): GLSurfaceView = GLSurfaceVi
             if (!isCorePaused()) {
                 stepEmulationFrame()
             }
-            val mode = activeFilterMode()
-            val linear = mode != NativeCore.FILTER_NEAREST
-            val vp = resolveActiveViewport(glSurfaceW, glSurfaceH, isOpenGl = true)
-            synchronized(coreLock) {
-                if (corePtr != 0L) {
-                    NativeCore.glesRender(corePtr, vp[0], vp[1], vp[2], vp[3], linear, mode)
+            val skip = SpectrumPrefs.coreConfigState.value.frameskip.coerceIn(0, 4)
+            val shouldRender = skip == 0 || fastForwardState.value || (renderCycle % (skip + 1)) == 0
+            renderCycle++
+            if (shouldRender) {
+                val mode = activeFilterMode()
+                val linear = mode != NativeCore.FILTER_NEAREST
+                val vp = resolveActiveViewport(glSurfaceW, glSurfaceH, isOpenGl = true)
+                synchronized(coreLock) {
+                    if (corePtr != 0L) {
+                        NativeCore.glesRender(corePtr, vp[0], vp[1], vp[2], vp[3], linear, mode)
+                    }
                 }
             }
             val lastFrameMs = ((System.nanoTime() - t0) / 1_000_000f).coerceIn(0.1f, 99.9f)
@@ -558,10 +579,18 @@ internal fun EmulatorActivity.startVulkanRenderLoop(surface: Surface) {
             val mode = activeFilterMode()
             val linear = mode != NativeCore.FILTER_NEAREST
             val vp = resolveActiveViewport(vkSurfaceWidth, vkSurfaceHeight, isOpenGl = false)
+            val skip = SpectrumPrefs.coreConfigState.value.frameskip.coerceIn(0, 4)
+            val shouldVkRender = skip == 0 || fastForwardState.value || (framesCount % (skip + 1)) == 0
             var rendered = true
-            synchronized(coreLock) {
-                if (corePtr != 0L) {
-                    rendered = NativeCore.vkRender(corePtr, vp[0], vp[1], vp[2], vp[3], linear, mode)
+            if (shouldVkRender) {
+                synchronized(vkLifecycleLock) {
+                    if (runningFlag.get() && vulkanReady.get()) {
+                        synchronized(coreLock) {
+                            if (corePtr != 0L) {
+                                rendered = NativeCore.vkRender(corePtr, vp[0], vp[1], vp[2], vp[3], linear, mode)
+                            }
+                        }
+                    }
                 }
             }
             if (!rendered) {
@@ -590,9 +619,31 @@ internal fun EmulatorActivity.startVulkanRenderLoop(surface: Surface) {
 
 internal fun EmulatorActivity.stopVulkanRenderLoop() {
     runningFlag.set(false)
-    runCatching { vulkanThread?.join(500) }
+    val t = vulkanThread
     vulkanThread = null
-    if (vulkanReady.getAndSet(false)) {
-        runCatching { NativeCore.vkDestroy() }
+    if (t != null) {
+        t.interrupt()
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runCatching { t.join(2000L) }
+            if (vulkanReady.getAndSet(false)) {
+                synchronized(vkLifecycleLock) {
+                    runCatching { NativeCore.vkDestroy() }
+                }
+            }
+        } else {
+            ioScope.launch {
+                runCatching { t.join(2000L) }
+                if (!t.isAlive && vulkanReady.getAndSet(false)) {
+                    synchronized(vkLifecycleLock) {
+                        runCatching { NativeCore.vkDestroy() }
+                    }
+                }
+            }
+            return
+        }
+    } else if (vulkanReady.getAndSet(false)) {
+        synchronized(vkLifecycleLock) {
+            runCatching { NativeCore.vkDestroy() }
+        }
     }
 }

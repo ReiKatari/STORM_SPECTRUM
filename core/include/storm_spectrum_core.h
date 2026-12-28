@@ -20,7 +20,7 @@ extern "C" {
   #define STORM_SPECTRUM_API __attribute__((visibility("default")))
 #endif
 
-#define STORM_SPECTRUM_VERSION_STRING "1.11.20"
+#define STORM_SPECTRUM_VERSION_STRING "1.11.21"
 
 /* 10 Target Systems (1:1 parity with Kotlin SpectrumSystem & C# SpectrumSystem) */
 enum {
@@ -423,6 +423,7 @@ STORM_SPECTRUM_API int storm_spectrum_load_state_file(StormSpectrumContext* ctx,
 STORM_SPECTRUM_API int storm_spectrum_save_state_buffer(StormSpectrumContext* ctx, void* dst, size_t capacity, size_t* out_size);
 STORM_SPECTRUM_API int storm_spectrum_load_state_buffer(StormSpectrumContext* ctx, const void* src, size_t size);
 STORM_SPECTRUM_API int storm_spectrum_rewind_step(StormSpectrumContext* ctx);
+STORM_SPECTRUM_API int storm_spectrum_rewind_step_speed(StormSpectrumContext* ctx, float speed_mult);
 STORM_SPECTRUM_API int storm_spectrum_rewind_available_frames(const StormSpectrumContext* ctx);
 
 /* STORM-Compiler & Telemetry */

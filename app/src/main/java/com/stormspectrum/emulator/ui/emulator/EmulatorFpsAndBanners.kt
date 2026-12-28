@@ -74,7 +74,7 @@ internal fun BoxScope.EmulatorFpsAndBanners(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier
                 .align(align)
-                .stormTopSystemBarPadding()
+                .let { if (fpsPosition in 2..3) it.stormBottomSystemBarPadding() else it.stormTopSystemBarPadding() }
                 .stormHorizontalSafePadding()
                 .padding(10.dp)
                 .clip(RoundedCornerShape(8.dp))

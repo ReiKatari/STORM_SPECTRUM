@@ -88,5 +88,7 @@ internal class SettingsDialogFlags {
     var showFastForwardModeChoice by mutableStateOf(false)
     var showVirtualJoyModeChoice by mutableStateOf(false)
     var showRightStickModeChoice by mutableStateOf(false)
+    var showFpsPositionChoice by mutableStateOf(false)
+    var showBiosManagerDialog by mutableStateOf(false)
 }
 

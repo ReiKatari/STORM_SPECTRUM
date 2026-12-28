@@ -80,7 +80,15 @@ object PlayfieldLayoutSolver {
         val baseW = if (rotated) rawSrcH else rawSrcW
         val baseH = if (rotated) rawSrcW else rawSrcH
 
-        val dar = if (rotated) 3f / 4f else 4f / 3f
+        val baseDar = when (system) {
+            SpectrumSystem.SINCLAIR_QL -> 16f / 10f
+            SpectrumSystem.SAM_COUPE -> 4f / 3f
+            SpectrumSystem.ZX_SPECTRUM_NEXT -> 4f / 3f
+            SpectrumSystem.JUPITER_ACE -> 4f / 3f
+            SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> 4f / 3f
+            SpectrumSystem.ZX_SPECTRUM -> 4f / 3f
+        }
+        val dar = if (rotated) (1f / baseDar) else baseDar
         val srcAspect = when (effAspect) {
             0 -> dar
             1 -> (baseW / baseH).coerceIn(0.5f, 2.5f)

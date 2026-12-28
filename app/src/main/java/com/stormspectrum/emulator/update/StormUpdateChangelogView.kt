@@ -71,8 +71,8 @@ internal fun matchReleaseLanguageHeading(rawHeading: String): String? {
         .lowercase(Locale.ROOT)
         .replace('_', '-')
     return when {
-        trimmed == "ru" || trimmed.contains("русский") || trimmed.contains("russian") -> "ru"
-        trimmed == "en" || trimmed.contains("english") || trimmed.contains("английск") -> "en"
+        trimmed == "ru" || trimmed.contains("\u0440\u0443\u0441\u0441\u043a\u0438\u0439") || trimmed.contains("russian") -> "ru"
+        trimmed == "en" || trimmed.contains("english") || trimmed.contains("\u0430\u043d\u0433\u043b\u0438\u0439\u0441\u043a") -> "en"
         trimmed == "de" || trimmed.contains("deutsch") || trimmed.contains("german") -> "de"
         trimmed == "es" || trimmed.contains("español") || trimmed.contains("espanol") || trimmed.contains("spanish") -> "es"
         trimmed == "fr" || trimmed.contains("français") || trimmed.contains("francais") || trimmed.contains("french") -> "fr"
@@ -119,7 +119,7 @@ internal fun selectLocalizedReleaseNotes(raw: String, locale: Locale = Locale.ge
         }
     }
 
-    // Pass 2: Markdown heading sections (## Русский / ## English / ...)
+    // Pass 2: Markdown heading sections (## RU / ## English / ...)
     val headingSections = linkedMapOf<String, MutableList<String>>()
     if (markerSections.size < 2) {
         var activeHeadingLang: String? = null
@@ -418,13 +418,13 @@ private object StormAppChangelogCatalog {
         val lang = normalizeReleaseLocaleCode(locale.toLanguageTag())
         return when (lang) {
             "ru" -> """
-### Версия $version
-- Новый единый двухсекционный фильтр библиотеки (категория + все 10 официальных платформ без сокращений).
-- Исправлен захват D-Pad и осей геймпада в REDEFINE KEYS и в игре (AXIS_HAT_X/Y, AXIS_X/Y).
-- Обновлен каталог Vulkan-драйверов до STORM DRIVER 13.0.0 с точным отображением активного системного и пользовательского драйвера.
-- Обновление приложения переведено на стабильный канал с двумя зеркалами (GitHub и STORM GAMES WORLD) и проверкой SHA-256.
-- Полная 12-язычная локализация (включая Bahasa Indonesia), статистика игрока и встроенный выбор папок для Android TV, геймпада и Air-Mouse.
-- Ускорен холодный запуск за счет выноса сканирования ассетов и кеша метаданных в фоновый поток.
+### \u0412\u0435\u0440\u0441\u0438\u044f $version
+- \u041d\u043e\u0432\u044b\u0439 \u0435\u0434\u0438\u043d\u044b\u0439 \u0434\u0432\u0443\u0445\u0441\u0435\u043a\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u0444\u0438\u043b\u044c\u0442\u0440 \u0431\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0438 (\u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f + \u0432\u0441\u0435 10 \u043e\u0444\u0438\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0445 \u043f\u043b\u0430\u0442\u0444\u043e\u0440\u043c \u0431\u0435\u0437 \u0441\u043e\u043a\u0440\u0430\u0449\u0435\u043d\u0438\u0439).
+- \u0418\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d \u0437\u0430\u0445\u0432\u0430\u0442 D-Pad \u0438 \u043e\u0441\u0435\u0439 \u0433\u0435\u0439\u043c\u043f\u0430\u0434\u0430 \u0432 REDEFINE KEYS \u0438 \u0432 \u0438\u0433\u0440\u0435 (AXIS_HAT_X/Y, AXIS_X/Y).
+- \u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d \u043a\u0430\u0442\u0430\u043b\u043e\u0433 Vulkan-\u0434\u0440\u0430\u0439\u0432\u0435\u0440\u043e\u0432 \u0434\u043e STORM DRIVER 13.0.0 \u0441 \u0442\u043e\u0447\u043d\u044b\u043c \u043e\u0442\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u0435\u043c \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0433\u043e \u0441\u0438\u0441\u0442\u0435\u043c\u043d\u043e\u0433\u043e \u0438 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c\u0441\u043a\u043e\u0433\u043e \u0434\u0440\u0430\u0439\u0432\u0435\u0440\u0430.
+- \u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u043f\u0435\u0440\u0435\u0432\u0435\u0434\u0435\u043d\u043e \u043d\u0430 \u0441\u0442\u0430\u0431\u0438\u043b\u044c\u043d\u044b\u0439 \u043a\u0430\u043d\u0430\u043b \u0441 \u0434\u0432\u0443\u043c\u044f \u0437\u0435\u0440\u043a\u0430\u043b\u0430\u043c\u0438 (GitHub \u0438 STORM GAMES WORLD) \u0438 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u043e\u0439 SHA-256.
+- \u041f\u043e\u043b\u043d\u0430\u044f 12-\u044f\u0437\u044b\u0447\u043d\u0430\u044f \u043b\u043e\u043a\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u044f (\u0432\u043a\u043b\u044e\u0447\u0430\u044f Bahasa Indonesia), \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0430 \u0438\u0433\u0440\u043e\u043a\u0430 \u0438 \u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 \u0432\u044b\u0431\u043e\u0440 \u043f\u0430\u043f\u043e\u043a \u0434\u043b\u044f Android TV, \u0433\u0435\u0439\u043c\u043f\u0430\u0434\u0430 \u0438 Air-Mouse.
+- \u0423\u0441\u043a\u043e\u0440\u0435\u043d \u0445\u043e\u043b\u043e\u0434\u043d\u044b\u0439 \u0437\u0430\u043f\u0443\u0441\u043a \u0437\u0430 \u0441\u0447\u0435\u0442 \u0432\u044b\u043d\u043e\u0441\u0430 \u0441\u043a\u0430\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f \u0430\u0441\u0441\u0435\u0442\u043e\u0432 \u0438 \u043a\u0435\u0448\u0430 \u043c\u0435\u0442\u0430\u0434\u0430\u043d\u043d\u044b\u0445 \u0432 \u0444\u043e\u043d\u043e\u0432\u044b\u0439 \u043f\u043e\u0442\u043e\u043a.
             """.trimIndent()
             else -> """
 ### Version $version

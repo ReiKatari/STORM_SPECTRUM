@@ -144,6 +144,7 @@ class EmulatorActivity : AppCompatActivity() {
     internal val showHardcoreConfirmState = mutableStateOf(false)
 
     internal val coreLock = Any()
+    internal val vkLifecycleLock = Any()
     internal val coreLifecycleLock = ReentrantReadWriteLock()
     internal val runningFlag = AtomicBoolean(false)
     internal val rewindActiveFlag = AtomicBoolean(false)
@@ -188,6 +189,7 @@ class EmulatorActivity : AppCompatActivity() {
     internal var sessionStartMs = 0L
     private var vibrator: Vibrator? = null
     private var telemetryJob: Job? = null
+    private var autoSaveJob: Job? = null
 
     internal fun isRomInitialized(): Boolean = ::romEntry.isInitialized
 
@@ -447,6 +449,27 @@ class EmulatorActivity : AppCompatActivity() {
                 refreshTelemetryNow()
             }
         }
+        autoSaveJob = ioScope.launch {
+            while (isActive) {
+                val intervalSec = SpectrumPrefs.coreConfigState.value.autoSaveIntervalSec
+                val waitMs = if (intervalSec > 0) (intervalSec * 1000L).coerceAtLeast(15_000L) else 30_000L
+                delay(waitMs)
+                if (intervalSec > 0 && !isCorePaused() && isRomInitialized() && !SpectrumPrefs.isRaHardcore()) {
+                    val f = RomRepository.getStateFile(this@EmulatorActivity, romEntry, 0)
+                    f.parentFile?.mkdirs()
+                    synchronized(coreLock) {
+                        if (corePtr != 0L) NativeCore.saveState(corePtr, f.absolutePath)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            AppThemeManager.applyImmersiveFullscreen(this)
+        }
     }
 
     private fun setupGamepadListener() {
@@ -516,6 +539,13 @@ class EmulatorActivity : AppCompatActivity() {
         // SPEC-007: Stop Vulkan render thread & release swapchain cleanly on pause
         stopVulkanRenderLoop()
         NativeCore.audioPause(true)
+        if (isRomInitialized() && SpectrumPrefs.coreConfigState.value.autoSaveOnExit && !SpectrumPrefs.isRaHardcore()) {
+            val f = RomRepository.getStateFile(this, romEntry, 0)
+            f.parentFile?.mkdirs()
+            synchronized(coreLock) {
+                if (corePtr != 0L) NativeCore.saveState(corePtr, f.absolutePath)
+            }
+        }
         if (sessionStartMs > 0L && isRomInitialized()) {
             val deltaSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L)
             sessionStartMs = System.currentTimeMillis()
@@ -533,38 +563,55 @@ class EmulatorActivity : AppCompatActivity() {
         inputDeviceListener = null
         inputManagerRef = null
         telemetryJob?.cancel()
+        autoSaveJob?.cancel()
         toastClearJob?.cancel()
-        stopVulkanRenderLoop()
+        runningFlag.set(false)
+        val pendingVkThread = vulkanThread
+        vulkanThread = null
+        pendingVkThread?.interrupt()
         NativeCore.audioStop()
         val gv = glView
+        glView = null
         if (gv != null) {
-            val latch = CountDownLatch(1)
-            runCatching {
-                gv.queueEvent {
-                    runCatching { NativeCore.glesDestroy() }
-                    latch.countDown()
-                }
-                latch.await(150L, TimeUnit.MILLISECONDS)
-            }
+            runCatching { gv.queueEvent { runCatching { NativeCore.glesDestroy() } } }
         } else {
-            NativeCore.glesDestroy()
+            runCatching { NativeCore.glesDestroy() }
         }
-        val writeLock = coreLifecycleLock.writeLock()
-        writeLock.lock()
-        try {
-            synchronized(coreLock) {
-                if (corePtr != 0L) {
-                    NativeCore.nativeNetplayStop(corePtr)
-                    NativeCore.unload(corePtr)
-                    NativeCore.destroy(corePtr)
-                    corePtr = 0L
-                }
-            }
-        } finally {
-            writeLock.unlock()
+        val ptrToDestroy = synchronized(coreLock) {
+            val p = corePtr
+            corePtr = 0L
+            p
         }
+        val hadVulkan = vulkanReady.getAndSet(false)
         uiScope.cancel()
         ioScope.cancel()
+        if (pendingVkThread != null || hadVulkan || ptrToDestroy != 0L) {
+            Thread({
+                if (pendingVkThread != null) {
+                    runCatching { pendingVkThread.join(2000L) }
+                }
+                if (hadVulkan) {
+                    synchronized(vkLifecycleLock) {
+                        runCatching { NativeCore.vkDestroy() }
+                    }
+                }
+                if (ptrToDestroy != 0L) {
+                    val writeLock = coreLifecycleLock.writeLock()
+                    writeLock.lock()
+                    try {
+                        synchronized(coreLock) {
+                            runCatching {
+                                NativeCore.nativeNetplayStop(ptrToDestroy)
+                                NativeCore.unload(ptrToDestroy)
+                                NativeCore.destroy(ptrToDestroy)
+                            }
+                        }
+                    } finally {
+                        writeLock.unlock()
+                    }
+                }
+            }, "StormSpectrumTeardown").start()
+        }
         super.onDestroy()
     }
 }

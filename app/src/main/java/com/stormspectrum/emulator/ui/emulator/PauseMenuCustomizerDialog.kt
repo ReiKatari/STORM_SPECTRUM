@@ -108,19 +108,7 @@ fun PauseMenuCustomizerDialog(
         icon = Icons.Filled.Tune,
         maxWidth = 520.dp,
         maxHeightFraction = 0.85f,
-        headerAction = {
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.cancel),
-                    tint = colors.text2,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        },
+        showBottomBackButton = true,
     ) {
         StormDialogImmersiveEffect()
 

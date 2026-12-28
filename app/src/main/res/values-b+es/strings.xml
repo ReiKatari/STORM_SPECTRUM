@@ -1719,5 +1719,32 @@
     <string name="storm_walkthrough_applied">Truco activado</string>
     <string name="storm_walkthrough_open">Abrir</string>
     <string name="storm_walkthrough_opacity">Opacidad</string>
+    <string name="speed_0_5x">0.5X</string>
+    <string name="speed_1x">1X</string>
+    <string name="speed_2x">2X</string>
+    <string name="speed_3x">3X</string>
+    <string name="speed_4x">4X</string>
+    <string name="speed_5x">5X</string>
+    <string name="speed_6x">6X</string>
+    <string name="speed_max">MAX</string>
+    <string name="a11y_hotkey_menu">Menu</string>
+    <string name="a11y_hotkey_save">Guardado rapido</string>
+    <string name="a11y_hotkey_load">Carga rapida</string>
+    <string name="a11y_hotkey_ff">Avance rapido</string>
+    <string name="a11y_hotkey_rewind">Rebobinar</string>
+    <string name="a11y_hotkey_screenshot">Captura de pantalla</string>
+    <string name="a11y_hotkey_mode">Modo de control</string>
+    <string name="a11y_hotkey_swap">Cambiar manos</string>
+    <string name="fps_position_title">Posición del contador de FPS</string>
+    <string name="fps_pos_top_left">Arriba a la izquierda</string>
+    <string name="fps_pos_top_right">Arriba a la derecha</string>
+    <string name="fps_pos_bottom_left">Abajo a la izquierda</string>
+    <string name="fps_pos_bottom_right">Abajo a la derecha</string>
+    <string name="ecosystem_sync_title">Sincronizar perfil del ecosistema STORM</string>
+    <string name="ecosystem_sync_sub">Sincronizar tema, acento e idioma con ecosystem_profile.json</string>
+    <string name="bios_mgr_open">Gestor de ROM de sistema y BIOS</string>
+    <string name="bios_mgr_subtitle">Comprobar e importar firmware de ZX Spectrum, Sinclair QL, SAM Coupe y ZX81</string>
+    <string name="bios_status_installed">ROM personalizada instalada</string>
+    <string name="bios_status_builtin">Firmware libre integrado activo</string>
 </resources>
 

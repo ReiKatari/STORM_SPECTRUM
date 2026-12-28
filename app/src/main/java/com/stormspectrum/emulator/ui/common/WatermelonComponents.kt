@@ -380,13 +380,15 @@ fun UnifiedBackButton(
     iconSize: Dp = StormBackButtonIconSize,
 ) {
     val colors = watermelon
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(colors.surface2)
             .border(1.5.dp, colors.green, CircleShape)
-            .bouncingClickable(onClick = onClick),
+            .stormTvFocusRing(interactionSource, shape = CircleShape)
+            .bouncingClickable(interactionSource = interactionSource, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

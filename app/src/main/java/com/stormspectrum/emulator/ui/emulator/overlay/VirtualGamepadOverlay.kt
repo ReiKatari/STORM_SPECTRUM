@@ -50,22 +50,11 @@ import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-private fun resolveOverlayVibrator(context: Context): Vibrator? = runCatching {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
-}.getOrNull()
+private fun resolveOverlayVibrator(context: Context): Vibrator? =
+    GamepadTouchHaptic.resolveVibrator(context)
 
 private fun triggerOverlayHaptic(vibrator: Vibrator?, enabled: Boolean) {
-    if (!enabled || vibrator == null) return
-    runCatching {
-        if (vibrator.hasVibrator()) {
-            vibrator.vibrate(VibrationEffect.createOneShot(14L, 90))
-        }
-    }
+    GamepadTouchHaptic.trigger(vibrator, enabled)
 }
 
 /**
@@ -134,6 +123,16 @@ fun VirtualGamepadOverlay(
     val leftControlMode = profile.effectiveLeftControlMode(system.isArcadePlatform)
     val useLeftHanded = profile.leftHandedMirror
     val showTapeButton = profile.showTapeBtn && system.hasTapeDeck
+    val effectiveShowFire2 = when (system) {
+        SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> false
+        SpectrumSystem.JUPITER_ACE -> false
+        else -> profile.showFire2Btn
+    }
+    val effectiveShowJump = when (system) {
+        SpectrumSystem.ZX_SPECTRUM_NEXT -> true
+        SpectrumSystem.JUPITER_ACE, SpectrumSystem.ZX80, SpectrumSystem.ZX81 -> false
+        else -> profile.showJumpBtn
+    }
     val hideStandardPad = (activeMagicProfile?.hideDefaultGamepad == true) || hideGameplayControls
     val magicWidgets = if (hideGameplayControls) emptyList() else activeMagicProfile?.widgets.orEmpty()
 
@@ -328,11 +327,11 @@ fun VirtualGamepadOverlay(
             val f1R2 = (rects.btnFire1Radius * 1.18f) * (rects.btnFire1Radius * 1.18f)
             val f2R2 = (rects.btnFire2Radius * 1.18f) * (rects.btnFire2Radius * 1.18f)
             val d1 = if (profile.showFire1Btn) distSq(rects.btnFire1Center) else Float.MAX_VALUE
-            val d2 = if (profile.showFire2Btn) distSq(rects.btnFire2Center) else Float.MAX_VALUE
+            val d2 = if (effectiveShowFire2) distSq(rects.btnFire2Center) else Float.MAX_VALUE
             if (d1 <= f1R2 && d2 <= f2R2) return if (d1 <= d2) MASK_FIRE1 else MASK_FIRE2
             if (d1 <= f1R2) return MASK_FIRE1
             if (d2 <= f2R2) return MASK_FIRE2
-            if (profile.showJumpBtn && distSq(rects.btnJumpCenter) <= (rects.btnJumpRadius * 1.16f).let { it * it }) return MASK_JUMP
+            if (effectiveShowJump && distSq(rects.btnJumpCenter) <= (rects.btnJumpRadius * 1.16f).let { it * it }) return MASK_JUMP
             if (profile.showTurboBtn && distSq(rects.btnTurboCenter) <= (rects.btnTurboRadius * 1.16f).let { it * it }) return MASK_TURBO
             fun inPill(c: Offset, rw: Float, rh: Float): Boolean = abs(pt.x - c.x) <= rw * 0.56f && abs(pt.y - c.y) <= rh * 0.78f
             if (profile.showSpaceBtn && inPill(rects.spaceCenter, rects.spaceW, rects.spaceH)) return MASK_SPACE
@@ -657,7 +656,7 @@ fun VirtualGamepadOverlay(
             },
         )
 
-        // Circular Fast-Forward Radial Speed Wheel (1.5x, 2x, 3x, 4x, 8x, MAX)
+        // Circular Fast-Forward Radial Speed Wheel (0.5x, 1x, 2x, 3x, 4x, 5x, 6x, MAX)
         StormFastForwardRadialMenu(
             state = radialState,
             currentSpeed = fastForwardSpeed,

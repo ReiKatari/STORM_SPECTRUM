@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stormspectrum.emulator.R
+import com.stormspectrum.emulator.data.SpectrumPrefs
 import com.stormspectrum.emulator.model.CustomControlPos
 import com.stormspectrum.emulator.model.MagicButtonWidget
 import com.stormspectrum.emulator.model.OrientationControlsLayout
@@ -104,7 +105,7 @@ internal fun BoxScope.LayoutEditorScreenFrame(
                 .background(Color(0xBB0F172A))
                 .border(2.dp, colors.green, RoundedCornerShape(8.dp))
                 .pointerInput(activeSystem, isLandscape, liveTestMode) {
-                    if (latestLiveTest) return@pointerInput
+                    if (latestLiveTest || SpectrumPrefs.coreConfigState.value.screenViewLocked) return@pointerInput
                     detectDragGestures(
                         onDragStart = { latestPushUndo() },
                     ) { change, dragAmount ->

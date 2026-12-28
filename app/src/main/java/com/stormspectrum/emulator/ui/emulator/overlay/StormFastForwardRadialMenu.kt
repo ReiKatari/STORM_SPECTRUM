@@ -48,7 +48,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-val STORM_FF_SPEED_PRESETS: List<Float> = listOf(1.5f, 2.0f, 3.0f, 4.0f, 8.0f, 16.0f)
+val STORM_FF_SPEED_PRESETS: List<Float> = listOf(0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 16.0f)
 val STORM_FF_WHEEL_RADIUS_DP = 104.dp
 const val STORM_FF_HUB_RATIO = 0.36f
 const val STORM_FF_LONG_PRESS_MS = SPEED_HOTKEY_HOLD_THRESHOLD_MS
@@ -101,9 +101,10 @@ fun resolveRadialSectorIndex(
     val dy = pointerInRoot.y - wheelCenterInRoot.y
     val dist = hypot(dx, dy)
     if (dist < wheelRadiusPx * STORM_FF_HUB_RATIO || dist > wheelRadiusPx * 1.45f) return null
+    val stepDeg = 360f / STORM_FF_SPEED_PRESETS.size.coerceAtLeast(1)
     val deg = ((atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI).toFloat() + 360f) % 360f
-    val shifted = (deg - 240f + 360f) % 360f
-    return ((shifted / 60f).toInt()).coerceIn(0, STORM_FF_SPEED_PRESETS.lastIndex)
+    val shifted = (deg - (270f - stepDeg * 0.5f) + 360f) % 360f
+    return ((shifted / stepDeg).toInt()).coerceIn(0, STORM_FF_SPEED_PRESETS.lastIndex)
 }
 
 @Stable
@@ -159,7 +160,7 @@ class StormFastForwardRadialState {
 
 /**
  * Gold-standard circular Fast-Forward speed pie wheel (1.5x, 2x, 3x, 4x, 8x, MAX).
- * Displays full localized word (СКОРОСТЬ / SPEED) with zero dot abbreviations.
+ * Displays full localized word (SPEED) with zero dot abbreviations.
  */
 @Composable
 fun StormFastForwardRadialMenu(
@@ -260,15 +261,16 @@ fun StormFastForwardRadialMenu(
                     center = Offset(cx, cy),
                 )
 
+                val sectorSweep = 360f / STORM_FF_SPEED_PRESETS.size.coerceAtLeast(1)
                 for (i in STORM_FF_SPEED_PRESETS.indices) {
-                    val startAngle = -120f + i * 60f
+                    val startAngle = (-90f - sectorSweep * 0.5f) + i * sectorSweep
                     val isHovered = state.hoveredSector == i
                     val isActive = activePresetIdx == i
                     if (isHovered || isActive) {
                         drawArc(
                             color = accentColor.copy(alpha = if (isHovered) 0.38f else 0.16f),
                             startAngle = startAngle,
-                            sweepAngle = 60f,
+                            sweepAngle = sectorSweep,
                             useCenter = true,
                             topLeft = arcRectTopLeft,
                             size = arcRectSize,
@@ -278,7 +280,7 @@ fun StormFastForwardRadialMenu(
                         drawArc(
                             color = accentColor,
                             startAngle = startAngle + 2f,
-                            sweepAngle = 56f,
+                            sweepAngle = (sectorSweep - 4f).coerceAtLeast(8f),
                             useCenter = false,
                             topLeft = arcRectTopLeft,
                             size = arcRectSize,
@@ -309,8 +311,9 @@ fun StormFastForwardRadialMenu(
                 )
             }
 
+            val sectorSweep = 360f / STORM_FF_SPEED_PRESETS.size.coerceAtLeast(1)
             STORM_FF_SPEED_PRESETS.forEachIndexed { i, preset ->
-                val midDeg = -120f + i * 60f + 30f
+                val midDeg = (-90f - sectorSweep * 0.5f) + i * sectorSweep + sectorSweep * 0.5f
                 val rad = Math.toRadians(midDeg.toDouble())
                 val ringR = wheelRadiusPx * 0.67f
                 val lx = wheelHalfPx + ringR * cos(rad).toFloat()

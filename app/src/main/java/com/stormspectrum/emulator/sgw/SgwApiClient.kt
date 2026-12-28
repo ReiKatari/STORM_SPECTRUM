@@ -21,7 +21,7 @@ object SgwApiClient {
 
     private val EM_EN_DASH_REGEX = Regex("""[\u2012\u2013\u2014\u2015]""")
     private val MOD_DIRECT_VERSION_REGEX = Regex("""(?i)^\s*(?:[vV]+\.?|ver\.?|rev\.?)?\s*(\d+(?:\.\d+)*(?:[a-zA-Z]{1,2})?)\s*$""")
-    private val LEADING_TRANSLATION_PREFIX_REGEX = Regex("""(?i)^\s*(?:Перевод|Озвучка)\s*:\s*""")
+    private val LEADING_TRANSLATION_PREFIX_REGEX = Regex("""(?i)^\s*(?:\u041f\u0435\u0440\u0435\u0432\u043e\u0434|\u041e\u0437\u0432\u0443\u0447\u043a\u0430)\s*:\s*""")
     private val DATE_DD_MM_YYYY_REGEX = Regex("""\b\d{2}\.\d{2}\.\d{4}\b""")
 
     internal data class ParsedModTranslation(
@@ -87,8 +87,8 @@ object SgwApiClient {
 
             val nameRelevant = name.contains("RUS", ignoreCase = true) ||
                 name.contains("MOD", ignoreCase = true) ||
-                name.contains("Перевод", ignoreCase = true) ||
-                name.contains("Озвучка", ignoreCase = true)
+                name.contains("\u041f\u0435\u0440\u0435\u0432\u043e\u0434", ignoreCase = true) ||
+                name.contains("\u041e\u0437\u0432\u0443\u0447\u043a\u0430", ignoreCase = true)
             val isLegacyRusStub = lang.equals("RUS", ignoreCase = true) ||
                 lang.equals("RU", ignoreCase = true)
 

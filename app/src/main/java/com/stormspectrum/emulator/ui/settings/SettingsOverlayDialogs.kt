@@ -64,6 +64,8 @@ internal fun SettingsOverlayDialogs(
     shaderPresets: List<RetroArchShaderPreset>,
     shaderPassRefresh: Int,
     onBumpShaderPassRefresh: () -> Unit,
+    biosTick: Int,
+    onImportBios: () -> Unit,
     foundUpdate: DualMirrorUpdateBundle?,
     onClearFoundUpdate: () -> Unit,
     activeProgressVersion: String?,
@@ -94,6 +96,14 @@ internal fun SettingsOverlayDialogs(
 
     skinDialogSystem?.let { sys ->
         ConsoleSkinPickerDialog(initialSystem = sys, onDismiss = { onDismissSkinDialog() })
+    }
+
+    if (dlg.showBiosManagerDialog) {
+        SpectrumBiosManagerDialog(
+            biosTick = biosTick,
+            onImportBios = onImportBios,
+            onDismiss = { dlg.showBiosManagerDialog = false },
+        )
     }
 
     if (showMultiplayerDialog) {

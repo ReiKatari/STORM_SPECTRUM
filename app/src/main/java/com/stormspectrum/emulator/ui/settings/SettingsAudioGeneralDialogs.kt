@@ -173,7 +173,7 @@ internal fun SettingsAudioGeneralDialogs(
     }
 
     if (dlg.showPeriodicSaveChoice) {
-        val intervalsSec = listOf(0, 60, 120, 300, 600)
+        val intervalsSec = listOf(0, 60, 180, 300, 600, 900)
         val selIdx = intervalsSec.indexOf(cfg.autoSaveIntervalSec).let { if (it >= 0) it else 1 }
         val opts = intervalsSec.map { sec ->
             StormChoiceOption(
@@ -246,7 +246,10 @@ internal fun SettingsAudioGeneralDialogs(
             },
             selectedIndex = selIdx,
             onSelect = { idx ->
-                themes.getOrNull(idx)?.let { AppThemeManager.updateTheme(context, it) }
+                themes.getOrNull(idx)?.let {
+                    AppThemeManager.updateTheme(context, it)
+                    com.stormspectrum.emulator.data.StormEcosystemProfileSync.writeProfile(context)
+                }
             },
             onDismiss = { dlg.showThemeChoice = false },
         )
@@ -269,6 +272,7 @@ internal fun SettingsAudioGeneralDialogs(
                 ACCENT_PRESETS.getOrNull(idx)?.let { preset ->
                     AppThemeManager.updateAccent(context, preset.key)
                     SpectrumPrefs.updateCoreConfig { it.copy(accentColorKey = preset.key) }
+                    com.stormspectrum.emulator.data.StormEcosystemProfileSync.writeProfile(context)
                 }
             },
             onDismiss = { dlg.showAccentChoice = false },
@@ -323,6 +327,7 @@ internal fun SettingsAudioGeneralDialogs(
                 val tag = langs.getOrElse(idx) { langs.first() }.first
                 SpectrumPrefs.updateCoreConfig { it.copy(appLanguage = tag) }
                 SpectrumPrefs.applyAppLanguage(tag)
+                com.stormspectrum.emulator.data.StormEcosystemProfileSync.writeProfile(context)
             },
             onDismiss = { dlg.showLanguageChoice = false },
         )

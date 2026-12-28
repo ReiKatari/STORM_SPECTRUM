@@ -168,6 +168,26 @@ internal fun SettingsVideoPageContent(
         onClick = { dlg.showAspectModeChoice = true },
     )
 
+    StormDsSwitchPreferenceCard(
+        title = stringResource(R.string.video_show_fps),
+        checked = cfg.showFps,
+        onCheckedChange = { c -> SpectrumPrefs.updateCoreConfig { it.copy(showFps = c) } },
+    )
+    val fpsPosLabel = stringResource(
+        when (cfg.fpsPosition.coerceIn(0, 3)) {
+            1 -> R.string.fps_pos_top_right
+            2 -> R.string.fps_pos_bottom_left
+            3 -> R.string.fps_pos_bottom_right
+            else -> R.string.fps_pos_top_left
+        },
+    )
+    StormDsPreferenceCard(
+        title = stringResource(R.string.fps_position_title),
+        summary = fpsPosLabel,
+        enabled = cfg.showFps,
+        onClick = { dlg.showFpsPositionChoice = true },
+    )
+
     val autoOrient by SpectrumPrefs.autoSkinBezelState
     val activeBezelKey = SpectrumPrefs.skinStates[shaderTabSystem] ?: SpectrumPrefs.defaultSkinFor(shaderTabSystem)
     val activeSkinBezelLabel = if (cfg.showConsoleSkin) {

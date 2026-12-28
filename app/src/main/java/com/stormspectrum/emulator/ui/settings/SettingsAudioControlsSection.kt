@@ -20,6 +20,7 @@ import com.stormspectrum.emulator.ui.common.StormDsSwitchPreferenceCard
 import com.stormspectrum.emulator.ui.common.StormHintTrigger
 import com.stormspectrum.emulator.ui.common.StormSystemDropdown
 import com.stormspectrum.emulator.ui.emulator.overlay.ButtonThemeManager
+import com.stormspectrum.emulator.ui.emulator.overlay.formatFastForwardSpeedLabel
 import com.stormspectrum.emulator.ui.emulator.overlay.formatRewindSpeedLabel
 import com.stormspectrum.emulator.ui.emulator.skin.SpectrumSkinId
 import com.stormspectrum.emulator.ui.theme.watermelon
@@ -313,7 +314,7 @@ internal fun SettingsControlsPageContent(
     )
     StormDsPreferenceCard(
         title = stringResource(R.string.sys_ff_speed),
-        summary = "${cfg.fastForwardMultiplier.toInt()}x",
+        summary = formatFastForwardSpeedLabel(cfg.fastForwardMultiplier, stringResource(R.string.ff_speed_unlimited)),
         onClick = { dlg.showFastForwardChoice = true },
     )
     StormDsPreferenceCard(

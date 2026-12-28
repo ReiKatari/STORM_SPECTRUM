@@ -2,6 +2,7 @@
 #define STORM_MSVC_DIRENT_H
 #ifdef _MSC_VER
 #include <windows.h>
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -26,12 +27,9 @@ static __inline DIR* opendir(const char* name) {
     char pattern[MAX_PATH];
     size_t len = strlen(name);
     if (len + 3 >= MAX_PATH) return NULL;
-    strcpy(pattern, name);
-    if (len > 0 && pattern[len - 1] != '/' && pattern[len - 1] != '\\') {
-        strcat(pattern, "\\*");
-    } else {
-        strcat(pattern, "*");
-    }
+    const char* suffix = (len > 0 && name[len - 1] != '/' && name[len - 1] != '\\') ? "\\*" : "*";
+    int n = _snprintf(pattern, sizeof(pattern), "%s%s", name, suffix);
+    if (n < 0 || static_cast<size_t>(n) >= sizeof(pattern)) return NULL;
     DIR* d = (DIR*)calloc(1, sizeof(DIR));
     if (!d) return NULL;
     d->hFind = FindFirstFileA(pattern, &d->ffd);

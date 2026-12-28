@@ -18,7 +18,10 @@ import com.stormspectrum.emulator.model.SpectrumCoreConfig
 import com.stormspectrum.emulator.model.SpectrumSystem
 import com.stormspectrum.emulator.ui.common.StormChoiceOption
 import com.stormspectrum.emulator.ui.common.StormSettingsChoiceDialog
+import com.stormspectrum.emulator.ui.emulator.overlay.STORM_FF_SPEED_PRESETS
 import com.stormspectrum.emulator.ui.emulator.overlay.STORM_RW_SPEED_PRESETS
+import com.stormspectrum.emulator.ui.emulator.overlay.findClosestFastForwardPresetIndex
+import com.stormspectrum.emulator.ui.emulator.overlay.formatFastForwardSpeedLabel
 import com.stormspectrum.emulator.ui.emulator.overlay.findClosestRewindPresetIndex
 import com.stormspectrum.emulator.ui.emulator.overlay.formatRewindSpeedLabel
 import com.stormspectrum.emulator.vulkandriver.VulkanDriverManagerSheet
@@ -165,9 +168,9 @@ internal fun SettingsSystemVideoDialogs(
     }
 
     if (dlg.showFastForwardChoice) {
-        val speeds = listOf(2, 3, 4, 6, 8)
-        val selIdx = speeds.indexOf(cfg.fastForwardMultiplier.toInt()).coerceAtLeast(0)
-        val opts = speeds.map { StormChoiceOption(title = "${it}x") }
+        val unlimitedLabel = stringResource(R.string.ff_speed_unlimited)
+        val selIdx = findClosestFastForwardPresetIndex(cfg.fastForwardMultiplier)
+        val opts = STORM_FF_SPEED_PRESETS.map { StormChoiceOption(title = formatFastForwardSpeedLabel(it, unlimitedLabel)) }
         StormSettingsChoiceDialog(
             title = stringResource(R.string.sys_ff_speed),
             subtitle = opts[selIdx].title,
@@ -175,7 +178,7 @@ internal fun SettingsSystemVideoDialogs(
             options = opts,
             selectedIndex = selIdx,
             onSelect = { idx ->
-                val speed = speeds.getOrElse(idx) { 2 }.toFloat()
+                val speed = STORM_FF_SPEED_PRESETS.getOrElse(idx) { 2.0f }
                 SpectrumPrefs.updateCoreConfig { it.copy(fastForwardMultiplier = speed) }
             },
             onDismiss = { dlg.showFastForwardChoice = false },
@@ -350,6 +353,25 @@ internal fun SettingsSystemVideoDialogs(
             selectedIndex = selIdx,
             onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(aspectMode = idx) } },
             onDismiss = { dlg.showAspectModeChoice = false },
+        )
+    }
+
+    if (dlg.showFpsPositionChoice) {
+        val opts = listOf(
+            StormChoiceOption(title = stringResource(R.string.fps_pos_top_left)),
+            StormChoiceOption(title = stringResource(R.string.fps_pos_top_right)),
+            StormChoiceOption(title = stringResource(R.string.fps_pos_bottom_left)),
+            StormChoiceOption(title = stringResource(R.string.fps_pos_bottom_right)),
+        )
+        val selIdx = cfg.fpsPosition.coerceIn(0, 3)
+        StormSettingsChoiceDialog(
+            title = stringResource(R.string.fps_position_title),
+            subtitle = opts[selIdx].title,
+            icon = Icons.Filled.Tv,
+            options = opts,
+            selectedIndex = selIdx,
+            onSelect = { idx -> SpectrumPrefs.updateCoreConfig { it.copy(fpsPosition = idx.coerceIn(0, 3)) } },
+            onDismiss = { dlg.showFpsPositionChoice = false },
         )
     }
 

@@ -1719,5 +1719,32 @@
     <string name="storm_walkthrough_applied">Cheat aktiviert</string>
     <string name="storm_walkthrough_open">Öffnen</string>
     <string name="storm_walkthrough_opacity">Deckkraft</string>
+    <string name="speed_0_5x">0.5X</string>
+    <string name="speed_1x">1X</string>
+    <string name="speed_2x">2X</string>
+    <string name="speed_3x">3X</string>
+    <string name="speed_4x">4X</string>
+    <string name="speed_5x">5X</string>
+    <string name="speed_6x">6X</string>
+    <string name="speed_max">MAX</string>
+    <string name="a11y_hotkey_menu">Menu</string>
+    <string name="a11y_hotkey_save">Schnellspeichern</string>
+    <string name="a11y_hotkey_load">Schnellladen</string>
+    <string name="a11y_hotkey_ff">Vorspulen</string>
+    <string name="a11y_hotkey_rewind">Zuruckspulen</string>
+    <string name="a11y_hotkey_screenshot">Bildschirmfoto</string>
+    <string name="a11y_hotkey_mode">Steuerungsmodus</string>
+    <string name="a11y_hotkey_swap">Handwechsel</string>
+    <string name="fps_position_title">Position des FPS-Zählers</string>
+    <string name="fps_pos_top_left">Oben links</string>
+    <string name="fps_pos_top_right">Oben rechts</string>
+    <string name="fps_pos_bottom_left">Unten links</string>
+    <string name="fps_pos_bottom_right">Unten rechts</string>
+    <string name="ecosystem_sync_title">STORM-Ökosystemprofil synchronisieren</string>
+    <string name="ecosystem_sync_sub">Design, Akzent und Sprache über ecosystem_profile.json abgleichen</string>
+    <string name="bios_mgr_open">System-ROM- &amp; BIOS-Manager</string>
+    <string name="bios_mgr_subtitle">Firmware für ZX Spectrum, Sinclair QL, SAM Coupe und ZX81 prüfen und importieren</string>
+    <string name="bios_status_installed">Benutzerdefiniertes ROM installiert</string>
+    <string name="bios_status_builtin">Integrierte Open-Firmware aktiv</string>
 </resources>
 

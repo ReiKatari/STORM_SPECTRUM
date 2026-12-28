@@ -1,4 +1,5 @@
 package com.stormspectrum.emulator.ui.emulator.overlay
+import androidx.compose.material.IconButton
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
@@ -178,7 +180,7 @@ internal fun GamepadDockBarHost(
         val dock = playfield.dockBarRect
         val dockW = with(density) { dock.width.toDp() }
         val dockH = with(density) { dock.height.toDp() }
-        val ordered = if (useLeftHanded) hotkeys.reversed() else hotkeys
+        val ordered = (if (useLeftHanded) hotkeys.reversed() else hotkeys).take(8)
         val gapDp = if (ordered.size >= 8) 3.dp else 5.dp
         val desiredBtnDp = (44.dp * hotkeyScale).coerceIn(36.dp, 46.dp)
         val maxBtnByW = ((dockW - 12.dp - gapDp * (ordered.size - 1)) / ordered.size).coerceAtLeast(34.dp)
@@ -192,7 +194,12 @@ internal fun GamepadDockBarHost(
                 .offset { IntOffset(dock.left.roundToInt(), dock.top.roundToInt()) }
                 .size(dockW, dockH)
                 .background(Color(0xEB0B0F1A))
-                .border(0.8.dp, nesCrimson.copy(alpha = 0.28f))
+                .drawBehind {
+                    val hairline = 0.8.dp.toPx()
+                    val strokeColor = nesCrimson.copy(alpha = 0.28f)
+                    drawLine(strokeColor, Offset(0f, hairline * 0.5f), Offset(size.width, hairline * 0.5f), strokeWidth = hairline)
+                    drawLine(strokeColor, Offset(0f, size.height - hairline * 0.5f), Offset(size.width, size.height - hairline * 0.5f), strokeWidth = hairline)
+                }
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing
                         .only(WindowInsetsSides.Horizontal)

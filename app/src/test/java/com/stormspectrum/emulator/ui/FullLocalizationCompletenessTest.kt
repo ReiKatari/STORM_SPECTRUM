@@ -168,8 +168,10 @@ class FullLocalizationCompletenessTest {
     @Test
     fun windowsSpectrumLocHas11LanguagesWithFullParityAndNoMissingReferences() {
         val root = resolveRepoRoot()
+        val gradleTxt = File(root, "app/build.gradle.kts").readText(Charsets.UTF_8)
+        val gradleVer = Regex("""versionName\s*=\s*"([^"]+)"""").find(gradleTxt)!!.groupValues[1]
         val cargoTxt = File(root, "windows/Cargo.toml").readText(Charsets.UTF_8)
-        assertTrue("Cargo.toml version must be 1.11.19", cargoTxt.contains("version = \"1.11.20\""))
+        assertTrue("Cargo.toml version must match $gradleVer", cargoTxt.contains("version = \"$gradleVer\""))
         val locFile = File(root, "windows/ui/i18n.js")
         val locTxt = locFile.readText(Charsets.UTF_8)
         forbiddenDashes.forEach { ch ->
@@ -242,7 +244,8 @@ class FullLocalizationCompletenessTest {
         val root = resolveRepoRoot()
         val instFile = File(root, "windows/installer/Program.cs")
         val txt = instFile.readText(Charsets.UTF_8)
-        assertTrue("Program.cs AppVersion must be 1.11.19", txt.contains("AppVersion = \"1.11.20\""))
+        val gradleVer = Regex("""versionName\s*=\s*"([^"]+)"""").find(File(root, "app/build.gradle.kts").readText(Charsets.UTF_8))!!.groupValues[1]
+        assertTrue("Program.cs AppVersion must match $gradleVer", txt.contains("AppVersion = \"$gradleVer\""))
         forbiddenDashes.forEach { ch ->
             assertFalse("Forbidden dash in Program.cs", txt.contains(ch))
         }
