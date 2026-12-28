@@ -50,3 +50,5 @@ WORK/
 # STORM unified ignores
 dist/
 windows/target/
+qa/captures/
+qa/screenshots/
