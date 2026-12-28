@@ -51,3 +51,5 @@ WORK/
 dist/
 windows/target/
 .agents/
+qa/captures/
+qa/screenshots/
